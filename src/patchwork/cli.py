@@ -15,8 +15,9 @@ class ExitCode(IntEnum):
 
 
 LEGAL_WARNING = (
-    "Scan only systems you own or have explicit written authorization to test. "
-    "Unauthorized scanning may be illegal."
+    "Ne scannez que des systèmes dont vous êtes propriétaire "
+    "ou pour lesquels vous avez une autorisation écrite explicite. "
+    "Un scan non autorisé peut être illégal."
 )
 
 app = typer.Typer(
@@ -60,9 +61,9 @@ def scan(
         typer.secho(f"{error}\n\n{LEGAL_WARNING}", err=True, fg=typer.colors.YELLOW)
         raise typer.Exit(code=ExitCode.USAGE_ERROR) from None
 
-    typer.echo(f"Authorization confirmed for {target}.", err=True)
+    typer.echo(f"Autorisation confirmée pour {target}.", err=True)
     typer.echo(
-        "Reconnaissance is not implemented yet; no network request was sent.",
+        "La reconnaissance n'est pas encore implémentée ; aucune requête réseau n'a été envoyée.",
         err=True,
     )
     raise typer.Exit(code=ExitCode.EXECUTION_ERROR)

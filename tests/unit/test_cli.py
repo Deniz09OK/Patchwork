@@ -17,7 +17,7 @@ def test_scan_requires_explicit_authorization() -> None:
 
     assert result.exit_code == 2
     assert "--i-am-authorized" in result.output
-    assert "Unauthorized scanning may be illegal" in result.output
+    assert "Un scan non autorisé peut être illégal" in result.output
 
 
 def test_environment_variables_cannot_replace_the_authorization_flag() -> None:
@@ -37,4 +37,4 @@ def test_authorized_scan_stops_before_reconnaissance() -> None:
     )
 
     assert result.exit_code == 3
-    assert "no network request was sent" in result.output
+    assert "aucune requête réseau n'a été envoyée" in result.output
