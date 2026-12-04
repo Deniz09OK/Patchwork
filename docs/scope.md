@@ -1,0 +1,133 @@
+# Périmètre et limites
+
+Ce document définit ce que Patchwork fait, ce qu'il refuse de faire et les limites strictes appliquées à chaque scan.
+Tout ce qui n'est pas listé comme dans le périmètre en est exclu tant que ce document n'est pas modifié via une PR.
+
+## 1. Objectif
+
+À partir d'une URL cible que l'utilisateur est autorisé à tester, produire une liste priorisée de problèmes de
+sécurité **connus** dans la stack du site, chacun accompagné d'une remédiation validée.
+
+Critère de réussite du MVP : le scan d'une cible de test légale, volontairement obsolète (voir
+[`testing.md`](testing.md)), produit un rapport où chaque CVE signalée est réelle, correctement associée à la
+version détectée, et accompagnée d'un correctif qu'un développeur peut appliquer sans recherche supplémentaire.
+
+## 2. Modes de scan
+
+| Mode | Par défaut | Ce qui est envoyé | Autorisation requise |
+|---|---|---|---|
+| `passive` | oui | Un petit nombre de requêtes GET/HEAD ordinaires, comme un navigateur (page d'accueil, crawl borné, `robots.txt`, handshake TLS). | Flag de confirmation explicite |
+| `active-safe` | non (opt-in) | Requêtes passives + sondes non destructives pour des mauvaises configurations connues (ex. `/.git/HEAD`, `/server-status`, listing de répertoire). Lecture seule, aucun payload. | Confirmation **et** vérification de propriété (voir [`ethics-and-legal.md`](ethics-and-legal.md)) |
+
+Il n'existe pas de mode « agressif » et aucun n'est prévu.
+
+## 3. Dans le périmètre (MVP)
+
+1. **Détection (fingerprinting)** du serveur web, du langage/runtime, du CMS, des frameworks et bibliothèques JS, à
+   partir des en-têtes, cookies, HTML, chemins d'assets statiques et chaînes de version.
+2. **Corrélation CVE** des composants détectés (technologie + version -> CPE -> NVD), enrichie avec :
+   - CISA KEV (exploitée activement),
+   - EPSS (probabilité d'exploitation),
+   - score CVSS de base.
+3. **Contrôles de configuration** : en-têtes de sécurité (CSP, HSTS, X-Content-Type-Options, protections contre le
+   framing, Referrer-Policy, Permissions-Policy), flags de cookies (Secure, HttpOnly, SameSite), TLS (versions de
+   protocole, validité et expiration du certificat), fuites d'information (`Server` / `X-Powered-By` verbeux, stack
+   traces), mauvaises configurations CORS.
+4. **Remédiation** depuis une base de connaissances validée (voir
+   [`architecture.md`](architecture.md#5-base-de-connaissances-de-remédiation)).
+5. **Rapports** en Markdown, HTML et JSON.
+
+## 4. Hors périmètre (MVP)
+
+- Toute forme d'exploitation, y compris les preuves de concept (PoC).
+- Brute force, credential stuffing, devinette de mots de passe, contournement d'authentification.
+- Déni de service ou test de charge.
+- Fuzzing et injection de payloads (XSS, SQLi, SSRF, XXE, injection de commandes...).
+- Découverte de failles dans la logique **applicative sur mesure** (aucune CVE n'existe pour elles).
+- Scan authentifié (flux de connexion, sessions).
+- Scan de réseaux, plages d'IP ou plusieurs domaines en une exécution.
+- Tout ce qui nécessite une position privilégiée (MITM, manipulation DNS).
+
+Certains de ces points (ex. scan authentifié, détection basique de XSS réfléchie) pourront devenir des fonctions
+post-MVP, mais seulement après un document de conception dédié et une mise à jour du modèle d'autorisation.
+
+## 5. Limites strictes (appliquées dans le code, jamais configurables au-dessus du plafond)
+
+| Limite | Par défaut | Plafond strict |
+|---|---|---|
+| Débit de requêtes | 2 requêtes/seconde | 10 requêtes/seconde |
+| Connexions simultanées | 2 | 5 |
+| Pages explorées | 25 | 100 |
+| Profondeur du crawl | 2 | 3 |
+| Timeout par requête | 10 s | 30 s |
+| Durée du scan | 5 min | 15 min |
+| Corps de réponse lu | 2 Mo par réponse | 5 Mo |
+
+Règles de comportement :
+
+- **Même origine uniquement.** Le crawler ne suit jamais de lien vers un autre hôte. Une redirection vers un autre
+  hôte arrête le scan de cette branche et est signalée.
+- **`robots.txt` est respecté** par le crawler. Les sondes active-safe ne sont pas du crawl, mais sont limitées à
+  une liste fixe et documentée de chemins.
+- **User-Agent identifiable** : `Patchwork/<version> (+https://github.com/Deniz09OK/Patchwork)`. Il n'est jamais
+  falsifié pour ressembler à un navigateur ou à un autre outil.
+- **Adresses non publiques bloquées par défaut** : loopback, RFC 1918, link-local, métadonnées cloud
+  `169.254.169.254`, adresses IPv6 privées, IPv4 encapsulées dans IPv6 et autres adresses non globales. Le scan est
+  refusé si l'une des adresses retournées par le DNS n'est pas publique. La connexion utilise ensuite l'adresse validée,
+  sans nouvelle résolution DNS incontrôlée, tout en conservant le nom d'hôte initial pour l'en-tête `Host`, le SNI et la
+  validation du certificat TLS. Les redirections ne sont pas suivies automatiquement : chaque redirection est revalidée
+  et doit conserver la même origine. Scanner une cible de test locale (ex. Juice Shop dans Docker) nécessite le flag
+  explicite `--allow-private`.
+- **Backoff** : sur HTTP 429 ou 503, le scanner ralentit, puis s'arrête après des échecs répétés. Il ne réessaie
+  pas de façon agressive.
+- **Pas de conservation du contenu de la cible** au-delà de ce que le rapport nécessite (voir [`ai.md`](ai.md) pour
+  ce qui peut quitter la machine).
+
+## 6. Résultats et niveau de confiance
+
+La détection par version est par nature imparfaite (les distributions rétroportent les correctifs sans changer le
+numéro de version ; beaucoup de sites masquent leurs versions). Chaque résultat porte un niveau de confiance :
+
+| Niveau | Signification |
+|---|---|
+| `confirmed` | Observé directement (ex. un en-tête manquant, un `/.git/HEAD` exposé). |
+| `probable` | Version détectée via une source fiable et comprise dans la plage affectée par la CVE. |
+| `possible` | Version déduite indirectement ou partiellement correspondante ; nécessite une vérification manuelle. |
+
+Le rapport ne doit jamais présenter un résultat `possible` comme certain.
+
+## 7. Sources de données
+
+| Source | Usage | Notes |
+|---|---|---|
+| API NVD 2.0 | Fiches CVE, CVSS, applicabilité CPE | Clé API gratuite recommandée ; respecter les limites de débit ; cache local. |
+| Catalogue CISA KEV | Indicateur « exploitée activement » | Flux JSON public ; mis en cache. |
+| FIRST EPSS | Probabilité d'exploitation | API publique / CSV quotidien ; mis en cache. |
+| Base de remédiation validée | Correctifs | Vit dans ce dépôt ; relue via des PR. |
+
+Tout doit fonctionner avec des sources gratuites et **aucun service payant** (contrainte du projet : 0 euro).
+
+## 8. Contraintes non fonctionnelles
+
+- Python 3.12+, fonctionne sous Windows, Linux et macOS.
+- Fonctionne hors ligne après un premier rafraîchissement du cache, pour les étapes de corrélation et de remédiation.
+- Aucune télémétrie. L'outil ne contacte rien d'autre que la cible et les sources de données ci-dessus (plus un
+  fournisseur d'IA uniquement si l'utilisateur l'active explicitement).
+- Aucun secret n'est jamais stocké dans le dépôt ; les clés API viennent de variables d'environnement.
+
+## 9. Feuille de route
+
+Le MVP complet correspond aux jalons M1 à M6. M4 constitue une première version utilisable avec reconnaissance passive,
+corrélation CVE et remédiation. M5 ajoute les contrôles active-safe et M6 ajoute l'IA optionnelle. L'interface web, les
+plugins et les scans authentifiés restent post-MVP.
+
+| Jalon | Contenu |
+|---|---|
+| **M0 - Documentation** | Ce jeu de documents de conception, relu et validé. |
+| **M1 - Squelette** | Structure du package, CLI (`patchwork scan <url>`), garde-fous de sécurité, CI (lint, types, tests). |
+| **M2 - Reconnaissance** | Collecte HTTP/TLS/cookies/en-têtes, détection des technologies, crawler borné. |
+| **M3 - CVE** | Clients NVD/KEV/EPSS avec cache, correspondance CPE, niveaux de confiance. |
+| **M4 - Remédiation et rapport** | Base de connaissances, rapports Markdown/HTML/JSON. |
+| **M5 - Contrôles active-safe** | Vérification de propriété et sondes de mauvaise configuration. |
+| **M6 - Couche IA optionnelle** | Fournisseurs locaux (Ollama) et avec clé personnelle. |
+| **Post-MVP** | Interface web, système de plugins pour les contrôles, scans authentifiés, plus de couverture de la base. |

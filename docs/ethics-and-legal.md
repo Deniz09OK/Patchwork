@@ -1,0 +1,103 @@
+# Éthique, autorisation et garde-fous de sécurité
+
+Patchwork envoie du trafic réseau vers des systèmes qui appartiennent à quelqu'un. Ce document définit comment l'outil
+s'assure que ce trafic est souhaité, et comment il limite les dégâts quand quelque chose tourne mal.
+
+> Ceci est un document d'ingénierie, pas un avis juridique. Les lois sur l'accès non autorisé aux systèmes
+> informatiques varient selon les pays (en France, par exemple, les articles 323-1 et suivants du Code pénal). En cas
+> de doute, obtenez une autorisation écrite du propriétaire du système avant de scanner.
+
+## 1. Principes
+
+1. **L'autorisation d'abord.** Ne scanner que des systèmes dont on est propriétaire ou pour lesquels on a une
+   autorisation écrite explicite.
+2. **Impact minimal.** Privilégier l'observation passive. Chaque requête doit se justifier par un résultat qu'elle
+   peut produire.
+3. **Échec fermé.** Si l'outil ne peut pas établir qu'un scan est autorisé, il ne scanne pas.
+4. **Être identifiable.** Le scanner s'annonce ; il ne masque ni ne falsifie jamais son identité.
+5. **Protéger les résultats.** Les résultats décrivent de vraies faiblesses. Ils restent sur la machine de
+   l'utilisateur par défaut.
+
+## 2. Modèle d'autorisation
+
+### 2.1 Mode passif (par défaut)
+
+Avant toute requête, la CLI exige une déclaration explicite de l'utilisateur :
+
+```
+patchwork scan https://example.com --i-am-authorized
+```
+
+Sans `--i-am-authorized`, la commande affiche l'avertissement légal et se termine avec une erreur. Le flag ne peut pas
+être défini depuis un fichier de configuration ni une variable d'environnement : c'est donc toujours une action
+consciente, à chaque exécution.
+
+### 2.2 Mode active-safe (opt-in)
+
+Le mode actif exige en plus une **preuve de contrôle** de la cible, par l'une de ces méthodes :
+
+| Méthode | Comment |
+|---|---|
+| Fichier | Servir `https://<hôte>/.well-known/patchwork-verify.txt` contenant le jeton affiché par `patchwork verify <hôte>`. |
+| Balise meta | Ajouter `<meta name="patchwork-verify" content="<jeton>">` à la page d'accueil. |
+| DNS TXT | Ajouter `patchwork-verify=<jeton>` comme enregistrement TXT de l'hôte (optionnel, jalon ultérieur). |
+
+Le jeton est aléatoire, lié à l'hôte et valable un temps limité. L'outil refuse les sondes actives si la vérification
+échoue ou a expiré.
+
+### 2.3 Cibles de test locales
+
+Les adresses de loopback et privées sont bloquées par défaut. Scanner une cible de labo locale (conteneur Docker, VM)
+nécessite `--allow-private`. La vérification de propriété est levée uniquement pour les cibles de loopback, puisque
+l'utilisateur contrôle la machine.
+
+## 3. Garde-fous techniques
+
+Ils sont implémentés dans un unique module `safety`, par lequel tout appel réseau doit passer. Ils sont couverts par
+des tests et ne peuvent être désactivés ni par des plugins ni par la configuration.
+
+- Plafonds stricts sur le débit, la concurrence, la profondeur, la durée et la taille des réponses (voir
+  [`scope.md`](scope.md#5-limites-strictes-appliquées-dans-le-code-jamais-configurables-au-dessus-du-plafond)).
+- Application de la même origine : les requêtes vers un hôte autre que la cible déclarée sont rejetées.
+- Blocage par défaut des adresses non publiques, sauf si `--allow-private` est activé. La connexion reste liée à
+  l'adresse IP validée, sans résolution DNS incontrôlée, tout en conservant le nom initial pour `Host`, le SNI et le
+  certificat TLS. Chaque redirection est revalidée et ne peut pas changer d'origine (voir
+  [`scope.md`](scope.md#5-limites-strictes-appliquées-dans-le-code-jamais-configurables-au-dessus-du-plafond)).
+- Seules les méthodes `GET` et `HEAD` sont autorisées. Aucun corps de requête n'est envoyé à la cible dans le MVP.
+- Liste fixe et documentée de chemins pour les sondes active-safe. Aucune wordlist.
+- `User-Agent` identifiable.
+- Backoff automatique et arrêt sur 429/503 ou erreurs de connexion répétées.
+- Un arrêt d'urgence global : `Ctrl+C` interrompt immédiatement toutes les requêtes en cours.
+
+## 4. Traitement des résultats de scan
+
+- Les rapports sont écrits localement dans un chemin choisi par l'utilisateur. Rien n'est envoyé en ligne.
+- L'outil n'a **aucune télémétrie** et ne contacte aucun serveur de l'auteur.
+- Les clés API (NVD, fournisseurs d'IA optionnels) sont lues uniquement depuis des variables d'environnement et ne
+  sont jamais écrites dans les rapports, les logs ou le cache.
+- Les logs évitent les corps de réponse et les valeurs de cookies. Les preuves dans les rapports montrent les noms
+  d'en-têtes et des valeurs nettoyées ; toute valeur ressemblant à un secret (jetons, ID de session, clés) est masquée.
+- Si le scan expose par accident un secret de la cible (par exemple une clé API dans un fichier JavaScript public),
+  le rapport signale *qu'un secret existe et où*, et masque la valeur.
+
+## 5. Usage prévu et usage interdit
+
+**Prévu :** audit de ses propres sites, pentests autorisés et programmes de bug bounty dans le respect de leurs
+règles, labos et CTF, enseignement.
+
+**Interdit :** scanner des systèmes tiers sans autorisation, utiliser l'outil pour préparer des attaques, retirer ou
+contourner les garde-fous de ce document pour scanner à grande échelle.
+
+Les forks qui retirent les garde-fous ne sont pas Patchwork et ne doivent pas utiliser son nom.
+
+## 6. Divulgation responsable lors de l'usage de Patchwork
+
+Si un scan révèle une vulnérabilité sur un système qui ne vous appartient pas (par exemple pendant un bug bounty),
+suivez les règles du programme, signalez-la en privé au propriétaire et ne publiez pas de détails avant qu'elle soit
+corrigée. Pour signaler une vulnérabilité **dans Patchwork lui-même**, voir [`SECURITY.md`](../SECURITY.md).
+
+## 7. Questions ouvertes
+
+- Faut-il gérer la vérification DNS TXT dès la première version ou plus tard.
+- Faut-il embarquer une liste blanche de cibles volontairement vulnérables connues (Juice Shop, démos DVWA hébergées)
+  qui sautent la vérification.
