@@ -10,6 +10,8 @@ from patchwork.config import ScanLimits
 from patchwork.safety.client import TargetClient
 from tests.fakes import FakeResolver
 
+pytestmark = pytest.mark.integration
+
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:

@@ -18,5 +18,13 @@ class RedirectPolicyError(TargetSafetyError):
     pass
 
 
+class RepeatedConnectionError(TargetSafetyError):
+    pass
+
+
+class RepeatedThrottleError(TargetSafetyError):
+    pass
+
+
 class ResponseTooLargeError(TargetSafetyError):
     pass

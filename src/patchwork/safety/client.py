@@ -1,6 +1,10 @@
 import asyncio
 import ssl
+import time
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from types import TracebackType
 
 import httpx
@@ -9,6 +13,8 @@ from patchwork import __version__
 from patchwork.config import ScanLimits
 from patchwork.safety.errors import (
     RedirectPolicyError,
+    RepeatedConnectionError,
+    RepeatedThrottleError,
     ResponseTooLargeError,
     UnsupportedMethodError,
 )
@@ -18,7 +24,11 @@ from patchwork.safety.transport import PinnedTargetTransport
 
 USER_AGENT = f"Patchwork/{__version__} (+https://github.com/Deniz09OK/Patchwork)"
 MAX_REDIRECTS = 5
+MAX_ATTEMPTS = 3
+INITIAL_BACKOFF_SECONDS = 1.0
+MAX_BACKOFF_SECONDS = 10.0
 REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
+THROTTLE_STATUSES = frozenset({429, 503})
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,6 +40,35 @@ class TargetResponse:
     history: tuple["TargetResponse", ...] = ()
 
 
+def _retry_after_seconds(value: str) -> float | None:
+    try:
+        return float(max(0, int(value)))
+    except ValueError:
+        pass
+
+    try:
+        retry_at = parsedate_to_datetime(value)
+    except (TypeError, ValueError):
+        return None
+    if retry_at.tzinfo is None:
+        retry_at = retry_at.replace(tzinfo=UTC.utc)
+    return max(0.0, (retry_at - datetime.now(UTC.utc)).total_seconds())
+
+
+def _backoff_delay(attempt: int, response: TargetResponse | None = None) -> float:
+    delay: float = min(MAX_BACKOFF_SECONDS, INITIAL_BACKOFF_SECONDS * 2 ** (attempt - 1))
+    if response is None:
+        return delay
+
+    retry_after_value = response.headers.get("retry-after")
+    if retry_after_value is None:
+        return delay
+    retry_after = _retry_after_seconds(retry_after_value)
+    if retry_after is None:
+        return delay
+    return min(MAX_BACKOFF_SECONDS, max(delay, retry_after))
+
+
 class TargetClient:
     def __init__(
         self,
@@ -39,6 +78,8 @@ class TargetClient:
         verify: ssl.SSLContext | str | bool = True,
         resolver: HostResolver | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
+        clock: Callable[[], float] = time.monotonic,
+        sleeper: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
         self.limits = ScanLimits() if limits is None else limits
         policy = TargetPolicy(allow_private=allow_private, resolver=resolver)
@@ -50,6 +91,9 @@ class TargetClient:
         )
         self.rate_limiter = AsyncRateLimiter(self.limits.requests_per_second)
         self._semaphore = asyncio.Semaphore(self.limits.max_concurrent_requests)
+        self._sleeper = sleeper
+        self._clock = clock
+        self._scan_deadline = self._clock() + self.limits.scan_duration_seconds
         self._client = httpx.AsyncClient(
             transport=self.transport,
             trust_env=False,
@@ -93,9 +137,33 @@ class TargetClient:
         current_url = self.transport.policy.validate_url(url)
         history: list[TargetResponse] = []
         redirect_count = 0
-        async with asyncio.timeout(self.limits.scan_duration_seconds):
+        throttled_responses = 0
+        connection_errors = 0
+        async with asyncio.timeout(self._remaining_scan_time()):
             while True:
-                result = await self._send_once(method, current_url)
+                try:
+                    result = await self._send_once(method, current_url)
+                except (httpx.ConnectError, httpx.ConnectTimeout) as error:
+                    throttled_responses = 0
+                    connection_errors += 1
+                    if connection_errors >= MAX_ATTEMPTS:
+                        raise RepeatedConnectionError(
+                            "La cible reste injoignable après trois tentatives."
+                        ) from error
+                    await self._sleeper(_backoff_delay(connection_errors))
+                    continue
+
+                connection_errors = 0
+                if result.status_code in THROTTLE_STATUSES:
+                    throttled_responses += 1
+                    if throttled_responses >= MAX_ATTEMPTS:
+                        raise RepeatedThrottleError(
+                            "La cible a renvoyé trois réponses 429/503 consécutives."
+                        )
+                    await self._sleeper(_backoff_delay(throttled_responses, result))
+                    continue
+
+                throttled_responses = 0
                 result = TargetResponse(
                     status_code=result.status_code,
                     headers=result.headers,
@@ -116,6 +184,12 @@ class TargetClient:
                 history.append(result)
                 current_url = self.transport.policy.validate_redirect(current_url, location)
                 redirect_count += 1
+
+    def _remaining_scan_time(self) -> float:
+        remaining = self._scan_deadline - self._clock()
+        if remaining <= 0:
+            raise TimeoutError("La durée maximale du scan est dépassée.")
+        return remaining
 
     async def _send_once(self, method: str, url: httpx.URL) -> TargetResponse:
         await self.rate_limiter.acquire()

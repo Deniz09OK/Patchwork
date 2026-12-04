@@ -65,6 +65,8 @@ post-MVP, mais seulement après un document de conception dédié et une mise à
 
 Règles de comportement :
 
+- **Durée globale du scan.** Toutes les requêtes, redirections et temporisations d'une même instance `TargetClient`
+  partagent la même échéance, au lieu de recevoir chacune une nouvelle durée maximale.
 - **Même origine uniquement.** Le crawler ne suit jamais de lien vers un autre hôte. Une redirection vers un autre
   hôte arrête le scan de cette branche et est signalée.
 - **`robots.txt` est respecté** par le crawler. Les sondes active-safe ne sont pas du crawl, mais sont limitées à
@@ -78,8 +80,9 @@ Règles de comportement :
   validation du certificat TLS. Les redirections ne sont pas suivies automatiquement : chaque redirection est revalidée
   et doit conserver la même origine. Scanner une cible de test locale (ex. Juice Shop dans Docker) nécessite le flag
   explicite `--allow-private`.
-- **Backoff** : sur HTTP 429 ou 503, le scanner ralentit, puis s'arrête après des échecs répétés. Il ne réessaie
-  pas de façon agressive.
+- **Backoff** : sur HTTP 429 ou 503, ainsi que sur les erreurs de connexion, le scanner applique une temporisation
+  exponentielle bornée à 10 secondes et respecte l'en-tête `Retry-After` lorsqu'il est valide. Après trois échecs
+  consécutifs, il s'arrête au lieu de réessayer de façon agressive.
 - **Pas de conservation du contenu de la cible** au-delà de ce que le rapport nécessite (voir [`ai.md`](ai.md) pour
   ce qui peut quitter la machine).
 

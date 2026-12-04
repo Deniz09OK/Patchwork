@@ -41,6 +41,9 @@ packages = ["src/patchwork"]
 testpaths = ["tests"]
 pythonpath = ["."]
 asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "integration: tests against local HTTP/TLS services or lab targets",
+]
 addopts = "--strict-markers --cov=patchwork --cov-report=term-missing --cov-fail-under=85"
 
 [tool.coverage.run]

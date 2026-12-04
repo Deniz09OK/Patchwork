@@ -1,4 +1,6 @@
-from collections.abc import AsyncIterator
+import asyncio
+import time
+from collections.abc import AsyncIterator, Awaitable, Callable
 
 import httpx
 import pytest
@@ -9,6 +11,8 @@ from patchwork.safety.errors import (
     InvalidTargetError,
     NonPublicAddressError,
     RedirectPolicyError,
+    RepeatedConnectionError,
+    RepeatedThrottleError,
     ResponseTooLargeError,
     UnsupportedMethodError,
 )
@@ -24,12 +28,16 @@ def client_with(
     *responses: tuple[str, ...],
     allow_private: bool = False,
     max_response_bytes: int = 1024,
+    clock: Callable[[], float] = time.monotonic,
+    sleeper: Callable[[float], Awaitable[None]] = asyncio.sleep,
 ) -> TargetClient:
     return TargetClient(
         limits=ScanLimits(requests_per_second=10, max_response_bytes=max_response_bytes),
         allow_private=allow_private,
         resolver=FakeResolver(*responses),
         transport=transport,
+        clock=clock,
+        sleeper=sleeper,
     )
 
 
@@ -278,3 +286,121 @@ async def test_transport_uses_the_real_transport_by_default() -> None:
 
     assert isinstance(transport.transport, httpx.AsyncHTTPTransport)
     await transport.aclose()
+
+
+@pytest.mark.asyncio
+async def test_throttled_responses_are_retried_with_exponential_backoff() -> None:
+    statuses = iter([503, 429, 200])
+    transport = RecordingTransport(lambda request: httpx.Response(next(statuses)))
+    delays: list[float] = []
+
+    async def sleep(delay: float) -> None:
+        delays.append(delay)
+
+    async with client_with(transport, (PUBLIC_IP,), sleeper=sleep) as client:
+        response = await client.get("https://example.com")
+
+    assert response.status_code == 200
+    assert delays == [1.0, 2.0]
+    assert len(transport.requests) == 3
+
+
+@pytest.mark.asyncio
+async def test_repeated_throttled_responses_stop_the_request() -> None:
+    transport = RecordingTransport(lambda request: httpx.Response(503))
+    delays: list[float] = []
+
+    async def sleep(delay: float) -> None:
+        delays.append(delay)
+
+    async with client_with(transport, (PUBLIC_IP,), sleeper=sleep) as client:
+        with pytest.raises(RepeatedThrottleError, match="trois réponses"):
+            await client.get("https://example.com")
+
+    assert delays == [1.0, 2.0]
+    assert len(transport.requests) == 3
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("retry_after", "expected_delay"),
+    [
+        ("60", 10.0),
+        ("invalid", 1.0),
+        ("Thu, 01 Jan 1970 00:00:00 GMT", 1.0),
+        ("Thu, 01 Jan 1970 00:00:00 -0000", 1.0),
+    ],
+)
+async def test_retry_after_is_parsed_and_bounded(retry_after: str, expected_delay: float) -> None:
+    statuses = iter([429, 200])
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        status = next(statuses)
+        headers = {"Retry-After": retry_after} if status == 429 else None
+        return httpx.Response(status, headers=headers)
+
+    transport = RecordingTransport(handler)
+    delays: list[float] = []
+
+    async def sleep(delay: float) -> None:
+        delays.append(delay)
+
+    async with client_with(transport, (PUBLIC_IP,), sleeper=sleep) as client:
+        response = await client.get("https://example.com")
+
+    assert response.status_code == 200
+    assert delays == [expected_delay]
+
+
+@pytest.mark.asyncio
+async def test_connection_errors_are_retried_before_a_success() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if len(transport.requests) < 3:
+            raise httpx.ConnectError("offline")
+        return httpx.Response(200)
+
+    transport = RecordingTransport(handler)
+    delays: list[float] = []
+
+    async def sleep(delay: float) -> None:
+        delays.append(delay)
+
+    async with client_with(transport, (PUBLIC_IP,), sleeper=sleep) as client:
+        response = await client.get("https://example.com")
+
+    assert response.status_code == 200
+    assert delays == [1.0, 2.0]
+    assert len(transport.requests) == 3
+
+
+@pytest.mark.asyncio
+async def test_repeated_connection_errors_stop_the_request() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectTimeout("offline")
+
+    transport = RecordingTransport(handler)
+    delays: list[float] = []
+
+    async def sleep(delay: float) -> None:
+        delays.append(delay)
+
+    async with client_with(transport, (PUBLIC_IP,), sleeper=sleep) as client:
+        with pytest.raises(RepeatedConnectionError, match="trois tentatives"):
+            await client.get("https://example.com")
+
+    assert delays == [1.0, 2.0]
+    assert len(transport.requests) == 3
+
+
+@pytest.mark.asyncio
+async def test_scan_deadline_is_shared_across_requests() -> None:
+    now = [0.0]
+    transport = RecordingTransport(lambda request: httpx.Response(200))
+
+    async with client_with(transport, (PUBLIC_IP,), clock=lambda: now[0]) as client:
+        await client.get("https://example.com")
+        now[0] = 301.0
+        with pytest.raises(TimeoutError, match="durée maximale du scan"):
+            await client.get("https://example.com")
+
+    assert len(transport.requests) == 1
