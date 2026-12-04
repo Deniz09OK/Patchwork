@@ -1,0 +1,93 @@
+# Stratégie de test
+
+Patchwork est un outil de sécurité : un résultat faux est pire que l'absence de résultat, et un outil qui se comporte
+mal sur un site réel est pire encore. Les tests font donc partie de la sécurité du projet, pas d'un après-coup.
+
+## 1. Objectifs
+
+1. **Justesse** : les versions détectées, les correspondances CVE et les remédiations sont correctes.
+2. **Sécurité** : les garde-fous empêchent réellement le trafic interdit.
+3. **Stabilité** : les rapports sont reproductibles ; les refactorisations ne changent pas les résultats en silence.
+4. **Aucune dépendance externe en CI** : la suite de tests par défaut ne nécessite ni accès internet ni cible réelle.
+
+## 2. Niveaux de test
+
+| Niveau | Portée | Réseau | Exécution |
+|---|---|---|---|
+| Unitaire | Une fonction/classe (comparaison de versions, parsing CPE, parsing d'en-têtes, chargeur de base) | aucun | à chaque commit |
+| Composant | Une étape avec des fixtures (moteur de détection sur des réponses sauvegardées ; corrélation sur du JSON NVD sauvegardé) | simulé (`respx`) | à chaque commit |
+| Sécurité | Le module `safety` face à des entrées hostiles | simulé / local | à chaque commit |
+| Rapport de référence (golden) | Pipeline complet sur fixtures -> comparaison du rapport à un fichier attendu | simulé | à chaque commit |
+| Intégration | Scan réel d'une cible de labo Docker locale | localhost uniquement | CI sur les PR touchant au scan, plus nocturne |
+| Validation de la base | Chaque YAML de `knowledge/` et `fingerprints/` est valide et respecte son schéma | aucun | à chaque commit |
+
+## 3. Cibles de test légales
+
+Seules celles-ci sont utilisées pour les tests d'intégration :
+
+- **OWASP Juice Shop**, **DVWA**, **WebGoat** : applications volontairement vulnérables, lancées en local dans Docker.
+- **Images volontairement obsolètes** de composants courants (vieux nginx, Apache, WordPress, jQuery) dans un
+  `docker-compose.test.yml`, liées à `127.0.0.1` uniquement.
+- Machines HTB / CTF seulement si les règles de la plateforme l'autorisent, et jamais dans des tests automatisés.
+
+Ne jamais tester sur des sites de production tiers, y compris les sites « connus ». Les tests d'intégration
+nécessitent `--allow-private` et tournent contre `127.0.0.1` ; la CI utilise des conteneurs de service GitHub Actions.
+
+## 4. Fixtures
+
+- `tests/fixtures/http/` : réponses HTTP sauvegardées (en-têtes + corps) pour chaque règle de détection, y compris des
+  échantillons négatifs (chaînes ressemblantes qui ne doivent **pas** correspondre).
+- `tests/fixtures/nvd/` : réponses réelles de l'API NVD réduites pour quelques CVE, plus des cas limites écrits à la
+  main (plages de versions, données CPE manquantes).
+- `tests/fixtures/kev.json`, `epss.csv` : petits échantillons.
+- Les fixtures ne contiennent **aucun** contenu réel de site tiers ni secret ; utiliser des cibles de labo ou des
+  données synthétiques.
+
+## 5. Tests de sécurité (doivent toujours passer)
+
+- Les requêtes vers `127.0.0.1`, `10.x`, `192.168.x`, `169.254.169.254`, le loopback IPv6 sont refusées sans
+  `--allow-private`.
+- Un nom d'hôte qui se résout vers une IP privée est refusé, y compris pour une IPv4 encapsulée dans IPv6.
+- Un DNS qui change de réponse entre la validation et la connexion ne peut pas contourner le contrôle : la connexion
+  reste liée à l'adresse validée et le certificat TLS est vérifié pour le nom d'hôte initial.
+- Une redirection d'un hôte public vers une IP privée ou un autre hôte est refusée.
+- Le limiteur de débit ne dépasse jamais le nombre de requêtes/seconde configuré (mesuré avec une horloge simulée).
+- Les plafonds stricts ne peuvent pas être relevés par la configuration ou la CLI.
+- Les méthodes autres que `GET` et `HEAD` lèvent une erreur.
+- Aucun scan ne démarre sans `--i-am-authorized` ; le mode actif échoue sans vérification valide.
+- Les valeurs ressemblant à des secrets sont masquées dans les rapports et les logs.
+
+## 6. Justesse de la détection et des CVE
+
+- Chaque règle de détection est livrée avec au moins une fixture positive et une négative.
+- La logique de plages de versions est testée avec une table de cas (bornes inclusives/exclusives, pré-versions,
+  formats de version inhabituels).
+- Un petit **jeu de référence** de correspondances connues (composant, version) -> liste de CVE attendue est conservé
+  dans `tests/fixtures/benchmark.yaml`, et le matcher doit le reproduire exactement. Les modifications de ce fichier
+  nécessitent une relecture.
+- Revue des faux positifs : quand un rapport de bug montre une mauvaise correspondance, une fixture de non-régression
+  est ajoutée avant le correctif.
+
+## 7. Outils et seuils
+
+- `pytest` (+ `pytest-asyncio`, `respx`), `coverage`.
+- Objectif de couverture : **85 %** global, **100 %** des lignes de `safety/`.
+- `ruff check` et `ruff format --check`, `mypy --strict src/`.
+- `pre-commit` lance le lint et les tests rapides en local ; la CI lance l'ensemble sous Linux et Windows.
+- Une PR ne peut pas être fusionnée si un contrôle échoue.
+
+```
+uv run pytest                      # unitaire + composant + sécurité + golden
+uv run pytest -m integration       # nécessite les cibles de labo Docker
+uv run ruff check . && uv run ruff format --check .
+uv run mypy src
+```
+
+## 8. Vérifications manuelles avant une version
+
+- Scanner chaque cible de labo et lire le rapport comme le ferait un utilisateur : les correctifs sont-ils
+  applicables ?
+- Vérifier le rapport contre la page web NVD pour trois CVE au hasard.
+- Confirmer que `--help`, l'avertissement légal et les messages d'erreur sont clairs.
+- Passer en revue la liste des dépendances et la sortie de `pip-audit` (Patchwork ne doit pas embarquer de
+  dépendances vulnérables connues).

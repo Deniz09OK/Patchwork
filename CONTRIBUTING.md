@@ -1,0 +1,115 @@
+# Contribuer à Patchwork
+
+Merci de votre aide. Patchwork est un outil de sécurité : les règles sur la sécurité, la justesse et la clarté sont
+strictes, volontairement. Lisez [`docs/scope.md`](docs/scope.md) et
+[`docs/ethics-and-legal.md`](docs/ethics-and-legal.md) avant de proposer des changements sur ce que fait l'outil.
+
+## Langues
+
+| Où | Langue |
+|---|---|
+| Code, identifiants, docstrings, noms de fichiers | Anglais |
+| Documentation (`README.md`, `docs/`, `CONTRIBUTING.md`, `SECURITY.md`) | Français |
+| **Messages de commit** | **Français** |
+| **Titres et descriptions de PR** | **Français** |
+| Issues | Français ou anglais |
+
+## Workflow
+
+1. Ne jamais commiter directement sur `main`. Créer une branche depuis un `main` à jour.
+2. Une branche = un sujet. Un commit = un changement logique.
+3. Ouvrir une pull request, remplir le template, attendre une CI verte.
+4. Fusion en **squash** : le titre de la PR devient le commit sur `main`, il doit donc suivre le format de commit
+   ci-dessous.
+5. Supprimer la branche après la fusion.
+
+### Noms de branches
+
+`<type>/<description-courte>` : minuscules, tirets, sans accents, moins de 50 caractères. Le type correspond à celui
+des commits.
+
+```
+docs/cadrage
+feat/safety-rate-limiter
+fix/cpe-version-range
+test/ssrf-redirect-cases
+```
+
+### Messages de commit
+
+Conventional Commits, en français :
+
+```
+<type>(<scope>): <description>
+
+<corps optionnel : le pourquoi, pas le comment>
+```
+
+- **Types** : `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`.
+- **Scopes** (un nom, en minuscules) : `safety`, `recon`, `fingerprint`, `checks`, `cve`, `remediation`, `ai`,
+  `report`, `cli`, `kb`, `deps`, `docs`, `ci`. Omettre le scope si le changement est vraiment transverse.
+- **Description** : 72 caractères maximum, minuscule initiale, verbe à l'infinitif ou à l'impératif cohérent avec
+  l'historique (`ajoute`, `corrige`, `supprime`), pas de point final.
+- **Corps** : seulement s'il apporte la raison du changement ; retour à la ligne à 100 caractères.
+- **Changement cassant** : `!` après le type/scope et un pied `BREAKING CHANGE:`.
+- **Issues** : dans le pied, jamais dans le titre : `Closes #12` ou `Refs #12`.
+- **Aucun** trailer `Co-Authored-By` et aucune mention d'outil d'IA dans les messages de commit ou les descriptions
+  de PR.
+
+Exemples :
+
+```
+docs(architecture): ajoute le schéma du pipeline
+feat(safety): bloque les adresses privées après résolution DNS
+fix(cve): corrige la comparaison des bornes de version exclusives
+test(safety): couvre les redirections vers une IP interne
+feat(kb): ajoute la remédiation pour l'en-tête CSP manquant
+```
+
+### Pull requests
+
+- Titre : même format qu'un commit (il devient le commit de squash).
+- Description en français, selon `.github/pull_request_template.md` : Contexte, Changements, Tests, Notes.
+- Garder les PR petites et relisables. Si une PR mélange `feat`, `refactor` et `docs`, la découper.
+- Lier l'issue avec `Closes #n` quand il y en a une.
+
+## Environnement de développement
+
+Prérequis : Python 3.12+, [`uv`](https://docs.astral.sh/uv/), Git, Docker (tests d'intégration uniquement).
+
+```
+uv sync
+uv run pre-commit install
+uv run pytest
+```
+
+(Les commandes exactes seront finalisées avec le squelette du projet au jalon M1.)
+
+## Niveau de qualité
+
+Une PR est fusionnable quand :
+
+- `ruff check`, `ruff format --check`, `mypy --strict src/` et `pytest` passent.
+- Tout nouveau comportement a des tests ; tout correctif de bug a un test de non-régression.
+- Les changements dans `safety/` gardent 100 % de couverture de lignes et incluent un test pour le nouveau garde-fou
+  ou la faiblesse corrigée.
+- Les changements de la base de connaissances (`knowledge/`, `fingerprints/`) incluent des références et une date
+  `last_reviewed` et passent la validation du schéma.
+- La documentation est mise à jour quand le comportement, le périmètre ou les limites changent.
+
+## Ajouter une remédiation ou une signature de détection
+
+Ce sont les contributions les plus simples et les plus utiles. Copiez un fichier YAML existant, remplissez chaque
+champ, citez des références faisant autorité (avis des éditeurs, NVD, MDN, OWASP) et ajoutez des fixtures. Ne collez
+jamais un texte que vous ne pouvez pas vérifier ; une remédiation inconnue vaut mieux qu'une remédiation fausse.
+
+## Sécurité
+
+N'ouvrez pas d'issue publique pour des vulnérabilités de Patchwork lui-même. Voir [`SECURITY.md`](SECURITY.md).
+N'incluez jamais de secrets, de vrais résultats de scan de systèmes tiers ou de données clients dans les issues, PR
+ou fixtures.
+
+## Code de conduite
+
+Soyez respectueux et constructif. Le harcèlement et les abus ne sont pas tolérés. Le mainteneur peut supprimer des
+contenus et exclure des contributeurs qui ne respectent pas cette règle.

@@ -1,0 +1,209 @@
+# Architecture
+
+## 1. Vue d'ensemble
+
+Patchwork est un pipeline de petites étapes indépendantes. Chaque étape reçoit des données typées et en produit en
+sortie, ce qui rend les étapes testables isolément et remplaçables.
+
+```
+            +---------+    +-------------+    +-------------+    +--------------+    +----------+
+   URL  --> | safety  | -> |    recon    | -> | fingerprint | -> |  correlate   | -> | remediate| --> rapport
+  cible     | (garde) |    | HTTP/TLS/   |    | techs +     |    | CPE -> CVE   |    | base de  |    md/html/json
+            +---------+    | cookies/crawl|   | versions    |    | KEV, EPSS    |    | connaiss.|
+                           +-------------+    +-------------+    +--------------+    | (+ IA ?) |
+                                  |                                                  +----------+
+                                  +--> checks (en-têtes, cookies, TLS, exposition) ------^
+```
+
+- **safety** contrôle tout le trafic destiné à la cible : flags d'autorisation, validation des IP, limitation de débit.
+  Aucun autre module ne contacte directement la cible (voir [`ethics-and-legal.md`](ethics-and-legal.md)).
+- **recon** collecte les observations brutes (réponses, en-têtes, certificats, crawl borné).
+- **fingerprint** transforme les observations en `Component(name, version, evidence, confidence)`.
+- **checks** transforme les observations en résultats de configuration (sans CVE).
+- **correlate** associe les composants aux CVE et les enrichit (CVSS, KEV, EPSS).
+- **remediate** rattache un correctif de la base de connaissances à chaque résultat ; la couche IA optionnelle peut
+  adapter la formulation.
+- **report** produit les résultats en Markdown, HTML et JSON.
+
+## 2. Stack technique
+
+| Besoin | Choix | Pourquoi |
+|---|---|---|
+| Langage | Python 3.12+ | Itération rapide ; écosystème riche ; accessible aux contributeurs |
+| Paquets / environnement | `uv` + `pyproject.toml` | Un seul outil rapide pour les dépendances, le venv et le lockfile |
+| CLI | `typer` | CLI typée et auto-documentée |
+| HTTP | `httpx` (async) | Timeouts, HTTP/2, facile à simuler |
+| Modèles / validation | `pydantic` v2 | Résultats typés, validation du schéma de la base |
+| Parsing HTML | `beautifulsoup4` + `lxml` | Parsing robuste pour la détection |
+| Gestion des versions | `packaging` (+ logique de plages maison) | Comparaison de versions pour les plages de CVE |
+| Templates | `jinja2` | Rapports HTML/Markdown |
+| Cache | SQLite (`sqlite3` de la bibliothèque standard) | Cache local sans dépendance pour NVD/KEV/EPSS |
+| Tests | `pytest`, `pytest-asyncio`, `respx` | Simulation HTTP sans réseau |
+| Lint / format | `ruff` | Un seul outil |
+| Types | `mypy --strict` sur `src/` | Attraper tôt les erreurs d'interface |
+| Hooks | `pre-commit` | Mêmes contrôles en local et en CI |
+| CI | GitHub Actions | Lint, types, tests sous Linux + Windows |
+
+Tout ce qui précède est gratuit et open source. Les versions exactes sont figées dans `uv.lock` ; les choix de
+dépendances doivent être revérifiés avec la documentation à jour lors de la construction du squelette (M1).
+
+## 3. Arborescence du dépôt
+
+```
+Patchwork/
+├── README.md
+├── LICENSE
+├── CONTRIBUTING.md
+├── SECURITY.md
+├── pyproject.toml
+├── uv.lock
+├── .pre-commit-config.yaml
+├── .github/
+│   ├── workflows/ci.yml
+│   └── pull_request_template.md
+├── docs/                      # documents de conception (ce dossier)
+├── src/patchwork/
+│   ├── __init__.py
+│   ├── cli.py                 # point d'entrée typer
+│   ├── config.py              # réglages, valeurs par défaut, plafonds stricts
+│   ├── models.py              # Component, Finding, Evidence, Report (pydantic)
+│   ├── safety/                # autorisation, validation IP, limiteur de débit, passerelle HTTP
+│   ├── recon/                 # collecte HTTP/TLS, crawler
+│   ├── fingerprint/           # règles de détection des technologies + moteur
+│   ├── checks/                # contrôles en-têtes, cookies, TLS, exposition (un fichier par contrôle)
+│   ├── cve/                   # clients NVD / KEV / EPSS, cache, correspondance CPE
+│   ├── remediation/           # chargeur de la base, matcher, adaptateur IA optionnel
+│   ├── ai/                    # abstraction des fournisseurs (none, ollama, clé personnelle)
+│   └── report/                # moteurs de rendu + templates
+├── knowledge/                 # base de remédiation (YAML), relue via des PR
+│   ├── cwe/
+│   ├── config/
+│   └── components/
+├── fingerprints/              # signatures de technologies (YAML)
+└── tests/
+    ├── unit/
+    ├── integration/
+    └── fixtures/              # réponses NVD enregistrées, exemples de réponses HTTP
+```
+
+Règles de base : une responsabilité par module ; les étapes communiquent uniquement par les types de `models.py` ;
+tout le trafic destiné à la cible passe par `safety/`.
+
+Les clients de `cve/` contactent uniquement les origines HTTPS fixes et déclarées de NVD, CISA KEV et FIRST EPSS. Les
+fournisseurs de `ai/` sont désactivés par défaut et limités au fournisseur choisi ; Ollama est limité à loopback. Une
+URL découverte dans une réponse de la cible ne peut jamais devenir l'origine d'une requête externe.
+
+## 4. Modèles de données principaux (esquisse)
+
+```python
+class Confidence(StrEnum): CONFIRMED; PROBABLE; POSSIBLE
+class Severity(StrEnum): INFO; LOW; MEDIUM; HIGH; CRITICAL
+
+class Component:
+    name: str                 # "nginx"
+    version: str | None       # "1.18.0"
+    cpe: str | None           # "cpe:2.3:a:f5:nginx:1.18.0:*:*:*:*:*:*:*"
+    evidence: list[Evidence]  # où on l'a vu (en-tête, fichier, regex)
+    confidence: Confidence
+
+class Finding:
+    id: str                   # "CVE-2021-23017" ou "HDR-CSP-MISSING"
+    kind: Literal["cve", "config"]
+    title: str
+    severity: Severity
+    priority: int               # priorité calculée à partir de KEV, EPSS et CVSS
+    cvss: float | None
+    kev: bool                 # exploitée activement
+    epss: float | None        # 0..1
+    component: Component | None
+    evidence: list[Evidence]
+    confidence: Confidence
+    remediation: Remediation | None
+
+class Remediation:
+    summary: str
+    steps: list[str]
+    snippets: list[Snippet]   # ex. configuration nginx / apache / express
+    fixed_in: str | None      # "nginx >= 1.20.1"
+    references: list[str]
+    source: Literal["kb", "kb+ai"]
+```
+
+## 5. Base de connaissances de remédiation
+
+La base est le cœur du projet. C'est de la **donnée, pas du code** : des fichiers YAML validés par un schéma pydantic
+en CI. Les identifiants et clés restent en anglais ; le texte destiné à l'utilisateur est rédigé en français dans le
+dépôt, et pourra être traduit plus tard.
+
+```yaml
+# knowledge/config/hdr-csp-missing.yaml
+id: HDR-CSP-MISSING
+title: L'en-tête Content-Security-Policy est absent
+severity: medium
+cwe: [CWE-693]
+owasp: A05:2021
+summary: >
+  Aucun en-tête Content-Security-Policy n'a été renvoyé : le navigateur n'a donc aucune politique limitant
+  l'origine des scripts et des autres ressources chargées.
+steps:
+  - Commencer par une politique en mode report-only pour voir ce qui serait bloqué.
+  - Appliquer une politique restrictive une fois les violations corrigées.
+snippets:
+  - platform: nginx
+    code: |
+      add_header Content-Security-Policy "default-src 'self'" always;
+  - platform: apache
+    code: |
+      Header always set Content-Security-Policy "default-src 'self'"
+references:
+  - https://developer.mozilla.org/docs/Web/HTTP/CSP
+last_reviewed: 2026-12-01
+```
+
+Ordre de recherche pour un résultat : identifiant exact (`CVE-...`, `HDR-...`) -> règle de composant (nom + plage de
+versions -> « passer à X ») -> conseil générique au niveau CWE -> « pas encore de remédiation validée » (explicite,
+jamais inventée).
+
+Chaque entrée exige `references` et `last_reviewed`. Un job de CI signale les entrées plus anciennes qu'un seuil.
+
+## 6. Corrélation CVE
+
+1. Normaliser le nom du composant en une paire vendeur/produit CPE (table de correspondance dans `fingerprints/`).
+2. Interroger le cache local ; rafraîchir depuis NVD s'il est périmé (respecter les limites de débit, utiliser la clé
+   API si fournie).
+3. Évaluer les plages d'applicabilité CPE (`versionStartIncluding`, `versionEndExcluding`, etc.) par rapport à la
+   version détectée.
+4. Attribuer la confiance : `probable` quand la version vient d'une source fiable et tombe dans la plage ; `possible`
+   sinon.
+5. Enrichir avec KEV et EPSS et calculer une **priorité** : KEV d'abord, puis EPSS, puis CVSS.
+
+`severity` représente la gravité technique et `priority` l'ordre de traitement recommandé. La priorité est calculée par
+Patchwork, jamais saisie dans la base YAML ; sa formule et ses cas limites sont fixés et testés au jalon M3.
+
+Limite connue : les correctifs rétroportés (paquets de distribution) font que la correspondance par version produit
+des faux positifs. Le rapport l'indique pour les composants concernés au lieu de le cacher.
+
+## 7. Gestion des erreurs et journalisation
+
+- Les erreurs réseau sont des résultats sur le scan, pas des plantages : le rapport liste ce qui n'a pas pu être
+  vérifié.
+- Journalisation structurée (`logging`), sans secrets ni corps de réponse. `--verbose` augmente le détail mais ne fuit
+  jamais les clés.
+- Codes de sortie : `0` scan terminé, aucun résultat au-dessus du seuil ; `1` résultats au-dessus du seuil
+  `--fail-on` ; `2` erreur d'usage ou d'autorisation ; `3` erreur d'exécution. Patchwork est ainsi utilisable dans des
+  pipelines CI.
+
+## 8. Extensibilité (post-MVP)
+
+Les contrôles sont de petites classes enregistrées via un point d'entrée, ce qui permet d'en ajouter sans toucher au
+cœur. Les plugins passent toujours par `safety/` ; ils ne peuvent pas ouvrir leurs propres connexions.
+
+## 9. Journal des décisions
+
+| Date | Décision | Raison |
+|---|---|---|
+| 2026-12-04 | Python 3.12+, licence MIT | MVP rapide, large base de contributeurs, licence simple |
+| 2026-12-04 | Pas d'entraînement de modèle ; base déterministe, IA optionnelle | La justesse des correctifs prime sur la fluidité ; budget de 0 euro |
+| 2026-12-04 | Passif par défaut, flag d'autorisation obligatoire | Sécurité légale et éthique |
+| 2026-12-04 | Documentation et commits en français, code en anglais | Choix de l'auteur |
+| 2026-12-04 | Ollama avec `qwen3.5:4b-q4_K_M` comme modèle local initial | Apache 2.0, aucun coût d'API, multilingue ; validation sur machine prévue en M6 |
