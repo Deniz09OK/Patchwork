@@ -11,6 +11,7 @@ import httpx
 
 from patchwork import __version__
 from patchwork.config import ScanLimits
+from patchwork.models import TLSMetadata
 from patchwork.safety.errors import (
     RedirectPolicyError,
     RepeatedConnectionError,
@@ -20,7 +21,7 @@ from patchwork.safety.errors import (
 )
 from patchwork.safety.policy import HostResolver, TargetPolicy
 from patchwork.safety.rate_limiter import AsyncRateLimiter
-from patchwork.safety.transport import PinnedTargetTransport
+from patchwork.safety.transport import PinnedTargetTransport, extract_tls_metadata
 
 USER_AGENT = f"Patchwork/{__version__} (+https://github.com/Deniz09OK/Patchwork)"
 MAX_REDIRECTS = 5
@@ -38,6 +39,7 @@ class TargetResponse:
     url: httpx.URL
     content: bytes
     history: tuple["TargetResponse", ...] = ()
+    tls: TLSMetadata | None = None
 
 
 def _retry_after_seconds(value: str) -> float | None:
@@ -170,6 +172,7 @@ class TargetClient:
                     url=result.url,
                     content=result.content,
                     history=tuple(history),
+                    tls=result.tls,
                 )
                 location = result.headers.get("location")
                 if (
@@ -203,6 +206,7 @@ class TargetClient:
                     headers=response.headers,
                     url=response.url,
                     content=content,
+                    tls=extract_tls_metadata(response),
                 )
             finally:
                 await response.aclose()

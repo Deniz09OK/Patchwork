@@ -1,6 +1,8 @@
 from typer.testing import CliRunner
 
 from patchwork.cli import app
+from patchwork.models import HttpObservation, ReconObservation
+from patchwork.safety.errors import InvalidTargetError
 
 runner = CliRunner()
 
@@ -30,11 +32,63 @@ def test_environment_variables_cannot_replace_the_authorization_flag() -> None:
     assert result.exit_code == 2
 
 
-def test_authorized_scan_stops_before_reconnaissance() -> None:
+def test_authorized_scan_reports_crawled_pages_and_components(monkeypatch) -> None:
+    calls = []
+
+    async def fake_collect(target, *, allow_private, max_pages, max_depth):
+        calls.append((target, allow_private, max_pages, max_depth))
+        return (
+            ReconObservation(
+                http=HttpObservation(
+                    url="http://lab.test/",
+                    status_code=200,
+                    headers=(("server", "nginx/1.18.0"),),
+                    content=b"",
+                    redirect_urls=(),
+                    tls=None,
+                ),
+                cookies=(),
+            ),
+        )
+
+    monkeypatch.setattr("patchwork.cli._collect", fake_collect)
     result = runner.invoke(
         app,
-        ["scan", "https://example.com", "--i-am-authorized"],
+        [
+            "scan",
+            "http://lab.test",
+            "--i-am-authorized",
+            "--allow-private",
+            "--max-pages",
+            "3",
+            "--max-depth",
+            "1",
+        ],
     )
 
+    assert result.exit_code == 0
+    assert calls == [("http://lab.test", True, 3, 1)]
+    assert "1 page(s) explorée(s)" in result.output
+    assert "nginx — 1.18.0 — confiance : probable" in result.output
+
+
+def test_scan_without_detected_component_says_so(monkeypatch) -> None:
+    async def fake_collect(*args, **kwargs):
+        return ()
+
+    monkeypatch.setattr("patchwork.cli._collect", fake_collect)
+    result = runner.invoke(app, ["scan", "https://example.com", "--i-am-authorized"])
+
+    assert result.exit_code == 0
+    assert "Aucune technologie détectée" in result.output
+
+
+def test_scan_reports_reconnaissance_errors(monkeypatch) -> None:
+    async def fail_collect(*args, **kwargs):
+        raise InvalidTargetError("URL invalide")
+
+    monkeypatch.setattr("patchwork.cli._collect", fail_collect)
+    result = runner.invoke(app, ["scan", "invalid", "--i-am-authorized"])
+
     assert result.exit_code == 3
-    assert "aucune requête réseau n'a été envoyée" in result.output
+    assert "Échec de la reconnaissance : URL invalide" in result.output
