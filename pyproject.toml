@@ -1,0 +1,65 @@
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "patchwork"
+version = "0.1.0"
+description = "Authorized web stack vulnerability assessment with actionable remediation"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+authors = [{ name = "Deniz Ok" }]
+dependencies = [
+    "httpx>=0.28,<1",
+    "pydantic>=2.12,<3",
+    "typer>=0.20,<1",
+]
+
+[project.scripts]
+patchwork = "patchwork.cli:app"
+
+[project.urls]
+Repository = "https://github.com/Deniz09OK/Patchwork"
+
+[dependency-groups]
+dev = [
+    "coverage>=7.13,<8",
+    "mypy>=1.19,<2",
+    "pre-commit>=4.5,<5",
+    "pytest>=9,<10",
+    "pytest-asyncio>=1.3,<2",
+    "pytest-cov>=7,<8",
+    "ruff>=0.17,<1",
+    "trustme>=1.2,<2",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/patchwork"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "integration: tests against local HTTP/TLS services or lab targets",
+]
+addopts = "--strict-markers --cov=patchwork --cov-report=term-missing --cov-fail-under=85"
+
+[tool.coverage.run]
+branch = true
+source = ["patchwork"]
+
+[tool.coverage.report]
+show_missing = true
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]

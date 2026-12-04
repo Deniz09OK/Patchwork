@@ -77,8 +77,8 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1` ; la CI utilise de
 - Une PR ne peut pas être fusionnée si un contrôle échoue.
 
 ```
-uv run pytest                      # unitaire + composant + sécurité + golden
-uv run pytest -m integration       # nécessite les cibles de labo Docker
+uv run pytest                      # unitaire + intégration locale + sécurité + golden
+uv run pytest -m integration       # cibles HTTP/TLS locales ou cibles de labo Docker
 uv run ruff check . && uv run ruff format --check .
 uv run mypy src
 ```
