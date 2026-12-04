@@ -83,6 +83,10 @@ l'exploitabilité et doit être confirmée sur une cible que vous êtes autoris�
    conteneur Docker isolé, exposé uniquement sur `127.0.0.1` et arrêté après le test. Docker sert aux cibles de
    laboratoire, pas à empaqueter la CLI, qui s'exécute nativement avec `uv`. Ne jamais utiliser une image de labo comme
    cible de production ni committer les résultats réels d'un scan.
+3. **Documentation continue et scope stable.** Chaque changement doit mettre à jour le README et les documents de
+   [`docs/`](docs/) qui décrivent son comportement, ses tests ou ses limites. La documentation reflète l'état réel du
+   code : ne pas annoncer une fonction absente ni élargir le périmètre au-delà du scope validé. Toute évolution du scope
+   exige d'abord une mise à jour explicite de [`docs/scope.md`](docs/scope.md) et une revue dédiée.
 
 Exemple de laboratoire local :
 
