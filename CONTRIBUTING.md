@@ -90,9 +90,8 @@ Prérequis : Python 3.12+, [`uv`](https://docs.astral.sh/uv/), Git, Docker (test
 uv sync
 uv run pre-commit install
 uv run pytest
+uv run coverage report --include="src/patchwork/safety/*" --fail-under=100
 ```
-
-(Les commandes exactes seront finalisées avec le squelette du projet au jalon M1.)
 
 ## Niveau de qualité
 

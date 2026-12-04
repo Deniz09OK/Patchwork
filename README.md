@@ -10,7 +10,8 @@ accompagnée d'une **remédiation concrète et validée**.
 La plupart des scanners s'arrêtent à « voici une liste de CVE ». L'objectif de Patchwork est l'étape suivante :
 *que dois-je changer, et où ?*
 
-> **Statut : pré-alpha, phase de documentation.** Pas encore de code. La conception est dans [`docs/`](docs/).
+> **Statut : pré-alpha, jalon M1 en cours.** Le squelette CLI et ses garde-fous initiaux sont disponibles ; la
+> reconnaissance réseau n'est pas encore implémentée. La conception est dans [`docs/`](docs/).
 
 ## Ce que l'outil fait (cible du MVP)
 
@@ -47,6 +48,21 @@ usage. Lisez [`docs/ethics-and-legal.md`](docs/ethics-and-legal.md).
 | [`docs/ai.md`](docs/ai.md) | Couche IA optionnelle et politique de confidentialité |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Workflow, conventions de commit et de PR |
 | [`SECURITY.md`](SECURITY.md) | Signaler une vulnérabilité de Patchwork lui-même |
+
+## Développement
+
+Prérequis : Python 3.12+ et [`uv`](https://docs.astral.sh/uv/).
+
+```
+uv sync
+uv run pre-commit install
+uv run pytest
+uv run ruff check .
+uv run mypy --strict src/
+```
+
+La commande `patchwork scan` exige déjà `--i-am-authorized`. Tant que la reconnaissance n'est pas implémentée, une
+commande autorisée s'arrête avec le code `3` et indique explicitement qu'aucune requête réseau n'a été envoyée.
 
 ## Licence
 

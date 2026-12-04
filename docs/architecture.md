@@ -96,35 +96,48 @@ URL découverte dans une réponse de la cible ne peut jamais devenir l'origine d
 ## 4. Modèles de données principaux (esquisse)
 
 ```python
-class Confidence(StrEnum): CONFIRMED; PROBABLE; POSSIBLE
-class Severity(StrEnum): INFO; LOW; MEDIUM; HIGH; CRITICAL
+class Confidence(StrEnum):
+    CONFIRMED
+    PROBABLE
+    POSSIBLE
+
+
+class Severity(StrEnum):
+    INFO
+    LOW
+    MEDIUM
+    HIGH
+    CRITICAL
+
 
 class Component:
-    name: str                 # "nginx"
-    version: str | None       # "1.18.0"
-    cpe: str | None           # "cpe:2.3:a:f5:nginx:1.18.0:*:*:*:*:*:*:*"
+    name: str  # "nginx"
+    version: str | None  # "1.18.0"
+    cpe: str | None  # "cpe:2.3:a:f5:nginx:1.18.0:*:*:*:*:*:*:*"
     evidence: list[Evidence]  # où on l'a vu (en-tête, fichier, regex)
     confidence: Confidence
 
+
 class Finding:
-    id: str                   # "CVE-2021-23017" ou "HDR-CSP-MISSING"
+    id: str  # "CVE-2021-23017" ou "HDR-CSP-MISSING"
     kind: Literal["cve", "config"]
     title: str
     severity: Severity
-    priority: int               # priorité calculée à partir de KEV, EPSS et CVSS
+    priority: int  # priorité calculée à partir de KEV, EPSS et CVSS
     cvss: float | None
-    kev: bool                 # exploitée activement
-    epss: float | None        # 0..1
+    kev: bool  # exploitée activement
+    epss: float | None  # 0..1
     component: Component | None
     evidence: list[Evidence]
     confidence: Confidence
     remediation: Remediation | None
 
+
 class Remediation:
     summary: str
     steps: list[str]
-    snippets: list[Snippet]   # ex. configuration nginx / apache / express
-    fixed_in: str | None      # "nginx >= 1.20.1"
+    snippets: list[Snippet]  # ex. configuration nginx / apache / express
+    fixed_in: str | None  # "nginx >= 1.20.1"
     references: list[str]
     source: Literal["kb", "kb+ai"]
 ```
