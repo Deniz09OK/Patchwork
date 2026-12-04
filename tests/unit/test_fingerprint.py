@@ -16,6 +16,7 @@ EXPECTED_VERSIONS = {
     "nginx": "1.18.0",
     "apache": "2.4.49",
     "php": "8.1.2",
+    "python": "3.10.12",
     "express": None,
     "wordpress": "6.4.2",
     "drupal": "10.1.2",
@@ -51,7 +52,8 @@ def test_positive_fixture_detects_the_expected_component(technology: str) -> Non
 
 @pytest.mark.parametrize("technology", EXPECTED_VERSIONS)
 def test_negative_fixture_does_not_detect_the_component(technology: str) -> None:
-    assert FingerprintEngine().detect([observation_for(technology, "negative")]) == ()
+    components = FingerprintEngine().detect([observation_for(technology, "negative")])
+    assert all(component.name != technology for component in components)
 
 
 def test_indirect_evidence_is_possible_and_does_not_duplicate_direct_detection() -> None:
@@ -106,3 +108,59 @@ def test_wordpress_asset_path_alone_is_only_possible() -> None:
 
 def test_empty_observations_return_no_components() -> None:
     assert FingerprintEngine().detect([]) == ()
+
+
+EXTENDED_FIXTURES = json.loads((FIXTURES / "extended-signatures.json").read_text(encoding="utf-8"))
+
+
+def extended_observation(fixture: dict, kind: str) -> ReconObservation:
+    sample = fixture[kind]
+    cookies = tuple(
+        CookieObservation(
+            name=name,
+            source_url="https://lab.test/",
+            domain=None,
+            path="/",
+            secure=True,
+            http_only=True,
+            same_site="lax",
+        )
+        for name in sample.get("cookies", [])
+    )
+    return ReconObservation(
+        http=HttpObservation(
+            url="https://lab.test/",
+            status_code=200,
+            headers=tuple(
+                (name.lower(), value) for name, value in sample.get("headers", {}).items()
+            ),
+            content=sample.get("content", "").encode(),
+            redirect_urls=(),
+            tls=None,
+        ),
+        cookies=cookies,
+    )
+
+
+@pytest.mark.parametrize("fixture", EXTENDED_FIXTURES, ids=lambda item: item["name"])
+def test_extended_positive_fixture(fixture: dict) -> None:
+    components = FingerprintEngine().detect([extended_observation(fixture, "positive")])
+    component = next(item for item in components if item.name == fixture["name"])
+
+    assert component.version == fixture["version"]
+    assert component.evidence
+
+
+@pytest.mark.parametrize("fixture", EXTENDED_FIXTURES, ids=lambda item: item["name"])
+def test_extended_negative_fixture(fixture: dict) -> None:
+    components = FingerprintEngine().detect([extended_observation(fixture, "negative")])
+
+    assert all(component.name != fixture["name"] for component in components)
+
+
+def test_exactly_one_hundred_technologies_have_positive_and_negative_fixtures() -> None:
+    names = set(EXPECTED_VERSIONS) | {fixture["name"] for fixture in EXTENDED_FIXTURES}
+
+    assert len(EXTENDED_FIXTURES) == 92
+    assert len(names) == 100
+    assert all({"positive", "negative"} <= fixture.keys() for fixture in EXTENDED_FIXTURES)

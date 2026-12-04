@@ -21,9 +21,11 @@ sortie, ce qui rend les étapes testables isolément et remplaçables.
   exclusivement `TargetClient` et la connexion GET existante pour produire les observations HTTP et TLS, sans requête
   supplémentaire. Les cookies sont limités à leurs noms et attributs de sécurité, sans conserver leurs valeurs.
   `BoundedCrawler` applique `robots.txt`, la même origine, la profondeur et le nombre maximal de pages configurés.
-- **fingerprint** transforme les observations en `Component(name, version, evidence, confidence)`. Le moteur initial
-  détecte nginx, Apache, PHP, Express, WordPress, Drupal et jQuery à partir d'en-têtes, de métadonnées HTML, de chemins
-  d'assets et de noms de cookies. Chaque règle possède des fixtures positives et négatives.
+- **fingerprint** transforme les observations en `Component(name, version, evidence, confidence)`. Le moteur couvre
+  100 technologies : serveurs/proxys, langages, frameworks back-end et JS, CMS, plugins WordPress, outils exposés et
+  composants d'infrastructure. Les preuves viennent d'en-têtes, de métadonnées HTML, de chemins d'assets et de noms de
+  cookies. Chaque technologie possède une fixture positive et négative. Seules les technologies avec une table CPE relue
+  participent à la corrélation CVE ; une signature seule ne suffit pas à inventer une correspondance NVD.
 - **checks** transforme les observations en résultats de configuration (sans CVE).
 - **correlate** associe les composants aux CVE et les enrichit (CVSS, KEV, EPSS).
 - **remediate** rattache un correctif de la base de connaissances à chaque résultat ; la couche IA optionnelle peut
@@ -195,8 +197,11 @@ Chaque entrée exige `references` et `last_reviewed`. Un job de CI signale les e
    sinon.
 5. Enrichir avec KEV et EPSS et calculer une **priorité** : KEV d'abord, puis EPSS, puis CVSS.
 
-`severity` représente la gravité technique et `priority` l'ordre de traitement recommandé. La priorité est calculée par
-Patchwork, jamais saisie dans la base YAML ; sa formule et ses cas limites sont fixés et testés au jalon M3.
+`severity` représente la gravité technique et `priority` l'ordre de traitement recommandé. La priorité vaut
+`10000` si la CVE est dans KEV, plus `EPSS × 1000` arrondi, plus `CVSS × 10` arrondi. Les résultats sont triés par
+priorité décroissante puis par identifiant. Une version inconnue, non standard ou hors de la table CPE ne produit pas de
+correspondance spéculative. Les réponses publiques sont conservées 24 h dans un cache SQLite ; la clé NVD facultative
+n'entre jamais dans la clé de cache.
 
 Limite connue : les correctifs rétroportés (paquets de distribution) font que la correspondance par version produit
 des faux positifs. Le rapport l'indique pour les composants concernés au lieu de le cacher.

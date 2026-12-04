@@ -26,7 +26,7 @@ mal sur un site réel est pire encore. Les tests font donc partie de la sécurit
 Seules celles-ci sont utilisées pour les tests d'intégration :
 
 - **OWASP Juice Shop**, **DVWA**, **WebGoat** : applications volontairement vulnérables, lancées en local dans Docker.
-- **Images volontairement obsolètes** de composants courants (vieux nginx, Apache, WordPress, jQuery) dans un
+- **Images volontairement obsolètes** de composants courants (vieux nginx, Apache, PHP, Python, WordPress, jQuery) dans un
   `docker-compose.test.yml`, liées à `127.0.0.1` uniquement.
 - Machines HTB / CTF seulement si les règles de la plateforme l'autorisent, et jamais dans des tests automatisés.
 
@@ -36,7 +36,8 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1` ; la CI utilise de
 ## 4. Fixtures
 
 - `tests/fixtures/http/` : réponses HTTP sauvegardées (en-têtes + corps) pour chaque règle de détection, y compris des
-  échantillons négatifs (chaînes ressemblantes qui ne doivent **pas** correspondre).
+  échantillons négatifs (chaînes ressemblantes qui ne doivent **pas** correspondre). Les 100 technologies couvertes ont
+  chacune un cas positif et négatif ; `extended-signatures.json` regroupe les signatures ajoutées après le noyau initial.
 - `tests/fixtures/nvd/` : réponses réelles de l'API NVD réduites pour quelques CVE, plus des cas limites écrits à la
   main (plages de versions, données CPE manquantes).
 - `tests/fixtures/kev.json`, `epss.csv` : petits échantillons.

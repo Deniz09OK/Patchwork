@@ -10,9 +10,9 @@ accompagnée d'une **remédiation concrète et validée**.
 La plupart des scanners s'arrêtent à « voici une liste de CVE ». L'objectif de Patchwork est l'étape suivante :
 *que dois-je changer, et où ?*
 
-> **Statut : pré-alpha, jalon M2 implémenté.** Le squelette CLI, la passerelle réseau sécurisée, la collecte
-> d'observations HTTP/TLS/cookies, un premier moteur de fingerprinting et le crawler borné sont disponibles. La
-> conception est dans [`docs/`](docs/).
+> **Statut : pré-alpha, jalon M3 implémenté.** Le squelette CLI, la passerelle réseau sécurisée, la collecte
+> d'observations HTTP/TLS/cookies, le fingerprinting initial, le crawler borné et la corrélation NVD/KEV/EPSS sont
+> disponibles. La conception est dans [`docs/`](docs/).
 
 ## Ce que l'outil fait (cible du MVP)
 
@@ -67,6 +67,29 @@ composants détectés avec leur version et niveau de confiance. Les cibles local
 
 ```
 patchwork scan http://127.0.0.1:8080 --i-am-authorized --allow-private --max-pages 25 --max-depth 2
+```
+
+L'option `--check-cve` ajoute la corrélation des versions reconnues avec NVD, CISA KEV et FIRST EPSS. Elle contacte
+uniquement ces services publics et utilise le cache local `~/.patchwork/cache.sqlite3`. Une clé NVD facultative peut
+être fournie avec la variable d'environnement `NVD_API_KEY`. Une correspondance reste **probable** : elle ne prouve pas
+l'exploitabilité et doit être confirmée sur une cible que vous êtes autorisé à tester.
+
+## Règles de livraison et de test
+
+1. **Promotion d'un jalon.** Quand un jalon M est terminé et que sa PR de travail est acceptée dans `develop`, ouvrir
+   immédiatement une PR de `develop` vers `main` pour publier ce jalon. Cette promotion utilise un **merge commit** ;
+   les PR de travail vers `develop` sont fusionnées en squash. Ne pas ajouter de changement directement sur `main`.
+2. **Docker pour les cibles de test.** Toute cible volontairement vulnérable ou obsolète doit être exécutée dans un
+   conteneur Docker isolé, exposé uniquement sur `127.0.0.1` et arrêté après le test. Docker sert aux cibles de
+   laboratoire, pas à empaqueter la CLI, qui s'exécute nativement avec `uv`. Ne jamais utiliser une image de labo comme
+   cible de production ni committer les résultats réels d'un scan.
+
+Exemple de laboratoire local :
+
+```powershell
+docker run --rm -d --name patchwork-nginx -p 127.0.0.1:8080:80 nginx:1.18.0
+uv run patchwork scan http://127.0.0.1:8080 --i-am-authorized --allow-private --check-cve
+docker stop patchwork-nginx
 ```
 
 ## Licence

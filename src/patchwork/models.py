@@ -9,6 +9,45 @@ class Confidence(StrEnum):
     POSSIBLE = "possible"
 
 
+class Severity(StrEnum):
+    INFO = "info"
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+    CRITICAL = "critical"
+
+
+@dataclass(frozen=True, slots=True)
+class CPEMatch:
+    criteria: str
+    vulnerable: bool
+    version_start_including: str | None = None
+    version_start_excluding: str | None = None
+    version_end_including: str | None = None
+    version_end_excluding: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class CVE:
+    id: str
+    description: str
+    cvss: float | None
+    matches: tuple[CPEMatch, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class CVEFinding:
+    cve_id: str
+    description: str
+    component: "Component"
+    severity: Severity
+    priority: int
+    cvss: float | None
+    kev: bool
+    epss: float | None
+    confidence: Confidence
+
+
 @dataclass(frozen=True, slots=True)
 class Evidence:
     url: str

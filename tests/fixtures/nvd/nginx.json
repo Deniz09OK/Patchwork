@@ -1,0 +1,32 @@
+{
+  "vulnerabilities": [
+    {
+      "cve": {
+        "id": "CVE-2026-0001",
+        "descriptions": [{"lang": "en", "value": "Synthetic nginx test vulnerability"}],
+        "metrics": {
+          "cvssMetricV31": [{"cvssData": {"baseScore": 9.8}}]
+        },
+        "configurations": [
+          {
+            "nodes": [
+              {
+                "cpeMatch": [
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:f5:nginx:*:*:*:*:*:*:*:*",
+                    "versionEndExcluding": "1.18.1"
+                  },
+                  {
+                    "vulnerable": false,
+                    "criteria": "cpe:2.3:a:f5:nginx:1.18.0:*:*:*:*:*:*:*"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,5 +1,7 @@
 import asyncio
+import os
 from enum import IntEnum
+from pathlib import Path
 from typing import Annotated
 
 import httpx
@@ -7,8 +9,12 @@ import typer
 
 from patchwork import __version__
 from patchwork.config import ScanLimits
+from patchwork.cve.cache import SQLiteCache
+from patchwork.cve.enrichment import EPSSClient, KEVClient
+from patchwork.cve.nvd import NVDClient
+from patchwork.cve.service import CVEService
 from patchwork.fingerprint.engine import FingerprintEngine
-from patchwork.models import ReconObservation
+from patchwork.models import Component, CVEFinding, ReconObservation
 from patchwork.recon.crawler import BoundedCrawler
 from patchwork.safety.authorization import AuthorizationError, require_authorization
 from patchwork.safety.client import TargetClient
@@ -74,6 +80,10 @@ def scan(
         int,
         typer.Option("--max-depth", min=0, max=3, help="Maximum crawl depth."),
     ] = 2,
+    check_cve: Annotated[
+        bool,
+        typer.Option("--check-cve", help="Check detected versions against NVD, CISA KEV and EPSS."),
+    ] = False,
 ) -> None:
     try:
         require_authorization(i_am_authorized)
@@ -98,6 +108,23 @@ def scan(
     for component in components:
         version = component.version or "version inconnue"
         typer.echo(f"{component.name} — {version} — confiance : {component.confidence.value}")
+    if not check_cve:
+        return
+    try:
+        findings = asyncio.run(_assess(components))
+    except (httpx.HTTPError, OSError, ValueError) as error:
+        typer.secho(f"Échec de la corrélation CVE : {error}", err=True, fg=typer.colors.RED)
+        raise typer.Exit(code=ExitCode.EXECUTION_ERROR) from None
+    if not findings:
+        typer.echo("Aucune CVE applicable détectée pour les versions reconnues.")
+        return
+    for finding in findings:
+        enrichment = "KEV" if finding.kev else "non listée KEV"
+        epss = f"{finding.epss:.3f}" if finding.epss is not None else "inconnu"
+        typer.echo(
+            f"{finding.cve_id} — {finding.component.name} {finding.component.version} — "
+            f"{finding.severity.value} — priorité {finding.priority} — {enrichment} — EPSS {epss}"
+        )
 
 
 async def _collect(
@@ -110,3 +137,13 @@ async def _collect(
     limits = ScanLimits(max_pages=max_pages, max_depth=max_depth)
     async with TargetClient(limits=limits, allow_private=allow_private) as client:
         return await BoundedCrawler(client).crawl(target)
+
+
+async def _assess(components: tuple[Component, ...]) -> tuple[CVEFinding, ...]:
+    cache = SQLiteCache(Path.home() / ".patchwork" / "cache.sqlite3")
+    async with (
+        NVDClient(cache, api_key=os.environ.get("NVD_API_KEY")) as nvd,
+        KEVClient(cache) as kev,
+        EPSSClient(cache) as epss,
+    ):
+        return await CVEService(nvd, kev, epss).assess(components)
