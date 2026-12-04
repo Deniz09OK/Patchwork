@@ -1,0 +1,280 @@
+from collections.abc import AsyncIterator
+
+import httpx
+import pytest
+
+from patchwork.config import ScanLimits
+from patchwork.safety.client import TargetClient
+from patchwork.safety.errors import (
+    InvalidTargetError,
+    NonPublicAddressError,
+    RedirectPolicyError,
+    ResponseTooLargeError,
+    UnsupportedMethodError,
+)
+from patchwork.safety.policy import TargetPolicy
+from patchwork.safety.transport import PinnedTargetTransport
+from tests.fakes import FakeResolver, RecordingTransport
+
+PUBLIC_IP = "93.184.216.34"
+
+
+def client_with(
+    transport: RecordingTransport,
+    *responses: tuple[str, ...],
+    allow_private: bool = False,
+    max_response_bytes: int = 1024,
+) -> TargetClient:
+    return TargetClient(
+        limits=ScanLimits(requests_per_second=10, max_response_bytes=max_response_bytes),
+        allow_private=allow_private,
+        resolver=FakeResolver(*responses),
+        transport=transport,
+    )
+
+
+@pytest.mark.asyncio
+async def test_https_request_is_pinned_without_losing_host_or_sni() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.host == PUBLIC_IP
+        assert request.headers["Host"] == "example.com"
+        assert request.headers["User-Agent"].startswith("Patchwork/")
+        assert request.extensions["sni_hostname"] == "example.com"
+        return httpx.Response(200, content=b"secure")
+
+    transport = RecordingTransport(handler)
+    async with client_with(transport, (PUBLIC_IP,)) as client:
+        response = await client.get("https://example.com/path?q=1")
+
+    assert response.url.host == "example.com"
+    assert response.content == b"secure"
+    assert transport.closed is True
+
+
+@pytest.mark.asyncio
+async def test_http_request_does_not_set_sni_and_head_is_allowed() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == "HEAD"
+        assert "sni_hostname" not in request.extensions
+        return httpx.Response(204)
+
+    transport = RecordingTransport(handler)
+    async with client_with(transport, (PUBLIC_IP,)) as client:
+        response = await client.head("http://example.com")
+
+    assert response.status_code == 204
+
+
+@pytest.mark.asyncio
+async def test_head_ignores_the_resource_size_advertised_in_content_length() -> None:
+    transport = RecordingTransport(
+        lambda request: httpx.Response(
+            200,
+            headers={"Content-Length": str(10 * 1024 * 1024)},
+            content=b"",
+        )
+    )
+    async with client_with(transport, (PUBLIC_IP,), max_response_bytes=10) as client:
+        response = await client.head("https://example.com/large-file")
+
+    assert response.content == b""
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "address",
+    [
+        "127.0.0.1",
+        "10.0.0.8",
+        "192.168.1.8",
+        "169.254.169.254",
+        "0.0.0.0",
+        "::1",
+        "fc00::1",
+        "::ffff:127.0.0.1",
+    ],
+)
+async def test_non_public_addresses_are_refused(address: str) -> None:
+    transport = RecordingTransport(lambda request: httpx.Response(200))
+    async with client_with(transport, (address,)) as client:
+        with pytest.raises(NonPublicAddressError):
+            await client.get("https://example.com")
+
+    assert transport.requests == []
+
+
+@pytest.mark.asyncio
+async def test_one_non_public_address_refuses_the_whole_resolution() -> None:
+    transport = RecordingTransport(lambda request: httpx.Response(200))
+    async with client_with(transport, (PUBLIC_IP, "10.0.0.1")) as client:
+        with pytest.raises(NonPublicAddressError):
+            await client.get("https://example.com")
+
+
+@pytest.mark.asyncio
+async def test_allow_private_permits_a_lab_target() -> None:
+    transport = RecordingTransport(lambda request: httpx.Response(200, content=b"lab"))
+    async with client_with(transport, ("127.0.0.1",), allow_private=True) as client:
+        response = await client.get("http://127.0.0.1:8000")
+
+    assert response.content == b"lab"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("addresses", [(), ("not-an-ip",)])
+async def test_invalid_dns_answers_are_refused(addresses: tuple[str, ...]) -> None:
+    transport = RecordingTransport(lambda request: httpx.Response(200))
+    async with client_with(transport, addresses) as client:
+        with pytest.raises(InvalidTargetError):
+            await client.get("https://example.com")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "url",
+    [
+        "not a url",
+        "http://[::1",
+        "http:///path",
+        "ftp://example.com",
+        "file:///etc/passwd",
+        "https://user:password@example.com",
+    ],
+)
+async def test_invalid_or_forbidden_target_urls_are_refused(url: str) -> None:
+    transport = RecordingTransport(lambda request: httpx.Response(200))
+    async with client_with(transport, (PUBLIC_IP,)) as client:
+        with pytest.raises(InvalidTargetError):
+            await client.get(url)
+
+
+@pytest.mark.asyncio
+async def test_dns_rebinding_on_a_later_request_is_refused() -> None:
+    transport = RecordingTransport(lambda request: httpx.Response(200))
+    resolver = FakeResolver((PUBLIC_IP,), ("127.0.0.1",))
+    async with TargetClient(
+        limits=ScanLimits(requests_per_second=10),
+        resolver=resolver,
+        transport=transport,
+    ) as client:
+        await client.get("https://example.com")
+        with pytest.raises(NonPublicAddressError):
+            await client.get("https://example.com")
+
+    assert transport.requests[0].url.host == PUBLIC_IP
+    assert len(resolver.calls) == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("method", ["POST", "OPTIONS", "DELETE"])
+async def test_unsafe_methods_are_refused(method: str) -> None:
+    transport = RecordingTransport(lambda request: httpx.Response(200))
+    async with client_with(transport, (PUBLIC_IP,)) as client:
+        with pytest.raises(UnsupportedMethodError):
+            await client.request(method, "https://example.com")
+
+
+@pytest.mark.asyncio
+async def test_same_origin_redirects_are_followed_and_recorded() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/start":
+            return httpx.Response(302, headers={"Location": "/next"})
+        return httpx.Response(200, content=b"done")
+
+    transport = RecordingTransport(handler)
+    async with client_with(transport, (PUBLIC_IP,)) as client:
+        response = await client.get("https://example.com/start")
+
+    assert response.content == b"done"
+    assert len(response.history) == 1
+    assert len(transport.requests) == 2
+
+
+@pytest.mark.asyncio
+async def test_redirects_can_be_disabled() -> None:
+    transport = RecordingTransport(
+        lambda request: httpx.Response(302, headers={"Location": "/next"})
+    )
+    async with client_with(transport, (PUBLIC_IP,)) as client:
+        response = await client.get("https://example.com", follow_redirects=False)
+
+    assert response.status_code == 302
+    assert response.history == ()
+
+
+@pytest.mark.asyncio
+async def test_redirect_without_location_is_returned() -> None:
+    transport = RecordingTransport(lambda request: httpx.Response(302))
+    async with client_with(transport, (PUBLIC_IP,)) as client:
+        response = await client.get("https://example.com")
+
+    assert response.status_code == 302
+
+
+@pytest.mark.asyncio
+async def test_cross_origin_redirect_is_refused() -> None:
+    transport = RecordingTransport(
+        lambda request: httpx.Response(302, headers={"Location": "https://other.example/"})
+    )
+    async with client_with(transport, (PUBLIC_IP,)) as client:
+        with pytest.raises(RedirectPolicyError):
+            await client.get("https://example.com")
+
+    assert len(transport.requests) == 1
+
+
+@pytest.mark.asyncio
+async def test_redirect_loop_is_stopped() -> None:
+    transport = RecordingTransport(
+        lambda request: httpx.Response(302, headers={"Location": "/loop"})
+    )
+    async with client_with(transport, (PUBLIC_IP,)) as client:
+        with pytest.raises(RedirectPolicyError, match="maximal"):
+            await client.get("https://example.com/loop")
+
+    assert len(transport.requests) == 6
+
+
+@pytest.mark.asyncio
+async def test_declared_response_size_is_bounded() -> None:
+    transport = RecordingTransport(
+        lambda request: httpx.Response(200, headers={"Content-Length": "100"}, content=b"small")
+    )
+    async with client_with(transport, (PUBLIC_IP,), max_response_bytes=10) as client:
+        with pytest.raises(ResponseTooLargeError):
+            await client.get("https://example.com")
+
+
+@pytest.mark.asyncio
+async def test_streamed_response_size_is_bounded() -> None:
+    class ChunkedStream(httpx.AsyncByteStream):
+        async def __aiter__(self) -> AsyncIterator[bytes]:
+            yield b"four"
+            yield b"too much"
+
+    transport = RecordingTransport(lambda request: httpx.Response(200, stream=ChunkedStream()))
+    async with client_with(transport, (PUBLIC_IP,), max_response_bytes=5) as client:
+        with pytest.raises(ResponseTooLargeError):
+            await client.get("https://example.com")
+
+
+@pytest.mark.asyncio
+async def test_invalid_content_length_does_not_bypass_the_stream_limit() -> None:
+    transport = RecordingTransport(
+        lambda request: httpx.Response(200, headers={"Content-Length": "invalid"}, content=b"ok")
+    )
+    async with client_with(transport, (PUBLIC_IP,)) as client:
+        response = await client.get("https://example.com")
+
+    assert response.content == b"ok"
+
+
+@pytest.mark.asyncio
+async def test_transport_uses_the_real_transport_by_default() -> None:
+    transport = PinnedTargetTransport(
+        TargetPolicy(resolver=FakeResolver((PUBLIC_IP,))),
+        ScanLimits(),
+    )
+
+    assert isinstance(transport.transport, httpx.AsyncHTTPTransport)
+    await transport.aclose()

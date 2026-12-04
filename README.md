@@ -10,8 +10,8 @@ accompagnée d'une **remédiation concrète et validée**.
 La plupart des scanners s'arrêtent à « voici une liste de CVE ». L'objectif de Patchwork est l'étape suivante :
 *que dois-je changer, et où ?*
 
-> **Statut : pré-alpha, jalon M1 en cours.** Le squelette CLI et ses garde-fous initiaux sont disponibles ; la
-> reconnaissance réseau n'est pas encore implémentée. La conception est dans [`docs/`](docs/).
+> **Statut : pré-alpha, jalon M1 en cours.** Le squelette CLI et la passerelle réseau sécurisée sont disponibles ; la
+> reconnaissance et le crawler ne sont pas encore implémentés. La conception est dans [`docs/`](docs/).
 
 ## Ce que l'outil fait (cible du MVP)
 

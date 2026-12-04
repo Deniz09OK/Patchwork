@@ -38,7 +38,7 @@ sortie, ce qui rend les étapes testables isolément et remplaçables.
 | Gestion des versions | `packaging` (+ logique de plages maison) | Comparaison de versions pour les plages de CVE |
 | Templates | `jinja2` | Rapports HTML/Markdown |
 | Cache | SQLite (`sqlite3` de la bibliothèque standard) | Cache local sans dépendance pour NVD/KEV/EPSS |
-| Tests | `pytest`, `pytest-asyncio`, `respx` | Simulation HTTP sans réseau |
+| Tests | `pytest`, `pytest-asyncio`, `respx`, `trustme` | Simulation HTTP et certificats TLS éphémères pour les tests locaux |
 | Lint / format | `ruff` | Un seul outil |
 | Types | `mypy --strict` sur `src/` | Attraper tôt les erreurs d'interface |
 | Hooks | `pre-commit` | Mêmes contrôles en local et en CI |
