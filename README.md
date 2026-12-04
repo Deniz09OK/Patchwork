@@ -10,8 +10,9 @@ accompagnée d'une **remédiation concrète et validée**.
 La plupart des scanners s'arrêtent à « voici une liste de CVE ». L'objectif de Patchwork est l'étape suivante :
 *que dois-je changer, et où ?*
 
-> **Statut : pré-alpha, jalon M1 en cours.** Le squelette CLI et la passerelle réseau sécurisée sont disponibles ; la
-> reconnaissance et le crawler ne sont pas encore implémentés. La conception est dans [`docs/`](docs/).
+> **Statut : pré-alpha, jalon M2 implémenté.** Le squelette CLI, la passerelle réseau sécurisée, la collecte
+> d'observations HTTP/TLS/cookies, un premier moteur de fingerprinting et le crawler borné sont disponibles. La
+> conception est dans [`docs/`](docs/).
 
 ## Ce que l'outil fait (cible du MVP)
 
@@ -61,8 +62,12 @@ uv run ruff check .
 uv run mypy --strict src/
 ```
 
-La commande `patchwork scan` exige déjà `--i-am-authorized`. Tant que la reconnaissance n'est pas implémentée, une
-commande autorisée s'arrête avec le code `3` et indique explicitement qu'aucune requête réseau n'a été envoyée.
+La commande `patchwork scan` exige `--i-am-authorized`, explore la cible dans les limites configurées et affiche les
+composants détectés avec leur version et niveau de confiance. Les cibles locales nécessitent `--allow-private` :
+
+```
+patchwork scan http://127.0.0.1:8080 --i-am-authorized --allow-private --max-pages 25 --max-depth 2
+```
 
 ## Licence
 

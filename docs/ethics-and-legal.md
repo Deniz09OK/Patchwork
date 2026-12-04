@@ -75,8 +75,10 @@ des tests et ne peuvent être désactivés ni par des plugins ni par la configur
 - L'outil n'a **aucune télémétrie** et ne contacte aucun serveur de l'auteur.
 - Les clés API (NVD, fournisseurs d'IA optionnels) sont lues uniquement depuis des variables d'environnement et ne
   sont jamais écrites dans les rapports, les logs ou le cache.
-- Les logs évitent les corps de réponse et les valeurs de cookies. Les preuves dans les rapports montrent les noms
-  d'en-têtes et des valeurs nettoyées ; toute valeur ressemblant à un secret (jetons, ID de session, clés) est masquée.
+- Les logs évitent les corps de réponse et les valeurs de cookies. Les observations de reconnaissance ne conservent
+  jamais les valeurs de cookies, seulement leurs noms et attributs de sécurité. Les preuves dans les rapports montrent
+  les noms d'en-têtes et des valeurs nettoyées ; toute valeur ressemblant à un secret (jetons, ID de session, clés) est
+  masquée.
 - Si le scan expose par accident un secret de la cible (par exemple une clé API dans un fichier JavaScript public),
   le rapport signale *qu'un secret existe et où*, et masque la valeur.
 

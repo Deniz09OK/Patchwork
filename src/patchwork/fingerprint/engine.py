@@ -1,0 +1,126 @@
+import re
+from collections.abc import Iterable
+from urllib.parse import urljoin
+
+from patchwork.models import Component, Confidence, Evidence, ReconObservation
+from patchwork.recon.html_parser import parse_html
+
+_VERSION = r"([0-9]+(?:\.[0-9]+){0,3})"
+_HEADER_RULES = (
+    ("server", "nginx", re.compile(rf"\bnginx(?:/{_VERSION})?(?![\w-])", re.IGNORECASE)),
+    ("server", "apache", re.compile(rf"\bApache(?:/{_VERSION})?(?![\w-])", re.IGNORECASE)),
+    ("x-powered-by", "php", re.compile(rf"\bPHP/{_VERSION}(?![\w-])", re.IGNORECASE)),
+    ("x-powered-by", "express", re.compile(rf"\bExpress(?:/{_VERSION})?(?![\w-])", re.IGNORECASE)),
+)
+_GENERATOR_RULES = (
+    ("wordpress", re.compile(rf"^WordPress(?:\s+{_VERSION})?$", re.IGNORECASE)),
+    ("drupal", re.compile(rf"^Drupal(?:\s+{_VERSION})?(?:\s*\([^)]*\))?$", re.IGNORECASE)),
+)
+_JQUERY_SOURCE = re.compile(
+    rf"(?:^|/)jquery(?:[-\.]{_VERSION})?(?:\.min)?\.js(?:[?#].*)?$",
+    re.IGNORECASE,
+)
+
+
+class FingerprintEngine:
+    def detect(self, observations: Iterable[ReconObservation]) -> tuple[Component, ...]:
+        detections: dict[str, list[Component]] = {}
+        for observation in observations:
+            for component in self._detect_observation(observation):
+                detections.setdefault(component.name, []).append(component)
+
+        components: list[Component] = []
+        for name, matches in detections.items():
+            evidence = tuple(dict.fromkeys(item for match in matches for item in match.evidence))
+            confidence = (
+                Confidence.PROBABLE
+                if any(match.confidence == Confidence.PROBABLE for match in matches)
+                else Confidence.POSSIBLE
+            )
+            version = next((match.version for match in matches if match.version is not None), None)
+            components.append(
+                Component(name=name, version=version, evidence=evidence, confidence=confidence)
+            )
+        return tuple(components)
+
+    def _detect_observation(self, observation: ReconObservation) -> tuple[Component, ...]:
+        http = observation.http
+        components: list[Component] = []
+        for header, name, pattern in _HEADER_RULES:
+            for value in http.header_values(header):
+                match = pattern.search(value)
+                if match:
+                    components.append(
+                        _component(
+                            name,
+                            match.group(1),
+                            Evidence(http.url, f"header:{header}", match.group(0)),
+                        )
+                    )
+
+        html = parse_html(http.content)
+        for generator in html.generators:
+            for name, pattern in _GENERATOR_RULES:
+                match = pattern.fullmatch(generator.strip())
+                if match:
+                    components.append(
+                        _component(
+                            name,
+                            match.group(1),
+                            Evidence(http.url, "html:meta-generator", generator.strip()),
+                        )
+                    )
+
+        for source in html.script_sources:
+            match = _JQUERY_SOURCE.search(source)
+            if match:
+                components.append(
+                    _component(
+                        "jquery",
+                        match.group(1),
+                        Evidence(http.url, "html:script-src", urljoin(http.url, source)),
+                    )
+                )
+
+        if any(cookie.name.lower() == "phpsessid" for cookie in observation.cookies):
+            components.append(
+                _component(
+                    "php",
+                    None,
+                    Evidence(http.url, "cookie:name", "PHPSESSID"),
+                    Confidence.POSSIBLE,
+                )
+            )
+        if "/wp-content/" in http.content.decode("utf-8", errors="ignore"):
+            components.append(
+                _component(
+                    "wordpress",
+                    None,
+                    Evidence(http.url, "html:asset-path", "/wp-content/"),
+                    Confidence.POSSIBLE,
+                )
+            )
+        if "/sites/default/files/" in http.content.decode("utf-8", errors="ignore"):
+            components.append(
+                _component(
+                    "drupal",
+                    None,
+                    Evidence(http.url, "html:asset-path", "/sites/default/files/"),
+                    Confidence.POSSIBLE,
+                )
+            )
+        return tuple(components)
+
+
+def _component(
+    name: str,
+    version: str | None,
+    evidence: Evidence,
+    confidence: Confidence = Confidence.PROBABLE,
+) -> Component:
+    return Component(
+        name=name,
+        version=version,
+        evidence=(evidence,),
+        confidence=confidence,
+    )

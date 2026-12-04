@@ -1,9 +1,58 @@
 import ssl
+from datetime import UTC, datetime
+from typing import Protocol, runtime_checkable
 
 import httpx
 
 from patchwork.config import ScanLimits
+from patchwork.models import TLSMetadata
 from patchwork.safety.policy import TargetPolicy, host_header
+
+
+@runtime_checkable
+class _NetworkStream(Protocol):
+    def get_extra_info(self, name: str) -> object: ...
+
+
+@runtime_checkable
+class _SSLObject(Protocol):
+    def version(self) -> str | None: ...
+
+    def cipher(self) -> tuple[str, str, int] | None: ...
+
+    def getpeercert(self, binary_form: bool = False) -> dict[str, object]: ...
+
+
+def _certificate_datetime(value: object) -> datetime | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        timestamp = ssl.cert_time_to_seconds(value)
+        return datetime.fromtimestamp(timestamp, UTC)
+    except (OSError, OverflowError, ValueError):
+        return None
+
+
+def extract_tls_metadata(response: httpx.Response) -> TLSMetadata | None:
+    network_stream = response.extensions.get("network_stream")
+    if not isinstance(network_stream, _NetworkStream):
+        return None
+    ssl_object = network_stream.get_extra_info("ssl_object")
+    if not isinstance(ssl_object, _SSLObject):
+        return None
+
+    protocol_version = ssl_object.version()
+    cipher = ssl_object.cipher()
+    if protocol_version is None or cipher is None:
+        return None
+    certificate = ssl_object.getpeercert()
+    return TLSMetadata(
+        protocol_version=protocol_version,
+        cipher_suite=cipher[0],
+        certificate_verified=bool(certificate),
+        certificate_not_before=_certificate_datetime(certificate.get("notBefore")),
+        certificate_not_after=_certificate_datetime(certificate.get("notAfter")),
+    )
 
 
 class PinnedTargetTransport(httpx.AsyncBaseTransport):

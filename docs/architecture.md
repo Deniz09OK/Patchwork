@@ -17,8 +17,13 @@ sortie, ce qui rend les étapes testables isolément et remplaçables.
 
 - **safety** contrôle tout le trafic destiné à la cible : flags d'autorisation, validation des IP, limitation de débit.
   Aucun autre module ne contacte directement la cible (voir [`ethics-and-legal.md`](ethics-and-legal.md)).
-- **recon** collecte les observations brutes (réponses, en-têtes, certificats, crawl borné).
-- **fingerprint** transforme les observations en `Component(name, version, evidence, confidence)`.
+- **recon** collecte les observations brutes (réponses, en-têtes, certificats, crawl borné). `ReconCollector` utilise
+  exclusivement `TargetClient` et la connexion GET existante pour produire les observations HTTP et TLS, sans requête
+  supplémentaire. Les cookies sont limités à leurs noms et attributs de sécurité, sans conserver leurs valeurs.
+  `BoundedCrawler` applique `robots.txt`, la même origine, la profondeur et le nombre maximal de pages configurés.
+- **fingerprint** transforme les observations en `Component(name, version, evidence, confidence)`. Le moteur initial
+  détecte nginx, Apache, PHP, Express, WordPress, Drupal et jQuery à partir d'en-têtes, de métadonnées HTML, de chemins
+  d'assets et de noms de cookies. Chaque règle possède des fixtures positives et négatives.
 - **checks** transforme les observations en résultats de configuration (sans CVE).
 - **correlate** associe les composants aux CVE et les enrichit (CVSS, KEV, EPSS).
 - **remediate** rattache un correctif de la base de connaissances à chaque résultat ; la couche IA optionnelle peut
