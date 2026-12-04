@@ -16,12 +16,20 @@ strictes, volontairement. Lisez [`docs/scope.md`](docs/scope.md) et
 
 ## Workflow
 
-1. Ne jamais commiter directement sur `main`. Créer une branche depuis un `main` à jour.
+Deux branches sont permanentes :
+
+- **`develop`** : branche d'intégration et branche par défaut du dépôt. Toutes les PR de travail la ciblent.
+- **`main`** : branche stable et protégée. Elle reçoit uniquement les changements validés de `develop` via une PR. Les
+  pushes directs, force-pushes et suppressions sont interdits.
+
+1. Ne jamais commiter directement sur `develop` ou `main`. Créer une branche de travail depuis un `develop` à jour.
 2. Une branche = un sujet. Un commit = un changement logique.
-3. Ouvrir une pull request, remplir le template, attendre une CI verte.
-4. Fusion en **squash** : le titre de la PR devient le commit sur `main`, il doit donc suivre le format de commit
-   ci-dessous.
-5. Supprimer la branche après la fusion.
+3. Ouvrir une pull request vers `develop`, remplir le template, attendre une CI verte.
+4. Fusion de la branche de travail en **squash** sur `develop` : le titre de la PR devient le commit, il doit donc
+   suivre le format de commit ci-dessous.
+5. Pour publier sur `main`, ouvrir une PR de `develop` vers `main` et la fusionner avec un **merge commit** afin de
+   conserver un historique commun entre les deux branches permanentes.
+6. Supprimer la branche de travail après sa fusion.
 
 ### Noms de branches
 
@@ -68,7 +76,8 @@ feat(kb): ajoute la remédiation pour l'en-tête CSP manquant
 
 ### Pull requests
 
-- Titre : même format qu'un commit (il devient le commit de squash).
+- Cible : `develop` pour une branche de travail ; `main` uniquement pour une PR de promotion depuis `develop`.
+- Titre : même format qu'un commit (il devient le commit de squash sur `develop`).
 - Description en français, selon `.github/pull_request_template.md` : Contexte, Changements, Tests, Notes.
 - Garder les PR petites et relisables. Si une PR mélange `feat`, `refactor` et `docs`, la découper.
 - Lier l'issue avec `Closes #n` quand il y en a une.
