@@ -490,3 +490,10 @@ def test_sanitize_text_cleans_urls_and_masks_long_tokens_only_outside_urls() -> 
     assert sanitize_text("clé " + "K" * 40) == f"clé {MASK}"
     assert sanitize_text(long_host) == "https://" + "a" * 40 + ".example/path"
     assert sanitize_text("nginx/1.18.0 (Ubuntu)") == "nginx/1.18.0 (Ubuntu)"
+
+
+def test_schema_command_prints_the_published_schema(capsysbinary) -> None:
+    from patchwork.report.export import main
+
+    assert main() == 0
+    assert capsysbinary.readouterr().out.decode("utf-8") == render_schema()
