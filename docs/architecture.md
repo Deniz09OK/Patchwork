@@ -32,7 +32,11 @@ sortie, ce qui rend les étapes testables isolément et remplaçables.
   ne fait aucune requête réseau.
 - **safety/verification** (`verify_ownership`) vérifie la publication du jeton (fichier `.well-known` puis balise meta,
   deux requêtes au plus via `TargetClient`, sans redirection ni nouvelle tentative), épingle les adresses validées et
-  délivre l'`OwnershipProof`. Rien d'autre ne l'utilise encore : les sondes arriveront dans une PR suivante.
+  délivre l'`OwnershipProof`. Rien d'autre ne l'utilise encore.
+- **safety/probes** (`ActiveProbeClient`) est le client des sondes actives : il ne se construit qu'à partir d'une
+  `OwnershipProof` valide et ne s'utilise que par `ProbeId` (catalogue fermé de trois sondes). Il ne lit ni
+  n'interprète les réponses (PR suivante) et n'est importé par aucun autre module : le crawler passif ne peut pas
+  l'atteindre.
 - **fingerprint** transforme les observations en `Component(name, version, evidence, confidence)`. Le moteur couvre
   100 technologies : serveurs/proxys, langages, frameworks back-end et JS, CMS, plugins WordPress, outils exposés et
   composants d'infrastructure. Les preuves viennent d'en-têtes, de balises meta generator, d'URL de scripts, de

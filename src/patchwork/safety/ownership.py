@@ -219,6 +219,15 @@ def _grant(
     )
 
 
+def is_issued_by_verification(proof: object) -> bool:
+    """Vrai seulement pour une vraie ``OwnershipProof`` délivrée par la vérification.
+
+    Refuse les sous-classes, les objets qui imitent ses champs et les instances dont l'autorité
+    a été remplacée après coup.
+    """
+    return type(proof) is OwnershipProof and proof.authority is _AUTHORITY
+
+
 class ChallengeStore:
     """Fichier d'état des défis : lecture tolérante, écriture atomique, permissions restrictives."""
 
