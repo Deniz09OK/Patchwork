@@ -50,6 +50,11 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1` ; la CI utilise de
   temporaires (une fixture automatique redirige le fichier d'état et le cache, jamais le vrai `~/.patchwork`), bloquent
   toute résolution DNS et toute connexion, n'affichent jamais le jeton (assertions booléennes) et testent les droits
   POSIX ou, sous Windows, l'absence de garantie.
+- Vérification de propriété : `tests/unit/test_verification.py` (résolveur et transport factices : jeton valide par
+  fichier et par meta, faux, absent, expiré, meta hors `<head>` ou dupliquée, redirections, corps trop gros ou
+  tronqué, HTTPS, loopback, adresses épinglées, absence du jeton dans les sorties), `test_cli_verify_check.py` (codes de
+  sortie, autorisation) et `tests/integration/test_verification_local.py` (vrais serveurs HTTP locaux, dont une
+  redirection vers un second serveur qui ne doit jamais être contacté).
 - Intégration CLI : `tests/unit/test_cli_reports.py` (options, codes de sortie, écrasement, échecs d'écriture) et
   `tests/integration/test_cli_reports_local.py` (scan d'une cible locale avec de fausses API NVD, KEV et EPSS : nominal,
   pannes, cache périmé, scan partiel, seuils ; la résolution DNS publique est bloquée pendant ces tests) ;

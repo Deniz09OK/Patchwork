@@ -60,8 +60,31 @@ Le jeton est aléatoire, lié à l'hôte et valable un temps limité. L'outil re
   formée ou incohérente (expiration prolongée, création dans le futur, hachage ou origine invalides) est ignorée.
 
 Le fichier d'état n'est pas une frontière de sécurité : il n'accorde rien à lui seul. Une preuve exige que le jeton
-soit publié **sur la cible**, ce qu'un fichier local falsifié ne permet pas. Cette version ne vérifie pas encore la
-publication : la vérification distante et le mode active-safe arrivent dans des jalons suivants.
+soit publié **sur la cible**, ce qu'un fichier local falsifié ne permet pas.
+
+**Vérification distante (`patchwork verify <url> --check --i-am-authorized`).** Seule cette étape délivre une
+`OwnershipProof` ; elle est refaite à chaque usage (aucun état « vérifié » n'est conservé).
+
+- `--i-am-authorized` est exigé : sans lui, aucune requête n'est envoyée (code 2). `--allow-private` n'est jamais
+  déduit : une cible privée sans lui est refusée ;
+- **deux requêtes au plus**, sans nouvelle tentative : le fichier `/.well-known/patchwork-verify.txt` (1 Kio au plus,
+  contenant uniquement le jeton, espaces et fins de ligne tolérés autour), puis, seulement si nécessaire, la page `/`
+  (64 Kio au plus) ; le fichier est prioritaire ;
+- la balise `<meta name="patchwork-verify" content="…">` n'est acceptée que dans le `<head>`, une seule fois, avec le
+  contenu exact ; une balise dans un commentaire, un script, un `<noscript>`, le corps de page ou dupliquée est refusée ;
+- HTTPS est obligatoire pour un hôte public ; HTTP n'est toléré que pour le loopback et les cibles privées autorisées
+  avec `--allow-private` ;
+- l'hôte est résolu **une seule fois** ; les adresses validées sont épinglées pour les requêtes et conservées dans la
+  preuve, pour que les futures sondes ne se connectent qu'à elles (pas de nouvelle résolution, donc pas de DNS
+  rebinding) ;
+- aucune redirection n'est suivie ; une redirection vers une autre origine est refusée et sa destination n'est jamais
+  contactée ;
+- seul le **loopback** est exempté de preuve : la preuve porte alors la méthode `loopback_exempt`, sans défi ni requête.
+  Une adresse privée non loopback n'est jamais exemptée ;
+- la comparaison se fait sur l'empreinte SHA-256 en temps constant ; le jeton n'est ni journalisé ni inclus dans un
+  message d'erreur ;
+- échec fermé : au moindre doute (réponse trop volumineuse, tronquée, redirection, défi absent, expiré ou expiré pendant
+  la vérification), aucune preuve n'est délivrée. DNS TXT n'est pas pris en charge.
 
 ### 2.3 Cibles de test locales
 

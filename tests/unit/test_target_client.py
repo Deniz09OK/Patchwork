@@ -404,3 +404,33 @@ async def test_scan_deadline_is_shared_across_requests() -> None:
             await client.get("https://example.com")
 
     assert len(transport.requests) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_single_attempt_forbids_retrying_a_throttled_response() -> None:
+    transport = RecordingTransport(lambda request: httpx.Response(503))
+    delays: list[float] = []
+
+    async def sleep(delay: float) -> None:
+        delays.append(delay)
+
+    async with client_with(transport, (PUBLIC_IP,), sleeper=sleep) as client:
+        with pytest.raises(RepeatedThrottleError, match="aucune nouvelle tentative"):
+            await client.get("https://example.com", max_attempts=1)
+
+    assert delays == []
+    assert len(transport.requests) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_single_attempt_forbids_retrying_a_failed_connection() -> None:
+    def refuse(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("refusée")
+
+    transport = RecordingTransport(refuse)
+
+    async with client_with(transport, (PUBLIC_IP,)) as client:
+        with pytest.raises(RepeatedConnectionError, match="aucune nouvelle tentative"):
+            await client.head("https://example.com", max_attempts=1)
+
+    assert len(transport.requests) == 1

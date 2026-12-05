@@ -163,15 +163,18 @@ _AUTHORITY = object()
 class OwnershipProof:
     """Preuve de contrôle d'une cible : la capacité qui autorisera les sondes actives.
 
-    Elle ne peut être créée que par la vérification de propriété (jalon suivant). Aucune fonction
-    de ce module n'en fabrique : sans l'autorité interne, la construire échoue.
+    Elle ne peut être créée que par la vérification de propriété (``safety.verification``).
+    Aucune fonction publique n'en fabrique : sans l'autorité interne, la construire échoue. Les
+    adresses épinglées sont celles validées au moment de la preuve : les sondes ne se
+    connecteront qu'à elles, sans nouvelle résolution DNS.
     """
 
     origin: Origin
     method: OwnershipMethod
     verified_at: datetime
     expires_at: datetime
-    fingerprint: str
+    #: Empreinte courte du défi ; None pour l'exemption loopback, qui n'a pas de défi.
+    fingerprint: str | None
     pinned_addresses: tuple[str, ...]
     authority: object = field(repr=False, compare=False, default=None)
 
@@ -180,8 +183,40 @@ class OwnershipProof:
             raise PermissionError(
                 "Une preuve de propriété ne peut être créée que par la vérification."
             )
-        if _FINGERPRINT.fullmatch(self.fingerprint) is None or self.expires_at < self.verified_at:
+        exempt = self.method is OwnershipMethod.LOOPBACK
+        valid_fingerprint = (
+            self.fingerprint is None
+            if exempt
+            else self.fingerprint is not None and _FINGERPRINT.fullmatch(self.fingerprint)
+        )
+        if not valid_fingerprint or self.expires_at < self.verified_at or not self.pinned_addresses:
             raise ValueError("Preuve de propriété incohérente.")
+
+    @property
+    def status(self) -> str:
+        """``loopback_exempt`` pour l'exemption du loopback, sinon ``verified``."""
+        return "loopback_exempt" if self.method is OwnershipMethod.LOOPBACK else "verified"
+
+
+def _grant(
+    origin: Origin,
+    method: OwnershipMethod,
+    *,
+    verified_at: datetime,
+    expires_at: datetime,
+    fingerprint: str | None,
+    pinned_addresses: tuple[str, ...],
+) -> OwnershipProof:
+    """Délivre une preuve : réservé à ``safety.verification``, après une vérification réussie."""
+    return OwnershipProof(
+        origin=origin,
+        method=method,
+        verified_at=verified_at,
+        expires_at=expires_at,
+        fingerprint=fingerprint,
+        pinned_addresses=pinned_addresses,
+        authority=_AUTHORITY,
+    )
 
 
 class ChallengeStore:

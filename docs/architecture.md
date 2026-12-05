@@ -28,8 +28,11 @@ sortie, ce qui rend les étapes testables isolément et remplaçables.
   conservant ses observations et le marque interrompu. Une erreur sur la page racine fait échouer le scan, faute
   d'observation à conserver.
 - **safety/ownership** crée les défis de propriété locaux du mode active-safe (jeton aléatoire, hachage seul sur disque,
-  une origine = un défi de 24 h) et définit `OwnershipProof`, la capacité que seule la vérification (jalon suivant)
-  pourra produire ; il ne fait aucune requête réseau.
+  une origine = un défi de 24 h) et définit `OwnershipProof`, la capacité que seule la vérification peut produire ; il
+  ne fait aucune requête réseau.
+- **safety/verification** (`verify_ownership`) vérifie la publication du jeton (fichier `.well-known` puis balise meta,
+  deux requêtes au plus via `TargetClient`, sans redirection ni nouvelle tentative), épingle les adresses validées et
+  délivre l'`OwnershipProof`. Rien d'autre ne l'utilise encore : les sondes arriveront dans une PR suivante.
 - **fingerprint** transforme les observations en `Component(name, version, evidence, confidence)`. Le moteur couvre
   100 technologies : serveurs/proxys, langages, frameworks back-end et JS, CMS, plugins WordPress, outils exposés et
   composants d'infrastructure. Les preuves viennent d'en-têtes, de balises meta generator, d'URL de scripts, de
