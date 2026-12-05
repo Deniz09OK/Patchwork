@@ -1,6 +1,7 @@
 import re
 
 from patchwork.models import Component, Confidence, Evidence, ReconObservation
+from patchwork.recon.html_parser import parse_html
 
 _VERSION = r"([0-9]+(?:\.[0-9]+){0,3})"
 _HEADER_RULES = (
@@ -59,53 +60,61 @@ _PRESENT_HEADERS = (
     ("jira", "x-ausername"),
     ("modsecurity", "x-mod-security-message"),
 )
-_BODY_RULES = (
-    ("jquery-ui", rf"(?:^|[/\"'])jquery-ui(?:-{_VERSION})?(?:\.min)?\.js"),
-    ("bootstrap", rf"(?:^|[/\"'])bootstrap(?:-{_VERSION})?(?:\.min)?\.(?:js|css)"),
-    ("underscore", rf"(?:^|[/\"'])underscore(?:-{_VERSION})?(?:-min|\.min)?\.js"),
-    ("react", rf"(?:^|[/\"'])react(?:-{_VERSION})?(?:\.production)?(?:\.min)?\.js"),
-    ("lodash", rf"(?:^|[/\"'])lodash(?:-{_VERSION})?(?:\.min)?\.js"),
-    ("modernizr", rf"(?:^|[/\"'])modernizr(?:-{_VERSION})?(?:\.min)?\.js"),
-    ("popper", rf"(?:^|[/\"'])popper(?:-{_VERSION})?(?:\.min)?\.js"),
-    ("momentjs", rf"(?:^|[/\"'])moment(?:-{_VERSION})?(?:\.min)?\.js"),
-    ("gsap", rf"(?:^|[/\"'])gsap(?:-{_VERSION})?(?:\.min)?\.js"),
-    ("backbone", rf"(?:^|[/\"'])backbone(?:-{_VERSION})?(?:\.min)?\.js"),
-    ("vuejs", rf"(?:^|[/\"'])vue(?:-{_VERSION})?(?:\.min)?\.js"),
-    ("angular", rf"(?:^|[/\"'])angular(?:-{_VERSION})?(?:\.min)?\.js"),
-    ("angularjs", rf"(?:^|[/\"'])angularjs(?:-{_VERSION})?(?:\.min)?\.js"),
-    ("requirejs", rf"(?:^|[/\"'])require(?:-{_VERSION})?(?:\.min)?\.js"),
-    ("mootools", rf"(?:^|[/\"'])mootools(?:-{_VERSION})?(?:\.min)?\.js"),
-    ("prototype", rf"(?:^|[/\"'])prototype(?:-{_VERSION})?(?:\.min)?\.js"),
-    ("handlebars", rf"(?:^|[/\"'])handlebars(?:-{_VERSION})?(?:\.min)?\.js"),
-    ("knockout", rf"(?:^|[/\"'])knockout(?:-{_VERSION})?(?:\.min)?\.js"),
-    ("polyfillio", r"https://polyfill\.io/v\d+/polyfill(?:\.min)?\.js"),
+# Les signatures ne s'appliquent qu'à des éléments structurels du document (URL de script ou de
+# feuille de style, balise meta generator, attribut de la balise html), jamais au texte visible :
+# une page qui parle de « Ghost » ou de « Joomla! » ne les utilise pas pour autant.
+_ASSET_RULES = (
+    ("jquery-ui", rf"(?:^|/)jquery-ui(?:-{_VERSION})?(?:\.min)?\.js"),
+    ("bootstrap", rf"(?:^|/)bootstrap(?:-{_VERSION})?(?:\.min)?\.(?:js|css)"),
+    ("underscore", rf"(?:^|/)underscore(?:-{_VERSION})?(?:-min|\.min)?\.js"),
+    ("react", rf"(?:^|/)react(?:-{_VERSION})?(?:\.production)?(?:\.min)?\.js"),
+    ("lodash", rf"(?:^|/)lodash(?:-{_VERSION})?(?:\.min)?\.js"),
+    ("modernizr", rf"(?:^|/)modernizr(?:-{_VERSION})?(?:\.min)?\.js"),
+    ("popper", rf"(?:^|/)popper(?:-{_VERSION})?(?:\.min)?\.js"),
+    ("momentjs", rf"(?:^|/)moment(?:-{_VERSION})?(?:\.min)?\.js"),
+    ("gsap", rf"(?:^|/)gsap(?:-{_VERSION})?(?:\.min)?\.js"),
+    ("backbone", rf"(?:^|/)backbone(?:-{_VERSION})?(?:\.min)?\.js"),
+    ("vuejs", rf"(?:^|/)vue(?:-{_VERSION})?(?:\.min)?\.js"),
+    ("angular", rf"(?:^|/)angular(?:-{_VERSION})?(?:\.min)?\.js"),
+    ("angularjs", rf"(?:^|/)angularjs(?:-{_VERSION})?(?:\.min)?\.js"),
+    ("requirejs", rf"(?:^|/)require(?:-{_VERSION})?(?:\.min)?\.js"),
+    ("mootools", rf"(?:^|/)mootools(?:-{_VERSION})?(?:\.min)?\.js"),
+    ("prototype", rf"(?:^|/)prototype(?:-{_VERSION})?(?:\.min)?\.js"),
+    ("handlebars", rf"(?:^|/)handlebars(?:-{_VERSION})?(?:\.min)?\.js"),
+    ("knockout", rf"(?:^|/)knockout(?:-{_VERSION})?(?:\.min)?\.js"),
+    ("polyfillio", r"^https://polyfill\.io/v\d+/polyfill(?:\.min)?\.js"),
     ("aspnet-ajax", r"/ScriptResource\.axd\?"),
-    ("htmx", rf"(?:^|[/\"'])htmx(?:-{_VERSION})?(?:\.min)?\.js"),
-    ("svelte", rf"(?:^|[/\"'])svelte(?:-{_VERSION})?(?:\.min)?\.js"),
+    ("htmx", rf"(?:^|/)htmx(?:-{_VERSION})?(?:\.min)?\.js"),
+    ("svelte", rf"(?:^|/)svelte(?:-{_VERSION})?(?:\.min)?\.js"),
     ("woocommerce", r"/wp-content/plugins/woocommerce/"),
-    ("shopify", r"https://cdn\.shopify\.com/"),
-    ("wix", r"https://static\.wixstatic\.com/"),
-    ("squarespace", r"Squarespace\s+[0-9.]+"),
-    ("joomla", rf"Joomla!(?:\s+{_VERSION})?(?![\w])"),
-    ("prestashop", rf"PrestaShop(?:\s+{_VERSION})?(?![\w])"),
+    ("shopify", r"^https://cdn\.shopify\.com/"),
+    ("wix", r"^https://static\.wixstatic\.com/"),
     ("magento", r"/static/(?:version\d+/)?frontend/Magento/"),
-    ("typo3", rf"TYPO3(?:\s+{_VERSION})?(?![\w])"),
     ("opencart", r"/catalog/view/theme/[^\s\"']+/"),
     ("bitrix", r"/bitrix/(?:js|css|templates)/"),
     ("odoo", r"/web/static/src/[^\s\"']*odoo"),
-    ("contao", rf"Contao(?:\s+{_VERSION})?(?![\w])"),
-    ("moodle", rf"Moodle(?:\s+{_VERSION})?(?![\w])"),
-    ("craftcms", rf"Craft CMS(?:\s+{_VERSION})?(?![\w])"),
-    ("ghost", rf"Ghost(?:\s+{_VERSION})?(?![\w])"),
-    ("mediawiki", rf"MediaWiki(?:\s+{_VERSION})?(?![\w])"),
-    ("concretecms", rf"Concrete CMS(?:\s+{_VERSION})?(?![\w])"),
-    ("webflow", r"data-wf-site="),
     ("elementor", r"/wp-content/plugins/elementor/"),
     ("yoastseo", r"/wp-content/plugins/wordpress-seo/"),
     ("contactform7", r"/wp-content/plugins/contact-form-7/"),
     ("wpbakery", r"/wp-content/plugins/js_composer/"),
 )
-_COMPILED_BODY = tuple((name, re.compile(pattern, re.I)) for name, pattern in _BODY_RULES)
+_GENERATOR_RULES = (
+    ("squarespace", r"^Squarespace\s+[0-9.]+$"),
+    ("joomla", rf"^Joomla!(?:\s+{_VERSION})?(?![\w])"),
+    ("prestashop", rf"^PrestaShop(?:\s+{_VERSION})?(?![\w])"),
+    ("typo3", rf"^TYPO3(?:\s+{_VERSION})?(?![\w])"),
+    ("contao", rf"^Contao(?:\s+{_VERSION})?(?![\w])"),
+    ("moodle", rf"^Moodle(?:\s+{_VERSION})?(?![\w])"),
+    ("craftcms", rf"^Craft CMS(?:\s+{_VERSION})?(?![\w])"),
+    ("ghost", rf"^Ghost(?:\s+{_VERSION})?(?![\w])"),
+    ("mediawiki", rf"^MediaWiki(?:\s+{_VERSION})?(?![\w])"),
+    ("concretecms", rf"^Concrete CMS(?:\s+{_VERSION})?(?![\w])"),
+)
+_HTML_ATTRIBUTE_RULES = (("webflow", "data-wf-site"),)
+_COMPILED_ASSETS = tuple((name, re.compile(pattern, re.I)) for name, pattern in _ASSET_RULES)
+_COMPILED_GENERATORS = tuple(
+    (name, re.compile(pattern, re.I)) for name, pattern in _GENERATOR_RULES
+)
 _COOKIE_RULES = (
     ("phpbb", "phpbb3_"),
     ("xenforo", "xf_"),
@@ -140,13 +149,34 @@ def detect_extended(observation: ReconObservation) -> tuple[Component, ...]:
                 _component(name, None, Evidence(http.url, f"header:{header}", "présent"))
             )
 
-    content = http.content.decode("utf-8", errors="replace")
-    for name, pattern in _COMPILED_BODY:
-        match = pattern.search(content)
-        if match:
-            version = match.group(1) if match.re.groups else None
+    html = parse_html(http.content)
+    asset_urls = (*html.script_sources, *html.link_hrefs)
+    for name, pattern in _COMPILED_ASSETS:
+        for url in asset_urls:
+            match = pattern.search(url)
+            if match:
+                version = match.group(1) if match.re.groups else None
+                components.append(
+                    _component(name, version, Evidence(http.url, "html:asset-url", url))
+                )
+                break
+    for name, pattern in _COMPILED_GENERATORS:
+        for generator in html.generators:
+            match = pattern.search(generator.strip())
+            if match:
+                version = match.group(1) if match.re.groups else None
+                components.append(
+                    _component(
+                        name,
+                        version,
+                        Evidence(http.url, "html:meta-generator", generator.strip()),
+                    )
+                )
+                break
+    for name, attribute in _HTML_ATTRIBUTE_RULES:
+        if attribute in html.html_attributes:
             components.append(
-                _component(name, version, Evidence(http.url, "html:pattern", match.group(0)))
+                _component(name, None, Evidence(http.url, "html:html-attribute", attribute))
             )
     for name, prefix in _COOKIE_RULES:
         if any(cookie.name.lower().startswith(prefix) for cookie in observation.cookies):

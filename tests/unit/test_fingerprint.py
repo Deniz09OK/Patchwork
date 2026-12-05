@@ -164,3 +164,85 @@ def test_exactly_one_hundred_technologies_have_positive_and_negative_fixtures() 
     assert len(EXTENDED_FIXTURES) == 92
     assert len(names) == 100
     assert all({"positive", "negative"} <= fixture.keys() for fixture in EXTENDED_FIXTURES)
+
+
+# --- Signatures structurelles : jamais de détection par simple mention dans le texte ---------
+
+
+def page(content: str) -> ReconObservation:
+    return extended_observation({"sample": {"content": content}}, "sample")
+
+
+def detected_names(content: str) -> set[str]:
+    return {component.name for component in FingerprintEngine().detect([page(content)])}
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "<p>I love Ghost stories and Moodle exams</p>",
+        "<p>Read about Joomla! vs MediaWiki</p>",
+        "<p>Ghost 5.79.0 est sorti, Moodle 4.3.3 aussi, TYPO3 12.4.10 et Contao 5.2.7</p>",
+        "<title>Migrer de Joomla! 4.4.2 vers WordPress</title>",
+        '<meta name="description" content="Ghost 5.79.0 vs MediaWiki 1.41.0 vs PrestaShop 8.1.3">',
+        '<meta name="keywords" content="Craft CMS 4.7.1, Concrete CMS 9.2.4, Squarespace 7.1">',
+        "<h1>Bootstrap 5.3.2 et jquery-ui-1.13.2.min.js : guide</h1>",
+        '<a href="/telechargements/bootstrap-5.3.2.min.js">bootstrap</a>',
+        "<script>var exemple = '<script src=\"/js/vue-3.4.15.min.js\">';</script>",
+        '<!-- <script src="/js/react-18.2.0.min.js"></script> -->',
+        "<p>Voir /wp-content/plugins/elementor/ et /bitrix/js/main.js dans la doc</p>",
+        "<p>Les fichiers sont dans /wp-content/uploads/ et /sites/default/files/</p>",
+        "<p>cdn.shopify.com static.wixstatic.com data-wf-site=abc</p>",
+        '<div data-wf-site="abc">Webflow</div>',
+        "<p>polyfill.io/v3/polyfill.min.js et /ScriptResource.axd?d=abc</p>",
+    ],
+)
+def test_text_mentions_do_not_detect_a_technology(content: str) -> None:
+    assert detected_names(content) == set()
+
+
+def test_structural_signatures_still_detect_the_real_component_among_prose() -> None:
+    content = (
+        '<html data-wf-site="abc"><head><meta name="generator" content="Ghost 5.79.0">'
+        '<link rel="stylesheet" href="/css/bootstrap-5.3.2.min.css">'
+        '<script src="/js/vue-3.4.15.min.js"></script></head>'
+        "<body><p>Aujourd'hui : Joomla! vs MediaWiki, et mes souvenirs de Moodle.</p></body></html>"
+    )
+
+    components = {
+        component.name: component for component in FingerprintEngine().detect([page(content)])
+    }
+
+    assert set(components) == {"ghost", "bootstrap", "vuejs", "webflow"}
+    assert components["ghost"].version == "5.79.0"
+    assert components["bootstrap"].version == "5.3.2"
+    assert components["vuejs"].version == "3.4.15"
+    assert components["ghost"].evidence[0].source == "html:meta-generator"
+    assert components["bootstrap"].evidence[0].source == "html:asset-url"
+
+
+def test_generator_signature_must_start_the_meta_value() -> None:
+    assert detected_names('<meta name="generator" content="Powered by Ghost 5.79.0">') == set()
+    assert detected_names('<meta name="generator" content="Ghost 5.79.0">') == {"ghost"}
+    assert detected_names('<meta name="generator" content="GhostTest 5.79.0">') == set()
+
+
+def test_html_attribute_signature_only_applies_to_the_html_element() -> None:
+    assert detected_names('<html data-wf-site="abc"></html>') == {"webflow"}
+    assert detected_names('<html><body><div data-wf-site="abc"></div></body></html>') == set()
+
+
+def test_wordpress_and_drupal_asset_paths_are_detected_only_in_resource_urls() -> None:
+    components = FingerprintEngine().detect(
+        [
+            page(
+                '<img src="/wp-content/uploads/a.png">'
+                '<link rel="stylesheet" href="/sites/default/files/css/site.css">'
+            )
+        ]
+    )
+
+    assert {component.name: component.confidence for component in components} == {
+        "wordpress": Confidence.POSSIBLE,
+        "drupal": Confidence.POSSIBLE,
+    }

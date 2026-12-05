@@ -93,7 +93,9 @@ class FingerprintEngine:
                     Confidence.POSSIBLE,
                 )
             )
-        if "/wp-content/" in http.content.decode("utf-8", errors="ignore"):
+        # Chemins d'assets : uniquement dans des URL de ressources, jamais dans le texte visible.
+        asset_urls = (*html.script_sources, *html.link_hrefs, *html.image_sources)
+        if any("/wp-content/" in url for url in asset_urls):
             components.append(
                 _component(
                     "wordpress",
@@ -102,7 +104,7 @@ class FingerprintEngine:
                     Confidence.POSSIBLE,
                 )
             )
-        if "/sites/default/files/" in http.content.decode("utf-8", errors="ignore"):
+        if any("/sites/default/files/" in url for url in asset_urls):
             components.append(
                 _component(
                     "drupal",
