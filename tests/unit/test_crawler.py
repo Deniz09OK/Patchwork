@@ -2,8 +2,14 @@ import httpx
 import pytest
 
 from patchwork.config import ScanLimits
-from patchwork.recon.crawler import BoundedCrawler
+from patchwork.recon.crawler import BoundedCrawler, CrawlResult
 from patchwork.safety.client import TargetClient
+from patchwork.safety.errors import (
+    RedirectPolicyError,
+    RepeatedConnectionError,
+    RepeatedThrottleError,
+    ResponseTooLargeError,
+)
 from tests.fakes import FakeResolver, RecordingTransport
 
 PUBLIC_IP = "93.184.216.34"
@@ -28,8 +34,8 @@ async def crawl(
         resolver=FakeResolver((PUBLIC_IP,)),
         transport=transport,
     ) as client:
-        observations = await BoundedCrawler(client).crawl(start_url)
-    return tuple(item.http.url for item in observations), transport.requests
+        result = await BoundedCrawler(client).crawl(start_url)
+    return tuple(item.http.url for item in result.observations), transport.requests
 
 
 @pytest.mark.asyncio
@@ -98,3 +104,292 @@ async def test_invalid_and_non_http_links_are_ignored() -> None:
     urls, _ = await crawl(lambda request: pages[request.url.path])
 
     assert urls == ("https://example.com/",)
+
+
+# --- Erreurs propres à une page : seule cette branche du crawl s'arrête ------------------------
+
+
+async def crawl_result(
+    handler,
+    start_url: str = "https://example.com/",
+    **limits,
+) -> tuple[CrawlResult, list[httpx.Request]]:
+    transport = RecordingTransport(handler)
+
+    async def no_sleep(seconds: float) -> None:
+        return None
+
+    async with TargetClient(
+        limits=ScanLimits(requests_per_second=10, **limits),
+        resolver=FakeResolver((PUBLIC_IP,)),
+        transport=transport,
+        sleeper=no_sleep,
+    ) as client:
+        result = await BoundedCrawler(client).crawl(start_url)
+    return result, transport.requests
+
+
+SITE_LINKS = '<a href="/a">A</a><a href="/bad">Mauvaise page</a><a href="/b">B</a>'
+
+
+@pytest.mark.asyncio
+async def test_cross_origin_redirect_stops_only_that_branch_and_is_reported() -> None:
+    pages = {
+        "/robots.txt": response(""),
+        "/": response(SITE_LINKS),
+        "/a": response("A"),
+        "/b": response("B"),
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/bad":
+            return httpx.Response(302, headers={"Location": "https://other.test/stolen"})
+        return pages[request.url.path]
+
+    result, requests = await crawl_result(handler)
+
+    assert [item.http.url for item in result.observations] == [
+        "https://example.com/",
+        "https://example.com/a",
+        "https://example.com/b",
+    ]
+    assert [(error.url, error.fatal) for error in result.errors] == [
+        ("https://example.com/bad", False)
+    ]
+    assert "autre origine" in result.errors[0].message
+    assert not result.interrupted
+    # La destination est refusée, jamais suivie ni contactée.
+    assert {request.headers["host"] for request in requests} == {"example.com"}
+
+
+@pytest.mark.asyncio
+async def test_redirect_to_a_non_public_address_is_refused_and_does_not_stop_the_crawl() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/bad":
+            return httpx.Response(302, headers={"Location": "http://169.254.169.254/latest"})
+        return {"/robots.txt": response(""), "/": response(SITE_LINKS)}.get(
+            request.url.path, response("page")
+        )
+
+    result, requests = await crawl_result(handler)
+
+    assert len(result.observations) == 3
+    assert [error.url for error in result.errors] == ["https://example.com/bad"]
+    assert {request.headers["host"] for request in requests} == {"example.com"}
+
+
+@pytest.mark.asyncio
+async def test_response_too_large_stops_only_that_branch() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/bad":
+            return response("x" * 2_000)
+        return {"/robots.txt": response(""), "/": response(SITE_LINKS)}.get(
+            request.url.path, response("page")
+        )
+
+    result, _ = await crawl_result(handler, max_response_bytes=1_000)
+
+    # La page racine (petite) et les pages voisines sont conservées.
+    assert [item.http.url for item in result.observations] == [
+        "https://example.com/",
+        "https://example.com/a",
+        "https://example.com/b",
+    ]
+    assert [error.url for error in result.errors] == ["https://example.com/bad"]
+    assert "taille maximale" in result.errors[0].message
+    assert not result.interrupted
+
+
+@pytest.mark.asyncio
+async def test_a_failing_page_does_not_hide_its_siblings_found_later() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/bad":
+            return httpx.Response(302, headers={"Location": "https://other.test/"})
+        return {
+            "/robots.txt": response(""),
+            "/": response('<a href="/bad">x</a><a href="/a">A</a>'),
+            "/a": response('<a href="/deeper">D</a>'),
+            "/deeper": response("D"),
+        }[request.url.path]
+
+    result, _ = await crawl_result(handler, max_depth=2)
+
+    assert [item.http.url for item in result.observations] == [
+        "https://example.com/",
+        "https://example.com/a",
+        "https://example.com/deeper",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_redirect_loop_and_transport_errors_are_page_errors() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/loop":
+            return httpx.Response(302, headers={"Location": "/loop"})
+        if request.url.path == "/reset":
+            raise httpx.ReadError("connexion réinitialisée")
+        return {
+            "/robots.txt": response(""),
+            "/": response('<a href="/loop">l</a><a href="/reset">r</a><a href="/ok">ok</a>'),
+        }.get(request.url.path, response("ok"))
+
+    result, _ = await crawl_result(handler)
+
+    assert [item.http.url for item in result.observations] == [
+        "https://example.com/",
+        "https://example.com/ok",
+    ]
+    assert {error.url for error in result.errors} == {
+        "https://example.com/loop",
+        "https://example.com/reset",
+    }
+    assert all(not error.fatal for error in result.errors)
+    reset = next(error for error in result.errors if error.url.endswith("/reset"))
+    assert "ReadError" in reset.message
+
+
+@pytest.mark.asyncio
+async def test_a_failing_page_is_reported_once() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/bad":
+            return httpx.Response(302, headers={"Location": "https://other.test/"})
+        return {
+            "/robots.txt": response(""),
+            "/": response('<a href="/bad">1</a><a href="/bad#x">2</a><a href="/bad">3</a>'),
+        }[request.url.path]
+
+    result, requests = await crawl_result(handler)
+
+    assert len(result.errors) == 1
+    assert [request.url.path for request in requests].count("/bad") == 1
+
+
+# --- Erreurs qui concernent le scan : le crawl s'arrête mais conserve ses observations --------
+
+
+@pytest.mark.asyncio
+async def test_unreachable_target_mid_crawl_stops_the_crawl_and_keeps_observations() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/bad":
+            raise httpx.ConnectError("coupé")
+        return {
+            "/robots.txt": response(""),
+            "/": response(SITE_LINKS),
+            "/a": response("A"),
+        }.get(request.url.path, response("B"))
+
+    result, requests = await crawl_result(handler)
+
+    assert [item.http.url for item in result.observations] == [
+        "https://example.com/",
+        "https://example.com/a",
+    ]
+    assert result.interrupted
+    assert [(error.url, error.fatal) for error in result.errors] == [
+        ("https://example.com/bad", True)
+    ]
+    assert "injoignable" in result.errors[0].message
+    # /b n'est pas contactée : on n'insiste pas auprès d'une cible qui ne répond plus.
+    assert "/b" not in [request.url.path for request in requests]
+
+
+@pytest.mark.asyncio
+async def test_repeated_throttling_mid_crawl_stops_the_crawl_and_keeps_observations() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/bad":
+            return httpx.Response(429)
+        return {"/robots.txt": response(""), "/": response(SITE_LINKS)}.get(
+            request.url.path, response("page")
+        )
+
+    result, requests = await crawl_result(handler)
+
+    assert [item.http.url for item in result.observations] == [
+        "https://example.com/",
+        "https://example.com/a",
+    ]
+    assert result.interrupted
+    assert "429" in result.errors[0].message
+    assert "/b" not in [request.url.path for request in requests]
+
+
+@pytest.mark.asyncio
+async def test_scan_deadline_mid_crawl_stops_the_crawl_and_keeps_observations() -> None:
+    now = [0.0]
+    transport = RecordingTransport(
+        lambda request: {
+            "/robots.txt": response(""),
+            "/": response(SITE_LINKS),
+        }.get(request.url.path, response("page"))
+    )
+
+    async with TargetClient(
+        limits=ScanLimits(requests_per_second=10, scan_duration_seconds=10),
+        resolver=FakeResolver((PUBLIC_IP,)),
+        transport=transport,
+        clock=lambda: now[0],
+    ) as client:
+        crawler = BoundedCrawler(client)
+        original_collect = crawler._collector.collect
+
+        async def collect(url: str):
+            if url.endswith("/a"):
+                now[0] = 11.0  # la durée maximale du scan est dépassée avant cette page
+            return await original_collect(url)
+
+        crawler._collector.collect = collect  # type: ignore[method-assign]
+        result = await crawler.crawl("https://example.com/")
+
+    assert [item.http.url for item in result.observations] == ["https://example.com/"]
+    assert result.interrupted
+    assert result.errors[0].url == "https://example.com/a"
+
+
+# --- Page racine : comportement défini et cohérent ---------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_root_cross_origin_redirect_fails_the_scan() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/robots.txt":
+            return response("")
+        return httpx.Response(302, headers={"Location": "https://other.test/"})
+
+    with pytest.raises(RedirectPolicyError, match="autre origine"):
+        await crawl_result(handler)
+
+
+@pytest.mark.asyncio
+async def test_root_too_large_fails_the_scan() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return response("" if request.url.path == "/robots.txt" else "x" * 2_000)
+
+    with pytest.raises(ResponseTooLargeError):
+        await crawl_result(handler, max_response_bytes=1_000)
+
+
+@pytest.mark.asyncio
+async def test_root_unreachable_or_throttled_fails_the_scan() -> None:
+    def unreachable(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/robots.txt":
+            return response("")
+        raise httpx.ConnectError("coupé")
+
+    def throttled(request: httpx.Request) -> httpx.Response:
+        return response("", 200) if request.url.path == "/robots.txt" else httpx.Response(503)
+
+    with pytest.raises(RepeatedConnectionError):
+        await crawl_result(unreachable)
+    with pytest.raises(RepeatedThrottleError):
+        await crawl_result(throttled)
+
+
+@pytest.mark.asyncio
+async def test_root_transport_error_fails_the_scan() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/robots.txt":
+            return response("")
+        raise httpx.ReadError("réinitialisée")
+
+    with pytest.raises(httpx.ReadError):
+        await crawl_result(handler)

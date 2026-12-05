@@ -69,6 +69,11 @@ composants détectés avec leur version et niveau de confiance. Les cibles local
 patchwork scan http://127.0.0.1:8080 --i-am-authorized --allow-private --max-pages 25 --max-depth 2
 ```
 
+Une page qui échoue (redirection vers une autre origine, réponse trop volumineuse, erreur réseau) n'arrête que sa
+branche du crawl : elle est signalée par un avertissement et les pages déjà explorées sont conservées. Si l'exploration
+est interrompue par une erreur de scan (cible injoignable ou qui limite le débit, durée maximale dépassée), les résultats
+partiels sont affichés et le code de sortie est `3`. Une erreur sur la page d'accueil fait échouer le scan (code `3`).
+
 L'option `--check-cve` ajoute la corrélation des versions reconnues avec NVD, CISA KEV et FIRST EPSS. Elle contacte
 uniquement ces services publics (jamais la cible) et utilise le cache local `~/.patchwork/cache.sqlite3`, valable 24 h.
 Une clé NVD facultative peut être fournie avec la variable d'environnement `NVD_API_KEY`. Une correspondance reste

@@ -12,6 +12,7 @@ from patchwork.models import (
     ReconObservation,
     Severity,
 )
+from patchwork.recon.crawler import CrawlError, CrawlResult
 from patchwork.safety.errors import InvalidTargetError
 
 runner = CliRunner()
@@ -47,18 +48,20 @@ def test_authorized_scan_reports_crawled_pages_and_components(monkeypatch) -> No
 
     async def fake_collect(target, *, allow_private, max_pages, max_depth):
         calls.append((target, allow_private, max_pages, max_depth))
-        return (
-            ReconObservation(
-                http=HttpObservation(
-                    url="http://lab.test/",
-                    status_code=200,
-                    headers=(("server", "nginx/1.18.0"),),
-                    content=b"",
-                    redirect_urls=(),
-                    tls=None,
+        return CrawlResult(
+            (
+                ReconObservation(
+                    http=HttpObservation(
+                        url="http://lab.test/",
+                        status_code=200,
+                        headers=(("server", "nginx/1.18.0"),),
+                        content=b"",
+                        redirect_urls=(),
+                        tls=None,
+                    ),
+                    cookies=(),
                 ),
-                cookies=(),
-            ),
+            )
         )
 
     monkeypatch.setattr("patchwork.cli._collect", fake_collect)
@@ -84,7 +87,7 @@ def test_authorized_scan_reports_crawled_pages_and_components(monkeypatch) -> No
 
 def test_scan_without_detected_component_says_so(monkeypatch) -> None:
     async def fake_collect(*args, **kwargs):
-        return ()
+        return CrawlResult(())
 
     monkeypatch.setattr("patchwork.cli._collect", fake_collect)
     result = runner.invoke(app, ["scan", "https://example.com", "--i-am-authorized"])
@@ -124,7 +127,7 @@ def test_check_cve_reports_enriched_findings(monkeypatch) -> None:
     )
 
     async def fake_collect(*args, **kwargs):
-        return (observation,)
+        return CrawlResult((observation,))
 
     async def fake_assess(components, *, allow_stale):
         assert components[0].name == component.name
@@ -175,7 +178,7 @@ def test_check_cve_without_applicable_finding_says_so(monkeypatch) -> None:
     )
 
     async def fake_collect(*args, **kwargs):
-        return (observation,)
+        return CrawlResult((observation,))
 
     async def fake_assess(components, *, allow_stale):
         return CVEAssessment(findings=())
@@ -205,7 +208,7 @@ def test_check_cve_corrupted_cache_is_a_clean_error(monkeypatch) -> None:
     )
 
     async def fake_collect(*args, **kwargs):
-        return (observation,)
+        return CrawlResult((observation,))
 
     async def corrupted_cache(components, *, allow_stale):
         raise sqlite3.DatabaseError("file is not a database")
@@ -240,7 +243,7 @@ def test_check_cve_with_a_real_corrupted_cache_file(monkeypatch, tmp_path) -> No
     )
 
     async def fake_collect(*args, **kwargs):
-        return (observation,)
+        return CrawlResult((observation,))
 
     monkeypatch.setattr("patchwork.cli._collect", fake_collect)
     monkeypatch.setattr("patchwork.cli.CACHE_PATH", corrupted)
@@ -296,7 +299,7 @@ def finding(
 
 def scan_with(monkeypatch, assessment: CVEAssessment, *extra: str):
     async def fake_collect(*args, **kwargs):
-        return (observation(),)
+        return CrawlResult((observation(),))
 
     seen: dict[str, bool] = {}
 
@@ -427,3 +430,87 @@ def test_allow_stale_cache_requires_check_cve() -> None:
 
     assert result.exit_code == 2
     assert "--check-cve" in result.output
+
+
+# --- Erreurs de page pendant le crawl ---------------------------------------------------------
+
+
+def scan_crawl(monkeypatch, crawl_result: CrawlResult, *extra: str):
+    async def fake_collect(*args, **kwargs):
+        return crawl_result
+
+    monkeypatch.setattr("patchwork.cli._collect", fake_collect)
+    return runner.invoke(app, ["scan", "https://example.com", "--i-am-authorized", *extra])
+
+
+def test_page_errors_are_reported_without_losing_the_scan(monkeypatch) -> None:
+    result = scan_crawl(
+        monkeypatch,
+        CrawlResult(
+            (observation(),),
+            (
+                CrawlError(
+                    "https://example.com/redir",
+                    "La redirection vers une autre origine est interdite.",
+                ),
+            ),
+        ),
+    )
+
+    assert result.exit_code == 0
+    assert "1 page(s) explorée(s)." in result.output
+    assert "nginx — 1.18.0" in result.output
+    assert (
+        "Avertissement : page non explorée https://example.com/redir : "
+        "La redirection vers une autre origine est interdite." in result.output
+    )
+    assert "résultats sont partiels" not in result.output
+
+
+def test_interrupted_crawl_keeps_the_results_but_exits_with_code_3(monkeypatch) -> None:
+    result = scan_crawl(
+        monkeypatch,
+        CrawlResult(
+            (observation(),),
+            (
+                CrawlError(
+                    "https://example.com/b",
+                    "La cible reste injoignable après trois tentatives.",
+                    fatal=True,
+                ),
+            ),
+        ),
+    )
+
+    assert result.exit_code == 3
+    assert "nginx — 1.18.0" in result.output
+    assert "page non explorée https://example.com/b" in result.output
+    assert "les résultats sont partiels" in result.output
+
+
+def test_interrupted_crawl_still_exits_with_code_3_without_component(monkeypatch) -> None:
+    empty_page = ReconObservation(
+        http=HttpObservation("https://example.com/", 200, (), b"", (), None), cookies=()
+    )
+    result = scan_crawl(
+        monkeypatch,
+        CrawlResult((empty_page,), (CrawlError("https://example.com/a", "délai dépassé", True),)),
+    )
+
+    assert result.exit_code == 3
+    assert "Aucune technologie détectée." in result.output
+
+
+def test_interrupted_crawl_still_runs_the_cve_stage_before_failing(monkeypatch) -> None:
+    async def fake_assess(components, *, allow_stale):
+        return CVEAssessment(findings=(), assessed=(NGINX,))
+
+    monkeypatch.setattr("patchwork.cli._assess", fake_assess)
+    result = scan_crawl(
+        monkeypatch,
+        CrawlResult((observation(),), (CrawlError("https://example.com/a", "arrêt", True),)),
+        "--check-cve",
+    )
+
+    assert result.exit_code == 3
+    assert "Aucune CVE applicable" in result.output
