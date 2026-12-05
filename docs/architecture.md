@@ -322,8 +322,19 @@ confiance `confirmed` et la raison `signature_observed` ; `remediation` non null
 schéma v2 et inversement. Le schéma v1 et son modèle (`report/model_v1.py`) sont gelés : un test en vérifie l'empreinte
 SHA-256 et les rapports v1 de référence (`tests/fixtures/report/v1/`).
 
-Les rendus Markdown et HTML ne changent pas dans cette version : ils ignorent les nouveaux blocs et n'affichent que la
-version du format (« format de rapport v2 »).
+**Rendus du mode actif.** Les rendus Markdown et HTML affichent le mode (`passif` ou `active-safe`) et, dans le résumé,
+l'état de la preuve de propriété et des sondes. En mode actif, deux sections s'ajoutent après le résumé :
+
+- *Preuve de propriété* : statut, méthode, origine, dates et identifiant court du défi (12 caractères, absent pour le
+  loopback) ; jamais le jeton ni son empreinte complète ;
+- *Sondes actives* : état, budget, qualité des données, puis une fiche par sonde (résultat, requête, réponse, confiance,
+  signature, raison, troncature, sévérité éditoriale et remédiation directe ou absence explicite).
+
+Chaque état a un libellé distinct : `EXPOSÉ`, `non exposé`, `non concluant`, `ERREUR DU SERVEUR`, `SONDE INTERROMPUE`,
+`SONDE NON LANCÉE` (avec la cause : sondes arrêtées ou budget épuisé). Une sonde non exécutée n'est jamais présentée
+comme « non exposée », et les avertissements en tête du rapport signalent les sondes partielles, le budget épuisé et les
+sondes arrêtées. La sévérité éditoriale est toujours accompagnée de « ce n'est pas un score CVSS ». Tout texte venant de
+la base ou de la cible reste échappé comme avant (le catalogue de sondes ne transmet aucun contenu de réponse).
 
 Contenu : outil et version, scan (cible, mode, limites, pages explorées, pages non explorées, exploration interrompue),
 composants avec preuves, confiance et remédiation, corrélation CVE (demandée ou non, complète ou non, composants non

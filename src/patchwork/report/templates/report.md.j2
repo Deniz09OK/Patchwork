@@ -15,6 +15,8 @@
 - Cible : {{ r.target|code }}
 - Mode : {{ r.mode }}
 - Pages explorées : {{ r.pages_explored }}
+- Preuve de propriété : {{ r.ownership.status_label }}
+- Sondes actives : {{ r.probes.status_label }}
 {% for limit in r.limits %}
 - Limite : {{ limit }}
 {% endfor %}
@@ -24,6 +26,48 @@
 
 {% for source in r.sources %}
 - {{ source.label }}
+{% endfor %}
+{% endif %}
+{% if r.active %}
+
+## Preuve de propriété
+
+- Statut : {{ r.ownership.status_label }}
+- Méthode : {{ r.ownership.method_label }}
+- Origine : {{ r.ownership.origin|code }}
+- Vérifiée le : {{ r.ownership.verified_at }}
+- Valable jusqu'au : {{ r.ownership.expires_at }}
+{% if r.ownership.fingerprint %}
+- Identifiant du défi : {{ r.ownership.fingerprint|code }} ({{ r.ownership.fingerprint_note }})
+{% endif %}
+
+## Sondes actives
+
+- État : {{ r.probes.status_label }}
+- Budget : {{ r.probes.budget_label }}
+{% for line in r.probes.quality %}
+- Qualité des données : {{ line }}
+{% endfor %}
+{% for probe in r.probes.items %}
+
+### {{ probe.title }}
+
+- Résultat : **{{ probe.outcome_label }}**
+- Requête : {{ probe.request|code }}
+- Réponse : {{ probe.response }}
+- Confiance : {{ probe.confidence_label }}
+- Signature : {{ probe.signature_label }}
+- Raison : {{ probe.reason_label }}
+- Corps tronqué : {{ probe.truncated_label }}
+- Sévérité éditoriale : {{ probe.severity_label }}
+{% if probe.remediation %}
+
+**{{ probe.remediation.relation_label }}**{% if probe.remediation.manual_verification %} (à vérifier manuellement){% endif +%}
+
+{% with remediation = probe.remediation %}
+{% include "remediation.md.j2" %}
+{% endwith %}
+{% endif %}
 {% endfor %}
 {% endif %}
 

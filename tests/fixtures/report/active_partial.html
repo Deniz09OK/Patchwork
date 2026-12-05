@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; style-src &#39;sha256-y5hire7WYBzEgryrnmYWHnqBXD/CI0WkVbmABAnElJY=&#39;; img-src &#39;none&#39;; script-src &#39;none&#39;; connect-src &#39;none&#39;; font-src &#39;none&#39;; frame-src &#39;none&#39;; object-src &#39;none&#39;; base-uri &#39;none&#39;; form-action &#39;none&#39;">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rapport Patchwork : https://lab.example/</title>
+<style>
+:root { color-scheme: light dark; --fond: #ffffff; --texte: #1b1f24; --discret: #57606a; --bord: #d0d7de; --carte: #f6f8fa; --alerte: #9a6700; --alerte-fond: #fff8c5; --danger: #cf222e; --ok: #1a7f37; }
+@media (prefers-color-scheme: dark) { :root { --fond: #0d1117; --texte: #e6edf3; --discret: #9198a1; --bord: #30363d; --carte: #161b22; --alerte: #d29922; --alerte-fond: #272115; --danger: #ff7b72; --ok: #3fb950; } }
+* { box-sizing: border-box; }
+body { margin: 0 auto; max-width: 62rem; padding: 1.5rem 1rem 3rem; background: var(--fond); color: var(--texte); font: 16px/1.55 system-ui, sans-serif; }
+h1, h2, h3 { line-height: 1.25; }
+h2 { margin-top: 2.2rem; padding-bottom: .3rem; border-bottom: 1px solid var(--bord); }
+code, pre { font-family: ui-monospace, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { padding: .8rem; background: var(--carte); border: 1px solid var(--bord); border-radius: 6px; overflow-x: auto; white-space: pre-wrap; }
+a { color: inherit; text-decoration: underline; }
+.discret { color: var(--discret); }
+.alertes { padding: .6rem 1rem; background: var(--alerte-fond); border: 1px solid var(--alerte); border-radius: 6px; }
+.alertes li { margin: .3rem 0; }
+.carte { margin: 1rem 0; padding: .8rem 1rem; background: var(--carte); border: 1px solid var(--bord); border-radius: 6px; }
+.carte h3 { margin-top: 0; }
+.etiquette { display: inline-block; padding: 0 .5rem; border: 1px solid var(--bord); border-radius: 1rem; font-size: .85em; }
+.verifier, .stale, .unavailable, .incomplete { border-color: var(--alerte); color: var(--alerte); font-weight: 600; }
+.direct { border-color: var(--ok); color: var(--ok); }
+.indirect { border-color: var(--alerte); color: var(--alerte); font-weight: 600; }
+.none { border-color: var(--danger); color: var(--danger); }
+.sonde-exposed { border-color: var(--danger); color: var(--danger); font-weight: 600; }
+.sonde-not_exposed { border-color: var(--ok); color: var(--ok); }
+.sonde-inconclusive, .sonde-error { border-color: var(--alerte); color: var(--alerte); font-weight: 600; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: .2rem 1rem; margin: .5rem 0; }
+dt { color: var(--discret); }
+dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 40rem) { dl { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+<h1>Rapport Patchwork</h1>
+<p class="discret">Généré le 2026-12-05T10:00:00Z (UTC) par patchwork 0.1.0 ; format de rapport v2.</p>
+</header>
+<main>
+<section aria-labelledby="avertissements">
+<h2 id="avertissements">Avertissements sur la qualité des données</h2>
+<ul class="alertes">
+<li><strong>Attention</strong> : La corrélation CVE n&#39;a pas été demandée : ce rapport n&#39;évalue aucune vulnérabilité connue et l&#39;absence de résultat ne signifie pas l&#39;absence de vulnérabilité.</li>
+<li><strong>Attention</strong> : Sondes actives partielles : pas de conclusion pour Dépôt Git : /.git/HEAD, Page d&#39;état Apache : /server-status, Listing de répertoire : /. L&#39;exposition correspondante est inconnue, jamais « non exposée ».</li>
+<li><strong>Attention</strong> : Les sondes ont été arrêtées avant la fin (limitation de débit, erreurs répétées ou durée) : les sondes suivantes n&#39;ont pas été lancées.</li>
+</ul>
+</section>
+<section aria-labelledby="resume">
+<h2 id="resume">Résumé du scan</h2>
+<dl>
+<dt>Cible</dt><dd><code>https://lab.example/</code></dd>
+<dt>Mode</dt><dd>active-safe (exploration passive, puis trois sondes actives après preuve de propriété)</dd>
+<dt>Pages explorées</dt><dd>1</dd>
+<dt>Preuve de propriété</dt><dd>vérifiée : le défi a été publié sur la cible</dd>
+<dt>Sondes actives</dt><dd>partielles : au moins une sonde n&#39;a pas de conclusion</dd>
+<dt>Limites</dt><dd>2 requête(s) par seconde, 2 connexion(s) simultanée(s) ; 25 page(s) au plus, profondeur 2 ; délai par requête 10 s, durée du scan 300 s, réponse limitée à 2097152 octets ; adresses non publiques refusées</dd>
+</dl>
+</section>
+<section aria-labelledby="propriete">
+<h2 id="propriete">Preuve de propriété</h2>
+<dl>
+<dt>Statut</dt><dd>vérifiée : le défi a été publié sur la cible</dd>
+<dt>Méthode</dt><dd>balise meta patchwork-verify dans l&#39;en-tête de la page d&#39;accueil</dd>
+<dt>Origine</dt><dd><code>https://lab.example</code></dd>
+<dt>Vérifiée le</dt><dd>2026-12-05T10:00:00Z</dd>
+<dt>Valable jusqu'au</dt><dd>2026-12-06T10:00:00Z</dd>
+<dt>Identifiant du défi</dt><dd><code>0123456789ab</code> (identifiant court du défi ; ni le jeton ni son empreinte complète ne figurent dans le rapport)</dd>
+</dl>
+</section>
+<section aria-labelledby="sondes">
+<h2 id="sondes">Sondes actives</h2>
+<dl>
+<dt>État</dt><dd>partielles : au moins une sonde n&#39;a pas de conclusion</dd>
+<dt>Budget</dt><dd>12 requêtes au plus, nouvelles tentatives comprises</dd>
+</dl>
+<ul>
+<li>Une sonde non exécutée ou sans conclusion n&#39;est jamais présentée comme « non exposée ».</li>
+<li>Sondes arrêtées avant la fin (limitation de débit, erreurs répétées ou durée).</li>
+<li>Sondes non lancées : Page d&#39;état Apache : /server-status, Listing de répertoire : /.</li>
+<li>Sondes en erreur ou interrompues : Dépôt Git : /.git/HEAD, Page d&#39;état Apache : /server-status, Listing de répertoire : /.</li>
+</ul>
+<article class="carte">
+<h3>Dépôt Git : /.git/HEAD</h3>
+<p><span class="etiquette sonde-error">SONDE INTERROMPUE (aucune conclusion)</span></p>
+<dl>
+<dt>Requête</dt><dd><code>GET /.git/HEAD</code></dd>
+<dt>Réponse</dt><dd>aucune réponse obtenue</dd>
+<dt>Confiance</dt><dd>aucune conclusion</dd>
+<dt>Signature</dt><dd>aucune</dd>
+<dt>Raison</dt><dd>la sonde n&#39;a pas pu être envoyée ou terminée</dd>
+<dt>Corps tronqué</dt><dd>non</dd>
+<dt>Sévérité éditoriale</dt><dd>sans objet</dd>
+</dl>
+</article>
+<article class="carte">
+<h3>Page d&#39;état Apache : /server-status</h3>
+<p><span class="etiquette sonde-error">SONDE NON LANCÉE (sondes arrêtées)</span></p>
+<dl>
+<dt>Requête</dt><dd><code>GET /server-status</code></dd>
+<dt>Réponse</dt><dd>aucune réponse obtenue</dd>
+<dt>Confiance</dt><dd>aucune conclusion</dd>
+<dt>Signature</dt><dd>aucune</dd>
+<dt>Raison</dt><dd>sondes arrêtées avant cette sonde (limitation de débit, erreurs ou durée)</dd>
+<dt>Corps tronqué</dt><dd>non</dd>
+<dt>Sévérité éditoriale</dt><dd>sans objet</dd>
+</dl>
+</article>
+<article class="carte">
+<h3>Listing de répertoire : /</h3>
+<p><span class="etiquette sonde-error">SONDE NON LANCÉE</span></p>
+<dl>
+<dt>Requête</dt><dd><code>GET /</code></dd>
+<dt>Réponse</dt><dd>aucune réponse obtenue</dd>
+<dt>Confiance</dt><dd>aucune conclusion</dd>
+<dt>Signature</dt><dd>aucune</dd>
+<dt>Raison</dt><dd>aucun résultat enregistré pour cette sonde</dd>
+<dt>Corps tronqué</dt><dd>non</dd>
+<dt>Sévérité éditoriale</dt><dd>sans objet</dd>
+</dl>
+</article>
+</section>
+<section aria-labelledby="composants">
+<h2 id="composants">Composants détectés</h2>
+<article class="carte">
+<h3>nginx 1.18.0</h3>
+<dl>
+<dt>Confiance de la détection</dt><dd>probable</dd>
+<dt>Corrélation CVE</dt><dd>corrélation CVE non demandée</dd>
+</dl>
+<p>Preuves :</p>
+<ul>
+<li>header:server sur <code>https://lab.example/</code> : <code>nginx/1.18.0</code></li>
+</ul>
+<p><span class="etiquette component">Remédiation de composant (sans CVE)</span></p>
+<dl>
+<dt>Remédiation</dt><dd>Vulnérabilité fictive</dd>
+<dt>Résumé</dt><dd>Règle fictive nginx liée à CVE-2026-0001.</dd>
+<dt>Version(s) corrigée(s) selon la base</dt><dd>1.20.1</dd>
+<dt>Dernière relecture</dt><dd>2026-12-01</dd>
+</dl>
+<p>Étapes :</p>
+<ol>
+<li>Mettre à jour.</li>
+</ol>
+<p>Références :</p>
+<ul>
+<li><a href="https://example.com/advisory" rel="noopener noreferrer">https://example.com/advisory</a></li>
+</ul>
+<p>Mises en garde :</p>
+<ul>
+<li>La version indiquée corrige les avis cités ; elle ne garantit pas l&#39;absence d&#39;autres vulnérabilités.</li>
+<li>Patchwork ne vérifie pas les correctifs installés : le numéro de version annoncé ne prouve pas l&#39;état des correctifs.</li>
+<li>Les distributions peuvent rétroporter des correctifs sans changer le numéro de version : vérifier l&#39;état réel du paquet installé auprès de la distribution.</li>
+</ul>
+</article>
+</section>
+<section aria-labelledby="cve">
+<h2 id="cve">Vulnérabilités connues (CVE)</h2>
+<p>La corrélation CVE n'a pas été demandée.</p>
+</section>
+<section aria-labelledby="limites">
+<h2 id="limites">Limites de ce rapport</h2>
+<ul>
+<li>Une correspondance par version est « probable » : elle ne prouve pas l&#39;exploitabilité.</li>
+<li>Une version corrigée indiquée ne prouve pas que le correctif est installé : les distributions peuvent rétroporter des correctifs sans changer le numéro de version, et Patchwork ne vérifie pas les correctifs installés.</li>
+<li>Une remédiation de composant corrige les avis qu&#39;elle cite ; elle ne garantit pas l&#39;absence d&#39;autres vulnérabilités.</li>
+<li>La priorité combine KEV, EPSS et le score CVSS ; elle n&#39;est pas un score de risque.</li>
+<li>Les remédiations proviennent de la base validée du projet, relue par des humains ; aucune n&#39;est déduite ni générée.</li>
+<li>Les sondes actives sont un catalogue fermé de trois requêtes GET sans paramètre, envoyées seulement après une preuve de propriété ; elles n&#39;exploitent aucune vulnérabilité.</li>
+<li>Une exposition observée ne prouve pas qu&#39;elle a été exploitée ; une sonde sans conclusion ne prouve pas l&#39;absence d&#39;exposition.</li>
+<li>La sévérité éditoriale d&#39;une exposition vient de la base de remédiation validée ; ce n&#39;est pas un score CVSS et elle n&#39;a pas de priorité numérique.</li>
+</ul>
+</section>
+</main>
+</body>
+</html>

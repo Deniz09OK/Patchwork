@@ -26,6 +26,9 @@ a { color: inherit; text-decoration: underline; }
 .direct { border-color: var(--ok); color: var(--ok); }
 .indirect { border-color: var(--alerte); color: var(--alerte); font-weight: 600; }
 .none { border-color: var(--danger); color: var(--danger); }
+.sonde-exposed { border-color: var(--danger); color: var(--danger); font-weight: 600; }
+.sonde-not_exposed { border-color: var(--ok); color: var(--ok); }
+.sonde-inconclusive, .sonde-error { border-color: var(--alerte); color: var(--alerte); font-weight: 600; }
 dl { display: grid; grid-template-columns: max-content 1fr; gap: .2rem 1rem; margin: .5rem 0; }
 dt { color: var(--discret); }
 dd { margin: 0; overflow-wrap: anywhere; }
@@ -54,6 +57,8 @@ dd { margin: 0; overflow-wrap: anywhere; }
 <dt>Cible</dt><dd><code>{{ r.target }}</code></dd>
 <dt>Mode</dt><dd>{{ r.mode }}</dd>
 <dt>Pages explorées</dt><dd>{{ r.pages_explored }}</dd>
+<dt>Preuve de propriété</dt><dd>{{ r.ownership.status_label }}</dd>
+<dt>Sondes actives</dt><dd>{{ r.probes.status_label }}</dd>
 <dt>Limites</dt><dd>{% for limit in r.limits %}{{ limit }}{% if not loop.last %} ; {% endif %}{% endfor %}</dd>
 </dl>
 </section>
@@ -65,6 +70,53 @@ dd { margin: 0; overflow-wrap: anywhere; }
 <li><span class="etiquette {{ source.state }}">{{ source.label }}</span></li>
 {% endfor %}
 </ul>
+</section>
+{% endif %}
+{% if r.active %}
+<section aria-labelledby="propriete">
+<h2 id="propriete">Preuve de propriété</h2>
+<dl>
+<dt>Statut</dt><dd>{{ r.ownership.status_label }}</dd>
+<dt>Méthode</dt><dd>{{ r.ownership.method_label }}</dd>
+<dt>Origine</dt><dd><code>{{ r.ownership.origin }}</code></dd>
+<dt>Vérifiée le</dt><dd>{{ r.ownership.verified_at }}</dd>
+<dt>Valable jusqu'au</dt><dd>{{ r.ownership.expires_at }}</dd>
+{% if r.ownership.fingerprint %}
+<dt>Identifiant du défi</dt><dd><code>{{ r.ownership.fingerprint }}</code> ({{ r.ownership.fingerprint_note }})</dd>
+{% endif %}
+</dl>
+</section>
+<section aria-labelledby="sondes">
+<h2 id="sondes">Sondes actives</h2>
+<dl>
+<dt>État</dt><dd>{{ r.probes.status_label }}</dd>
+<dt>Budget</dt><dd>{{ r.probes.budget_label }}</dd>
+</dl>
+<ul>
+{% for line in r.probes.quality %}
+<li>{{ line }}</li>
+{% endfor %}
+</ul>
+{% for probe in r.probes.items %}
+<article class="carte">
+<h3>{{ probe.title }}</h3>
+<p><span class="etiquette sonde-{{ probe.outcome }}">{{ probe.outcome_label }}</span></p>
+<dl>
+<dt>Requête</dt><dd><code>{{ probe.request }}</code></dd>
+<dt>Réponse</dt><dd>{{ probe.response }}</dd>
+<dt>Confiance</dt><dd>{{ probe.confidence_label }}</dd>
+<dt>Signature</dt><dd>{{ probe.signature_label }}</dd>
+<dt>Raison</dt><dd>{{ probe.reason_label }}</dd>
+<dt>Corps tronqué</dt><dd>{{ probe.truncated_label }}</dd>
+<dt>Sévérité éditoriale</dt><dd>{{ probe.severity_label }}</dd>
+</dl>
+{% if probe.remediation %}
+{% with remediation = probe.remediation %}
+{% include "remediation.html.j2" %}
+{% endwith %}
+{% endif %}
+</article>
+{% endfor %}
 </section>
 {% endif %}
 <section aria-labelledby="composants">

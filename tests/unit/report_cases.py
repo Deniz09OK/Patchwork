@@ -248,26 +248,36 @@ HOSTILE_DESCRIPTION = (
 
 
 def hostile_engine() -> RemediationEngine:
-    entry = cve_entry(
-        id="CVE-2026-0666",
-        title="<b>Titre</b> [t](javascript:alert(1))",
-        summary="<script>alert(1)</script> `x` ```` y ``` z",
-        steps=["[lien](javascript:alert(1))", "<img src=x onerror=alert(1)>"],
-        snippets=[
+    hostile_texts = {
+        "title": "<b>Titre</b> [t](javascript:alert(1))",
+        "summary": "<script>alert(1)</script> `x` ```` y ``` z",
+        "steps": ["[lien](javascript:alert(1))", "<img src=x onerror=alert(1)>"],
+        "snippets": [
             {
                 "platform": "nginx",
-                "code": "a\n```\nb\n````\n</code></pre><script>alert(1)</script>\n",
+                "code": "\n".join(
+                    ["a", "```", "b", "````", "</code></pre><script>alert(1)</script>", ""]
+                ),
             }
         ],
-        references=[
+        "references": [
             "https://example.com/ok",
             'https://example.com/a"onmouseover="alert(1)',
             "https://example.com/p(a)",
         ],
+    }
+    entry = cve_entry(
+        id="CVE-2026-0666",
         fixed_in=[{"component": "nginx", "version": "1.20.1"}],
+        **hostile_texts,
     )
+    exposures = [
+        config_entry(id="EXP-GIT-HEAD", severity="info", **hostile_texts),
+        config_entry(id="EXP-DIR-LISTING", severity="info", **hostile_texts),
+    ]
     return RemediationEngine(
-        [KnowledgeDocument.model_validate(entry).root], clock=lambda: date(2026, 12, 5)
+        [KnowledgeDocument.model_validate(item).root for item in (entry, *exposures)],
+        clock=lambda: date(2026, 12, 5),
     )
 
 
@@ -467,3 +477,12 @@ ACTIVE_CASES = {
     "active_partial": active_partial,
     "active_degraded": active_degraded,
 }
+
+
+def hostile_active() -> dict:
+    """Scénario hostile avec sondes : exposures, remédiations hostiles de la base."""
+    return {
+        **hostile(),
+        "ownership": proof(OwnershipMethod.META),
+        "probe_results": [EXPOSED_GIT, EXPOSED_LISTING, CLEAN_STATUS],
+    }
