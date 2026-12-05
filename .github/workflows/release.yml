@@ -3,6 +3,8 @@ name: Release PR
 # Prépare une version : calcule la suivante, met à jour pyproject.toml, uv.lock et CHANGELOG.md sur une
 # branche release/vX.Y.Z et ouvre une PR vers develop. Aucun commit direct sur develop ou main, aucun tag,
 # aucune release GitHub, aucun secret : seul le jeton éphémère du dépôt est utilisé.
+# Une exécution interrompue après la création de la branche se reprend en relançant le workflow : une
+# branche conforme sans PR reçoit sa PR ; une branche différente est refusée, jamais écrasée ni supprimée.
 # Procédure complète : docs/versioning.md.
 
 on:
@@ -34,8 +36,10 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      pull-requests: read
     outputs:
       version: ${{ steps.next.outputs.version }}
+      action: ${{ steps.decide.outputs.action }}
     steps:
       - name: Refuse toute exécution hors de develop
         env:
@@ -51,6 +55,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: develop
+          fetch-depth: 0
 
       - name: Install uv and Python
         uses: astral-sh/setup-uv@v10.4.2
@@ -66,25 +71,46 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "Version suivante : $version"
 
-      - name: Vérifie que la version n'existe pas déjà
+      - name: Contrôle la capacité de GitHub Actions à créer une PR
         env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          payload="$(gh api "repos/${REPOSITORY}/actions/permissions/workflow" 2>/dev/null || true)"
+          set +e
+          result="$(printf '%s' "$payload" | uv run --no-project python tools/release.py check-pr-capability 2>&1)"
+          code=$?
+          set -e
+          echo "$result"
+          echo "$result" >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"
+
+      - name: Choisit l'action (création, reprise ou rien à faire)
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.next.outputs.version }}
         run: |
-          git ls-remote --heads --tags origin \
-            | uv run --no-project python tools/release.py check-new --version "$VERSION"
+          git ls-remote --heads --tags origin > "$RUNNER_TEMP/refs.txt"
+          gh pr list --head "release/v$VERSION" --state all --json number,state,url,headRefName > "$RUNNER_TEMP/prs.json"
+          action="$(uv run --no-project python tools/release.py decide --version "$VERSION" --refs "$RUNNER_TEMP/refs.txt" --prs "$RUNNER_TEMP/prs.json")"
+          echo "action=$action" >> "$GITHUB_OUTPUT"
+          echo "Action : $action"
 
       - name: Résumé
         env:
           VERSION: ${{ steps.next.outputs.version }}
           BUMP: ${{ inputs.bump }}
           DRY_RUN: ${{ inputs.dry_run }}
+          ACTION: ${{ steps.decide.outputs.action }}
         run: |
           {
             echo "## Release $VERSION ($BUMP)"
+            echo "Action prévue : $ACTION"
             if [ "$DRY_RUN" = "true" ]; then
               echo "Simulation : aucune branche ni PR créée."
             else
-              echo "La PR release/v$VERSION vers develop sera ouverte par le job suivant."
+              echo "Le job suivant appliquera cette action."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -111,20 +137,47 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: develop
+          fetch-depth: 0
 
       - name: Install uv and Python
         uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: "3.12"
 
+      - name: Contrôle la capacité de GitHub Actions à créer une PR avant de pousser quoi que ce soit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          payload="$(gh api "repos/${REPOSITORY}/actions/permissions/workflow" 2>/dev/null || true)"
+          set +e
+          result="$(printf '%s' "$payload" | uv run --no-project python tools/release.py check-pr-capability 2>&1)"
+          code=$?
+          set -e
+          echo "$result"
+          echo "$result" >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"
+
+      - name: Recalcule l'action (l'état a pu changer depuis le plan)
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          git ls-remote --heads --tags origin > "$RUNNER_TEMP/refs.txt"
+          gh pr list --head "release/v$VERSION" --state all --json number,state,url,headRefName > "$RUNNER_TEMP/prs.json"
+          action="$(uv run --no-project python tools/release.py decide --version "$VERSION" --refs "$RUNNER_TEMP/refs.txt" --prs "$RUNNER_TEMP/prs.json")"
+          echo "action=$action" >> "$GITHUB_OUTPUT"
+          echo "Action : $action"
+
       - name: Crée la branche de release et applique la version
+        if: ${{ steps.decide.outputs.action == 'create-branch-and-pr' }}
         env:
           VERSION: ${{ needs.plan.outputs.version }}
         run: |
           set -eu
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git ls-remote --heads --tags origin | uv run --no-project python tools/release.py check-new --version "$VERSION"
           git switch -c "release/v$VERSION"
           uv run --no-project python tools/release.py apply --version "$VERSION"
           uv lock
@@ -135,9 +188,11 @@ jobs:
           fi
           git add CHANGELOG.md pyproject.toml uv.lock
           git commit -m "chore(release): prépare la version $VERSION"
+          uv run --no-project python tools/release.py assess --version "$VERSION" --branch HEAD --base origin/develop
           git push origin "release/v$VERSION"
 
       - name: Ouvre la PR vers develop
+        if: ${{ steps.decide.outputs.action != 'nothing-to-do' }}
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.plan.outputs.version }}
@@ -145,3 +200,11 @@ jobs:
           gh pr create --base develop --head "release/v$VERSION" \
             --title "chore(release): prépare la version $VERSION" \
             --body "Prépare la version $VERSION : pyproject.toml, uv.lock et CHANGELOG.md. À fusionner en squash dans develop après relecture ; la version rejoindra main lors de la prochaine promotion develop vers main. Aucun tag ni release publique n'est créé. Les vérifications automatiques ne se lancent pas sur une PR ouverte par ce workflow : fermer puis rouvrir la PR pour les déclencher (voir docs/versioning.md)."
+
+      - name: Rien à faire
+        if: ${{ steps.decide.outputs.action == 'nothing-to-do' }}
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          echo "La branche release/v$VERSION et sa PR ouverte existent déjà : rien à faire."
+          cat "$RUNNER_TEMP/prs.json"

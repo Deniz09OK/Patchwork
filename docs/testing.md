@@ -92,7 +92,8 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1` ; la CI utilise de
 - Versions et release : `tests/unit/test_release.py` (calcul major, minor et patch, versions invalides, doublons,
   édition de `pyproject.toml` et du journal), `test_release_workflow.py` (analyse statique du workflow) et
   `test_version_consistency.py` (une seule source de version) ; la wheel installée affiche la bonne version. Le
-  workflow de release n'est jamais exécuté par les tests.
+  workflow de release n'est jamais exécuté par les tests ; `test_release_resume.py` couvre la reprise et le contrôle du
+  réglage de création de PR avec des dépôts Git temporaires (aucun réseau, aucune branche ni PR réelle).
 - Les fixtures ne contiennent **aucun** contenu réel de site tiers ni secret ; utiliser des cibles de labo ou des
   données synthétiques.
 
