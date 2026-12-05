@@ -10,6 +10,11 @@ version.
 
 ## [Non publié]
 
+### Modifié
+
+- Workflow de release : contrôle du réglage de création de PR avant de pousser (quand l'API le permet) et reprise
+  d'une exécution interrompue sans jamais écraser ni supprimer une branche.
+
 ## [0.2.0] - 2026-12-05
 
 ### Ajouté
