@@ -27,6 +27,19 @@ sortie, ce qui rend les étapes testables isolément et remplaçables.
   scan (cible injoignable ou qui limite le débit après trois essais, durée maximale dépassée) arrête le crawl en
   conservant ses observations et le marque interrompu. Une erreur sur la page racine fait échouer le scan, faute
   d'observation à conserver.
+- **safety/ownership** crée les défis de propriété locaux du mode active-safe (jeton aléatoire, hachage seul sur disque,
+  une origine = un défi de 24 h) et définit `OwnershipProof`, la capacité que seule la vérification peut produire ; il
+  ne fait aucune requête réseau.
+- **safety/verification** (`verify_ownership`) vérifie la publication du jeton (fichier `.well-known` puis balise meta,
+  deux requêtes au plus via `TargetClient`, sans redirection ni nouvelle tentative), épingle les adresses validées et
+  délivre l'`OwnershipProof`. Rien d'autre ne l'utilise encore.
+- **safety/probes** (`ActiveProbeClient`) est le client des sondes actives : il ne se construit qu'à partir d'une
+  `OwnershipProof` valide et ne s'utilise que par `ProbeId` (catalogue fermé de trois sondes). Il ne lit ni
+  n'interprète les réponses (PR suivante) et n'est importé par aucun autre module : le crawler passif ne peut pas
+  l'atteindre. Le catalogue et la forme des réponses vivent dans `safety/catalog`, sans aucun code réseau.
+- **exposure/interpret** interprète localement des `ProbeResponse` déjà obtenues (`exposed`, `not_exposed`,
+  `inconclusive`, `error`). Il n'importe aucun client ni module réseau ni `logging` (vérifié par analyse statique) et ne
+  produit que des `ProbeResult` sans extrait du corps.
 - **fingerprint** transforme les observations en `Component(name, version, evidence, confidence)`. Le moteur couvre
   100 technologies : serveurs/proxys, langages, frameworks back-end et JS, CMS, plugins WordPress, outils exposés et
   composants d'infrastructure. Les preuves viennent d'en-têtes, de balises meta generator, d'URL de scripts, de
@@ -207,6 +220,9 @@ Le moteur (`remediation/engine.py`, `RemediationEngine`) applique cet ordre **sa
 à faire : l'entrée de CVE exacte d'abord, puis la règle du composant dont la plage contient la version détectée, sinon
 « Pas encore de remédiation validée » (aucun composant ni CVE n'est complété par déduction). Il charge la base
 embarquée avec `importlib.resources` (ou celle du dépôt en développement) et la valide au chargement.
+`remediate_config(probe_id)` résout une exposition observée par une sonde active : le `ProbeId` est associé par une
+table fixe à une entrée `config` (`EXP-GIT-HEAD`, `EXP-SERVER-STATUS`, `EXP-DIR-LISTING`), sans correspondance
+approximative ; sans entrée validée, le résultat est « pas encore de remédiation validée ».
 Comportements garantis :
 
 - **Chevauchements** : si deux règles d'un même composant ont des plages qui se chevauchent, le moteur refuse la
@@ -269,11 +285,56 @@ des faux positifs. Le rapport l'indique pour les composants concernés au lieu d
 
 ## 6 bis. Modèle de rapport et export JSON
 
-Le rapport est un modèle Pydantic (`report/model.py`, `schema_version: 1`) construit par `report/build.py`, seule
+Le rapport est un modèle Pydantic (`report/model.py`, `schema_version: 2`) construit par `report/build.py`, seule
 frontière entre les dataclasses du pipeline et le rapport. `report/export.py` produit le JSON (clés triées,
-indentation de 2 espaces, UTF-8 sans BOM, une seule fin de ligne LF) et le schéma JSON publié
-`src/patchwork/report/schemas/report-v1.schema.json` (embarqué dans le paquet, régénéré avec
-`uv run python -m patchwork.report.export`). Le rendu Markdown et HTML et l'intégration CLI viennent ensuite.
+indentation de 2 espaces, UTF-8 sans BOM, une seule fin de ligne LF) et les schémas JSON publiés
+`src/patchwork/report/schemas/report-v1.schema.json` (gelé) et `report-v2.schema.json` (embarqués dans le paquet ;
+le v2 se régénère avec `uv run python -m patchwork.report.export`). L'intégration CLI du mode actif viendra ensuite.
+
+**Version 2.** Tous les nouveaux rapports, passifs compris, sont en v2. Elle ajoute :
+
+- `scan.mode` : `passive` ou `active-safe` ;
+- `ownership` : `status` (`not_requested`, `verified` ou `loopback_exempt`), `method` (`well-known`, `meta` ou
+  `loopback`), `origin` normalisée, `verified_at`, `expires_at` et `challenge_fingerprint` (12 caractères, `null` pour
+  le loopback). Jamais le jeton, son hachage complet ni le contenu publié ;
+- `probes` : `status` (`not_requested`, `completed`, `partial`), `max_requests` (budget global) et `results`, les trois
+  sondes du catalogue dans l'ordre du catalogue. Chaque résultat porte `id`, `path` fixe, `status_code`, `outcome`
+  (`exposed`, `not_exposed`, `inconclusive`, `error`), `confidence`, `signature`, `reason`, `truncated`,
+  `editorial_severity` et `remediation`. Aucun corps de réponse, nom de branche, hôte ou nom de fichier listé ;
+- `data_quality` : `crawl_complete`, `cve_complete` et, pour les sondes, `requested`, `complete`, `budget_exhausted`,
+  `halted`, `not_run`, `errors` et `inconclusive` ;
+- remédiations de type `config` (`match: config`, `relation: direct`).
+
+En mode passif, `ownership` et `probes` valent `not_requested` (`results` vide, `budget` et champs null) : l'absence
+d'une sonde n'est jamais un `not_exposed`. Une sonde non lancée ou arrêtée est un `error` avec la raison `not_run`,
+`probes_halted`, `budget_exhausted` ou `probe_failed` et un statut `null`.
+
+La **sévérité éditoriale** (`editorial_severity`) est un champ distinct du CVSS : `{level, basis: knowledge-base,
+entry_id}`, repris de l'entrée de la base de remédiation, non nul seulement pour une exposition dont l'entrée existe.
+Les sondes n'ont ni `cvss`, ni `priority`, ni `epss`, ni `kev`. Règles de cohérence (vérifiées par le modèle et, hors
+calculs dérivés, par le schéma) : `exposed` si et seulement si une signature de cette sonde est présente, avec la
+confiance `confirmed` et la raison `signature_observed` ; `remediation` non nulle si et seulement si `exposed` ;
+`confidence` nulle pour `inconclusive` et `error` ; `status_code` nul si et seulement si aucune réponse n'a été obtenue.
+
+**Choisir le schéma.** Un lecteur lit d'abord `schema_version` : `1` -> `report-v1.schema.json`, `2` ->
+`report-v2.schema.json`. Toute autre valeur (absente, `0`, `3`, chaîne, booléen, flottant) est refusée ;
+`report.export.load_report` le fait et lève `UnsupportedSchemaVersionError`. Un rapport v1 n'est pas valide contre le
+schéma v2 et inversement. Le schéma v1 et son modèle (`report/model_v1.py`) sont gelés : un test en vérifie l'empreinte
+SHA-256 et les rapports v1 de référence (`tests/fixtures/report/v1/`).
+
+**Rendus du mode actif.** Les rendus Markdown et HTML affichent le mode (`passif` ou `active-safe`) et, dans le résumé,
+l'état de la preuve de propriété et des sondes. En mode actif, deux sections s'ajoutent après le résumé :
+
+- *Preuve de propriété* : statut, méthode, origine, dates et identifiant court du défi (12 caractères, absent pour le
+  loopback) ; jamais le jeton ni son empreinte complète ;
+- *Sondes actives* : état, budget, qualité des données, puis une fiche par sonde (résultat, requête, réponse, confiance,
+  signature, raison, troncature, sévérité éditoriale et remédiation directe ou absence explicite).
+
+Chaque état a un libellé distinct : `EXPOSÉ`, `non exposé`, `non concluant`, `ERREUR DU SERVEUR`, `SONDE INTERROMPUE`,
+`SONDE NON LANCÉE` (avec la cause : sondes arrêtées ou budget épuisé). Une sonde non exécutée n'est jamais présentée
+comme « non exposée », et les avertissements en tête du rapport signalent les sondes partielles, le budget épuisé et les
+sondes arrêtées. La sévérité éditoriale est toujours accompagnée de « ce n'est pas un score CVSS ». Tout texte venant de
+la base ou de la cible reste échappé comme avant (le catalogue de sondes ne transmet aucun contenu de réponse).
 
 Contenu : outil et version, scan (cible, mode, limites, pages explorées, pages non explorées, exploration interrompue),
 composants avec preuves, confiance et remédiation, corrélation CVE (demandée ou non, complète ou non, composants non
@@ -301,7 +362,7 @@ Garanties :
 - `kev` et `epss` valent `null` quand l'information est inconnue ou la source indisponible, jamais `false` ou `0`
   par défaut ; `priority.complete` est faux, avec `missing_inputs`, quand KEV ou EPSS manquait.
 - `cvss` (score de base et niveau qualitatif) est `null` sans score : aucune sévérité n'est affichée comme si elle en
-  venait d'un. La sévérité éditoriale de la base de remédiation n'est pas exposée et n'est jamais mélangée à un CVSS.
+  venait d'un. La sévérité éditoriale de la base de remédiation n'apparaît que pour les sondes, sous `editorial_severity`, jamais mélangée à un CVSS.
 - Les URL des preuves, du scan et des erreurs perdent identifiants, paramètres de requête et fragment ; les valeurs
   de cookies ne sont jamais collectées ; les suites ressemblant à un secret sont masquées (`[masqué]`).
 - `remediation.relation` : `direct` (entrée de la CVE ou règle qui la cite), `indirect` (règle de composant qui ne cite
@@ -312,6 +373,20 @@ Garanties :
 - **Version du schéma** : toute modification de la structure (ajout, retrait, renommage, changement de type ou de
   sémantique) incrémente `schema_version` et publie un nouveau fichier `report-vN.schema.json` ; les anciens schémas
   restent publiés et un rapport de version N reste valide contre le schéma N. Un lecteur refuse une version inconnue.
+
+## 6 ter. Scan actif (`scan --mode active-safe`)
+
+`cli.scan` enchaîne : (1) validation des options, de l'origine de la cible et de la destination des rapports, **avant
+toute requête** ; (2) vérification de propriété (`safety/verification`, au plus deux requêtes, aucune pour le loopback) ;
+(3) reconnaissance passive, avec un résolveur qui ne renvoie que les adresses épinglées par la preuve ; (4) sondes
+(`active.run_probes` -> `safety/probes.ActiveProbeClient`) ; (5) corrélation CVE éventuelle ; (6) rapports v2.
+
+- `active.py` est le seul module hors de `safety/` qui connaisse le client de sondes ; `cli.py` ne l'importe pas, et
+  aucun chemin du catalogue n'est atteignable depuis le scan passif (analyse statique et test avec un client piégé).
+- `active.run_probes` traduit chaque incident en résultat : limitation de débit, erreurs répétées, durée dépassée ->
+  `probe_failed` puis `probes_halted` pour les sondes suivantes ; budget -> `budget_exhausted` ; preuve expirée ou
+  adresse refusée -> `not_run` / `probes_halted`. Aucun texte d'erreur de la cible n'est conservé.
+- Une sonde sans conclusion (`inconclusive`, `error`) rend le scan partiel : code `3`, rapport tout de même écrit.
 
 ## 7. Gestion des erreurs et journalisation
 
@@ -324,7 +399,8 @@ Garanties :
   rapports refusée, fichier existant sans `--force`, `--fail-on` sans `--check-cve`) ;
   `3` erreur d'exécution ou résultat incomplet (reconnaissance impossible, exploration interrompue, corrélation CVE
   incomplète ou sans donnée NVD, cache illisible, base de remédiation invalide, écriture d'un rapport impossible) ;
-  `1` seuil `--fail-on` atteint, uniquement si le scan est complet ; `0` sinon. Un scan partiel (code `3`) l'emporte donc
+  `1` seuil `--fail-on` atteint ou, avec `--fail-on-exposure`, exposition confirmée par une sonde, uniquement si le scan
+  est complet ; `0` sinon. Un scan partiel (code `3`) l'emporte donc
   toujours sur le seuil, car un résultat incomplet ne prouve pas l'absence de vulnérabilité plus grave.
 - Rapports (`--format`, `--output`, `--force`) : sans `--format`, aucun fichier n'est écrit. Les fichiers portent des noms
   fixes (`patchwork-report.json`, `.md`, `.html`), indépendants de la cible. Chaque fichier est écrit dans un fichier

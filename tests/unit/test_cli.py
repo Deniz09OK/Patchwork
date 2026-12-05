@@ -2,6 +2,7 @@ import sqlite3
 
 from typer.testing import CliRunner
 
+from patchwork import __version__
 from patchwork.cli import app
 from patchwork.cve.service import CVEAssessment
 from patchwork.models import (
@@ -22,7 +23,7 @@ def test_version() -> None:
     result = runner.invoke(app, ["--version"])
 
     assert result.exit_code == 0
-    assert "patchwork 0.1.0" in result.output
+    assert f"patchwork {__version__}" in result.output
 
 
 def test_scan_requires_explicit_authorization() -> None:

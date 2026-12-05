@@ -1,0 +1,597 @@
+"""Interprétation locale des sondes : signatures strictes, faux positifs, troncatures, hostilité."""
+
+import dataclasses
+import logging
+import random
+
+import pytest
+
+from patchwork.exposure.interpret import (
+    FAILURE_REASONS,
+    Outcome,
+    ProbeResult,
+    Reason,
+    Signature,
+    failed,
+    interpret,
+)
+from patchwork.models import Confidence
+from patchwork.safety.catalog import PROBE_PATHS, ProbeId, ProbeResponse
+
+SECRET = "S3NS1T1VE"
+HTML = {"content-type": "text/html; charset=utf-8"}
+
+
+def response(
+    probe: ProbeId,
+    body: bytes | str = b"",
+    status: int = 200,
+    headers: dict[str, str] | None = None,
+    truncated: bool = False,
+) -> ProbeResponse:
+    data = body.encode("utf-8") if isinstance(body, str) else body
+    return ProbeResponse(probe, status, {} if headers is None else headers, data, truncated)
+
+
+def html(probe: ProbeId, body: str, **options) -> ProbeResult:
+    return interpret(response(probe, body, headers=HTML, **options))
+
+
+GIT = ProbeId.GIT_HEAD
+STATUS = ProbeId.SERVER_STATUS
+LISTING = ProbeId.DIRECTORY_LISTING
+
+NGINX = (
+    "<html>\r\n<head><title>Index of /</title></head>\r\n<body>\r\n<h1>Index of /</h1><hr><pre>"
+    f'<a href="../">../</a>\r\n<a href="{SECRET}/">{SECRET}/</a>'
+    "                      05-Dec-2026 10:00                   -\r\n"
+    "</pre><hr></body>\r\n</html>\r\n"
+)
+APACHE_24 = f"""<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 3.2 Final//EN">
+<html>
+ <head>
+  <title>Index of /</title>
+ </head>
+ <body>
+<h1>Index of /</h1>
+  <table>
+   <tr><th valign="top"><img src="/icons/blank.gif" alt="[ICO]"></th>
+   <th><a href="?C=N;O=D">Name</a></th><th><a href="?C=M;O=A">Last modified</a></th></tr>
+   <tr><th colspan="5"><hr></th></tr>
+<tr><td><a href="{SECRET}.sql">{SECRET}.sql</a></td><td align="right">2026-12-05 10:00</td></tr>
+   <tr><th colspan="5"><hr></th></tr>
+</table>
+<address>Apache/2.4.41 (Ubuntu) Server at example.com Port 80</address>
+</body></html>
+"""
+APACHE_ENTITY = APACHE_24.replace("?C=N;O=D", "?C=N&amp;O=D")
+PYTHON = f"""<!DOCTYPE HTML>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Directory listing for /</title>
+</head>
+<body>
+<h1>Directory listing for /</h1>
+<hr>
+<ul>
+<li><a href="{SECRET}.py">{SECRET}.py</a></li>
+</ul>
+<hr>
+</body>
+</html>
+"""
+IIS = (
+    "<html><head><title>lab - /</title></head><body><H1>lab - /</H1><hr>\r\n\r\n<pre>"
+    f'12/5/2026 10:00 AM        &lt;dir&gt; <A HREF="/{SECRET}/">{SECRET}</A><br>'
+    f' 12/5/2026 10:01 AM         1433 <A HREF="/{SECRET}.config">{SECRET}.config</A><br>'
+    "</pre><hr></body></html>"
+)
+STATUS_PAGE = f"""<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 3.2 Final//EN">
+<html><head>
+<title>Apache Status</title>
+</head><body>
+<h1>Apache Server Status for {SECRET}.example.com (via 10.0.0.5)</h1>
+
+<dl><dt>Server Version: Apache/2.4.41 (Ubuntu)</dt>
+<dt>Server MPM: event</dt>
+</dl>
+</body></html>
+"""
+
+POSITIVES = [
+    ("nginx", LISTING, NGINX, Signature.LISTING_NGINX),
+    ("apache", LISTING, APACHE_24, Signature.LISTING_APACHE),
+    ("apache-entity", LISTING, APACHE_ENTITY, Signature.LISTING_APACHE),
+    ("python", LISTING, PYTHON, Signature.LISTING_PYTHON),
+    ("iis", LISTING, IIS, Signature.LISTING_IIS),
+    ("status", STATUS, STATUS_PAGE, Signature.APACHE_SERVER_STATUS),
+]
+
+
+# --- Positifs ---
+
+
+@pytest.mark.parametrize(
+    ("body", "signature"),
+    [
+        ("ref: refs/heads/main\n", Signature.GIT_HEAD_REF),
+        ("ref: refs/heads/main", Signature.GIT_HEAD_REF),
+        ("ref: refs/heads/feature/x-1.2_y\r\n", Signature.GIT_HEAD_REF),
+        ("ref: refs/remotes/origin/HEAD\n", Signature.GIT_HEAD_REF),
+        ("ref: refs/tags/v1.0.0\n", Signature.GIT_HEAD_REF),
+        ("a" * 40 + "\n", Signature.GIT_HEAD_DETACHED),
+        ("0123456789abcdef" * 4, Signature.GIT_HEAD_DETACHED),
+    ],
+)
+def test_a_real_git_head_is_confirmed(body, signature) -> None:
+    result = interpret(response(GIT, body, headers={"content-type": "application/octet-stream"}))
+
+    assert result.outcome is Outcome.EXPOSED and result.confidence is Confidence.CONFIRMED
+    assert result.signature is signature and result.reason is Reason.SIGNATURE_OBSERVED
+    assert result.path == "/.git/HEAD" and result.status_code == 200
+
+
+@pytest.mark.parametrize(("name", "probe", "body", "signature"), POSITIVES)
+def test_real_html_pages_are_confirmed_by_their_structure(name, probe, body, signature) -> None:
+    result = html(probe, body)
+
+    assert result.outcome is Outcome.EXPOSED and result.confidence is Confidence.CONFIRMED
+    assert result.signature is signature and result.path == PROBE_PATHS[probe]
+
+
+def test_the_content_type_may_be_absent_or_written_unusually() -> None:
+    for headers in (
+        {},
+        {"content-type": "TEXT/HTML; Charset=UTF-8"},
+        {"content-type": "text/html"},
+    ):
+        result = interpret(response(LISTING, PYTHON, headers=headers))
+        assert result.outcome is Outcome.EXPOSED
+
+
+def test_a_bom_and_a_latin1_page_are_decoded() -> None:
+    bom = b"\xef\xbb\xbf" + PYTHON.encode()
+    latin = STATUS_PAGE.replace("Ubuntu", "Ubuntu é").encode("latin-1")
+
+    assert interpret(response(LISTING, bom, headers=HTML)).outcome is Outcome.EXPOSED
+    result = interpret(
+        response(STATUS, latin, headers={"content-type": "text/html; charset=ISO-8859-1"})
+    )
+    assert result.outcome is Outcome.EXPOSED
+
+
+# --- Statuts ---
+
+
+@pytest.mark.parametrize("probe", list(ProbeId))
+@pytest.mark.parametrize(
+    ("status", "outcome", "reason"),
+    [
+        (401, Outcome.NOT_EXPOSED, Reason.ACCESS_REFUSED),
+        (403, Outcome.NOT_EXPOSED, Reason.ACCESS_REFUSED),
+        (404, Outcome.NOT_EXPOSED, Reason.NOT_FOUND),
+        (410, Outcome.NOT_EXPOSED, Reason.NOT_FOUND),
+        (301, Outcome.INCONCLUSIVE, Reason.REDIRECT_NOT_FOLLOWED),
+        (302, Outcome.INCONCLUSIVE, Reason.REDIRECT_NOT_FOLLOWED),
+        (307, Outcome.INCONCLUSIVE, Reason.REDIRECT_NOT_FOLLOWED),
+        (500, Outcome.ERROR, Reason.SERVER_ERROR),
+        (502, Outcome.ERROR, Reason.SERVER_ERROR),
+        (204, Outcome.INCONCLUSIVE, Reason.UNEXPECTED_STATUS),
+        (206, Outcome.INCONCLUSIVE, Reason.UNEXPECTED_STATUS),
+        (400, Outcome.INCONCLUSIVE, Reason.UNEXPECTED_STATUS),
+        (405, Outcome.INCONCLUSIVE, Reason.UNEXPECTED_STATUS),
+    ],
+)
+def test_a_status_alone_is_never_an_exposure_even_with_a_signature_in_the_body(
+    probe, status, outcome, reason
+) -> None:
+    body = {GIT: "ref: refs/heads/main\n", STATUS: STATUS_PAGE, LISTING: NGINX}[probe]
+
+    result = interpret(response(probe, body, status, HTML))
+
+    assert result.outcome is outcome and result.reason is reason
+    assert result.signature is None
+    assert result.confidence in {None, Confidence.PROBABLE}
+
+
+# --- Faux positifs ---
+
+SOFT_404 = (
+    "<html><head><title>Page introuvable</title></head><body><h1>404 Not Found</h1></body></html>"
+)
+SPA = (
+    '<!doctype html><html><head><title>App</title></head><body><div id="root"></div></body></html>'
+)
+DOC_STATUS = """<html><head><title>mod_status - Apache HTTP Server</title></head><body>
+<h1>Apache Module mod_status</h1>
+<p>La page affiche Apache Server Status for votre hôte : le titre « Apache Status ».</p>
+<pre>&lt;title&gt;Apache Status&lt;/title&gt;
+&lt;h1&gt;Apache Server Status for example.com (via 10.0.0.5)&lt;/h1&gt;</pre>
+<code>&lt;h1&gt;Apache Server Status for example.com&lt;/h1&gt;</code>
+</body></html>"""
+DOC_LISTING = """<html><head><title>Module ngx_http_autoindex_module</title></head><body>
+<h1>Activer l'autoindex</h1>
+<p>Index of / et Directory listing for / apparaissent quand autoindex est activé.</p>
+<pre>&lt;h1&gt;Index of /&lt;/h1&gt;&lt;pre&gt;&lt;a href="../"&gt;../&lt;/a&gt;</pre>
+</body></html>"""
+DOC_STATUS_REAL_TAGS_TEXT_ONLY = (
+    "<html><head><title>Apache Status</title></head><body>"
+    "<p>Apache Server Status for example.com (via 10.0.0.5)</p></body></html>"
+)
+
+
+@pytest.mark.parametrize(
+    ("probe", "body"),
+    [
+        (STATUS, SOFT_404),
+        (LISTING, SOFT_404),
+        (STATUS, SPA),
+        (LISTING, SPA),
+        (STATUS, ""),
+        (LISTING, ""),
+        (STATUS, DOC_STATUS),
+        (LISTING, DOC_LISTING),
+        (STATUS, DOC_STATUS_REAL_TAGS_TEXT_ONLY),
+        (STATUS, STATUS_PAGE.replace("<h1>", "<h2>").replace("</h1>", "</h2>")),
+        (STATUS, STATUS_PAGE.replace("Apache Status", "Status")),
+        (STATUS, STATUS_PAGE.replace("Apache Server Status for", "Server Status for")),
+        (LISTING, NGINX.replace("Index of /</title>", "Index of /x</title>")),
+        (LISTING, NGINX.replace("<h1>Index of /</h1>", "<h1>Index of /private</h1>")),
+        (LISTING, NGINX.replace("<h1>Index of /</h1>", "<p>Index of /</p>")),
+        (LISTING, NGINX.replace('href="../"', 'href="/"')),
+        (LISTING, NGINX.replace("<pre>", "<div>").replace("</pre>", "</div>")),
+        (LISTING, APACHE_24.replace("?C=N;O=D", "?sort=name").replace("?C=M;O=A", "?x")),
+        (LISTING, PYTHON.replace("<ul>", "<ol>").replace("</ul>", "</ol>")),
+        (LISTING, PYTHON.replace("for /</title>", "for /app</title>")),
+        (LISTING, IIS.replace("&lt;dir&gt;", "dossier").replace("AM", "")),
+        (LISTING, IIS.replace("<pre>", "<div>").replace("</pre>", "</div>")),
+        (LISTING, IIS.replace("lab - /</title>", "lab - /x</title>")),
+        (LISTING, "<html><head><title>Index of /</title></head><body>Index of /</body></html>"),
+    ],
+)
+def test_pages_without_the_structural_signature_are_not_exposures(probe, body) -> None:
+    result = html(probe, body)
+
+    assert result.outcome is Outcome.NOT_EXPOSED and result.reason is Reason.SIGNATURE_ABSENT
+    assert result.confidence is Confidence.POSSIBLE and result.signature is None
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "",
+        "<html><body>ref: refs/heads/main</body></html>",
+        "ref:refs/heads/main",
+        "ref: refs/heads",
+        "ref: refs/",
+        "ref: refs/heads/../../etc/passwd",
+        "ref: refs/heads/.hidden",
+        "ref: refs/heads//main",
+        " ref: refs/heads/main",
+        "﻿ref: refs/heads/main",
+        "REF: refs/heads/main",
+        "ref: refs/heads/main<script>",
+        "ref: refs/heads/ma in",
+        "A" * 40,
+        "a" * 39,
+        "a" * 41,
+        "a" * 40 + "x",
+        "0123456789ABCDEF" * 4,
+        "Not Found",
+        '{"error": "not found"}',
+        "<!doctype html><title>Page d'accueil</title>",
+    ],
+)
+def test_a_git_head_needs_a_strict_first_line(body) -> None:
+    result = interpret(response(GIT, body, headers=HTML))
+
+    assert result.outcome is Outcome.NOT_EXPOSED and result.signature is None
+
+
+def test_a_head_signature_followed_by_a_page_is_not_trusted() -> None:
+    body = "ref: refs/heads/main\n<html><body>Bienvenue</body></html>"
+
+    result = interpret(response(GIT, body, headers=HTML))
+
+    assert result.outcome is Outcome.INCONCLUSIVE and result.reason is Reason.UNEXPECTED_LAYOUT
+    assert result.confidence is None and result.signature is None
+
+
+@pytest.mark.parametrize("probe", [STATUS, LISTING])
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"content-type": "application/json"},
+        {"content-type": "text/plain"},
+        {"content-type": "image/png"},
+        {"content-type": "application/octet-stream"},
+        {"content-type": ""},
+    ],
+)
+def test_a_listing_markup_served_as_something_else_is_not_a_listing(probe, headers) -> None:
+    body = {STATUS: STATUS_PAGE, LISTING: NGINX}[probe]
+
+    result = interpret(response(probe, body, headers=headers))
+
+    assert result.outcome is Outcome.NOT_EXPOSED and result.reason is Reason.NOT_HTML
+
+
+# --- HTML hostile ---
+
+INSIDE = [
+    ("commentaire", "<!-- {} -->"),
+    ("script", "<script>var x = '{}';</script>"),
+    ("script html", "<script>document.write('{}')</script>"),
+    ("style", "<style>/* {} */</style>"),
+    ("textarea", "<textarea>{}</textarea>"),
+    ("template", "<template>{}</template>"),
+    ("noscript", "<noscript>{}</noscript>"),
+    ("svg", "<svg>{}</svg>"),
+    ("iframe", "<iframe>{}</iframe>"),
+    ("xmp", "<xmp>{}</xmp>"),
+]
+
+
+@pytest.mark.parametrize(("label", "wrapper"), INSIDE, ids=[name for name, _ in INSIDE])
+def test_a_signature_hidden_in_inert_content_is_ignored(label, wrapper) -> None:
+    page = wrapper.format(NGINX)
+    status_page = wrapper.format(STATUS_PAGE)
+
+    assert html(LISTING, page).outcome is Outcome.NOT_EXPOSED
+    assert html(STATUS, status_page).outcome is Outcome.NOT_EXPOSED
+    assert html(LISTING, wrapper.format(PYTHON)).outcome is Outcome.NOT_EXPOSED
+
+
+def test_a_title_after_the_body_or_inside_svg_is_not_the_document_title() -> None:
+    late = "<html><body><h1>Index of /</h1><title>Index of /</title><pre><a href='../'>x</a></pre>"
+    svg = "<html><head><svg><title>Index of /</title></svg></head><body><h1>Index of /</h1></body>"
+
+    assert html(LISTING, late).outcome is Outcome.NOT_EXPOSED
+    assert html(LISTING, svg).outcome is Outcome.NOT_EXPOSED
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        lambda page: page.replace("</title>", ""),
+        lambda page: page.replace("</h1>", ""),
+        lambda page: page.replace("<title>", "<title <b>"),
+        lambda page: page.replace("<h1>", '<h1 class="a>b" '),
+        lambda page: page.replace("<", "<<"),
+        lambda page: page.replace(">", ">>"),
+        lambda page: "<" * 500 + page,
+        lambda page: page + "<" * 500,
+        lambda page: "<div>" * 500 + page,
+        lambda page: page.replace("<h1>", "<h1><h1>"),
+        lambda page: page.replace("<title>", "<title><title>"),
+        lambda page: page.replace("<pre>", "<pre><pre><pre>"),
+        lambda page: page.replace("</pre>", "</pre></pre></pre>"),
+        lambda page: page.replace("<a ", "<a href=> <a "),
+        lambda page: page.replace("href=", "HREF ="),
+        lambda page: page.replace("<", "&lt;"),
+        lambda page: page.replace(" ", "\x0b"),
+    ],
+)
+def test_malformed_and_hostile_markup_never_raises_and_never_invents_a_signature(mutation) -> None:
+    for probe, page in (
+        (LISTING, NGINX),
+        (LISTING, APACHE_24),
+        (LISTING, IIS),
+        (STATUS, STATUS_PAGE),
+    ):
+        result = html(probe, mutation(page))
+
+        assert isinstance(result, ProbeResult)
+        assert result.outcome in {Outcome.EXPOSED, Outcome.NOT_EXPOSED, Outcome.INCONCLUSIVE}
+        if result.outcome is Outcome.EXPOSED:
+            assert result.signature is not None  # une page à peine abîmée peut rester valide
+
+
+def test_random_bytes_and_corrupted_pages_never_raise() -> None:
+    generator = random.Random(20261205)
+    pages = [NGINX, APACHE_24, PYTHON, IIS, STATUS_PAGE, "ref: refs/heads/main\n"]
+    for _ in range(400):
+        base = bytearray(generator.choice(pages).encode())
+        for _ in range(generator.randint(0, 20)):
+            if base:
+                base[generator.randrange(len(base))] = generator.randrange(256)
+        raw = (
+            bytes(base)
+            if generator.random() < 0.7
+            else generator.randbytes(generator.randint(0, 5000))
+        )
+        truncated = generator.random() < 0.5
+        for probe in ProbeId:
+            for headers in (HTML, {}, {"content-type": "text/html; charset=latin-1"}):
+                result = interpret(response(probe, raw, headers=headers, truncated=truncated))
+                assert isinstance(result.outcome, Outcome)
+
+
+# --- Troncatures ---
+
+
+@pytest.mark.parametrize(("name", "probe", "body", "signature"), POSITIVES)
+def test_truncation_never_denies_and_never_exposes_before_the_signature_is_complete(
+    name, probe, body, signature
+) -> None:
+    data = body.encode()
+    outcomes = []
+    for cut in range(len(data) + 1):
+        result = interpret(response(probe, data[:cut], headers=HTML, truncated=True))
+        outcomes.append(result.outcome)
+        assert result.outcome in {Outcome.EXPOSED, Outcome.INCONCLUSIVE}, (name, cut)
+        if result.outcome is Outcome.INCONCLUSIVE:
+            assert result.reason is Reason.TRUNCATED and result.confidence is None
+
+    first = outcomes.index(Outcome.EXPOSED)
+    assert 0 < first <= len(data)  # avant : non concluant ; la signature complète est vue
+    assert all(item is Outcome.EXPOSED for item in outcomes[first:])  # après : toujours exposé
+
+
+def test_the_same_page_truncated_after_a_complete_signature_is_still_exposed() -> None:
+    long_page = NGINX + "<!-- " + "x" * 5000 + " -->"
+    data = long_page.encode()[:4096]
+
+    result = html(LISTING, data.decode(), truncated=True)
+
+    assert result.outcome is Outcome.EXPOSED and result.truncated is True
+
+
+def test_a_complete_page_without_signature_is_not_exposed_but_a_cut_one_is_inconclusive() -> None:
+    complete = html(LISTING, SPA)
+    cut = html(LISTING, SPA, truncated=True)
+
+    assert complete.outcome is Outcome.NOT_EXPOSED
+    assert cut.outcome is Outcome.INCONCLUSIVE and cut.reason is Reason.TRUNCATED
+
+
+def test_a_multibyte_character_cut_at_the_end_is_not_an_error() -> None:
+    page = (NGINX + "é" * 10).encode()
+    cut = page[:-1]  # coupe la dernière lettre accentuée en deux octets
+
+    result = interpret(response(LISTING, cut, headers=HTML, truncated=True))
+
+    assert result.outcome is Outcome.EXPOSED
+
+
+def test_a_truncated_git_head() -> None:
+    no_line_break = interpret(response(GIT, b"A" * 4096, truncated=True))
+    visible_first_line = interpret(response(GIT, b"<html>\n" + b"A" * 4000, truncated=True))
+    long_no_break = interpret(response(GIT, b"A" * 400))
+    signature_then_junk = interpret(
+        response(GIT, b"ref: refs/heads/main\n" + b"A" * 4000, truncated=True)
+    )
+
+    assert (
+        no_line_break.outcome is Outcome.INCONCLUSIVE and no_line_break.reason is Reason.TRUNCATED
+    )
+    assert visible_first_line.outcome is Outcome.NOT_EXPOSED
+    assert long_no_break.outcome is Outcome.INCONCLUSIVE
+    assert signature_then_junk.outcome is Outcome.INCONCLUSIVE
+    assert signature_then_junk.reason is Reason.UNEXPECTED_LAYOUT
+
+
+# --- Charset et contenu non texte ---
+
+
+def test_non_text_and_undecodable_content_is_inconclusive() -> None:
+    binary = html(LISTING, b"\x89PNG\r\n\x1a\n\x00\x00".decode("latin-1"))
+    nul = interpret(response(STATUS, NGINX.encode() + b"\x00", headers=HTML))
+    bad_utf8 = interpret(response(LISTING, b"<html>\xff\xfe\xfa</html>", headers=HTML))
+    utf16 = interpret(
+        response(
+            LISTING,
+            NGINX.encode("utf-16"),
+            headers={"content-type": "text/html; charset=utf-16"},
+        )
+    )
+    unknown = interpret(
+        response(LISTING, NGINX, headers={"content-type": "text/html; charset=x-inconnu"})
+    )
+
+    assert (binary.reason, nul.reason) == (Reason.BINARY_CONTENT, Reason.BINARY_CONTENT)
+    assert bad_utf8.reason is Reason.UNDECODABLE
+    assert utf16.reason is Reason.BINARY_CONTENT  # les octets nuls d'UTF-16 sont refusés d'abord
+    assert unknown.reason is Reason.UNSUPPORTED_CHARSET
+    assert all(item.outcome is Outcome.INCONCLUSIVE for item in (binary, nul, bad_utf8, unknown))
+
+
+def test_an_unsupported_charset_without_nul_bytes_is_inconclusive() -> None:
+    result = interpret(
+        response(LISTING, NGINX, headers={"content-type": "text/html; charset=shift_jis"})
+    )
+
+    assert result.reason is Reason.UNSUPPORTED_CHARSET
+
+
+# --- Aucune valeur sensible ---
+
+
+def test_results_never_contain_any_value_from_the_body(caplog) -> None:
+    caplog.set_level(logging.DEBUG)
+    bodies = [(LISTING, NGINX), (LISTING, APACHE_24), (LISTING, PYTHON), (LISTING, IIS)]
+    bodies += [(STATUS, STATUS_PAGE), (GIT, f"ref: refs/heads/{SECRET}\n")]
+
+    for probe, body in bodies:
+        result = html(probe, body)
+        assert result.outcome is Outcome.EXPOSED
+        assert (SECRET in repr(result)) is False
+        assert (SECRET in str(dataclasses.asdict(result))) is False
+        assert {field.name for field in dataclasses.fields(result)} == {
+            "probe_id", "path", "status_code", "outcome", "confidence", "signature", "reason",
+            "truncated",
+        }  # fmt: skip
+    assert (SECRET in caplog.text) is False
+    assert caplog.records == []
+
+
+def test_an_error_in_a_page_does_not_leak_it_either() -> None:
+    result = html(LISTING, SECRET + "\xff" * 3)
+    assert (SECRET in repr(result)) is False
+
+
+def test_a_result_is_immutable_and_interpretation_is_deterministic() -> None:
+    first = html(LISTING, NGINX)
+    second = html(LISTING, NGINX)
+
+    assert first == second and hash(first) == hash(second)
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        first.outcome = Outcome.NOT_EXPOSED  # type: ignore[misc]
+
+
+# --- Échec de sonde et couverture des états ---
+
+
+@pytest.mark.parametrize("probe", list(ProbeId))
+def test_a_probe_that_failed_is_an_error_without_response(probe) -> None:
+    result = failed(probe)
+
+    assert result.outcome is Outcome.ERROR and result.reason is Reason.PROBE_FAILED
+    assert result.status_code is None and result.confidence is None and result.signature is None
+    assert result.path == PROBE_PATHS[probe]
+
+
+def test_every_outcome_reason_and_signature_is_reachable() -> None:
+    results = [html(probe, body) for _, probe, body, _ in POSITIVES]
+    results += [
+        interpret(response(GIT, "ref: refs/heads/main")),
+        interpret(response(GIT, "a" * 40)),
+    ]
+    results += [
+        interpret(response(p, "x", status)) for p in ProbeId for status in (401, 404, 302, 500, 204)
+    ]
+    results += [html(LISTING, SPA), html(LISTING, SPA, truncated=True)]
+    results += [failed(GIT, reason) for reason in sorted(FAILURE_REASONS)]
+    results += [interpret(response(GIT, "ref: refs/heads/main\nx"))]
+    results += [interpret(response(LISTING, "x", headers={"content-type": "image/png"}))]
+    results += [interpret(response(LISTING, b"\x00", headers=HTML))]
+    results += [interpret(response(LISTING, b"\xff", headers=HTML))]
+    results += [
+        interpret(response(LISTING, b"x", headers={"content-type": "text/html; charset=zz"}))
+    ]
+
+    assert {item.outcome for item in results} == set(Outcome)
+    assert {item.reason for item in results} == set(Reason)
+    assert {item.signature for item in results if item.signature} == set(Signature)
+
+
+def test_nested_inert_containers_stay_inert_until_the_outer_one_closes() -> None:
+    nested = f"<noscript><template><svg></svg></template>{NGINX}</noscript>"
+
+    assert html(LISTING, nested).outcome is Outcome.NOT_EXPOSED
+    assert html(LISTING, nested + PYTHON).outcome is Outcome.EXPOSED  # une vraie page suit
+
+
+@pytest.mark.parametrize("reason", sorted(FAILURE_REASONS))
+def test_every_failure_reason_is_an_error_without_response(reason) -> None:
+    result = failed(ProbeId.SERVER_STATUS, reason)
+
+    assert result.outcome is Outcome.ERROR and result.reason is reason
+    assert result.status_code is None and result.signature is None
+
+
+@pytest.mark.parametrize("reason", [Reason.SIGNATURE_OBSERVED, Reason.NOT_FOUND, Reason.TRUNCATED])
+def test_a_response_reason_cannot_describe_a_failed_probe(reason) -> None:
+    with pytest.raises(ValueError, match="Raison d'échec"):
+        failed(ProbeId.GIT_HEAD, reason)

@@ -23,6 +23,16 @@ OFFICIAL_HOSTS = {
     "expressjs.com",
     "blog.jquery.com",
     "www.drupal.org",
+    # Documentation officielle des serveurs et outils cités par les entrées de configuration.
+    "git-scm.com",
+    "learn.microsoft.com",
+    "docs.python.org",
+}
+# Hôtes larges : seuls ces chemins de documentation sont acceptés.
+RESTRICTED_HOST_PATHS = {
+    "git-scm.com": "/docs/",
+    "learn.microsoft.com": "/en-us/iis/",
+    "docs.python.org": "/3/library/",
 }
 OFFICIAL_GITHUB_PREFIXES = (
     "/php/php-src/security/advisories/",
@@ -76,11 +86,13 @@ def test_references_are_official_sources(item: LoadedEntry) -> None:
             assert parts.path.startswith(OFFICIAL_GITHUB_PREFIXES), reference
         else:
             assert parts.hostname in OFFICIAL_HOSTS, reference
+            if parts.hostname in RESTRICTED_HOST_PATHS:
+                assert parts.path.startswith(RESTRICTED_HOST_PATHS[parts.hostname]), reference
 
 
 @pytest.mark.parametrize("item", ENTRIES, ids=lambda item: item.path)
-def test_entries_have_a_review_date_and_no_config_kind_yet(item: LoadedEntry) -> None:
-    assert item.entry.kind in {"cve", "component"}
+def test_entries_have_a_review_date_and_a_known_kind(item: LoadedEntry) -> None:
+    assert item.entry.kind in {"cve", "component", "config"}
     assert item.entry.last_reviewed >= date(2026, 12, 5)
 
 

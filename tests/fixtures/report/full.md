@@ -1,6 +1,6 @@
 # Rapport Patchwork
 
-*Généré le 2026-12-05T10:00:00Z (UTC) par patchwork 0.1.0 ; format de rapport v1.*
+*Généré le 2026-12-05T10:00:00Z (UTC) par patchwork 0.1.0 ; format de rapport v2.*
 
 ## Avertissements sur la qualité des données
 
@@ -14,6 +14,8 @@
 - Cible : `https://lab.example/app`
 - Mode : passif (requêtes GET et HEAD ordinaires)
 - Pages explorées : 2
+- Preuve de propriété : non demandée (mode passif)
+- Sondes actives : non demandées (mode passif) : aucune conclusion n'est tirée de leur absence
 - Limite : 2 requête(s) par seconde, 2 connexion(s) simultanée(s)
 - Limite : 10 page(s) au plus, profondeur 1
 - Limite : délai par requête 10 s, durée du scan 300 s, réponse limitée à 2097152 octets

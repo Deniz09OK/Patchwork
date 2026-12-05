@@ -28,3 +28,23 @@ class RepeatedThrottleError(TargetSafetyError):
 
 class ResponseTooLargeError(TargetSafetyError):
     pass
+
+
+class RequestBudgetError(TargetSafetyError):
+    pass
+
+
+class InvalidProofError(TargetSafetyError):
+    """La preuve de propriété n'est pas une capacité délivrée par la vérification."""
+
+
+class ExpiredProofError(TargetSafetyError):
+    pass
+
+
+class UnknownProbeError(TargetSafetyError):
+    pass
+
+
+class ProbesHaltedError(TargetSafetyError):
+    """Les sondes ont été arrêtées (limitation de débit, erreurs répétées, budget, durée)."""

@@ -16,6 +16,7 @@ from patchwork.safety.errors import (
     RedirectPolicyError,
     RepeatedConnectionError,
     RepeatedThrottleError,
+    RequestBudgetError,
     ResponseTooLargeError,
     UnsupportedMethodError,
 )
@@ -40,6 +41,8 @@ class TargetResponse:
     content: bytes
     history: tuple["TargetResponse", ...] = ()
     tls: TLSMetadata | None = None
+    #: Vrai si le corps a été coupé à la limite (seulement avec ``truncate=True``).
+    truncated: bool = False
 
 
 def _retry_after_seconds(value: str) -> float | None:
@@ -80,6 +83,7 @@ class TargetClient:
         verify: ssl.SSLContext | str | bool = True,
         resolver: HostResolver | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
+        max_requests: int | None = None,
         clock: Callable[[], float] = time.monotonic,
         sleeper: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
@@ -95,6 +99,8 @@ class TargetClient:
         self._semaphore = asyncio.Semaphore(self.limits.max_concurrent_requests)
         self._sleeper = sleeper
         self._clock = clock
+        self._max_requests = max_requests
+        self._requests_sent = 0
         self._scan_deadline = self._clock() + self.limits.scan_duration_seconds
         self._client = httpx.AsyncClient(
             transport=self.transport,
@@ -119,11 +125,28 @@ class TargetClient:
     async def aclose(self) -> None:
         await self._client.aclose()
 
-    async def get(self, url: str, *, follow_redirects: bool = True) -> TargetResponse:
-        return await self.request("GET", url, follow_redirects=follow_redirects)
+    async def get(
+        self,
+        url: str,
+        *,
+        follow_redirects: bool = True,
+        max_attempts: int = MAX_ATTEMPTS,
+        truncate: bool = False,
+    ) -> TargetResponse:
+        return await self.request(
+            "GET",
+            url,
+            follow_redirects=follow_redirects,
+            max_attempts=max_attempts,
+            truncate=truncate,
+        )
 
-    async def head(self, url: str, *, follow_redirects: bool = True) -> TargetResponse:
-        return await self.request("HEAD", url, follow_redirects=follow_redirects)
+    async def head(
+        self, url: str, *, follow_redirects: bool = True, max_attempts: int = MAX_ATTEMPTS
+    ) -> TargetResponse:
+        return await self.request(
+            "HEAD", url, follow_redirects=follow_redirects, max_attempts=max_attempts
+        )
 
     async def request(
         self,
@@ -131,7 +154,13 @@ class TargetClient:
         url: str,
         *,
         follow_redirects: bool = True,
+        max_attempts: int = MAX_ATTEMPTS,
+        truncate: bool = False,
     ) -> TargetResponse:
+        """Envoie une requête ; ``max_attempts=1`` interdit toute nouvelle tentative.
+
+        ``truncate=True`` coupe le corps à la limite au lieu de refuser la réponse.
+        """
         method = method.upper()
         if method not in {"GET", "HEAD"}:
             raise UnsupportedMethodError("Seules les méthodes GET et HEAD sont autorisées.")
@@ -144,13 +173,15 @@ class TargetClient:
         async with asyncio.timeout(self._remaining_scan_time()):
             while True:
                 try:
-                    result = await self._send_once(method, current_url)
+                    result = await self._send_once(method, current_url, truncate)
                 except (httpx.ConnectError, httpx.ConnectTimeout) as error:
                     throttled_responses = 0
                     connection_errors += 1
-                    if connection_errors >= MAX_ATTEMPTS:
+                    if connection_errors >= max_attempts:
                         raise RepeatedConnectionError(
                             "La cible reste injoignable après trois tentatives."
+                            if max_attempts == MAX_ATTEMPTS
+                            else "La cible est injoignable : aucune nouvelle tentative."
                         ) from error
                     await self._sleeper(_backoff_delay(connection_errors))
                     continue
@@ -158,9 +189,11 @@ class TargetClient:
                 connection_errors = 0
                 if result.status_code in THROTTLE_STATUSES:
                     throttled_responses += 1
-                    if throttled_responses >= MAX_ATTEMPTS:
+                    if throttled_responses >= max_attempts:
                         raise RepeatedThrottleError(
                             "La cible a renvoyé trois réponses 429/503 consécutives."
+                            if max_attempts == MAX_ATTEMPTS
+                            else "La cible limite le débit (429/503) : aucune nouvelle tentative."
                         )
                     await self._sleeper(_backoff_delay(throttled_responses, result))
                     continue
@@ -173,6 +206,7 @@ class TargetClient:
                     content=result.content,
                     history=tuple(history),
                     tls=result.tls,
+                    truncated=result.truncated,
                 )
                 location = result.headers.get("location")
                 if (
@@ -194,36 +228,47 @@ class TargetClient:
             raise TimeoutError("La durée maximale du scan est dépassée.")
         return remaining
 
-    async def _send_once(self, method: str, url: httpx.URL) -> TargetResponse:
+    async def _send_once(self, method: str, url: httpx.URL, truncate: bool) -> TargetResponse:
+        # Le budget compte chaque requête réellement émise, nouvelles tentatives comprises.
+        if self._max_requests is not None and self._requests_sent >= self._max_requests:
+            raise RequestBudgetError("Le budget maximal de requêtes est épuisé.")
+        self._requests_sent += 1
         await self.rate_limiter.acquire()
         async with self._semaphore:
             request = self._client.build_request(method, url)
             response = await self._client.send(request, stream=True, follow_redirects=False)
             try:
-                content = await self._read_bounded(response)
+                content, truncated = await self._read_bounded(response, truncate)
                 return TargetResponse(
                     status_code=response.status_code,
                     headers=response.headers,
                     url=response.url,
                     content=content,
                     tls=extract_tls_metadata(response),
+                    truncated=truncated,
                 )
             finally:
                 await response.aclose()
 
-    async def _read_bounded(self, response: httpx.Response) -> bytes:
+    async def _read_bounded(
+        self, response: httpx.Response, truncate: bool = False
+    ) -> tuple[bytes, bool]:
+        limit = self.limits.max_response_bytes
         content_length = response.headers.get("content-length")
-        if response.request.method != "HEAD" and content_length is not None:
+        if not truncate and response.request.method != "HEAD" and content_length is not None:
             try:
                 declared_size = int(content_length)
             except ValueError:
                 declared_size = -1
-            if declared_size > self.limits.max_response_bytes:
+            if declared_size > limit:
                 raise ResponseTooLargeError("La réponse dépasse la taille maximale autorisée.")
 
         content = bytearray()
         async for chunk in response.aiter_bytes():
-            if len(content) + len(chunk) > self.limits.max_response_bytes:
+            if len(content) + len(chunk) > limit:
+                if truncate:
+                    content.extend(chunk[: limit - len(content)])
+                    return bytes(content), True
                 raise ResponseTooLargeError("La réponse dépasse la taille maximale autorisée.")
             content.extend(chunk)
-        return bytes(content)
+        return bytes(content), False

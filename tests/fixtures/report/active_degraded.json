@@ -1,0 +1,251 @@
+{
+  "components": [
+    {
+      "confidence": "probable",
+      "cve_check": "assessed",
+      "evidence": [
+        {
+          "detail": "nginx/1.18.0",
+          "source": "header:server",
+          "url": "https://lab.example/"
+        }
+      ],
+      "name": "nginx",
+      "remediation": {
+        "caveats": [
+          "La version indiquée corrige les avis cités ; elle ne garantit pas l'absence d'autres vulnérabilités.",
+          "Patchwork ne vérifie pas les correctifs installés : le numéro de version annoncé ne prouve pas l'état des correctifs.",
+          "Les distributions peuvent rétroporter des correctifs sans changer le numéro de version : vérifier l'état réel du paquet installé auprès de la distribution."
+        ],
+        "confidence": "probable",
+        "entry_id": "nginx-lt-1-20-1",
+        "fixed_in": [
+          "1.20.1"
+        ],
+        "manual_verification_required": false,
+        "match": "component",
+        "references": [
+          "https://example.com/advisory"
+        ],
+        "relation": "component",
+        "reviewed_on": "2026-12-01",
+        "snippets": [],
+        "source": "kb",
+        "status": "available",
+        "steps": [
+          "Mettre à jour."
+        ],
+        "summary": "Règle fictive nginx liée à CVE-2026-0001.",
+        "title": "Vulnérabilité fictive"
+      },
+      "version": "1.18.0"
+    },
+    {
+      "confidence": "possible",
+      "cve_check": "unassessed",
+      "evidence": [
+        {
+          "detail": "/wp-content/",
+          "source": "html:asset-path",
+          "url": "https://lab.example/"
+        }
+      ],
+      "name": "wordpress",
+      "remediation": {
+        "caveats": [
+          "À vérifier manuellement avant application : la détection ou la corrélation n'est que « possible »."
+        ],
+        "confidence": "possible",
+        "entry_id": null,
+        "fixed_in": [],
+        "manual_verification_required": true,
+        "match": "none",
+        "references": [],
+        "relation": "none",
+        "reviewed_on": null,
+        "snippets": [],
+        "source": "kb",
+        "status": "none",
+        "steps": [],
+        "summary": "Pas encore de remédiation validée dans la base pour wordpress 5.8. Aucune remédiation n'est déduite ni inventée : consulter les avis du projet ou de l'éditeur.",
+        "title": null
+      },
+      "version": "5.8"
+    }
+  ],
+  "cve_correlation": {
+    "complete": false,
+    "requested": true,
+    "sources": {
+      "epss": {
+        "stale_since": null,
+        "status": "unavailable"
+      },
+      "kev": {
+        "stale_since": null,
+        "status": "unavailable"
+      },
+      "nvd": {
+        "stale_since": null,
+        "status": "fresh"
+      }
+    },
+    "unassessed_components": [
+      {
+        "name": "wordpress",
+        "version": "5.8"
+      }
+    ]
+  },
+  "data_quality": {
+    "crawl_complete": false,
+    "cve_complete": false,
+    "probes": {
+      "budget_exhausted": true,
+      "complete": false,
+      "errors": [
+        "server-status",
+        "directory-listing"
+      ],
+      "halted": false,
+      "inconclusive": [
+        "git-head"
+      ],
+      "not_run": [
+        "directory-listing"
+      ],
+      "requested": true
+    }
+  },
+  "findings": [
+    {
+      "component": {
+        "name": "nginx",
+        "version": "1.18.0"
+      },
+      "confidence": "probable",
+      "cvss": {
+        "base_score": 9.8,
+        "rating": "critical"
+      },
+      "description": "Description fictive de CVE-2026-0001.",
+      "epss": null,
+      "id": "CVE-2026-0001",
+      "kev": null,
+      "kind": "cve",
+      "priority": {
+        "complete": false,
+        "missing_inputs": [
+          "epss",
+          "kev"
+        ],
+        "value": 98
+      },
+      "remediation": {
+        "caveats": [
+          "La version indiquée corrige les avis cités ; elle ne garantit pas l'absence d'autres vulnérabilités.",
+          "Patchwork ne vérifie pas les correctifs installés : le numéro de version annoncé ne prouve pas l'état des correctifs."
+        ],
+        "confidence": "probable",
+        "entry_id": "CVE-2026-0001",
+        "fixed_in": [
+          "1.20.1"
+        ],
+        "manual_verification_required": false,
+        "match": "cve",
+        "references": [
+          "https://example.com/advisory"
+        ],
+        "relation": "direct",
+        "reviewed_on": "2026-12-01",
+        "snippets": [],
+        "source": "kb",
+        "status": "available",
+        "steps": [
+          "Mettre à jour."
+        ],
+        "summary": "Entrée fictive de CVE.",
+        "title": "Vulnérabilité fictive"
+      }
+    }
+  ],
+  "generated_at": "2026-12-05T10:00:00Z",
+  "ownership": {
+    "challenge_fingerprint": "0123456789ab",
+    "expires_at": "2026-12-06T10:00:00Z",
+    "method": "well-known",
+    "origin": "http://127.0.0.1:8080",
+    "status": "verified",
+    "verified_at": "2026-12-05T10:00:00Z"
+  },
+  "probes": {
+    "max_requests": 12,
+    "results": [
+      {
+        "confidence": null,
+        "editorial_severity": null,
+        "id": "git-head",
+        "outcome": "inconclusive",
+        "path": "/.git/HEAD",
+        "reason": "redirect_not_followed",
+        "remediation": null,
+        "signature": null,
+        "status_code": 302,
+        "truncated": false
+      },
+      {
+        "confidence": null,
+        "editorial_severity": null,
+        "id": "server-status",
+        "outcome": "error",
+        "path": "/server-status",
+        "reason": "server_error",
+        "remediation": null,
+        "signature": null,
+        "status_code": 500,
+        "truncated": false
+      },
+      {
+        "confidence": null,
+        "editorial_severity": null,
+        "id": "directory-listing",
+        "outcome": "error",
+        "path": "/",
+        "reason": "budget_exhausted",
+        "remediation": null,
+        "signature": null,
+        "status_code": null,
+        "truncated": false
+      }
+    ],
+    "status": "partial"
+  },
+  "scan": {
+    "allow_private": true,
+    "crawl_interrupted": true,
+    "limits": {
+      "max_concurrent_requests": 2,
+      "max_depth": 2,
+      "max_pages": 25,
+      "max_response_bytes": 2097152,
+      "request_timeout_seconds": 10.0,
+      "requests_per_second": 2.0,
+      "scan_duration_seconds": 300
+    },
+    "mode": "active-safe",
+    "pages_explored": 1,
+    "pages_not_explored": [
+      {
+        "fatal": true,
+        "message": "ReadError : https://x.example/y réinitialisée",
+        "url": "http://127.0.0.1:8080/b"
+      }
+    ],
+    "target": "http://127.0.0.1:8080"
+  },
+  "schema_version": 2,
+  "tool": {
+    "name": "patchwork",
+    "version": "0.1.0"
+  }
+}

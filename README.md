@@ -10,9 +10,12 @@ accompagnée d'une **remédiation concrète et validée**.
 La plupart des scanners s'arrêtent à « voici une liste de CVE ». L'objectif de Patchwork est l'étape suivante :
 *que dois-je changer, et où ?*
 
-> **Statut : pré-alpha, jalon M3 implémenté.** Le squelette CLI, la passerelle réseau sécurisée, la collecte
-> d'observations HTTP/TLS/cookies, le fingerprinting initial, le crawler borné et la corrélation NVD/KEV/EPSS sont
+> **Statut : pré-alpha, jalon M5 implémenté.** Reconnaissance passive, corrélation CVE, base de remédiation, rapports
+> JSON, Markdown et HTML, et mode `active-safe` (preuve de propriété et trois sondes en lecture seule) sont
 > disponibles. La conception est dans [`docs/`](docs/).
+
+Les versions suivent le versionnage sémantique ; voir [`CHANGELOG.md`](CHANGELOG.md) et
+[`docs/versioning.md`](docs/versioning.md).
 
 ## Ce que l'outil fait (cible du MVP)
 
@@ -82,6 +85,46 @@ Une clé NVD facultative peut être fournie avec la variable d'environnement `NV
 Chaque résultat affiche sa confiance, reprise de celle du composant détecté et plafonnée à « probable » ; un résultat
 « possible » est signalé comme à vérifier manuellement.
 
+### Défi de propriété (préparation du mode active-safe)
+
+`patchwork verify https://exemple.org` crée un défi local de 24 h et affiche comment publier le jeton (fichier
+`/.well-known/patchwork-verify.txt` ou balise `<meta name="patchwork-verify">`). La commande ne fait **aucune requête** :
+elle prépare seulement le défi. Le jeton n'est affiché qu'une fois et seul son SHA-256 est conservé dans
+`~/.patchwork/challenges.json` ; sous Windows, les droits restrictifs du fichier ne sont pas garantis.
+
+Une fois le jeton publié, `patchwork verify https://exemple.org --check --i-am-authorized` vérifie la publication
+(**deux requêtes au plus** : le fichier, puis la balise meta dans le `<head>` de `/`). Sans `--i-am-authorized`, rien
+n'est envoyé. HTTPS est obligatoire pour un hôte public ; une cible privée exige `--allow-private`. Seul le loopback est
+exempté (`loopback_exempt`, aucune requête). Les redirections ne sont jamais suivies. La commande confirme la preuve et
+les adresses épinglées. `patchwork scan --mode active-safe` refait cette vérification à chaque scan.
+
+### Mode actif (`--mode active-safe`)
+
+`--mode passive` (défaut) n'envoie que des requêtes GET et HEAD ordinaires et ne contacte jamais le catalogue de sondes.
+`--mode active-safe` ajoute **trois sondes en lecture seule** : `GET /.git/HEAD`, `GET /server-status` et `GET /` (listing
+de répertoire), sans paramètre et sans redirection suivie. Il exige `--i-am-authorized` et une preuve de propriété :
+
+```
+patchwork verify https://lab.example                # 1. crée le défi et affiche le jeton, à publier sur la cible
+patchwork verify https://lab.example --check --i-am-authorized   # 2. (facultatif) vérifie la publication
+patchwork scan https://lab.example --i-am-authorized --mode active-safe --fail-on-exposure \
+    --format json --format markdown --format html --output rapports/
+```
+
+Déroulement du scan actif : vérification de propriété (au plus deux requêtes, **avant** toute reconnaissance), reconnaissance
+passive, sondes actives, corrélation CVE si `--check-cve`, rapports. Sans preuve valide, la commande sort en `2` : aucune
+reconnaissance, aucune sonde. La reconnaissance et les sondes ne se connectent qu'aux adresses épinglées par la preuve (aucune
+nouvelle résolution DNS). Les cibles de loopback sont exemptées de preuve, mais gardent `--allow-private` ; une adresse privée
+non loopback n'est jamais exemptée (HTTP toléré seulement pour elle avec `--allow-private`, HTTPS obligatoire pour un hôte
+public). Les sondes sont limitées à 12 requêtes au total, corps lus jusqu'à 4 Kio, et s'arrêtent à la première limitation
+de débit (429/503), série d'erreurs, expiration de la preuve ou durée dépassée : les sondes restantes sont notées « non
+lancées » dans le rapport, jamais « non exposées ».
+
+Le rapport v2 contient la preuve (méthode, dates, identifiant court du défi ; jamais le jeton ni son empreinte complète), les
+résultats des trois sondes (`exposed`, `not_exposed`, `inconclusive`, `error`), leur remédiation et la qualité des données.
+`--fail-on-exposure` fait sortir en `1` si au moins une exposition est confirmée ; sans lui, une exposition ne change jamais
+le code de sortie. Une exposition observée ne prouve pas qu'elle a été exploitée.
+
 ### Rapports et seuil d'échec
 
 Sans `--format`, rien n'est écrit sur le disque : seule la sortie console existe. `--format` est répétable
@@ -92,7 +135,7 @@ patchwork scan https://lab.example --i-am-authorized --check-cve   --format json
 ```
 
 Les fichiers ont des noms fixes, sans lien avec la cible : `patchwork-report.json`, `patchwork-report.md` et
-`patchwork-report.html`. Le JSON suit le schéma publié `src/patchwork/report/schemas/report-v1.schema.json` ; le HTML est
+`patchwork-report.html`. Le JSON est au format `schema_version: 2` et suit le schéma publié `src/patchwork/report/schemas/report-v2.schema.json` (le schéma v1 reste publié, inchangé, pour les anciens rapports) ; le HTML est
 une page autonome sans script ni ressource externe. Aucun fichier n'est écrasé sans `--force` (la vérification se fait
 avant le scan, pour l'ensemble des formats demandés). Chaque fichier est écrit de façon atomique : un rapport n'est
 jamais à moitié écrit et aucun fichier temporaire ne subsiste après un échec. Les dossiers du code et de la base de
@@ -104,10 +147,10 @@ n'est jamais compté, et n'est jamais traité comme critique. Tous les résultat
 
 | Code | Signification |
 |---|---|
-| `0` | scan complet, aucun seuil `--fail-on` atteint |
-| `1` | scan complet, seuil `--fail-on` atteint |
-| `2` | usage ou autorisation : options incompatibles, destination refusée, fichier existant sans `--force`, `--fail-on` sans `--check-cve` (détecté avant toute requête) |
-| `3` | erreur d'exécution **ou résultat partiel** : reconnaissance impossible, exploration interrompue, corrélation CVE incomplète ou sans donnée NVD, cache illisible, écriture d'un rapport impossible |
+| `0` | scan complet, aucun seuil `--fail-on` atteint, aucune exposition avec `--fail-on-exposure` |
+| `1` | scan complet, seuil `--fail-on` atteint ou exposition confirmée avec `--fail-on-exposure` |
+| `2` | usage ou autorisation : options incompatibles, destination refusée, fichier existant sans `--force`, `--fail-on` sans `--check-cve`, `--fail-on-exposure` sans `--mode active-safe`, **preuve de propriété absente, expirée ou refusée** (détecté avant toute reconnaissance et toute sonde) |
+| `3` | erreur d'exécution **ou résultat partiel** : reconnaissance impossible, exploration interrompue, corrélation CVE incomplète ou sans donnée NVD, cache illisible, écriture d'un rapport impossible, **cible injoignable pendant la vérification, sonde interrompue, non lancée, en erreur ou non concluante** |
 
 Les codes se résolvent dans cet ordre : `2` avant le scan, puis `3` l'emporte sur `1`, puis `1`, puis `0`. Un scan partiel
 sort donc en `3` même si un seuil est atteint. Les rapports sont tout de même écrits dans ce cas (ils documentent

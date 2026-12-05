@@ -46,16 +46,53 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1` ; la CI utilise de
   n'appelle NVD, KEV ou EPSS, et `test_cve_isolation.py` vérifie qu'aucun client CVE ne contacte la cible.
 - `tests/fixtures/knowledge/valid/` : mini-base **synthétique** (entrées fictives, références `example.com`) pour
   tester le schéma, le chargeur et la commande de validation ; les cas invalides sont fabriqués dans les tests.
+- Défi de propriété : `tests/unit/test_ownership.py` et `test_cli_verify.py`. Ils n'utilisent que des dossiers
+  temporaires (une fixture automatique redirige le fichier d'état et le cache, jamais le vrai `~/.patchwork`), bloquent
+  toute résolution DNS et toute connexion, n'affichent jamais le jeton (assertions booléennes) et testent les droits
+  POSIX ou, sous Windows, l'absence de garantie.
+- Vérification de propriété : `tests/unit/test_verification.py` (résolveur et transport factices : jeton valide par
+  fichier et par meta, faux, absent, expiré, meta hors `<head>` ou dupliquée, redirections, corps trop gros ou
+  tronqué, HTTPS, loopback, adresses épinglées, absence du jeton dans les sorties), `test_cli_verify_check.py` (codes de
+  sortie, autorisation) et `tests/integration/test_verification_local.py` (vrais serveurs HTTP locaux, dont une
+  redirection vers un second serveur qui ne doit jamais être contacté).
+- Sondes actives : `tests/unit/test_probes.py` (catalogue, preuve expirée ou fausse, adresses épinglées sans DNS,
+  redirections, plafond de 4 Kio, budget de 12, 429/503, erreurs répétées, rien sur disque),
+  `test_probe_isolation.py` (analyse statique : aucun module n'importe les sondes, le crawler passif ne peut pas les
+  atteindre) et `tests/integration/test_active_probes_local.py` (vrais serveurs locaux, scan passif sans sonde).
+- Interprétation des sondes : `tests/unit/test_exposure_interpret.py` (réponses positives réalistes, soft-404, pages de
+  documentation, texte sans structure, HTML hostile, troncature à chaque position, charsets, absence de contenu dans les
+  résultats et les journaux, tous les états) ; l'analyse statique vérifie que le module ne peut atteindre aucun code
+  réseau.
+- Remédiations de configuration : `tests/unit/test_remediate_config.py` (validation des trois entrées réelles,
+  association exacte de chaque `ProbeId`, aucune correspondance approximative, sources officielles, extraits,
+  avertissements) et `tests/integration/test_remediation_wheel.py` (les trois entrées sont présentes dans la wheel).
 - Intégration CLI : `tests/unit/test_cli_reports.py` (options, codes de sortie, écrasement, échecs d'écriture) et
   `tests/integration/test_cli_reports_local.py` (scan d'une cible locale avec de fausses API NVD, KEV et EPSS : nominal,
   pannes, cache périmé, scan partiel, seuils ; la résolution DNS publique est bloquée pendant ces tests) ;
   `tests/integration/test_cli_wheel.py` exécute le CLI installé depuis la wheel, hors du dépôt, avec les trois formats.
-- `tests/fixtures/report/` : fichiers de référence (golden) du rapport JSON (minimal, complet, dégradé), construits
-  avec une horloge fixe et une base de remédiation synthétique ; ils sont aussi validés contre le schéma publié.
+- `tests/fixtures/report/` : fichiers de référence (golden) du rapport JSON v2 passif (minimal, complet, dégradé) et
+  actif (`active_verified`, `active_loopback`, `active_partial`, `active_degraded`), construits avec une horloge fixe
+  et une base de remédiation synthétique ; ils sont aussi validés contre le schéma publié. `tests/fixtures/report/v1/`
+  conserve les anciens rapports v1, validés contre `report-v1.schema.json` d'origine (dont l'empreinte est vérifiée).
+  Les rendus actifs ont leurs propres fichiers `active_*.md` et `active_*.html` ;
+  `tests/unit/test_report_render_active.py` vérifie les états de sondes, l'absence de jeton, la cohérence avec le JSON et
+  un scénario hostile (remédiations de sondes piégées, origine piégée).
+  `tests/unit/test_report_v2.py` vérifie les blocs v2, l'absence de jeton, de hachage complet et de contenu de réponse
+  dans tous les artefacts, et que le modèle et le schéma refusent les mêmes mutations incohérentes.
   Les rendus Markdown et HTML y figurent aussi (`*.md`, `*.html`) ; les tests analysent le HTML (éléments et
   attributs autorisés, CSP, liens) et le Markdown (analyse CommonMark : ni HTML, ni image, ni lien non validé, titres
   attendus) avec un scénario hostile. Les régénérer volontairement : `PATCHWORK_UPDATE_GOLDEN=1 uv run pytest tests/unit/test_report.py`, puis relire
-  le diff. Le schéma publié se régénère avec `uv run python -m patchwork.report.export`.
+  le diff. Le schéma v2 se régénère avec `uv run python -m patchwork.report.export > src/patchwork/report/schemas/report-v2.schema.json` (le v1 ne se régénère jamais).
+- Scan actif : `tests/integration/test_scan_active_local.py` (laboratoire local réel : défaut passif sans sonde, actif
+  sans autorisation ni preuve, jeton faux, défi expiré, preuves well-known et meta, loopback exempté, privé non loopback
+  refusé, trois expositions, redirection vers une seconde cible jamais contactée, 429/503, erreur 500, priorité des
+  codes 0/1/2/3, absence de jeton et de contenu dans les artefacts ; aucun DNS : `getaddrinfo` échoue pour tout nom
+  d'hôte), `test_cli_active.py` et `test_active.py` (refus de preuve, arrêt propre, budget, expiration) et
+  `test_cli_wheel.py` (mode actif depuis la wheel installée).
+- Versions et release : `tests/unit/test_release.py` (calcul major, minor et patch, versions invalides, doublons,
+  édition de `pyproject.toml` et du journal), `test_release_workflow.py` (analyse statique du workflow) et
+  `test_version_consistency.py` (une seule source de version) ; la wheel installée affiche la bonne version. Le
+  workflow de release n'est jamais exécuté par les tests.
 - Les fixtures ne contiennent **aucun** contenu réel de site tiers ni secret ; utiliser des cibles de labo ou des
   données synthétiques.
 

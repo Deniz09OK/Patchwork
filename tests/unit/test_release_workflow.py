@@ -1,0 +1,129 @@
+"""Analyse statique du workflow de release : manuel, develop seulement, droits minimaux."""
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).parent.parent.parent
+WORKFLOWS = ROOT / ".github" / "workflows"
+RELEASE = WORKFLOWS / "release.yml"
+
+
+def load(path: Path) -> dict[str, Any]:
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    assert isinstance(data, dict)
+    return data
+
+
+def triggers(data: dict[str, Any]) -> dict[str, Any]:
+    # YAML 1.1 lit la clé « on » comme le booléen True.
+    return data.get("on", data.get(True))
+
+
+def steps(job: dict[str, Any]) -> list[dict[str, Any]]:
+    return job["steps"]
+
+
+WORKFLOW = load(RELEASE)
+JOBS = WORKFLOW["jobs"]
+
+
+def test_the_only_trigger_is_a_manual_dispatch() -> None:
+    on = triggers(WORKFLOW)
+
+    assert set(on) == {"workflow_dispatch"}  # ni pull_request, ni pull_request_target, ni push
+    text = RELEASE.read_text(encoding="utf-8")
+    for forbidden in ("pull_request", "pull_request_target", "push:", "schedule", "workflow_run"):
+        assert forbidden not in text.split("jobs:")[0], forbidden
+
+
+def test_the_inputs_are_a_closed_choice_and_the_simulation_is_the_default() -> None:
+    inputs = triggers(WORKFLOW)["workflow_dispatch"]["inputs"]
+
+    assert inputs["bump"]["type"] == "choice" and inputs["bump"]["required"] is True
+    assert sorted(inputs["bump"]["options"]) == ["major", "minor", "patch"]
+    assert inputs["dry_run"]["type"] == "boolean" and inputs["dry_run"]["default"] is True
+
+
+@pytest.mark.parametrize("job", sorted(JOBS))
+def test_every_job_starts_by_refusing_any_ref_other_than_develop(job: str) -> None:
+    first = steps(JOBS[job])[0]
+    script = first["run"]
+
+    assert "develop" in first["name"]
+    assert 'if [ "$REF" != "refs/heads/develop" ]; then' in script and "exit 1" in script
+    assert 'if [ "$EVENT" != "workflow_dispatch" ]; then' in script
+    assert 'if [ "$REPOSITORY" != "$EXPECTED_REPOSITORY" ]; then' in script
+    assert first["env"]["REF"] == "${{ github.ref }}"
+    assert WORKFLOW["env"]["EXPECTED_REPOSITORY"] == "Deniz09OK/Patchwork"
+
+
+@pytest.mark.parametrize("job", sorted(JOBS))
+def test_every_checkout_targets_develop(job: str) -> None:
+    checkouts = [item for item in steps(JOBS[job]) if "actions/checkout" in item.get("uses", "")]
+
+    assert len(checkouts) == 1 and checkouts[0]["with"]["ref"] == "develop"
+
+
+def test_permissions_are_minimal_and_write_access_is_limited_to_the_release_job() -> None:
+    assert WORKFLOW["permissions"] == {"contents": "read"}
+    assert JOBS["plan"]["permissions"] == {"contents": "read"}
+    assert JOBS["open-release-pr"]["permissions"] == {
+        "contents": "write",
+        "pull-requests": "write",
+    }
+    assert JOBS["open-release-pr"]["needs"] == "plan"
+    assert JOBS["open-release-pr"]["if"] == "${{ !inputs.dry_run }}"
+
+
+def test_runs_cannot_overlap() -> None:
+    assert WORKFLOW["concurrency"] == {"group": "release-pr", "cancel-in-progress": False}
+
+
+def test_no_secret_is_used_only_the_ephemeral_repository_token() -> None:
+    text = RELEASE.read_text(encoding="utf-8")
+
+    assert "secrets." not in text
+    assert text.count("github.token") == 1 and "GITHUB_TOKEN" not in text.replace(
+        "GITHUB_STEP_SUMMARY", ""
+    ).replace("GITHUB_OUTPUT", "")
+    assert "workflow_call" not in text and "pull_request_target" not in text
+
+
+def test_user_input_never_reaches_a_shell_script_directly() -> None:
+    for job in JOBS.values():
+        for step in steps(job):
+            assert "${{ inputs." not in step.get("run", ""), step.get("name")
+            assert "${{ github.event" not in step.get("run", ""), step.get("name")
+
+
+def test_the_workflow_never_pushes_to_develop_or_main_and_never_tags_or_releases() -> None:
+    text = RELEASE.read_text(encoding="utf-8")
+
+    assert "push origin develop" not in text and "push origin main" not in text
+    for forbidden in ("--force", " -f ", "git tag", "gh release", "push --tags", "--follow-tags"):
+        assert forbidden not in text, forbidden
+    assert 'git push origin "release/v$VERSION"' in text
+    assert 'git switch -c "release/v$VERSION"' in text
+    assert "--base develop" in text and "--base main" not in text
+
+
+def test_it_checks_for_an_existing_release_and_that_only_the_expected_files_change() -> None:
+    text = RELEASE.read_text(encoding="utf-8")
+
+    assert (
+        text.count("tools/release.py check-new") == 2
+    )  # avant le calcul et juste avant la branche
+    assert "tools/release.py check-lock" in text
+    assert '"CHANGELOG.md pyproject.toml uv.lock "' in text
+    assert "dry_run" in text and "uv lock" in text
+
+
+def test_it_is_the_only_workflow_that_can_write_and_ci_stays_read_only() -> None:
+    ci = load(WORKFLOWS / "ci.yml")
+
+    assert ci["permissions"] == {"contents": "read"}
+    assert sorted(path.name for path in WORKFLOWS.glob("*.yml")) == ["ci.yml", "release.yml"]
+    assert "release" not in (WORKFLOWS / "ci.yml").read_text(encoding="utf-8").lower()

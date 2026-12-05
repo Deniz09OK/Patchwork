@@ -4,13 +4,14 @@ Les dataclasses du pipeline (``models.py``) ne sont pas migrées : ce module est
 vers les modèles Pydantic du rapport.
 """
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Literal, cast
 
 from patchwork import __version__
 from patchwork.config import ScanLimits
 from patchwork.cve.service import CVEAssessment
+from patchwork.exposure.interpret import ProbeResult, Reason, failed
 from patchwork.models import (
     Component,
     Confidence,
@@ -28,19 +29,28 @@ from patchwork.report.model import (
     CrawlErrorInfo,
     CveCorrelation,
     CvssInfo,
+    DataQuality,
     DataSources,
+    EditorialSeverity,
     EvidenceInfo,
     FindingInfo,
     LimitsInfo,
+    OwnershipInfo,
     PriorityInfo,
+    ProbeInfo,
+    ProbePath,
+    ProbesInfo,
     RemediationInfo,
     Report,
     ScanInfo,
     SnippetInfo,
     SourceStatus,
     ToolInfo,
+    probe_quality,
 )
 from patchwork.report.sanitize import sanitize_text, sanitize_url
+from patchwork.safety.catalog import MAX_PROBE_REQUESTS, PROBE_PATHS, ProbeId
+from patchwork.safety.ownership import OwnershipProof
 
 # Preuves dont le détail est une URL de ressource : les paramètres de requête sont retirés.
 _URL_EVIDENCE_SOURCES = frozenset({"html:script-src", "html:asset-url"})
@@ -48,7 +58,7 @@ _URL_EVIDENCE_SOURCES = frozenset({"html:script-src", "html:asset-url"})
 Rating = Literal["none", "low", "medium", "high", "critical"]
 CveCheck = Literal["assessed", "unassessed", "not_applicable", "not_requested"]
 Relation = Literal["direct", "indirect", "component", "none"]
-MatchName = Literal["cve", "component", "none"]
+MatchName = Literal["cve", "component", "config", "none"]
 MissingInput = Literal["epss", "kev"]
 
 _RATINGS: dict[Severity, Rating] = {
@@ -63,6 +73,7 @@ _RATINGS: dict[Severity, Rating] = {
 _MATCH_NAMES: dict[RemediationMatch, MatchName] = {
     RemediationMatch.CVE: "cve",
     RemediationMatch.COMPONENT: "component",
+    RemediationMatch.CONFIG: "config",
     RemediationMatch.NONE: "none",
 }
 
@@ -83,20 +94,39 @@ def build_report(
     clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     tool_version: str = __version__,
     correlation_requested: bool = False,
+    ownership: OwnershipProof | None = None,
+    probe_results: Sequence[ProbeResult] | None = None,
 ) -> Report:
-    """Construit le rapport (``assessment`` vaut None si la corrélation CVE n'est pas demandée)."""
+    """Construit le rapport v2 (``assessment`` vaut None si la corrélation CVE n'est pas demandée).
+
+    Le mode actif exige ``ownership`` (preuve délivrée par la vérification) et ``probe_results`` ;
+    sans eux le rapport est passif et ses blocs ``ownership`` et ``probes`` sont ``not_requested``.
+    Une sonde absente de ``probe_results`` est notée « non lancée » : jamais « non exposée ».
+    """
+    if (ownership is None) != (probe_results is None):
+        raise ValueError("Le mode actif exige à la fois la preuve de propriété et les sondes.")
     ordered_components = sorted(components, key=_component_key)
+    scan = _scan_info(target, limits, allow_private, crawl, active=ownership is not None)
+    correlation = _correlation_info(assessment, correlation_requested)
+    probes = _probes_info(probe_results, engine)
     return Report(
-        schema_version=1,
+        schema_version=2,
         generated_at=_timestamp(clock()),
         tool=ToolInfo(name="patchwork", version=tool_version),
-        scan=_scan_info(target, limits, allow_private, crawl),
+        scan=scan,
+        ownership=_ownership_info(ownership),
         components=[
             _component_info(component, assessment, engine, correlation_requested)
             for component in ordered_components
         ],
-        cve_correlation=_correlation_info(assessment, correlation_requested),
+        cve_correlation=correlation,
         findings=_findings(assessment, engine),
+        probes=probes,
+        data_quality=DataQuality(
+            crawl_complete=not scan.crawl_interrupted,
+            cve_complete=correlation.complete,
+            probes=probe_quality(probes),
+        ),
     )
 
 
@@ -105,11 +135,11 @@ def _component_key(component: Component) -> tuple[str, str]:
 
 
 def _scan_info(
-    target: str, limits: ScanLimits, allow_private: bool, crawl: CrawlResult
+    target: str, limits: ScanLimits, allow_private: bool, crawl: CrawlResult, *, active: bool
 ) -> ScanInfo:
     return ScanInfo(
         target=sanitize_url(target),
-        mode="passive",
+        mode="active-safe" if active else "passive",
         allow_private=allow_private,
         limits=LimitsInfo(**limits.model_dump()),
         pages_explored=len(crawl.observations),
@@ -274,6 +304,8 @@ def _remediation_info(
     relation: Relation
     if not remediation.available:
         relation = "none"
+    elif remediation.match is RemediationMatch.CONFIG:
+        relation = "direct"
     elif not for_finding:
         relation = "component"
     elif remediation.indirect:
@@ -300,4 +332,72 @@ def _remediation_info(
         manual_verification_required=remediation.needs_manual_verification
         or (remediation.available and remediation.indirect),
         caveats=list(remediation.caveats),
+    )
+
+
+def _ownership_info(proof: OwnershipProof | None) -> OwnershipInfo:
+    """Seuls l'origine, la méthode, les dates et l'empreinte courte du défi sont publiés."""
+    if proof is None:
+        return OwnershipInfo(
+            status="not_requested",
+            method=None,
+            origin=None,
+            verified_at=None,
+            expires_at=None,
+            challenge_fingerprint=None,
+        )
+    return OwnershipInfo(
+        status="loopback_exempt" if proof.status == "loopback_exempt" else "verified",
+        method=proof.method.value,
+        origin=str(proof.origin),
+        verified_at=_timestamp(proof.verified_at),
+        expires_at=_timestamp(proof.expires_at),
+        challenge_fingerprint=proof.fingerprint,
+    )
+
+
+def _probes_info(results: Sequence[ProbeResult] | None, engine: RemediationEngine) -> ProbesInfo:
+    if results is None:
+        return ProbesInfo(status="not_requested", max_requests=None, results=[])
+    by_probe: dict[ProbeId, ProbeResult] = {}
+    for result in results:
+        if result.probe_id in by_probe:
+            raise ValueError(f"Résultat en double pour la sonde {result.probe_id.value}.")
+        by_probe[result.probe_id] = result
+    # Une sonde sans résultat n'a pas été lancée : jamais « non exposée ».
+    infos = [
+        _probe_info(by_probe.get(probe) or failed(probe, Reason.NOT_RUN), engine)
+        for probe in ProbeId
+    ]
+    complete = all(item.outcome in {"exposed", "not_exposed"} for item in infos)
+    return ProbesInfo(
+        status="completed" if complete else "partial",
+        max_requests=MAX_PROBE_REQUESTS,
+        results=infos,
+    )
+
+
+def _probe_info(result: ProbeResult, engine: RemediationEngine) -> ProbeInfo:
+    remediation: RemediationInfo | None = None
+    severity: EditorialSeverity | None = None
+    if result.outcome.value == "exposed":
+        guidance = engine.remediate_config(
+            result.probe_id, result.confidence or Confidence.CONFIRMED
+        )
+        remediation = _remediation_info(guidance, guidance.confidence, for_finding=True)
+        if guidance.available and guidance.severity is not None and guidance.entry_id:
+            severity = EditorialSeverity(
+                level=guidance.severity.value, basis="knowledge-base", entry_id=guidance.entry_id
+            )
+    return ProbeInfo(
+        id=result.probe_id.value,
+        path=cast(ProbePath, PROBE_PATHS[result.probe_id]),  # chemin fixe du catalogue
+        status_code=result.status_code,
+        outcome=result.outcome.value,
+        confidence=result.confidence,
+        signature=result.signature.value if result.signature else None,
+        reason=result.reason.value,
+        truncated=result.truncated,
+        editorial_severity=severity,
+        remediation=remediation,
     )

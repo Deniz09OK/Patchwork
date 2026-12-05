@@ -16,7 +16,7 @@ from patchwork.models import (
 from patchwork.recon.crawler import CrawlError, CrawlResult
 from patchwork.remediation.engine import RemediationEngine
 from patchwork.remediation.schema import KnowledgeDocument
-from tests.unit.kb_helpers import component_entry, cve_entry
+from tests.unit.kb_helpers import component_entry, config_entry, cve_entry
 
 NOW = datetime(2026, 12, 5, 10, 0, 0, tzinfo=UTC)
 STALE_EPOCH = datetime(2026, 12, 2, 12, 0, 0, tzinfo=UTC).timestamp()
@@ -40,6 +40,21 @@ def engine() -> RemediationEngine:
             fixed_in="1.20.1",
             backport_risk=True,
             summary="Règle fictive nginx liée à CVE-2026-0001.",
+        ),
+        config_entry(
+            id="EXP-GIT-HEAD",
+            title="Entrée fictive : dépôt Git exposé",
+            severity="info",
+            summary="Entrée fictive de configuration pour la sonde git-head.",
+            steps=["Correction : retirer le dossier .git.", "Vérification : redemander la page."],
+            snippets=[{"platform": "nginx", "code": "location ~ /dot-git { deny all; }"}],
+        ),
+        config_entry(
+            id="EXP-DIR-LISTING",
+            title="Entrée fictive : listing de répertoire",
+            severity="info",
+            summary="Entrée fictive de configuration pour la sonde directory-listing.",
+            steps=["Correction : désactiver le listing."],
         ),
         component_entry(
             id="jquery-lt-3-5-0",
@@ -222,7 +237,7 @@ def degraded() -> dict:
 CASES = {"minimal": minimal, "full": full, "degraded": degraded}
 
 
-# --- Scénario hostile : toutes les données externes tentent d'injecter du contenu actif ----------
+# --- Scénario hostile : toutes les données externes tentent d'injecter du contenu actif ---
 
 HOSTILE_COMPONENT = "<script>alert(1)</script>"
 HOSTILE_DESCRIPTION = (
@@ -233,26 +248,36 @@ HOSTILE_DESCRIPTION = (
 
 
 def hostile_engine() -> RemediationEngine:
-    entry = cve_entry(
-        id="CVE-2026-0666",
-        title="<b>Titre</b> [t](javascript:alert(1))",
-        summary="<script>alert(1)</script> `x` ```` y ``` z",
-        steps=["[lien](javascript:alert(1))", "<img src=x onerror=alert(1)>"],
-        snippets=[
+    hostile_texts = {
+        "title": "<b>Titre</b> [t](javascript:alert(1))",
+        "summary": "<script>alert(1)</script> `x` ```` y ``` z",
+        "steps": ["[lien](javascript:alert(1))", "<img src=x onerror=alert(1)>"],
+        "snippets": [
             {
                 "platform": "nginx",
-                "code": "a\n```\nb\n````\n</code></pre><script>alert(1)</script>\n",
+                "code": "\n".join(
+                    ["a", "```", "b", "````", "</code></pre><script>alert(1)</script>", ""]
+                ),
             }
         ],
-        references=[
+        "references": [
             "https://example.com/ok",
             'https://example.com/a"onmouseover="alert(1)',
             "https://example.com/p(a)",
         ],
+    }
+    entry = cve_entry(
+        id="CVE-2026-0666",
         fixed_in=[{"component": "nginx", "version": "1.20.1"}],
+        **hostile_texts,
     )
+    exposures = [
+        config_entry(id="EXP-GIT-HEAD", severity="info", **hostile_texts),
+        config_entry(id="EXP-DIR-LISTING", severity="info", **hostile_texts),
+    ]
     return RemediationEngine(
-        [KnowledgeDocument.model_validate(entry).root], clock=lambda: date(2026, 12, 5)
+        [KnowledgeDocument.model_validate(item).root for item in (entry, *exposures)],
+        clock=lambda: date(2026, 12, 5),
     )
 
 
@@ -308,4 +333,156 @@ def hostile() -> dict:
         ),
         "components": [target, nginx],
         "assessment": CVEAssessment(findings=findings, assessed=(nginx,), kev_available=False),
+    }
+
+
+# --- Scénarios actifs (rapport v2) ---
+
+from datetime import timedelta  # noqa: E402
+
+from patchwork.exposure.interpret import (  # noqa: E402
+    Outcome,
+    ProbeResult,
+    Reason,
+    Signature,
+    failed,
+)
+from patchwork.safety.catalog import PROBE_PATHS, ProbeId  # noqa: E402
+from patchwork.safety.ownership import Origin, OwnershipMethod, _grant  # noqa: E402
+
+FINGERPRINT = "0123456789ab"
+
+
+def proof(
+    method: OwnershipMethod = OwnershipMethod.WELL_KNOWN, origin: str = "https://lab.example"
+):
+    return _grant(
+        Origin.parse(origin),
+        method,
+        verified_at=NOW,
+        expires_at=NOW + timedelta(hours=24),
+        fingerprint=None if method is OwnershipMethod.LOOPBACK else FINGERPRINT,
+        pinned_addresses=("93.184.216.34",),
+    )
+
+
+def probe_result(
+    probe: ProbeId,
+    outcome: Outcome,
+    reason: Reason,
+    *,
+    status: int | None = 200,
+    signature: Signature | None = None,
+    confidence: Confidence | None = None,
+    truncated: bool = False,
+) -> ProbeResult:
+    return ProbeResult(
+        probe, PROBE_PATHS[probe], status, outcome, confidence, signature, reason, truncated
+    )
+
+
+EXPOSED_GIT = probe_result(
+    ProbeId.GIT_HEAD,
+    Outcome.EXPOSED,
+    Reason.SIGNATURE_OBSERVED,
+    signature=Signature.GIT_HEAD_REF,
+    confidence=Confidence.CONFIRMED,
+)
+EXPOSED_LISTING = probe_result(
+    ProbeId.DIRECTORY_LISTING,
+    Outcome.EXPOSED,
+    Reason.SIGNATURE_OBSERVED,
+    signature=Signature.LISTING_NGINX,
+    confidence=Confidence.CONFIRMED,
+    truncated=True,
+)
+CLEAN_STATUS = probe_result(
+    ProbeId.SERVER_STATUS,
+    Outcome.NOT_EXPOSED,
+    Reason.NOT_FOUND,
+    status=404,
+    confidence=Confidence.PROBABLE,
+)
+CLEAN_GIT = probe_result(
+    ProbeId.GIT_HEAD,
+    Outcome.NOT_EXPOSED,
+    Reason.ACCESS_REFUSED,
+    status=403,
+    confidence=Confidence.PROBABLE,
+)
+CLEAN_LISTING = probe_result(
+    ProbeId.DIRECTORY_LISTING,
+    Outcome.NOT_EXPOSED,
+    Reason.SIGNATURE_ABSENT,
+    confidence=Confidence.POSSIBLE,
+)
+
+
+def active_verified() -> dict:
+    """Preuve par fichier .well-known ; deux expositions, une sonde propre."""
+    return {
+        **full(),
+        "target": "https://lab.example/",
+        "ownership": proof(),
+        "probe_results": [CLEAN_STATUS, EXPOSED_LISTING, EXPOSED_GIT],  # volontairement en désordre
+    }
+
+
+def active_loopback() -> dict:
+    """Cible de loopback : preuve levée ; aucune exposition."""
+    return {
+        **minimal(),
+        "target": "http://127.0.0.1:8080/",
+        "allow_private": True,
+        "ownership": proof(OwnershipMethod.LOOPBACK, "http://127.0.0.1:8080"),
+        "probe_results": [CLEAN_GIT, CLEAN_STATUS, CLEAN_LISTING],
+    }
+
+
+def active_partial() -> dict:
+    """Limitation de débit : la première sonde échoue, les suivantes sont arrêtées."""
+    return {
+        **minimal(),
+        "ownership": proof(OwnershipMethod.META),
+        "probe_results": [
+            failed(ProbeId.GIT_HEAD),
+            failed(ProbeId.SERVER_STATUS, Reason.PROBES_HALTED),
+            # DIRECTORY_LISTING absente : jamais présentée comme « non exposée »
+        ],
+    }
+
+
+def active_degraded() -> dict:
+    """Budget épuisé, redirection, page tronquée, serveur en erreur et exploration interrompue."""
+    degraded_case = degraded()
+    return {
+        **degraded_case,
+        "ownership": proof(OwnershipMethod.WELL_KNOWN, "http://127.0.0.1:8080"),
+        "probe_results": [
+            probe_result(
+                ProbeId.GIT_HEAD,
+                Outcome.INCONCLUSIVE,
+                Reason.REDIRECT_NOT_FOLLOWED,
+                status=302,
+            ),
+            probe_result(ProbeId.SERVER_STATUS, Outcome.ERROR, Reason.SERVER_ERROR, status=500),
+            failed(ProbeId.DIRECTORY_LISTING, Reason.BUDGET_EXHAUSTED),
+        ],
+    }
+
+
+ACTIVE_CASES = {
+    "active_verified": active_verified,
+    "active_loopback": active_loopback,
+    "active_partial": active_partial,
+    "active_degraded": active_degraded,
+}
+
+
+def hostile_active() -> dict:
+    """Scénario hostile avec sondes : exposures, remédiations hostiles de la base."""
+    return {
+        **hostile(),
+        "ownership": proof(OwnershipMethod.META),
+        "probe_results": [EXPOSED_GIT, EXPOSED_LISTING, CLEAN_STATUS],
     }

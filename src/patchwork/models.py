@@ -59,10 +59,11 @@ class CVEFinding:
 
 
 class RemediationMatch(StrEnum):
-    """Origine d'une remédiation : entrée de CVE exacte, règle de composant ou rien."""
+    """Origine d'une remédiation : CVE exacte, règle de composant, configuration ou rien."""
 
     CVE = "cve"
     COMPONENT = "component"
+    CONFIG = "config"  # exposition de configuration, par identifiant de sonde exact
     NONE = "none"
 
 
@@ -92,6 +93,8 @@ class Remediation:
     confidence: Confidence
     caveats: tuple[str, ...]
     source: str = "kb"
+    # Sévérité éditoriale de l'entrée de la base (jamais un score CVSS) ; None sans entrée.
+    severity: Severity | None = None
     # Vrai si la règle de composant appliquée ne cite pas la CVE du résultat : la remédiation
     # est alors indirecte et ne doit pas passer pour propre à cette CVE.
     indirect: bool = False

@@ -1,0 +1,325 @@
+"""Calcul de version et garde-fous du script de release, sans réseau ni dépôt Git."""
+
+import importlib.util
+import io
+import sys
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).parent.parent.parent
+spec = importlib.util.spec_from_file_location("release_tool", ROOT / "tools" / "release.py")
+assert spec is not None and spec.loader is not None
+release = importlib.util.module_from_spec(spec)
+sys.modules["release_tool"] = release
+spec.loader.exec_module(release)
+
+PYPROJECT = """\
+[build-system]
+requires = ["hatchling"]
+
+[project]
+name = "demo"
+version = "0.1.0"  # écrit par le workflow
+dependencies = ["httpx>=0.28"]
+
+[tool.other]
+version = "9.9.9"
+"""
+CHANGELOG = """\
+# Journal
+
+## [Non publié]
+
+### Ajouté
+
+- Une nouvelle fonctionnalité.
+
+## [0.1.0] - 2026-12-05
+
+Point de départ.
+"""
+TODAY = date(2026, 12, 6)
+
+
+# --- Calcul de la version suivante ---
+
+
+@pytest.mark.parametrize(
+    ("current", "level", "expected"),
+    [
+        ("0.1.0", "patch", "0.1.1"),
+        ("0.1.0", "minor", "0.2.0"),
+        ("0.1.0", "major", "1.0.0"),
+        ("1.9.9", "patch", "1.9.10"),
+        ("1.9.9", "minor", "1.10.0"),
+        ("1.9.9", "major", "2.0.0"),
+        ("1.2.3", "minor", "1.3.0"),  # le correctif repasse à 0
+        ("1.2.3", "major", "2.0.0"),  # mineur et correctif repassent à 0
+        ("0.0.0", "patch", "0.0.1"),
+        ("10.20.30", "patch", "10.20.31"),
+    ],
+)
+def test_bump_from_a_reference_version(current: str, level: str, expected: str) -> None:
+    assert release.bump(current, level) == expected
+
+
+@pytest.mark.parametrize(
+    "version",
+    [
+        "", "1", "1.0", "1.0.0.0", "v1.0.0", "1.0.0-rc.1", "1.0.0+build", "01.0.0", "1.00.0",
+        "1.0.00", "-1.0.0", "1.-1.0", "1.a.0", "1.0.x", " 1.0.0", "1.0.0 ", "1.0.0\n", "1,0,0",
+        "１.0.0", "1..0", ".1.0", "1.0.", None, 1, 1.0, ["1", "0", "0"], True,
+    ],
+)  # fmt: skip
+def test_invalid_versions_are_refused(version) -> None:
+    with pytest.raises(release.ReleaseError, match="Version invalide"):
+        release.parse_version(version)
+    with pytest.raises(release.ReleaseError):
+        release.bump(version, "patch")
+
+
+@pytest.mark.parametrize(
+    "level",
+    ["", "Major", "MINOR", "prerelease", "premajor", " patch", "patch ", None, 1, ["patch"]],
+)
+def test_invalid_levels_are_refused(level) -> None:
+    with pytest.raises(release.ReleaseError, match="Niveau invalide"):
+        release.bump("1.0.0", level)
+
+
+def test_the_three_levels_are_exactly_major_minor_patch() -> None:
+    assert release.LEVELS == ("major", "minor", "patch")
+
+
+# --- pyproject.toml et journal ---
+
+
+def test_the_project_version_is_read_from_the_project_table_only() -> None:
+    assert release.read_project_version(PYPROJECT) == "0.1.0"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "",
+        "[project]\nname = 'x'\n",
+        "[tool.x]\nversion = '1.0.0'\n",
+        "[project\n",
+        "[project]\nversion = 1\n",
+    ],
+)
+def test_a_missing_or_malformed_project_version_is_refused(text: str) -> None:
+    with pytest.raises(release.ReleaseError):
+        release.read_project_version(text)
+
+
+def test_only_the_project_version_line_changes() -> None:
+    updated = release.set_project_version(PYPROJECT, "0.2.0")
+
+    assert release.read_project_version(updated) == "0.2.0"
+    assert (
+        'version = "0.2.0"  # écrit par le workflow' not in updated
+    )  # commentaire retiré proprement
+    before, after = PYPROJECT.splitlines(), updated.splitlines()
+    changed = [(old, new) for old, new in zip(before, after, strict=True) if old != new]
+    assert len(before) == len(after) and len(changed) == 1
+    assert changed[0][0].startswith("version = ") and changed[0][1] == 'version = "0.2.0"'
+    assert 'version = "9.9.9"' in updated  # une autre table n'est jamais modifiée
+
+
+def test_line_endings_are_preserved() -> None:
+    crlf = PYPROJECT.replace("\n", "\r\n")
+
+    updated = release.set_project_version(crlf, "1.0.0")
+
+    assert updated.count("\r\n") == crlf.count("\r\n") and "\n" not in updated.replace("\r\n", "")
+
+
+def test_setting_an_invalid_version_or_on_a_file_without_the_line_is_refused() -> None:
+    with pytest.raises(release.ReleaseError):
+        release.set_project_version(PYPROJECT, "1.0")
+    with pytest.raises(release.ReleaseError, match="introuvable"):
+        release.set_project_version("[project]\nname = 'x'\n", "1.0.0")
+
+
+def test_the_changelog_publishes_the_unreleased_section() -> None:
+    updated = release.update_changelog(CHANGELOG, "0.2.0", TODAY)
+
+    assert (
+        "## [Non publié]\n\n## [0.2.0] - 2026-12-06\n\n### Ajouté\n\n- Une nouvelle fonctionnalité."
+        in updated
+    )
+    assert updated.count("## [Non publié]") == 1
+    assert updated.index("## [0.2.0]") < updated.index("## [0.1.0]")
+    assert updated.endswith("Point de départ.\n")
+    assert release.changelog_versions(updated) == {"0.2.0", "0.1.0"}
+
+
+def test_the_changelog_refuses_empty_missing_or_duplicate_sections() -> None:
+    empty = CHANGELOG.replace("- Une nouvelle fonctionnalité.", "")
+    with pytest.raises(release.ReleaseError, match="rien à publier"):
+        release.update_changelog(empty, "0.2.0", TODAY)
+    with pytest.raises(release.ReleaseError, match="introuvable"):
+        release.update_changelog("# Journal\n", "0.2.0", TODAY)
+    with pytest.raises(release.ReleaseError, match="contient déjà"):
+        release.update_changelog(CHANGELOG, "0.1.0", TODAY)
+    with pytest.raises(release.ReleaseError, match="Version invalide"):
+        release.update_changelog(CHANGELOG, "v0.2.0", TODAY)
+
+
+def test_an_unreleased_section_at_the_end_of_the_file_is_handled() -> None:
+    text = "# Journal\n\n## [Non publié]\n\n- Seule entrée.\n"
+
+    assert "## [0.2.0] - 2026-12-06" in release.update_changelog(text, "0.2.0", TODAY)
+
+
+# --- Doublons ---
+
+
+REFS = [
+    "1111111111111111111111111111111111111111\trefs/heads/develop",
+    "2222222222222222222222222222222222222222\trefs/heads/release/v0.3.0",
+    "3333333333333333333333333333333333333333\trefs/tags/v0.1.0",
+    "4444444444444444444444444444444444444444\trefs/tags/v0.1.0^{}",
+]
+
+
+def test_an_existing_branch_tag_or_changelog_section_is_refused() -> None:
+    with pytest.raises(release.ReleaseError, match=r"existe déjà \(refs/heads/release/v0.3.0\)"):
+        release.ensure_new("0.3.0", REFS, CHANGELOG)
+    with pytest.raises(release.ReleaseError, match=r"existe déjà \(refs/tags/v0.1.0\)"):
+        release.ensure_new("0.1.0", REFS, "")
+    with pytest.raises(release.ReleaseError, match="figure déjà"):
+        release.ensure_new("0.1.0", [], CHANGELOG)
+
+
+def test_a_free_version_is_accepted_and_unrelated_refs_are_ignored() -> None:
+    release.ensure_new("0.4.0", REFS + ["", "   "], CHANGELOG)
+    release.ensure_new("0.1.1", REFS, CHANGELOG)  # préfixe d'une autre version : pas un doublon
+    with pytest.raises(release.ReleaseError, match="Version invalide"):
+        release.ensure_new("0.4", REFS, CHANGELOG)
+
+
+def test_lock_version() -> None:
+    lock = "\n".join(
+        [
+            "[[package]]",
+            'name = "httpx"',
+            'version = "0.28.1"',
+            "",
+            "[[package]]",
+            'name = "patchwork"',
+            'version = "0.2.0"',
+            "",
+        ]
+    )
+
+    assert release.lock_version(lock) == "0.2.0"
+    with pytest.raises(release.ReleaseError, match="absent"):
+        release.lock_version('[[package]]\nname = "httpx"\nversion = "1"\n')
+
+
+# --- Commandes ---
+
+
+@pytest.fixture
+def files(tmp_path: Path) -> dict[str, str]:
+    pyproject, changelog, lock = (tmp_path / name for name in ("p.toml", "c.md", "l.lock"))
+    pyproject.write_text(PYPROJECT, encoding="utf-8")
+    changelog.write_text(CHANGELOG, encoding="utf-8")
+    lock.write_text('[[package]]\nname = "patchwork"\nversion = "0.1.0"\n', encoding="utf-8")
+    return {"pyproject": str(pyproject), "changelog": str(changelog), "lock": str(lock)}
+
+
+def options(files: dict[str, str]) -> list[str]:
+    return [
+        "--pyproject",
+        files["pyproject"],
+        "--changelog",
+        files["changelog"],
+        "--lock",
+        files["lock"],
+    ]
+
+
+@pytest.mark.parametrize(
+    ("level", "expected"), [("patch", "0.1.1"), ("minor", "0.2.0"), ("major", "1.0.0")]
+)
+def test_next_command(files, level: str, expected: str) -> None:
+    assert release.run(["next", "--bump", level, *options(files)]) == expected
+
+
+def test_apply_updates_both_files_and_nothing_else(files) -> None:
+    result = release.run(["apply", "--version", "0.2.0", "--date", "2026-12-06", *options(files)])
+
+    assert result == "0.1.0 -> 0.2.0"
+    assert (
+        release.read_project_version(Path(files["pyproject"]).read_text(encoding="utf-8"))
+        == "0.2.0"
+    )
+    assert "## [0.2.0] - 2026-12-06" in Path(files["changelog"]).read_text(encoding="utf-8")
+    assert (
+        Path(files["lock"]).read_text(encoding="utf-8").count("0.1.0") == 1
+    )  # uv lock s'en charge
+
+
+@pytest.mark.parametrize("version", ["0.1.0", "0.0.9", "0.1", "v0.2.0", "1.0.0-rc1"])
+def test_apply_refuses_the_current_older_or_invalid_versions(files, version: str) -> None:
+    before = Path(files["pyproject"]).read_text(encoding="utf-8")
+
+    with pytest.raises(release.ReleaseError):
+        release.run(["apply", "--version", version, "--date", "2026-12-06", *options(files)])
+
+    assert Path(files["pyproject"]).read_text(encoding="utf-8") == before
+
+
+@pytest.mark.parametrize("date_text", ["2026-13-01", "06/12/2026", "2026-12-6", "", "demain"])
+def test_apply_refuses_an_invalid_date_without_touching_files(files, date_text: str) -> None:
+    before = Path(files["changelog"]).read_text(encoding="utf-8")
+
+    with pytest.raises(release.ReleaseError, match="Date invalide"):
+        release.run(["apply", "--version", "0.2.0", "--date", date_text, *options(files)])
+
+    assert Path(files["changelog"]).read_text(encoding="utf-8") == before
+
+
+def test_apply_changes_nothing_if_the_changelog_is_refused(files) -> None:
+    Path(files["changelog"]).write_text("# vide\n", encoding="utf-8")
+    before = Path(files["pyproject"]).read_text(encoding="utf-8")
+
+    with pytest.raises(release.ReleaseError):
+        release.run(["apply", "--version", "0.2.0", "--date", "2026-12-06", *options(files)])
+
+    assert Path(files["pyproject"]).read_text(encoding="utf-8") == before
+
+
+def test_check_new_and_check_lock_commands(files) -> None:
+    assert "disponible" in release.run(
+        ["check-new", "--version", "0.2.0", *options(files)], stdin=REFS
+    )
+    with pytest.raises(release.ReleaseError, match="existe déjà"):
+        release.run(["check-new", "--version", "0.3.0", *options(files)], stdin=REFS)
+    assert "à jour" in release.run(["check-lock", "--version", "0.1.0", *options(files)])
+    with pytest.raises(release.ReleaseError, match="relancer uv lock"):
+        release.run(["check-lock", "--version", "0.2.0", *options(files)])
+
+
+def test_main_returns_a_clear_error_and_a_status_code(files, capsys, monkeypatch) -> None:
+    assert release.main(["next", "--bump", "major", *options(files)]) == 0
+    assert capsys.readouterr().out.strip() == "1.0.0"
+    assert release.main(["next", "--bump", "huge", *options(files)]) == 1
+    assert "Erreur : Niveau invalide" in capsys.readouterr().err
+    monkeypatch.setattr(sys, "stdin", io.StringIO("\n".join(REFS)))
+    assert release.main(["check-new", "--version", "0.3.0", *options(files)]) == 1
+    assert "existe déjà" in capsys.readouterr().err
+
+
+def test_the_real_repository_files_can_be_planned_without_changes() -> None:
+    current = release.read_project_version((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+
+    assert release.run(
+        ["next", "--bump", "patch", "--pyproject", str(ROOT / "pyproject.toml")]
+    ) == (release.bump(current, "patch"))
+    assert release.UNRELEASED in (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
