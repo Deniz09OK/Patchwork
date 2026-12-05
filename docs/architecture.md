@@ -203,6 +203,24 @@ Ordre de recherche pour un résultat : identifiant exact (`CVE-...`, `HDR-...`) 
 versions -> « passer à X ») -> conseil générique au niveau CWE -> « pas encore de remédiation validée » (explicite,
 jamais inventée).
 
+Le moteur (`remediation/engine.py`, `RemediationEngine`) applique cet ordre **sans le repli CWE ni l'IA**, qui restent
+à faire : l'entrée de CVE exacte d'abord, puis la règle du composant dont la plage contient la version détectée, sinon
+« Pas encore de remédiation validée » (aucun composant ni CVE n'est complété par déduction). Il charge la base
+embarquée avec `importlib.resources` (ou celle du dépôt en développement) et la valide au chargement.
+Comportements garantis :
+
+- **Chevauchements** : si deux règles d'un même composant ont des plages qui se chevauchent, le moteur refuse la
+  base avec `AmbiguousRulesError` (identifiants des règles et composant), sans jamais dépendre de l'ordre des
+  fichiers ; les plages disjointes sont acceptées (par exemple deux branches d'un même logiciel).
+- **Confiance** : celle du résultat est propagée telle quelle, jamais augmentée ; un résultat « possible » est
+  présenté comme « à vérifier manuellement ».
+- **Mises en garde** (`Remediation.caveats`) : date de relecture et entrée non relue depuis plus de 365 jours ;
+  « Patchwork ne vérifie pas les correctifs installés » dès qu'une version corrigée est proposée ; rétroportage possible
+  quand `backport_risk` est vrai ; pour une règle de composant, la version corrige les avis cités et ne garantit pas
+  l'absence d'autres vulnérabilités, et la règle signale qu'elle ne cite pas la CVE du résultat le cas échéant.
+- Les entrées `config` sont ignorées (contrôles de configuration hors M4). Les recommandations de maintenance
+  (fin de support) et les conditions de configuration ne sont pas représentées par le schéma actuel.
+
 Chaque entrée exige `references` et `last_reviewed`. Un job de CI signale les entrées plus anciennes qu'un seuil.
 
 ## 6. Corrélation CVE

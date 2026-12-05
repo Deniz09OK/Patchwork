@@ -1,0 +1,78 @@
+"""La base embarquée est chargée depuis la wheel installée, pas depuis le dépôt."""
+
+import json
+import os
+import shutil
+import subprocess
+import textwrap
+from pathlib import Path
+
+import pytest
+
+REPOSITORY = Path(__file__).parent.parent.parent
+
+SCRIPT = textwrap.dedent(
+    """
+    import json
+    from datetime import date
+
+    from patchwork.models import Component, Confidence, CVEFinding, Severity
+    from patchwork.remediation.engine import RemediationEngine
+    from patchwork.remediation.loader import default_knowledge_root
+
+
+    def finding(cve_id, name, version):
+        return CVEFinding(
+            cve_id, "", Component(name, version, (), Confidence.PROBABLE),
+            Severity.HIGH, 1, None, None, None, Confidence.PROBABLE,
+        )
+
+
+    engine = RemediationEngine.from_knowledge_base(clock=lambda: date(2026, 12, 5))
+    cve = engine.remediate(finding("CVE-2021-41773", "apache", "2.4.49"))
+    rule = engine.remediate(finding("CVE-2099-0001", "jquery", "3.4.1"))
+    none = engine.remediate(finding("CVE-2099-0001", "nginx", "1.30.0"))
+    print(json.dumps({
+        "root": str(default_knowledge_root()),
+        "cve": [cve.match.value, cve.entry_id, list(cve.fixed_in)],
+        "rule": [rule.match.value, rule.entry_id, list(rule.fixed_in)],
+        "none": [none.match.value, none.summary[:30]],
+    }))
+    """
+)
+
+
+@pytest.mark.integration
+@pytest.mark.skipif(shutil.which("uv") is None, reason="uv est nécessaire pour construire la wheel")
+def test_engine_uses_the_knowledge_base_shipped_in_the_installed_wheel(tmp_path: Path) -> None:
+    dist = tmp_path / "dist"
+    neutral = tmp_path / "neutral"
+    neutral.mkdir()
+    subprocess.run(  # noqa: S603
+        ["uv", "build", "--wheel", "--out-dir", str(dist)],  # noqa: S607
+        cwd=REPOSITORY,
+        check=True,
+        capture_output=True,
+        timeout=300,
+    )
+    wheel = next(dist.glob("*.whl"))
+
+    result = subprocess.run(  # noqa: S603
+        ["uv", "run", "--no-project", "--with", str(wheel), "python", "-I", "-c", SCRIPT],  # noqa: S607
+        cwd=neutral,
+        check=True,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+        timeout=300,
+    )
+    data = json.loads(result.stdout.strip().splitlines()[-1])
+
+    root = Path(data["root"]).resolve()
+    assert root.parts[-2:] == ("patchwork", "knowledge")
+    assert REPOSITORY.resolve() not in root.parents
+    assert data["cve"] == ["cve", "CVE-2021-41773", ["2.4.51"]]
+    assert data["rule"] == ["component", "jquery-lt-3-5-0", ["3.5.0"]]
+    assert data["none"][0] == "none"
+    assert data["none"][1].startswith("Pas encore de remédiation")
