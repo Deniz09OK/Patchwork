@@ -45,3 +45,6 @@ jobs:
 
       - name: Check safety coverage
         run: uv run coverage report --include="src/patchwork/safety/*" --fail-under=100
+
+      - name: Validate the remediation knowledge base
+        run: uv run python -m patchwork.remediation.validate knowledge

@@ -60,6 +60,7 @@ uv run pre-commit install
 uv run pytest
 uv run ruff check .
 uv run mypy --strict src/
+uv run python -m patchwork.remediation.validate knowledge
 ```
 
 La commande `patchwork scan` exige `--i-am-authorized`, explore la cible dans les limites configurées et affiche les

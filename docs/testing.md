@@ -44,6 +44,8 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1` ; la CI utilise de
 - Pannes des sources publiques : les tests simulent 429, 5xx, `Retry-After`, erreurs réseau, cache frais, périmé et
   corrompu avec des transports factices (`tests/unit/test_cve_http.py`, `test_cve_service.py`) ; aucun test automatisé
   n'appelle NVD, KEV ou EPSS, et `test_cve_isolation.py` vérifie qu'aucun client CVE ne contacte la cible.
+- `tests/fixtures/knowledge/valid/` : mini-base **synthétique** (entrées fictives, références `example.com`) pour
+  tester le schéma, le chargeur et la commande de validation ; les cas invalides sont fabriqués dans les tests.
 - Les fixtures ne contiennent **aucun** contenu réel de site tiers ni secret ; utiliser des cibles de labo ou des
   données synthétiques.
 
