@@ -167,7 +167,8 @@ def _report_assessment(assessment: CVEAssessment, *, allow_stale: bool) -> None:
         for finding in assessment.findings:
             typer.echo(_format_finding(finding, assessment))
     else:
-        typer.echo("Aucune CVE applicable détectée pour les versions reconnues.")
+        scope = "les composants évalués" if assessment.unassessed else "les versions reconnues"
+        typer.echo(f"Aucune CVE applicable détectée pour {scope}.")
     warnings = _assessment_warnings(assessment)
     for warning in warnings:
         typer.secho(f"Avertissement : {warning}", err=True, fg=typer.colors.YELLOW)
