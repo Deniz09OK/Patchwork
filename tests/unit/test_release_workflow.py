@@ -69,7 +69,8 @@ def test_every_checkout_targets_develop(job: str) -> None:
 
 def test_permissions_are_minimal_and_write_access_is_limited_to_the_release_job() -> None:
     assert WORKFLOW["permissions"] == {"contents": "read"}
-    assert JOBS["plan"]["permissions"] == {"contents": "read"}
+    # Le plan lit les PR existantes pour décider de la reprise : lecture seulement.
+    assert JOBS["plan"]["permissions"] == {"contents": "read", "pull-requests": "read"}
     assert JOBS["open-release-pr"]["permissions"] == {
         "contents": "write",
         "pull-requests": "write",
@@ -86,9 +87,11 @@ def test_no_secret_is_used_only_the_ephemeral_repository_token() -> None:
     text = RELEASE.read_text(encoding="utf-8")
 
     assert "secrets." not in text
-    assert text.count("github.token") == 1 and "GITHUB_TOKEN" not in text.replace(
-        "GITHUB_STEP_SUMMARY", ""
-    ).replace("GITHUB_OUTPUT", "")
+    assert "GITHUB_TOKEN" not in text.replace("GITHUB_STEP_SUMMARY", "").replace(
+        "GITHUB_OUTPUT", ""
+    )
+    # Le jeton éphémère n'est transmis que par la variable GH_TOKEN, jamais écrit ailleurs.
+    assert text.count("github.token") == text.count("GH_TOKEN: ${{ github.token }}")
     assert "workflow_call" not in text and "pull_request_target" not in text
 
 
@@ -113,9 +116,8 @@ def test_the_workflow_never_pushes_to_develop_or_main_and_never_tags_or_releases
 def test_it_checks_for_an_existing_release_and_that_only_the_expected_files_change() -> None:
     text = RELEASE.read_text(encoding="utf-8")
 
-    assert (
-        text.count("tools/release.py check-new") == 2
-    )  # avant le calcul et juste avant la branche
+    assert text.count("tools/release.py decide") == 2  # au plan, puis juste avant d'agir
+    assert "tools/release.py assess" in text  # la branche est contrôlée avant d'être poussée
     assert "tools/release.py check-lock" in text
     assert '"CHANGELOG.md pyproject.toml uv.lock "' in text
     assert "dry_run" in text and "uv lock" in text
@@ -127,3 +129,46 @@ def test_it_is_the_only_workflow_that_can_write_and_ci_stays_read_only() -> None
     assert ci["permissions"] == {"contents": "read"}
     assert sorted(path.name for path in WORKFLOWS.glob("*.yml")) == ["ci.yml", "release.yml"]
     assert "release" not in (WORKFLOWS / "ci.yml").read_text(encoding="utf-8").lower()
+
+
+def step(job: str, name_part: str) -> dict[str, Any]:
+    return next(item for item in steps(JOBS[job]) if name_part in item["name"])
+
+
+def test_the_capability_check_comes_before_any_push_and_a_denial_stops_the_job() -> None:
+    names = [item["name"] for item in steps(JOBS["open-release-pr"])]
+    check = step("open-release-pr", "capacité")
+
+    assert names.index(check["name"]) < names.index(
+        step("open-release-pr", "Crée la branche")["name"]
+    )
+    assert "actions/permissions/workflow" in check["run"]
+    assert "check-pr-capability" in check["run"] and 'exit "$code"' in check["run"]
+    assert "git push" not in check["run"] and "gh pr create" not in check["run"]
+
+
+def test_a_push_never_overwrites_and_only_happens_when_the_branch_does_not_exist() -> None:
+    create = step("open-release-pr", "Crée la branche")
+    text = RELEASE.read_text(encoding="utf-8")
+
+    assert create["if"] == "${{ steps.decide.outputs.action == 'create-branch-and-pr' }}"
+    assert text.count("git push") == 1 and "--force" not in text and "+refs" not in text
+    assert "git branch -D" not in text and "--delete" not in text and "push origin :" not in text
+    assert create["run"].index("tools/release.py assess") < create["run"].index("git push")
+
+
+def test_the_pull_request_is_opened_for_a_new_or_a_resumed_branch_but_not_twice() -> None:
+    opening = step("open-release-pr", "Ouvre la PR")
+    nothing = step("open-release-pr", "Rien à faire")
+
+    assert opening["if"] == "${{ steps.decide.outputs.action != 'nothing-to-do' }}"
+    assert nothing["if"] == "${{ steps.decide.outputs.action == 'nothing-to-do' }}"
+    assert "git push" not in opening["run"] and "--base develop" in opening["run"]
+
+
+def test_the_plan_reports_the_action_and_the_capability_even_in_a_simulation() -> None:
+    assert JOBS["plan"]["outputs"]["action"] == "${{ steps.decide.outputs.action }}"
+    assert "capacité" in step("plan", "capacité")["name"]
+    for job in JOBS.values():
+        checkout = next(item for item in steps(job) if "actions/checkout" in item.get("uses", ""))
+        assert checkout["with"]["fetch-depth"] == 0  # l'historique est nécessaire à la comparaison

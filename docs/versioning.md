@@ -40,9 +40,10 @@ section sous `## [X.Y.Z] - AAAA-MM-JJ` et en rouvre une vide ; il refuse de publ
 2. GitHub, onglet **Actions**, workflow **Release PR**, **Run workflow** : choisir la branche **develop**, le niveau
    (`major`, `minor` ou `patch`) et laisser **dry_run** coché. La simulation calcule la version, vérifie qu'elle n'existe
    pas et affiche le résultat dans le résumé ; elle ne crée rien.
-3. Relancer le workflow en décochant **dry_run**. Il crée la branche `release/vX.Y.Z` depuis `develop`, met à jour
-   `pyproject.toml`, `uv.lock` et `CHANGELOG.md` (rien d'autre), commite avec le message
-   `chore(release): prépare la version X.Y.Z`, pousse cette branche et ouvre une PR vers `develop`.
+3. Relancer le workflow en décochant **dry_run**. Il contrôle le réglage de création de PR (voir plus bas), crée la
+   branche `release/vX.Y.Z` depuis `develop`, met à jour `pyproject.toml`, `uv.lock` et `CHANGELOG.md` (rien d'autre),
+   commite avec le message `chore(release): prépare la version X.Y.Z`, vérifie que le résultat est conforme, pousse cette
+   branche et ouvre une PR vers `develop`. En cas d'interruption, voir « En cas d'échec et reprise ».
 4. Les vérifications automatiques ne se déclenchent pas sur une PR ouverte avec le jeton du workflow (limite de
    GitHub) : **fermer puis rouvrir la PR** pour lancer la CI, la relire, puis la fusionner en **squash** dans `develop`.
 5. `main` reçoit la version lors de la prochaine promotion `develop` -> `main` (merge commit). Ne jamais l'y fusionner
@@ -55,8 +56,44 @@ volontaire et séparée.
 ### Prérequis du dépôt
 
 Réglage **Settings > Actions > General > Workflow permissions** : « Allow GitHub Actions to create and approve pull
-requests » doit être activé, sinon l'ouverture de la PR échoue avec un message de GitHub (la branche est alors déjà
-poussée : ouvrir la PR à la main ou supprimer la branche avant de relancer).
+requests » doit être activé, sinon GitHub refuse la création de la PR (`GitHub Actions is not permitted to create or
+approve pull requests`).
+
+### Contrôle du réglage : ce que l'API permet et ne permet pas
+
+L'API GitHub expose ce réglage : `GET /repos/{dépôt}/actions/permissions/workflow` renvoie
+`can_approve_pull_request_reviews` (c'est l'option « Allow GitHub Actions to create and approve pull requests »).
+Mais cette lecture exige le droit d'**administration** du dépôt, que le jeton éphémère d'un workflow n'a pas. Le
+workflow tente donc la lecture (`tools/release.py check-pr-capability`) et distingue trois cas :
+
+| Verdict | Signification | Effet |
+|---|---|---|
+| `denied` | le réglage est lisible et désactivé | le workflow s'arrête **avant toute branche ou PR**, avec le nom exact du réglage |
+| `allowed` | le réglage est lisible et activé | le workflow continue ; **ce n'est pas une garantie** : une règle d'organisation ou de branche peut encore refuser la PR |
+| `unknown` | la lecture est impossible (cas probable avec le jeton du workflow) | le workflow continue ; **le contrôle ne protège alors de rien** et seule la reprise (ci-dessous) évite un blocage |
+
+La capacité de créer une PR ne peut donc pas être garantie à l'avance : le contrôle est un garde-fou partiel, présenté
+comme tel. Le verdict est écrit dans le résumé de l'exécution, y compris en simulation (`dry_run`).
+
+## En cas d'échec et reprise
+
+Si l'exécution est interrompue après la création de `release/vX.Y.Z` (réglage refusé, erreur réseau, etc.), la branche
+reste : le workflow ne supprime ni n'écrase jamais une branche. **Relancer le workflow avec le même niveau** reprend :
+
+| État rencontré | Action |
+|---|---|
+| branche absente, aucune PR | crée la branche et la PR |
+| branche **conforme**, aucune PR | ouvre seulement la PR (aucun push) |
+| branche conforme, PR ouverte | rien à faire |
+| branche **différente** de celle attendue | refus, rien n'est modifié |
+| PR fermée ou fusionnée, ou PR sans branche | refus, à examiner à la main |
+| tag `vX.Y.Z` ou section du journal déjà présents | refus : version déjà publiée |
+
+Une branche est **conforme** si elle a exactement un commit de plus que `develop`, ne modifie que `pyproject.toml`,
+`uv.lock` et `CHANGELOG.md`, et si ces trois fichiers sont identiques, octet pour octet, à ceux que produit le calcul de
+version à partir du commit parent (la date du journal est celle du commit). Le contrôle est refait avant d'agir : l'état
+a pu changer depuis la simulation. Si la reprise est refusée, corriger ou supprimer la branche à la main, puis relancer.
+Si le réglage reste désactivé, ouvrir la PR à la main depuis la branche conforme.
 
 ## Garde-fous du workflow
 
@@ -69,8 +106,11 @@ poussée : ouvrir la PR à la main ou supprimer la branche avant de relancer).
   branche `release/*`, `pull-requests: write`). Aucun secret : seul le jeton éphémère du dépôt est utilisé.
 - Une seule exécution à la fois (`concurrency`), sans annulation.
 - Les entrées du formulaire passent par des variables d'environnement, jamais dans le texte des scripts.
-- Échec clair avec un message : niveau ou version invalide, branche `release/vX.Y.Z` ou tag `vX.Y.Z` déjà présent,
-  version déjà dans le journal, journal sans entrée, `uv.lock` non régénéré, fichiers modifiés inattendus.
+- Échec clair avec un message : niveau ou version invalide, tag `vX.Y.Z` déjà présent, version déjà dans le journal,
+  branche existante non conforme, PR fermée, journal sans entrée, `uv.lock` non régénéré, fichiers modifiés inattendus,
+  réglage de création de PR refusé (quand il est lisible).
+- Le workflow ne pousse qu'une branche **nouvelle**, sans force-push, après avoir vérifié que son contenu est celui
+  attendu ; il ne supprime ni n'écrase jamais une branche existante.
 - Aucun commit sur `develop` ou `main`, aucun force-push, aucun tag, aucune release publique.
 
 ## Tester sans publier
@@ -83,6 +123,7 @@ uv run pytest tests/unit/test_release.py tests/unit/test_release_workflow.py tes
 ```
 
 Les tests couvrent les trois niveaux, les versions et niveaux invalides, les doublons, l'édition de `pyproject.toml` et
-du journal, la cohérence des versions et l'analyse statique du workflow (déclencheurs, garde `develop`, permissions,
+du journal, la cohérence des versions, la reprise (branche absente, conforme sans PR, PR existante, branche divergente,
+réglage refusé ou illisible, sur des dépôts Git temporaires locaux) et l'analyse statique du workflow (déclencheurs, garde `develop`, permissions,
 absence de secret, de tag et de push vers `develop` ou `main`). Le workflow lui-même n'a pas été exécuté pour de vrai
 au moment de son introduction : la première exécution doit être une simulation (`dry_run`).

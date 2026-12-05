@@ -7,13 +7,22 @@ aucun accès réseau, ne crée ni tag ni release, et ne touche à Git que par ce
     python tools/release.py check-new --version 0.2.0 < refs.txt
     python tools/release.py apply --version 0.2.0 --date 2026-12-05
     python tools/release.py check-lock --version 0.2.0
+    python tools/release.py decide --version 0.2.0 --refs refs.txt --prs prs.json
+    python tools/release.py assess --version 0.2.0 --branch origin/release/v0.2.0
+    < réponse de actions/permissions/workflow > | python tools/release.py check-pr-capability
+
+``decide`` choisit entre créer la branche et la PR, rouvrir seulement la PR d'une branche déjà
+poussée et conforme, ou ne rien faire ; il ne modifie jamais une branche existante. Il lit Git (les
+références ``origin/...`` doivent exister) mais ne contacte aucun serveur.
 """
 
 import argparse
+import json
 import re
+import subprocess
 import sys
 import tomllib
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from datetime import UTC, date, datetime
 from pathlib import Path
 
@@ -126,6 +135,181 @@ def lock_version(lock_text: str, package: str = "patchwork") -> str:
     return str(versions[0])
 
 
+def set_lock_version(lock_text: str, new_version: str, package: str = "patchwork") -> str:
+    """Remplace la ligne ``version`` du paquet du projet dans uv.lock, et elle seule."""
+    parse_version(new_version)
+    lines = lock_text.splitlines(keepends=True)
+    in_package = False
+    for index, line in enumerate(lines):
+        stripped = line.strip()
+        if stripped == "[[package]]":
+            in_package = False
+        elif stripped == f'name = "{package}"':
+            in_package = True
+        elif in_package and re.fullmatch(r'version = "[^"\n]*"', stripped):
+            ending = line[len(line.rstrip("\r\n")) :]
+            lines[index] = f'version = "{new_version}"{ending}'
+            result = "".join(lines)
+            if lock_version(result, package) != new_version:
+                raise ReleaseError("La version écrite dans uv.lock est invérifiable.")
+            return result
+    raise ReleaseError(f"Le paquet {package} est absent du fichier de verrouillage.")
+
+
+# --- Reprise d'une exécution interrompue ---
+
+RELEASE_FILES = frozenset({"CHANGELOG.md", "pyproject.toml", "uv.lock"})
+CREATE_BRANCH_AND_PR = "create-branch-and-pr"
+OPEN_PR = "open-pr"
+NOTHING_TO_DO = "nothing-to-do"
+SETTING_PATH = "Settings > Actions > General > Workflow permissions"
+
+
+def _git(arguments: Sequence[str], cwd: Path | None) -> str:
+    try:
+        completed = subprocess.run(  # noqa: S603
+            ["git", *arguments],  # noqa: S607
+            cwd=cwd,
+            capture_output=True,
+            check=False,
+        )
+    except OSError as error:
+        raise ReleaseError("Git est introuvable.") from error
+    if completed.returncode != 0:
+        detail = completed.stderr.decode("utf-8", errors="replace").strip().splitlines()
+        raise ReleaseError(
+            f"Commande git refusée ({arguments[0]}) : {detail[-1] if detail else ''}"
+        )
+    return completed.stdout.decode("utf-8")
+
+
+def _file_at(reference: str, path: str, cwd: Path | None) -> str:
+    return _git(["show", f"{reference}:{path}"], cwd)
+
+
+def assess_branch(
+    version: str,
+    *,
+    branch: str,
+    base: str = "origin/develop",
+    cwd: Path | None = None,
+) -> None:
+    """Accepte la branche de release seulement si c'est exactement celle que le workflow créerait.
+
+    Elle doit avoir un seul commit de plus que ``base`` (donc partir d'un commit de ``base``), ne
+    modifier que pyproject.toml, uv.lock et CHANGELOG.md, et ces trois fichiers doivent être
+    octet pour octet ceux que produit le calcul de version à partir du commit parent (la date
+    du journal est celle du commit). Sinon : ``ReleaseError`` ; rien n'est jamais modifié.
+    """
+    parse_version(version)
+    ahead = _git(["rev-list", "--count", f"{base}..{branch}"], cwd).strip()
+    if ahead != "1":
+        raise ReleaseError(
+            f"La branche {branch} a {ahead} commit(s) de plus que {base} (1 attendu) : "
+            "reprise refusée."
+        )
+    parents = _git(["rev-list", "--parents", "-n", "1", branch], cwd).split()[1:]
+    if len(parents) != 1:
+        raise ReleaseError(f"Le commit de {branch} n'a pas un parent unique : reprise refusée.")
+    parent = parents[0]  # le décompte ci-dessus garantit qu'il appartient à la base
+    changed = set(_git(["diff", "--name-only", parent, branch], cwd).split())
+    if changed != RELEASE_FILES:
+        raise ReleaseError(
+            f"La branche {branch} modifie {sorted(changed)} au lieu de {sorted(RELEASE_FILES)} : "
+            "reprise refusée."
+        )
+    current = read_project_version(_file_at(parent, "pyproject.toml", cwd))
+    if parse_version(version) <= parse_version(current):
+        raise ReleaseError(
+            f"La version {version} n'est pas supérieure à {current} : reprise refusée."
+        )
+    day = _git(["log", "-1", "--format=%cs", branch], cwd).strip()
+    expected = {
+        "pyproject.toml": set_project_version(_file_at(parent, "pyproject.toml", cwd), version),
+        "CHANGELOG.md": update_changelog(
+            _file_at(parent, "CHANGELOG.md", cwd), version, date.fromisoformat(day)
+        ),
+        "uv.lock": set_lock_version(_file_at(parent, "uv.lock", cwd), version),
+    }
+    for path, content in expected.items():
+        if _file_at(branch, path, cwd) != content:
+            raise ReleaseError(
+                f"Le contenu de {path} sur {branch} diffère de celui attendu pour {version} : "
+                "reprise refusée, la branche n'est ni modifiée ni supprimée."
+            )
+
+
+def decide(
+    version: str,
+    refs: Iterable[str],
+    pull_requests: Sequence[dict[str, object]],
+    changelog: str,
+    verify_branch: Callable[[], None],
+) -> str:
+    """Choisit l'action de la release ; ne modifie rien et n'écrase aucune branche existante.
+
+    - branche absente et aucune PR : ``create-branch-and-pr`` ;
+    - branche conforme (``verify_branch`` ne lève pas) sans PR : ``open-pr`` (reprise) ;
+    - branche conforme avec une PR ouverte : ``nothing-to-do`` ;
+    - tag existant, version déjà publiée, branche divergente, PR fermée ou fusionnée, PR sans
+      branche : ``ReleaseError``.
+    """
+    parse_version(version)
+    branch = f"refs/heads/release/v{version}"
+    lines = [line.split()[-1] for line in refs if line.split()]
+    if f"refs/tags/v{version}" in lines:
+        raise ReleaseError(f"Le tag v{version} existe déjà : version déjà publiée.")
+    if version in changelog_versions(changelog):
+        raise ReleaseError(f"La version {version} figure déjà dans CHANGELOG.md.")
+    head = f"release/v{version}"
+    related = [item for item in pull_requests if item.get("headRefName", head) == head]
+    states = {str(item.get("state", "")).upper() for item in related}
+    if branch not in lines:
+        if related:
+            raise ReleaseError(
+                f"Une PR existe pour {head} alors que la branche est absente : à examiner."
+            )
+        return CREATE_BRANCH_AND_PR
+    verify_branch()
+    if not related:
+        return OPEN_PR
+    if states == {"OPEN"}:
+        return NOTHING_TO_DO
+    raise ReleaseError(
+        f"Une PR fermée ou fusionnée existe déjà pour {head} : reprise refusée, à examiner."
+    )
+
+
+def pr_capability(payload: str) -> tuple[str, str]:
+    """Interprète la réponse de ``GET /repos/{dépôt}/actions/permissions/workflow``.
+
+    Renvoie ``(verdict, message)`` : ``allowed``, ``denied`` ou ``unknown``. Seul ``denied``
+    est un refus certain. ``allowed`` ne garantit pas la création de la PR (une règle
+    d'organisation ou de branche peut encore la refuser) ; ``unknown`` signifie que le réglage n'a
+    pas pu être lu (le jeton d'un workflow n'a pas le droit d'administration nécessaire).
+    """
+    try:
+        value = json.loads(payload).get("can_approve_pull_request_reviews")
+    except (json.JSONDecodeError, AttributeError):
+        value = None
+    if value is False:
+        return "denied", (
+            "GitHub Actions n'est pas autorisé à créer des PR : activer « Allow GitHub Actions to "
+            f"create and approve pull requests » ({SETTING_PATH}), puis relancer. Aucune branche "
+            "n'a été poussée."
+        )
+    if value is True:
+        return "allowed", (
+            "Le réglage autorise GitHub Actions à créer des PR. Ce n'est pas une garantie : une "
+            "règle d'organisation ou de branche peut encore refuser la création."
+        )
+    return "unknown", (
+        "Le réglage n'a pas pu être lu avec le jeton du workflow (droit d'administration requis) : "
+        "la capacité de créer une PR est inconnue. En cas de refus, relancer le workflow reprend "
+        "la branche déjà poussée au lieu d'échouer."
+    )
+
+
 def _read(path: Path) -> str:
     return path.read_bytes().decode("utf-8")
 
@@ -137,7 +321,8 @@ def _write(path: Path, text: str) -> None:
 def run(arguments: Sequence[str], *, stdin: Iterable[str] = ()) -> str:
     parser = argparse.ArgumentParser(prog="release.py", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("next", "check-new", "apply", "check-lock"):
+    commands.add_parser("check-pr-capability")
+    for name in ("next", "check-new", "apply", "check-lock", "decide", "assess"):
         command = commands.add_parser(name)
         command.add_argument("--pyproject", type=Path, default=Path("pyproject.toml"))
         command.add_argument("--changelog", type=Path, default=Path("CHANGELOG.md"))
@@ -148,8 +333,19 @@ def run(arguments: Sequence[str], *, stdin: Iterable[str] = ()) -> str:
             command.add_argument("--version", required=True)
         if name == "apply":
             command.add_argument("--date", default=datetime.now(UTC).date().isoformat())
+        if name == "decide":
+            command.add_argument("--refs", type=Path, required=True)
+            command.add_argument("--prs", type=Path, required=True)
+        if name == "assess":
+            command.add_argument("--branch", required=True)
+            command.add_argument("--base", default="origin/develop")
     options = parser.parse_args(arguments)
 
+    if options.command == "check-pr-capability":
+        verdict, message = pr_capability(chr(10).join(stdin))
+        if verdict == "denied":
+            raise ReleaseError(message)
+        return f"{verdict} : {message}"
     if options.command == "next":
         return bump(read_project_version(_read(options.pyproject)), options.bump)
     version = options.version
@@ -157,6 +353,23 @@ def run(arguments: Sequence[str], *, stdin: Iterable[str] = ()) -> str:
     if options.command == "check-new":
         ensure_new(version, stdin, _read(options.changelog))
         return f"La version {version} est disponible."
+    if options.command == "assess":
+        assess_branch(version, branch=options.branch, base=options.base)
+        return f"La branche {options.branch} est conforme à la release {version}."
+    if options.command == "decide":
+        try:
+            requests = json.loads(_read(options.prs) or "[]")
+        except json.JSONDecodeError as error:
+            raise ReleaseError("La liste des PR n'est pas un JSON valide.") from error
+        if not isinstance(requests, list):
+            raise ReleaseError("La liste des PR n'est pas un JSON valide.")
+        return decide(
+            version,
+            _read(options.refs).splitlines(),
+            requests,
+            _read(options.changelog),
+            lambda: assess_branch(version, branch=f"origin/release/v{version}"),
+        )
     if options.command == "check-lock":
         found = lock_version(_read(options.lock))
         if found != version:
@@ -183,7 +396,8 @@ def run(arguments: Sequence[str], *, stdin: Iterable[str] = ()) -> str:
 def main(arguments: Sequence[str] | None = None) -> int:
     chosen = sys.argv[1:] if arguments is None else arguments
     try:
-        stdin = sys.stdin.read().splitlines() if "check-new" in chosen else []
+        needs_input = "check-new" in chosen or "check-pr-capability" in chosen
+        stdin = sys.stdin.read().splitlines() if needs_input else []
         print(run(chosen, stdin=stdin))
     except ReleaseError as error:
         print(f"Erreur : {error}", file=sys.stderr)
