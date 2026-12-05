@@ -36,7 +36,10 @@ sortie, ce qui rend les étapes testables isolément et remplaçables.
 - **safety/probes** (`ActiveProbeClient`) est le client des sondes actives : il ne se construit qu'à partir d'une
   `OwnershipProof` valide et ne s'utilise que par `ProbeId` (catalogue fermé de trois sondes). Il ne lit ni
   n'interprète les réponses (PR suivante) et n'est importé par aucun autre module : le crawler passif ne peut pas
-  l'atteindre.
+  l'atteindre. Le catalogue et la forme des réponses vivent dans `safety/catalog`, sans aucun code réseau.
+- **exposure/interpret** interprète localement des `ProbeResponse` déjà obtenues (`exposed`, `not_exposed`,
+  `inconclusive`, `error`). Il n'importe aucun client ni module réseau ni `logging` (vérifié par analyse statique) et ne
+  produit que des `ProbeResult` sans extrait du corps.
 - **fingerprint** transforme les observations en `Component(name, version, evidence, confidence)`. Le moteur couvre
   100 technologies : serveurs/proxys, langages, frameworks back-end et JS, CMS, plugins WordPress, outils exposés et
   composants d'infrastructure. Les preuves viennent d'en-têtes, de balises meta generator, d'URL de scripts, de

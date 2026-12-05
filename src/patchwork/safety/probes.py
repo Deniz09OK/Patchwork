@@ -16,15 +16,14 @@ réponses.
 import asyncio
 import ipaddress
 import time
-from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
-from enum import StrEnum
 from types import MappingProxyType, TracebackType
 
 import httpx
 
 from patchwork.config import ScanLimits
+from patchwork.safety.catalog import PROBE_PATHS, ProbeId, ProbeResponse
 from patchwork.safety.client import TargetClient
 from patchwork.safety.errors import (
     ExpiredProofError,
@@ -40,35 +39,14 @@ from patchwork.safety.verification import PinnedResolver
 
 MAX_PROBE_REQUESTS = 12
 PROBE_BODY_LIMIT_BYTES = 4096
-
-
-class ProbeId(StrEnum):
-    """Les seules sondes possibles. Ajouter une sonde exige de modifier ce catalogue."""
-
-    GIT_HEAD = "git-head"
-    SERVER_STATUS = "server-status"
-    DIRECTORY_LISTING = "directory-listing"
-
-
-#: Catalogue fermé : identifiant -> chemin fixe, sans query string.
-PROBE_PATHS: Mapping[ProbeId, str] = MappingProxyType(
-    {
-        ProbeId.GIT_HEAD: "/.git/HEAD",
-        ProbeId.SERVER_STATUS: "/server-status",
-        ProbeId.DIRECTORY_LISTING: "/",
-    }
-)
-
-
-@dataclass(frozen=True, slots=True)
-class ProbeResponse:
-    """Réponse brute d'une sonde, non interprétée. ``content`` fait 4 Kio au plus."""
-
-    probe_id: ProbeId
-    status_code: int
-    headers: httpx.Headers
-    content: bytes
-    truncated: bool
+__all__ = [
+    "MAX_PROBE_REQUESTS",
+    "PROBE_BODY_LIMIT_BYTES",
+    "PROBE_PATHS",
+    "ActiveProbeClient",
+    "ProbeId",
+    "ProbeResponse",
+]
 
 
 class ActiveProbeClient:
@@ -147,7 +125,7 @@ class ActiveProbeClient:
         return ProbeResponse(
             probe_id=probe_id,
             status_code=response.status_code,
-            headers=response.headers,
+            headers=MappingProxyType({k.lower(): v for k, v in response.headers.items()}),
             content=response.content,
             truncated=response.truncated,
         )
