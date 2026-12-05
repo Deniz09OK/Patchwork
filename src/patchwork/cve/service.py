@@ -1,0 +1,82 @@
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+
+from patchwork.cve.correlate import component_cpe, correlate
+from patchwork.cve.enrichment import EPSSClient, KEVClient
+from patchwork.cve.errors import PublicDataError
+from patchwork.cve.nvd import NVDClient
+from patchwork.models import CVE, Component, CVEFinding
+
+
+@dataclass(frozen=True, slots=True)
+class CVEAssessment:
+    """Résultat d'une corrélation, avec l'état explicite de chaque source."""
+
+    findings: tuple[CVEFinding, ...]
+    assessed: tuple[Component, ...] = ()
+    # Composants dont les CVE n'ont pas pu être évaluées : NVD indisponible, données absentes.
+    unassessed: tuple[Component, ...] = ()
+    kev_available: bool = True
+    epss_available: bool = True
+    # Sources servies depuis un cache périmé -> date de récupération (epoch, UTC).
+    stale_sources: dict[str, float] = field(default_factory=dict)
+
+    @property
+    def complete(self) -> bool:
+        """Vrai si chaque composant évaluable l'a été (même avec KEV/EPSS indisponibles)."""
+        return not self.unassessed
+
+
+class CVEService:
+    def __init__(self, nvd: NVDClient, kev: KEVClient, epss: EPSSClient) -> None:
+        self._nvd = nvd
+        self._kev = kev
+        self._epss = epss
+
+    async def assess(self, components: Iterable[Component]) -> CVEAssessment:
+        by_component: list[tuple[Component, tuple[CVE, ...]]] = []
+        unassessed: list[Component] = []
+        for component in components:
+            cpe = component_cpe(component, version=component.version)
+            if cpe is None or component.version is None:
+                continue
+            try:
+                by_component.append((component, await self._nvd.vulnerabilities(cpe)))
+            except PublicDataError:
+                # Sans donnée NVD (fraîche ou, si autorisé, périmée) on ne peut rien affirmer
+                # pour ce composant, mais les autres restent évalués.
+                unassessed.append(component)
+
+        exploited: frozenset[str] | None
+        try:
+            exploited = await self._kev.known_exploited()
+        except PublicDataError:
+            exploited = None
+        cve_ids = frozenset(cve.id for _, cves in by_component for cve in cves)
+        scores: dict[str, float] = {}
+        epss_available = True
+        try:
+            scores = await self._epss.scores(cve_ids)
+        except PublicDataError:
+            epss_available = False
+
+        findings = [
+            finding
+            for component, cves in by_component
+            for finding in correlate(component, cves, kev=exploited, epss=scores)
+        ]
+        stale_sources = {
+            client.source: client.stale_since
+            for client in (self._nvd, self._kev, self._epss)
+            if client.stale_since is not None
+        }
+        return CVEAssessment(
+            findings=tuple(
+                sorted(findings, key=lambda finding: (-finding.priority, finding.cve_id))
+            ),
+            assessed=tuple(component for component, _ in by_component),
+            unassessed=tuple(unassessed),
+            kev_available=exploited is not None,
+            epss_available=epss_available,
+            stale_sources=stale_sources,
+        )

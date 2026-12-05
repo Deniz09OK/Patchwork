@@ -7,6 +7,9 @@ class ObservationHTMLParser(HTMLParser):
         self.generators: list[str] = []
         self.script_sources: list[str] = []
         self.links: list[str] = []
+        self.link_hrefs: list[str] = []
+        self.image_sources: list[str] = []
+        self.html_attributes: list[str] = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         attributes = {name.lower(): value for name, value in attrs}
@@ -18,6 +21,16 @@ class ObservationHTMLParser(HTMLParser):
             source = attributes.get("src")
             if source:
                 self.script_sources.append(source)
+        elif tag.lower() == "img":
+            image = attributes.get("src")
+            if image:
+                self.image_sources.append(image)
+        elif tag.lower() == "link":
+            reference = attributes.get("href")
+            if reference:
+                self.link_hrefs.append(reference)
+        elif tag.lower() == "html":
+            self.html_attributes.extend(name for name in attributes)
         elif tag.lower() == "a":
             target = attributes.get("href")
             if target:

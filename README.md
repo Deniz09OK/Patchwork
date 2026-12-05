@@ -10,9 +10,9 @@ accompagnée d'une **remédiation concrète et validée**.
 La plupart des scanners s'arrêtent à « voici une liste de CVE ». L'objectif de Patchwork est l'étape suivante :
 *que dois-je changer, et où ?*
 
-> **Statut : pré-alpha, jalon M2 implémenté.** Le squelette CLI, la passerelle réseau sécurisée, la collecte
-> d'observations HTTP/TLS/cookies, un premier moteur de fingerprinting et le crawler borné sont disponibles. La
-> conception est dans [`docs/`](docs/).
+> **Statut : pré-alpha, jalon M3 implémenté.** Le squelette CLI, la passerelle réseau sécurisée, la collecte
+> d'observations HTTP/TLS/cookies, le fingerprinting initial, le crawler borné et la corrélation NVD/KEV/EPSS sont
+> disponibles. La conception est dans [`docs/`](docs/).
 
 ## Ce que l'outil fait (cible du MVP)
 
@@ -67,6 +67,50 @@ composants détectés avec leur version et niveau de confiance. Les cibles local
 
 ```
 patchwork scan http://127.0.0.1:8080 --i-am-authorized --allow-private --max-pages 25 --max-depth 2
+```
+
+L'option `--check-cve` ajoute la corrélation des versions reconnues avec NVD, CISA KEV et FIRST EPSS. Elle contacte
+uniquement ces services publics (jamais la cible) et utilise le cache local `~/.patchwork/cache.sqlite3`, valable 24 h.
+Une clé NVD facultative peut être fournie avec la variable d'environnement `NVD_API_KEY`. Une correspondance reste
+**probable** : elle ne prouve pas l'exploitabilité et doit être confirmée sur une cible que vous êtes autorisé à tester.
+Chaque résultat affiche sa confiance, reprise de celle du composant détecté et plafonnée à « probable » ; un résultat
+« possible » est signalé comme à vérifier manuellement.
+
+Robustesse de `--check-cve` :
+
+- Les erreurs transitoires (HTTP 429, 5xx, erreurs réseau) sont réessayées au plus 4 fois, avec un backoff exponentiel
+  et un jitter plafonnés à 30 s ; `Retry-After` est respecté, et une valeur supérieure au plafond arrête les tentatives.
+  Les autres erreurs client (4xx) ne sont jamais réessayées.
+- Les requêtes sont espacées selon les limites publiées par NVD : 6 s sans clé API, 0,6 s avec clé.
+- Si KEV ou EPSS est indisponible, les corrélations NVD sont conservées : l'enrichissement manquant est marqué
+  « indisponible », la priorité est signalée « incomplète » et un avertissement est affiché.
+- Si NVD est indisponible pour un composant, les autres restent évalués ; les composants non évalués sont listés et le
+  code de sortie est `3`. Sans aucune donnée NVD, la commande échoue avec le code `3` au lieu d'annoncer « aucune CVE ».
+- Hors ligne, un cache encore frais suffit. Un cache périmé n'est utilisé que si vous le demandez avec
+  `--allow-stale-cache` ; il est alors signalé par un avertissement et par un marqueur sur chaque résultat.
+- Un fichier de cache corrompu produit un message clair et le code de sortie `3` ; supprimez `~/.patchwork/cache.sqlite3`
+  pour le recréer.
+
+## Règles de livraison et de test
+
+1. **Promotion d'un jalon.** Quand un jalon M est terminé et que sa PR de travail est acceptée dans `develop`, ouvrir
+   immédiatement une PR de `develop` vers `main` pour publier ce jalon. Cette promotion utilise un **merge commit** ;
+   les PR de travail vers `develop` sont fusionnées en squash. Ne pas ajouter de changement directement sur `main`.
+2. **Docker pour les cibles de test.** Toute cible volontairement vulnérable ou obsolète doit être exécutée dans un
+   conteneur Docker isolé, exposé uniquement sur `127.0.0.1` et arrêté après le test. Docker sert aux cibles de
+   laboratoire, pas à empaqueter la CLI, qui s'exécute nativement avec `uv`. Ne jamais utiliser une image de labo comme
+   cible de production ni committer les résultats réels d'un scan.
+3. **Documentation continue et scope stable.** Chaque changement doit mettre à jour le README et les documents de
+   [`docs/`](docs/) qui décrivent son comportement, ses tests ou ses limites. La documentation reflète l'état réel du
+   code : ne pas annoncer une fonction absente ni élargir le périmètre au-delà du scope validé. Toute évolution du scope
+   exige d'abord une mise à jour explicite de [`docs/scope.md`](docs/scope.md) et une revue dédiée.
+
+Exemple de laboratoire local :
+
+```powershell
+docker run --rm -d --name patchwork-nginx -p 127.0.0.1:8080:80 nginx:1.18.0
+uv run patchwork scan http://127.0.0.1:8080 --i-am-authorized --allow-private --check-cve
+docker stop patchwork-nginx
 ```
 
 ## Licence

@@ -9,6 +9,55 @@ class Confidence(StrEnum):
     POSSIBLE = "possible"
 
 
+class Severity(StrEnum):
+    INFO = "info"
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+    CRITICAL = "critical"
+
+
+@dataclass(frozen=True, slots=True)
+class CPEMatch:
+    criteria: str
+    vulnerable: bool
+    version_start_including: str | None = None
+    version_start_excluding: str | None = None
+    version_end_including: str | None = None
+    version_end_excluding: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ConfigurationNode:
+    """Nœud de configuration NVD : combine ses correspondances et sous-nœuds avec AND ou OR."""
+
+    operator: str
+    negate: bool
+    matches: tuple[CPEMatch, ...] = ()
+    children: tuple["ConfigurationNode", ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class CVE:
+    id: str
+    description: str
+    cvss: float | None
+    configurations: tuple[ConfigurationNode, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class CVEFinding:
+    cve_id: str
+    description: str
+    component: "Component"
+    severity: Severity
+    priority: int
+    cvss: float | None
+    kev: bool | None  # None : catalogue KEV indisponible, exploitation non vérifiée
+    epss: float | None
+    confidence: Confidence
+
+
 @dataclass(frozen=True, slots=True)
 class Evidence:
     url: str

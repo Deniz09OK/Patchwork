@@ -2,6 +2,7 @@ import re
 from collections.abc import Iterable
 from urllib.parse import urljoin
 
+from patchwork.fingerprint.extended import detect_extended
 from patchwork.models import Component, Confidence, Evidence, ReconObservation
 from patchwork.recon.html_parser import parse_html
 
@@ -10,6 +11,7 @@ _HEADER_RULES = (
     ("server", "nginx", re.compile(rf"\bnginx(?:/{_VERSION})?(?![\w-])", re.IGNORECASE)),
     ("server", "apache", re.compile(rf"\bApache(?:/{_VERSION})?(?![\w-])", re.IGNORECASE)),
     ("x-powered-by", "php", re.compile(rf"\bPHP/{_VERSION}(?![\w-])", re.IGNORECASE)),
+    ("server", "python", re.compile(rf"\bPython/{_VERSION}(?![\w-])", re.IGNORECASE)),
     ("x-powered-by", "express", re.compile(rf"\bExpress(?:/{_VERSION})?(?![\w-])", re.IGNORECASE)),
 )
 _GENERATOR_RULES = (
@@ -91,7 +93,9 @@ class FingerprintEngine:
                     Confidence.POSSIBLE,
                 )
             )
-        if "/wp-content/" in http.content.decode("utf-8", errors="ignore"):
+        # Chemins d'assets : uniquement dans des URL de ressources, jamais dans le texte visible.
+        asset_urls = (*html.script_sources, *html.link_hrefs, *html.image_sources)
+        if any("/wp-content/" in url for url in asset_urls):
             components.append(
                 _component(
                     "wordpress",
@@ -100,7 +104,7 @@ class FingerprintEngine:
                     Confidence.POSSIBLE,
                 )
             )
-        if "/sites/default/files/" in http.content.decode("utf-8", errors="ignore"):
+        if any("/sites/default/files/" in url for url in asset_urls):
             components.append(
                 _component(
                     "drupal",
@@ -109,6 +113,7 @@ class FingerprintEngine:
                     Confidence.POSSIBLE,
                 )
             )
+        components.extend(detect_extended(observation))
         return tuple(components)
 
 

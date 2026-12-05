@@ -91,3 +91,16 @@ def test_malformed_cookie_is_ignored(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
     assert collect_cookies([response]) == ()
+
+
+def test_html_parser_exposes_link_hrefs_and_html_attributes_separately_from_anchors() -> None:
+    from patchwork.recon.html_parser import parse_html
+
+    parsed = parse_html(
+        b'<html lang="fr" data-wf-site="x"><head><link rel="stylesheet" href="/a.css">'
+        b'<link href="/b.css"><link rel="icon"></head><body><a href="/page">p</a></body></html>'
+    )
+
+    assert parsed.link_hrefs == ["/a.css", "/b.css"]
+    assert parsed.html_attributes == ["lang", "data-wf-site"]
+    assert parsed.links == ["/page"]
