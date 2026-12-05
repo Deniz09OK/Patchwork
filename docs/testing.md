@@ -74,6 +74,9 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1` ; la CI utilise de
   actif (`active_verified`, `active_loopback`, `active_partial`, `active_degraded`), construits avec une horloge fixe
   et une base de remédiation synthétique ; ils sont aussi validés contre le schéma publié. `tests/fixtures/report/v1/`
   conserve les anciens rapports v1, validés contre `report-v1.schema.json` d'origine (dont l'empreinte est vérifiée).
+  Les rendus actifs ont leurs propres fichiers `active_*.md` et `active_*.html` ;
+  `tests/unit/test_report_render_active.py` vérifie les états de sondes, l'absence de jeton, la cohérence avec le JSON et
+  un scénario hostile (remédiations de sondes piégées, origine piégée).
   `tests/unit/test_report_v2.py` vérifie les blocs v2, l'absence de jeton, de hachage complet et de contenu de réponse
   dans tous les artefacts, et que le modèle et le schéma refusent les mêmes mutations incohérentes.
   Les rendus Markdown et HTML y figurent aussi (`*.md`, `*.html`) ; les tests analysent le HTML (éléments et

@@ -5,12 +5,16 @@ fois, à partir du modèle de rapport : les deux formats ne peuvent donc pas div
 issues de la cible, des CVE ou de la base restent brutes : l'échappement est fait au rendu.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from patchwork.report.links import nvd_url, safe_https_url
 from patchwork.report.model import (
     ComponentInfo,
     FindingInfo,
+    OwnershipInfo,
+    ProbeInfo,
+    ProbesInfo,
     RemediationInfo,
     Report,
     SourceStatus,
@@ -34,6 +38,90 @@ RELATION_LABELS = {
     "component": "Remédiation de composant (sans CVE)",
     "none": "Pas encore de remédiation validée",
 }
+PROBE_RELATION_LABELS = {
+    **RELATION_LABELS,
+    "direct": "Remédiation propre à cette exposition (entrée de la base)",
+}
+MODE_LABELS = {
+    "passive": "passif (requêtes GET et HEAD ordinaires)",
+    "active-safe": (
+        "active-safe (exploration passive, puis trois sondes actives après preuve de propriété)"
+    ),
+}
+PROBE_TITLES = {
+    "git-head": "Dépôt Git : /.git/HEAD",
+    "server-status": "Page d'état Apache : /server-status",
+    "directory-listing": "Listing de répertoire : /",
+}
+# Libellés distincts : une sonde non exécutée n'a jamais celui de « non exposé ».
+OUTCOME_LABELS = {
+    "exposed": "EXPOSÉ",
+    "not_exposed": "non exposé",
+    "inconclusive": "non concluant",
+}
+ERROR_LABELS = {
+    "server_error": "ERREUR DU SERVEUR (aucune conclusion)",
+    "probe_failed": "SONDE INTERROMPUE (aucune conclusion)",
+    "probes_halted": "SONDE NON LANCÉE (sondes arrêtées)",
+    "budget_exhausted": "SONDE NON LANCÉE (budget de requêtes épuisé)",
+    "not_run": "SONDE NON LANCÉE",
+}
+REASON_LABELS = {
+    "signature_observed": "signature observée directement",
+    "access_refused": "accès refusé par le serveur (401 ou 403)",
+    "not_found": "ressource absente (404 ou 410)",
+    "signature_absent": "réponse complète sans la signature attendue",
+    "not_html": "contenu qui n'est pas une page HTML",
+    "redirect_not_followed": "redirection non suivie : la réponse finale n'a pas été observée",
+    "unexpected_status": "statut HTTP inattendu",
+    "server_error": "erreur du serveur (5xx)",
+    "truncated": "réponse tronquée avant la fin de la signature",
+    "binary_content": "contenu binaire",
+    "undecodable": "contenu illisible dans son jeu de caractères",
+    "unsupported_charset": "jeu de caractères non pris en charge",
+    "unexpected_layout": "structure inattendue",
+    "probe_failed": "la sonde n'a pas pu être envoyée ou terminée",
+    "budget_exhausted": "budget de requêtes épuisé avant cette sonde",
+    "probes_halted": "sondes arrêtées avant cette sonde (limitation de débit, erreurs ou durée)",
+    "not_run": "aucun résultat enregistré pour cette sonde",
+}
+SIGNATURE_LABELS = {
+    "git-head-ref": "fichier HEAD de Git (référence de branche)",
+    "git-head-detached": "fichier HEAD de Git (commit direct)",
+    "apache-server-status": "page d'état d'Apache (mod_status)",
+    "directory-listing-nginx": "listing de répertoire nginx",
+    "directory-listing-apache": "listing de répertoire Apache",
+    "directory-listing-python": "listing de répertoire Python (http.server)",
+    "directory-listing-iis": "listing de répertoire IIS",
+}
+SEVERITY_LABELS = {
+    "info": "information",
+    "low": "faible",
+    "medium": "moyenne",
+    "high": "élevée",
+    "critical": "critique",
+}
+OWNERSHIP_STATUS_LABELS = {
+    "not_requested": "non demandée (mode passif)",
+    "verified": "vérifiée : le défi a été publié sur la cible",
+    "loopback_exempt": "preuve levée : cible de loopback, aucune requête de vérification",
+}
+OWNERSHIP_METHOD_LABELS = {
+    "well-known": "fichier /.well-known/patchwork-verify.txt",
+    "meta": "balise meta patchwork-verify dans l'en-tête de la page d'accueil",
+    "loopback": "exemption loopback (aucun défi)",
+}
+FINGERPRINT_NOTE = (
+    "identifiant court du défi ; ni le jeton ni son empreinte complète ne figurent dans le rapport"
+)
+ACTIVE_LIMITS = (
+    "Les sondes actives sont un catalogue fermé de trois requêtes GET sans paramètre, envoyées "
+    "seulement après une preuve de propriété ; elles n'exploitent aucune vulnérabilité.",
+    "Une exposition observée ne prouve pas qu'elle a été exploitée ; une sonde sans conclusion "
+    "ne prouve pas l'absence d'exposition.",
+    "La sévérité éditoriale d'une exposition vient de la base de remédiation validée ; ce n'est "
+    "pas un score CVSS et elle n'a pas de priorité numérique.",
+)
 SOURCE_NAMES = {"nvd": "NVD", "kev": "CISA KEV", "epss": "FIRST EPSS"}
 CVE_CHECK_LABELS = {
     "assessed": "CVE évaluées",
@@ -129,12 +217,52 @@ class PageIssueView:
 
 
 @dataclass(frozen=True, slots=True)
+class OwnershipView:
+    requested: bool
+    status_label: str
+    method_label: str | None
+    origin: str | None
+    verified_at: str | None
+    expires_at: str | None
+    fingerprint: str | None
+    fingerprint_note: str
+
+
+@dataclass(frozen=True, slots=True)
+class ProbeView:
+    id: str
+    title: str
+    request: str
+    response: str
+    outcome: str  # exposed | not_exposed | inconclusive | error (classe de style)
+    outcome_label: str
+    confidence_label: str
+    signature_label: str
+    reason_label: str
+    truncated_label: str
+    severity_label: str
+    remediation: RemediationView | None
+
+
+@dataclass(frozen=True, slots=True)
+class ProbesView:
+    requested: bool
+    status_label: str
+    budget_label: str | None
+    quality: tuple[str, ...]
+    items: tuple[ProbeView, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class ReportView:
     generated_at: str
     tool: str
     schema_version: int
     target: str
     mode: str
+    active: bool
+    ownership: OwnershipView
+    probes: ProbesView
     pages_explored: int
     limits: tuple[str, ...]
     warnings: tuple[str, ...]
@@ -155,7 +283,10 @@ def build_view(report: Report) -> ReportView:
         tool=f"{report.tool.name} {report.tool.version}",
         schema_version=report.schema_version,
         target=report.scan.target,
-        mode="passif (requêtes GET et HEAD ordinaires)",
+        mode=MODE_LABELS[report.scan.mode],
+        active=report.scan.mode == "active-safe",
+        ownership=_ownership(report.ownership),
+        probes=_probes(report.probes, report),
         pages_explored=report.scan.pages_explored,
         limits=_limits(report),
         warnings=_warnings(report),
@@ -171,7 +302,9 @@ def build_view(report: Report) -> ReportView:
         crawl_interrupted=report.scan.crawl_interrupted,
         components=tuple(_component(component) for component in report.components),
         findings=findings,
-        general_limits=GENERAL_LIMITS,
+        general_limits=(
+            GENERAL_LIMITS + ACTIVE_LIMITS if report.scan.mode == "active-safe" else GENERAL_LIMITS
+        ),
     )
 
 
@@ -269,6 +402,7 @@ def _warnings(report: Report) -> tuple[str, ...]:
         warnings.append(
             f"{missing} résultat(s) sans remédiation validée dans la base : aucune n'est déduite."
         )
+    warnings.extend(_probe_warnings(report))
     if report.scan.crawl_interrupted:
         warnings.append(
             "L'exploration s'est arrêtée avant la fin (erreur du scan) : "
@@ -282,11 +416,13 @@ def _warnings(report: Report) -> tuple[str, ...]:
     return tuple(warnings)
 
 
-def _remediation(info: RemediationInfo) -> RemediationView:
+def _remediation(
+    info: RemediationInfo, labels: dict[str, str] = RELATION_LABELS
+) -> RemediationView:
     return RemediationView(
         available=info.status == "available",
         relation=info.relation,
-        relation_label=RELATION_LABELS[info.relation],
+        relation_label=labels[info.relation],
         manual_verification=info.manual_verification_required,
         title=info.title,
         summary=info.summary,
@@ -345,3 +481,141 @@ def _finding(finding: FindingInfo, report: Report) -> FindingView:
         description=finding.description,
         remediation=_remediation(finding.remediation),
     )
+
+
+def _ownership(info: OwnershipInfo) -> OwnershipView:
+    """Statut, méthode, origine et dates ; jamais de jeton ni d'empreinte complète."""
+    return OwnershipView(
+        requested=info.status != "not_requested",
+        status_label=OWNERSHIP_STATUS_LABELS[info.status],
+        method_label=OWNERSHIP_METHOD_LABELS[info.method] if info.method else None,
+        origin=info.origin,
+        verified_at=info.verified_at,
+        expires_at=info.expires_at,
+        fingerprint=info.challenge_fingerprint,
+        fingerprint_note=FINGERPRINT_NOTE,
+    )
+
+
+def _outcome_label(probe: ProbeInfo) -> str:
+    if probe.outcome == "error":
+        return ERROR_LABELS[probe.reason]
+    return OUTCOME_LABELS[probe.outcome]
+
+
+def _probe(probe: ProbeInfo) -> ProbeView:
+    severity = probe.editorial_severity
+    if severity is not None:
+        severity_label = (
+            f"{SEVERITY_LABELS[severity.level]} : classement éditorial de la base de remédiation "
+            f"(entrée {severity.entry_id}), ce n'est pas un score CVSS"
+        )
+    elif probe.outcome == "exposed":
+        severity_label = "aucun classement dans la base (pas de remédiation validée)"
+    else:
+        severity_label = "sans objet"
+    return ProbeView(
+        id=probe.id,
+        title=PROBE_TITLES[probe.id],
+        request=f"GET {probe.path}",
+        response=f"HTTP {probe.status_code}"
+        if probe.status_code is not None
+        else "aucune réponse obtenue",
+        outcome=probe.outcome,
+        outcome_label=_outcome_label(probe),
+        confidence_label=CONFIDENCE_LABELS[probe.confidence.value]
+        if probe.confidence
+        else "aucune conclusion",
+        signature_label=SIGNATURE_LABELS[probe.signature] if probe.signature else "aucune",
+        reason_label=REASON_LABELS[probe.reason],
+        truncated_label="oui (corps coupé à la limite)" if probe.truncated else "non",
+        severity_label=severity_label,
+        remediation=_remediation(probe.remediation, PROBE_RELATION_LABELS)
+        if probe.remediation
+        else None,
+    )
+
+
+def _names(ids: Sequence[str]) -> str:
+    return ", ".join(PROBE_TITLES[item] for item in ids)
+
+
+def _probe_quality(report: Report) -> tuple[str, ...]:
+    quality = report.data_quality.probes
+    lines = [
+        "Une sonde non exécutée ou sans conclusion n'est jamais présentée comme « non exposée »."
+    ]
+    if quality.budget_exhausted:
+        lines.append("Budget de requêtes épuisé : les sondes suivantes n'ont pas été lancées.")
+    if quality.halted:
+        lines.append(
+            "Sondes arrêtées avant la fin (limitation de débit, erreurs répétées ou durée)."
+        )
+    if quality.not_run:
+        lines.append(f"Sondes non lancées : {_names(quality.not_run)}.")
+    if quality.errors:
+        lines.append(f"Sondes en erreur ou interrompues : {_names(quality.errors)}.")
+    if quality.inconclusive:
+        lines.append(f"Sondes non concluantes : {_names(quality.inconclusive)}.")
+    return tuple(lines)
+
+
+def _probes(info: ProbesInfo, report: Report) -> ProbesView:
+    if info.status == "not_requested":
+        return ProbesView(
+            requested=False,
+            status_label=(
+                "non demandées (mode passif) : aucune conclusion n'est tirée de leur absence"
+            ),
+            budget_label=None,
+            quality=(),
+            items=(),
+        )
+    status = (
+        "terminées : les trois sondes ont une conclusion"
+        if info.status == "completed"
+        else "partielles : au moins une sonde n'a pas de conclusion"
+    )
+    return ProbesView(
+        requested=True,
+        status_label=status,
+        budget_label=f"{info.max_requests} requêtes au plus, nouvelles tentatives comprises",
+        quality=_probe_quality(report),
+        items=tuple(_probe(probe) for probe in info.results),
+    )
+
+
+def _probe_warnings(report: Report) -> list[str]:
+    if report.probes.status == "not_requested":
+        return []
+    warnings: list[str] = []
+    results = report.probes.results
+    exposed = [item for item in results if item.outcome == "exposed"]
+    if exposed:
+        warnings.append(
+            f"{len(exposed)} exposition(s) de configuration observée(s) par les sondes actives : "
+            "voir la section dédiée. Une exposition observée ne prouve pas qu'elle a été exploitée."
+        )
+        missing = sum(1 for item in exposed if not item.editorial_severity)
+        if missing:
+            warnings.append(
+                f"{missing} exposition(s) sans remédiation validée dans la base : aucune n'est "
+                "déduite."
+            )
+    quality = report.data_quality.probes
+    if not quality.complete:
+        open_probes = [item.id for item in results if item.outcome in {"inconclusive", "error"}]
+        warnings.append(
+            f"Sondes actives partielles : pas de conclusion pour {_names(open_probes)}. "
+            "L'exposition correspondante est inconnue, jamais « non exposée »."
+        )
+    if quality.budget_exhausted:
+        warnings.append(
+            "Budget de requêtes des sondes épuisé : certaines sondes n'ont pas été lancées."
+        )
+    if quality.halted:
+        warnings.append(
+            "Les sondes ont été arrêtées avant la fin (limitation de débit, erreurs répétées "
+            "ou durée) : les sondes suivantes n'ont pas été lancées."
+        )
+    return warnings

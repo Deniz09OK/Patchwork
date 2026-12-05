@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; style-src &#39;sha256-iHPg2ABAivfi3z1JytEJblj3ZzUq7JxDvjuOJaPJQK4=&#39;; img-src &#39;none&#39;; script-src &#39;none&#39;; connect-src &#39;none&#39;; font-src &#39;none&#39;; frame-src &#39;none&#39;; object-src &#39;none&#39;; base-uri &#39;none&#39;; form-action &#39;none&#39;">
+<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; style-src &#39;sha256-y5hire7WYBzEgryrnmYWHnqBXD/CI0WkVbmABAnElJY=&#39;; img-src &#39;none&#39;; script-src &#39;none&#39;; connect-src &#39;none&#39;; font-src &#39;none&#39;; frame-src &#39;none&#39;; object-src &#39;none&#39;; base-uri &#39;none&#39;; form-action &#39;none&#39;">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rapport Patchwork : https://lab.example/app</title>
@@ -26,6 +26,9 @@ a { color: inherit; text-decoration: underline; }
 .direct { border-color: var(--ok); color: var(--ok); }
 .indirect { border-color: var(--alerte); color: var(--alerte); font-weight: 600; }
 .none { border-color: var(--danger); color: var(--danger); }
+.sonde-exposed { border-color: var(--danger); color: var(--danger); font-weight: 600; }
+.sonde-not_exposed { border-color: var(--ok); color: var(--ok); }
+.sonde-inconclusive, .sonde-error { border-color: var(--alerte); color: var(--alerte); font-weight: 600; }
 dl { display: grid; grid-template-columns: max-content 1fr; gap: .2rem 1rem; margin: .5rem 0; }
 dt { color: var(--discret); }
 dd { margin: 0; overflow-wrap: anywhere; }
@@ -53,6 +56,8 @@ dd { margin: 0; overflow-wrap: anywhere; }
 <dt>Cible</dt><dd><code>https://lab.example/app</code></dd>
 <dt>Mode</dt><dd>passif (requêtes GET et HEAD ordinaires)</dd>
 <dt>Pages explorées</dt><dd>2</dd>
+<dt>Preuve de propriété</dt><dd>non demandée (mode passif)</dd>
+<dt>Sondes actives</dt><dd>non demandées (mode passif) : aucune conclusion n&#39;est tirée de leur absence</dd>
 <dt>Limites</dt><dd>2 requête(s) par seconde, 2 connexion(s) simultanée(s) ; 10 page(s) au plus, profondeur 1 ; délai par requête 10 s, durée du scan 300 s, réponse limitée à 2097152 octets ; adresses privées autorisées (laboratoire local)</dd>
 </dl>
 </section>

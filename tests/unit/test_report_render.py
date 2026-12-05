@@ -32,11 +32,13 @@ from tests.unit import report_cases as cases
 GOLDEN = Path(__file__).parent.parent / "fixtures" / "report"
 SOURCES = Path(__file__).parent.parent.parent / "src" / "patchwork" / "report"
 UPDATE = os.environ.get("PATCHWORK_UPDATE_GOLDEN") == "1"
+RENDERED = [*cases.CASES, *cases.ACTIVE_CASES]  # passifs et actifs
+HOSTILE = ["hostile", "hostile_active"]
 
 
 def build(name: str) -> Report:
     arguments = {**cases.CASES[name]()} if name in cases.CASES else {**getattr(cases, name)()}
-    engine = cases.hostile_engine() if name == "hostile" else cases.engine()
+    engine = cases.hostile_engine() if name.startswith("hostile") else cases.engine()
     return build_report(engine=engine, clock=cases.clock, tool_version="0.1.0", **arguments)
 
 
@@ -47,7 +49,7 @@ def text(path: Path) -> str:
 # --- Fichiers de référence ----------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("name", list(cases.CASES))
+@pytest.mark.parametrize("name", RENDERED)
 @pytest.mark.parametrize(("extension", "render"), [("md", render_markdown), ("html", render_html)])
 def test_rendering_matches_the_golden_file(name: str, extension: str, render) -> None:
     rendered = render(build(name))
@@ -58,7 +60,7 @@ def test_rendering_matches_the_golden_file(name: str, extension: str, render) ->
     assert rendered == text(golden)
 
 
-@pytest.mark.parametrize("name", [*cases.CASES, "hostile"])
+@pytest.mark.parametrize("name", [*RENDERED, *HOSTILE])
 @pytest.mark.parametrize("render", [render_markdown, render_html])
 def test_rendering_is_deterministic_utf8_and_has_one_final_newline(name: str, render) -> None:
     first, second = render(build(name)), render(build(name))
@@ -151,7 +153,7 @@ def inspect(rendered: str) -> Inspector:
     return inspector
 
 
-@pytest.mark.parametrize("name", [*cases.CASES, "hostile"])
+@pytest.mark.parametrize("name", [*RENDERED, *HOSTILE])
 def test_html_contains_only_passive_elements(name: str) -> None:
     inspector = inspect(render_html(build(name)))
 
@@ -162,7 +164,7 @@ def test_html_contains_only_passive_elements(name: str) -> None:
         assert attribute not in {"src", "srcset", "style", "action", "formaction", "data"}
 
 
-@pytest.mark.parametrize("name", [*cases.CASES, "hostile"])
+@pytest.mark.parametrize("name", [*RENDERED, *HOSTILE])
 def test_html_page_is_self_contained_with_a_strict_csp(name: str) -> None:
     rendered = render_html(build(name))
     inspector = inspect(rendered)
@@ -186,7 +188,7 @@ def test_html_page_is_self_contained_with_a_strict_csp(name: str) -> None:
     )
 
 
-@pytest.mark.parametrize("name", [*cases.CASES, "hostile"])
+@pytest.mark.parametrize("name", [*RENDERED, *HOSTILE])
 def test_html_links_are_validated_https_with_noopener_noreferrer(name: str) -> None:
     inspector = inspect(render_html(build(name)))
 
@@ -254,7 +256,7 @@ def plain(inline) -> str:
     return "".join(parts)
 
 
-@pytest.mark.parametrize("name", [*cases.CASES, "hostile"])
+@pytest.mark.parametrize("name", [*RENDERED, *HOSTILE])
 def test_markdown_has_no_html_images_or_unvalidated_links(name: str) -> None:
     tokens = list(flatten(parse(render_markdown(build(name)))))
     types = {token.type for token in tokens}
@@ -459,7 +461,7 @@ def test_json_markdown_and_html_tell_the_same_story(name: str) -> None:
     assert ("exploration interrompue" in html_text) == data["scan"]["crawl_interrupted"]
 
 
-@pytest.mark.parametrize("name", list(cases.CASES))
+@pytest.mark.parametrize("name", RENDERED)
 def test_both_formats_share_the_same_warnings(name: str) -> None:
     view = build_view(build(name))
     markdown = render_markdown(build(name))
