@@ -121,3 +121,29 @@ def test_the_closure_helper_actually_sees_imports() -> None:
     assert PROBES in closure(PROBES)
     assert "patchwork.safety.verification" in closure("patchwork.cli")
     assert "patchwork.safety.client" in closure("patchwork.recon.crawler")
+
+
+THIRD_PARTY_NETWORK = {
+    "httpx", "socket", "ssl", "asyncio", "urllib", "http.client", "requests", "aiohttp",
+    "subprocess", "selectors", "ftplib", "smtplib",
+}  # fmt: skip
+
+
+def test_the_interpretation_module_cannot_make_a_request() -> None:
+    reachable = closure("patchwork.exposure.interpret")
+
+    assert "patchwork.exposure.interpret" in reachable
+    assert {"patchwork.safety.client", "patchwork.safety.transport", PROBES} & reachable == set()
+    assert {"patchwork.safety.verification", "patchwork.safety.policy"} & reachable == set()
+    for module in reachable:
+        path = file_of(module)
+        assert path is not None
+        names = {name.split(".")[0] for name in modules_of(path)} | modules_of(path)
+        assert names & THIRD_PARTY_NETWORK == set(), module
+        assert "logging" not in names, module  # aucune trace possible du contenu reçu
+
+
+def test_the_exposure_package_only_imports_the_network_free_catalogue() -> None:
+    for path in sorted((ROOT / "exposure").glob("*.py")):
+        safety = {name for name in modules_of(path) if name.startswith("patchwork.safety")}
+        assert all(name.startswith("patchwork.safety.catalog") for name in safety), path.name

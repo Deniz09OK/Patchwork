@@ -1,0 +1,341 @@
+"""Interprétation locale des réponses de sondes : exposé, non exposé, non concluant ou erreur.
+
+Ce module ne fait aucune requête : il n'importe ni client, ni transport, ni ``socket``, et ne reçoit
+que des ``ProbeResponse`` déjà obtenues. Une exposition n'est déclarée que si une signature
+**structurelle** est directement observée (balises attendues aux endroits attendus), jamais sur un
+simple code 200 ni sur la présence d'un mot dans le texte visible.
+
+Un ``ProbeResult`` ne contient aucun extrait du corps : seulement l'identifiant de la sonde, son
+chemin fixe, le statut HTTP, le nom d'une signature d'un ensemble fermé, un code de raison et
+l'indicateur de troncature. Les valeurs trouvées (nom de branche, hôte, fichiers listés) sont
+ignorées après la comparaison.
+"""
+
+import codecs
+import re
+from dataclasses import dataclass
+from enum import StrEnum
+from html.parser import HTMLParser
+
+from patchwork.models import Confidence
+from patchwork.safety.catalog import PROBE_PATHS, ProbeId, ProbeResponse
+
+
+class Outcome(StrEnum):
+    EXPOSED = "exposed"
+    NOT_EXPOSED = "not_exposed"
+    INCONCLUSIVE = "inconclusive"
+    ERROR = "error"
+
+
+class Reason(StrEnum):
+    """Pourquoi ce résultat. Codes fermés : jamais de texte issu de la cible."""
+
+    SIGNATURE_OBSERVED = "signature_observed"
+    ACCESS_REFUSED = "access_refused"  # 401 / 403
+    NOT_FOUND = "not_found"  # 404 / 410
+    SIGNATURE_ABSENT = "signature_absent"  # corps complet, aucune signature
+    NOT_HTML = "not_html"
+    REDIRECT_NOT_FOLLOWED = "redirect_not_followed"
+    UNEXPECTED_STATUS = "unexpected_status"
+    SERVER_ERROR = "server_error"  # 5xx
+    TRUNCATED = "truncated"  # corps coupé avant une conclusion fiable
+    BINARY_CONTENT = "binary_content"
+    UNDECODABLE = "undecodable"
+    UNSUPPORTED_CHARSET = "unsupported_charset"
+    UNEXPECTED_LAYOUT = "unexpected_layout"
+    PROBE_FAILED = "probe_failed"  # la sonde n'a pas pu être envoyée ou terminée
+
+
+class Signature(StrEnum):
+    """Noms des seules signatures reconnues."""
+
+    GIT_HEAD_REF = "git-head-ref"
+    GIT_HEAD_DETACHED = "git-head-detached"
+    APACHE_SERVER_STATUS = "apache-server-status"
+    LISTING_NGINX = "directory-listing-nginx"
+    LISTING_APACHE = "directory-listing-apache"
+    LISTING_PYTHON = "directory-listing-python"
+    LISTING_IIS = "directory-listing-iis"
+
+
+@dataclass(frozen=True, slots=True)
+class ProbeResult:
+    """Résultat minimal : aucune valeur ni extrait du corps."""
+
+    probe_id: ProbeId
+    path: str
+    status_code: int | None
+    outcome: Outcome
+    #: Confirmé seulement si la signature est directement observée ; ``None`` sans conclusion.
+    confidence: Confidence | None
+    signature: Signature | None
+    reason: Reason
+    truncated: bool = False
+
+
+def failed(probe_id: ProbeId) -> ProbeResult:
+    """Résultat d'une sonde qui n'a pas abouti (budget, limitation de débit, erreur réseau...)."""
+    return ProbeResult(
+        probe_id, PROBE_PATHS[probe_id], None, Outcome.ERROR, None, None, Reason.PROBE_FAILED
+    )
+
+
+def interpret(response: ProbeResponse) -> ProbeResult:
+    """Interprète une réponse déjà obtenue. Pure, déterministe, ne lève pas d'exception."""
+    status = response.status_code
+    if status in {401, 403}:
+        return _result(response, Outcome.NOT_EXPOSED, Reason.ACCESS_REFUSED, Confidence.PROBABLE)
+    if status in {404, 410}:
+        return _result(response, Outcome.NOT_EXPOSED, Reason.NOT_FOUND, Confidence.PROBABLE)
+    if 300 <= status < 400:
+        return _result(response, Outcome.INCONCLUSIVE, Reason.REDIRECT_NOT_FOLLOWED)
+    if 500 <= status < 600:
+        return _result(response, Outcome.ERROR, Reason.SERVER_ERROR)
+    if status != 200:
+        return _result(response, Outcome.INCONCLUSIVE, Reason.UNEXPECTED_STATUS)
+    if response.probe_id is ProbeId.GIT_HEAD:
+        return _interpret_git_head(response)
+    return _interpret_html(response)
+
+
+def _result(
+    response: ProbeResponse,
+    outcome: Outcome,
+    reason: Reason,
+    confidence: Confidence | None = None,
+    signature: Signature | None = None,
+) -> ProbeResult:
+    return ProbeResult(
+        response.probe_id,
+        PROBE_PATHS[response.probe_id],
+        response.status_code,
+        outcome,
+        confidence,
+        signature,
+        reason,
+        response.truncated,
+    )
+
+
+# --- .git/HEAD ---------------------------------------------------------------------------------
+
+# Première ligne d'un HEAD : une référence, ou (HEAD détaché) un identifiant d'objet complet.
+# Composants de référence valides : ni vides, ni commençant par un point (donc ni « . » ni « .. »).
+_GIT_REF = re.compile(rb"ref: refs(?:/[A-Za-z0-9_-][A-Za-z0-9._-]*){2,}")
+_GIT_OBJECT = re.compile(rb"(?:[0-9a-f]{40}|[0-9a-f]{64})")
+_MAX_LINE = 300
+
+
+def _interpret_git_head(response: ProbeResponse) -> ProbeResult:
+    body = response.content
+    first, newline, rest = body.partition(b"\n")
+    if not newline and (response.truncated or len(first) > _MAX_LINE):
+        return _result(response, Outcome.INCONCLUSIVE, Reason.TRUNCATED)
+    first = first.removesuffix(b"\r")
+    signature = (
+        Signature.GIT_HEAD_REF
+        if _GIT_REF.fullmatch(first)
+        else Signature.GIT_HEAD_DETACHED
+        if _GIT_OBJECT.fullmatch(first)
+        else None
+    )
+    if signature is None:
+        # La première ligne est entièrement visible et n'a pas la forme d'un HEAD.
+        return _result(response, Outcome.NOT_EXPOSED, Reason.SIGNATURE_ABSENT, Confidence.POSSIBLE)
+    if rest.strip():  # un vrai HEAD tient sur une ligne : le reste d'une page n'en est pas un
+        return _result(response, Outcome.INCONCLUSIVE, Reason.UNEXPECTED_LAYOUT)
+    return _result(
+        response, Outcome.EXPOSED, Reason.SIGNATURE_OBSERVED, Confidence.CONFIRMED, signature
+    )
+
+
+# --- Pages HTML : server-status et listing de / -------------------------------------------------
+
+_TEXT_CHARSETS = {
+    "utf-8": "utf-8-sig",
+    "utf8": "utf-8-sig",
+    "us-ascii": "ascii",
+    "ascii": "ascii",
+    "iso-8859-1": "latin-1",
+    "latin1": "latin-1",
+    "latin-1": "latin-1",
+    "windows-1252": "cp1252",
+    "cp1252": "cp1252",
+    "iso-8859-15": "iso8859-15",
+}
+_HTML_TYPES = {"text/html", "application/xhtml+xml"}
+_CONTENT_TYPE = re.compile(r"\s*([^;\s]+)\s*(?:;(.*))?$", re.DOTALL)
+_CHARSET = re.compile(r"""charset\s*=\s*["']?([A-Za-z0-9_.:-]+)""", re.IGNORECASE)
+
+
+def _interpret_html(response: ProbeResponse) -> ProbeResult:
+    media, charset = _media_type(response.headers.get("content-type"))
+    if media is not None and media not in _HTML_TYPES:
+        return _result(response, Outcome.NOT_EXPOSED, Reason.NOT_HTML, Confidence.POSSIBLE)
+    body = response.content
+    if b"\x00" in body:
+        return _result(response, Outcome.INCONCLUSIVE, Reason.BINARY_CONTENT)
+    codec = _TEXT_CHARSETS.get(charset, None) if charset else "utf-8-sig"
+    if codec is None:
+        return _result(response, Outcome.INCONCLUSIVE, Reason.UNSUPPORTED_CHARSET)
+    try:
+        # Un caractère coupé en fin de corps tronqué n'est pas une erreur.
+        text = codecs.getincrementaldecoder(codec)("strict").decode(
+            body, final=not response.truncated
+        )
+    except UnicodeDecodeError:
+        return _result(response, Outcome.INCONCLUSIVE, Reason.UNDECODABLE)
+
+    page = _Page.parse(text)
+    signature = (
+        _server_status(page) if response.probe_id is ProbeId.SERVER_STATUS else _listing(page)
+    )
+    if signature is not None:
+        return _result(
+            response, Outcome.EXPOSED, Reason.SIGNATURE_OBSERVED, Confidence.CONFIRMED, signature
+        )
+    if response.truncated:
+        return _result(response, Outcome.INCONCLUSIVE, Reason.TRUNCATED)
+    return _result(response, Outcome.NOT_EXPOSED, Reason.SIGNATURE_ABSENT, Confidence.POSSIBLE)
+
+
+def _media_type(value: str | None) -> tuple[str | None, str | None]:
+    if value is None:
+        return None, None
+    match = _CONTENT_TYPE.match(value)
+    if match is None:
+        return "", None
+    charset = _CHARSET.search(match.group(2) or "")
+    return match.group(1).lower(), charset.group(1).lower() if charset else None
+
+
+@dataclass(slots=True)
+class _Anchor:
+    href: str
+    in_pre: bool
+
+
+class _Page(HTMLParser):
+    """Relève la structure utile : titre, h1, ancres, blocs pre, ul et texte des pre."""
+
+    # Contenus où une balise n'est jamais un élément réel du document.
+    _INERT = frozenset(
+        {
+            "script", "style", "noscript", "template", "svg", "math", "textarea",
+            "iframe", "noembed", "xmp", "select", "object", "frameset", "plaintext",
+        }
+    )  # fmt: skip
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.title: list[str] = []
+        self.h1: list[str] = []
+        self.anchors: list[_Anchor] = []
+        self.pre_text: list[str] = []
+        self.has_ul = False
+        self._inert = 0
+        self._in_title = False
+        self._title_done = False
+        self._in_h1 = False
+        self._h1_buffer: list[str] = []
+        self._pre = 0
+        self._body_seen = False
+
+    @classmethod
+    def parse(cls, text: str) -> "_Page":
+        page = cls()
+        page.feed(text)
+        page.close()
+        return page
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if self._inert:
+            if tag in self._INERT:
+                self._inert += 1
+            return
+        if tag in self._INERT:
+            self._inert += 1
+        elif tag == "title" and not self._title_done and not self._body_seen:
+            self._in_title = True
+        elif tag == "body":
+            self._body_seen = True
+        elif tag == "h1":
+            self._in_h1 = True
+            self._h1_buffer = []
+        elif tag == "pre":
+            self._pre += 1
+        elif tag == "ul":
+            self.has_ul = True
+        elif tag == "a":
+            href = next((value for key, value in attrs if key == "href"), None)
+            if href is not None:
+                self.anchors.append(_Anchor(href, self._pre > 0))
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in self._INERT:
+            self._inert = max(0, self._inert - 1)
+            return
+        if self._inert:
+            return
+        if tag == "title" and self._in_title:
+            self._in_title = False
+            self._title_done = True
+        elif tag == "h1" and self._in_h1:
+            self._in_h1 = False
+            self.h1.append(_clean("".join(self._h1_buffer)))
+        elif tag == "pre":
+            self._pre = max(0, self._pre - 1)
+
+    def handle_data(self, data: str) -> None:
+        if self._inert:
+            return
+        if self._in_title:
+            self.title.append(data)
+        if self._in_h1:
+            self._h1_buffer.append(data)
+        if self._pre:
+            self.pre_text.append(data)
+
+    @property
+    def title_text(self) -> str:
+        return _clean("".join(self.title)) if self._title_done else ""
+
+
+def _clean(value: str) -> str:
+    return " ".join(value.split())
+
+
+# --- Signatures --------------------------------------------------------------------------------
+
+_APACHE_STATUS_H1 = re.compile(r"Apache Server Status for \S+(?: \(via [0-9A-Fa-f:.]+\))?")
+_APACHE_SORT_LINK = re.compile(r"\?C=[NMSD][;&]O=[AD]")
+_IIS_TITLE = re.compile(r"\S+ - /")
+_IIS_ROW = re.compile(r"<dir>|\d{1,2}/\d{1,2}/\d{4}\s+\d{1,2}:\d{2}\s+[AP]M\s+\d", re.IGNORECASE)
+
+
+def _server_status(page: _Page) -> Signature | None:
+    """Page de mod_status : title « Apache Status » et h1 « Apache Server Status for ... »."""
+    if page.title_text != "Apache Status":
+        return None
+    if any(_APACHE_STATUS_H1.fullmatch(heading) for heading in page.h1):
+        return Signature.APACHE_SERVER_STATUS
+    return None
+
+
+def _listing(page: _Page) -> Signature | None:
+    title = page.title_text
+    headings = set(page.h1)
+    if title == "Index of /" and "Index of /" in headings:
+        if any(anchor.in_pre and anchor.href == "../" for anchor in page.anchors):
+            return Signature.LISTING_NGINX
+        if any(_APACHE_SORT_LINK.fullmatch(anchor.href) for anchor in page.anchors):
+            return Signature.LISTING_APACHE
+        return None
+    if title == "Directory listing for /" and "Directory listing for /" in headings:
+        return Signature.LISTING_PYTHON if page.has_ul else None
+    if _IIS_TITLE.fullmatch(title) and title in headings:
+        rows = _clean(" ".join(page.pre_text))
+        if any(anchor.in_pre for anchor in page.anchors) and _IIS_ROW.search(rows):
+            return Signature.LISTING_IIS
+    return None

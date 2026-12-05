@@ -106,6 +106,26 @@ possibles, choisies par identifiant (jamais par URL ou chemin) :
   scan ; après 429/503 répétés (trois réponses), erreurs de connexion répétées, budget ou durée épuisés, toute sonde
   suivante est refusée.
 
+**Interprétation des sondes (`exposure/interpret`).** Elle est locale : aucune requête, aucun élargissement du
+catalogue. Une exposition n'est `exposed` (confiance `confirmed`) que si une signature **structurelle** est
+directement observée ; un code 200, un mot dans le texte visible ou une page de documentation ne suffisent jamais.
+
+| Sonde | Signature retenue |
+|---|---|
+| `git-head` | première ligne `ref: refs/<composants>` (composants valides, sans `..`), ou identifiant d'objet complet (40 ou 64 hexadécimaux) ; tout le fichier doit tenir sur cette ligne |
+| `server-status` | `<title>` « Apache Status » **et** `<h1>` « Apache Server Status for <hôte> [(via <ip>)] » |
+| `directory-listing` | nginx : title et h1 « Index of / » et lien `../` dans un `<pre>` ; Apache : title et h1 « Index of / » et lien de tri `?C=N;O=D` ; Python : title et h1 « Directory listing for / » et un `<ul>` ; IIS : title identique au h1 « hôte - / », liens et lignes `<dir>` ou date/heure dans un `<pre>` |
+
+- 401/403 et 404/410 : `not_exposed` ; redirection (non suivie), statut inattendu, corps tronqué avant la fin de la
+  signature, contenu binaire, indécodable ou jeu de caractères non pris en charge : `inconclusive` ; 5xx ou sonde non
+  aboutie : `error` ;
+- les balises dans un commentaire, un script, un `<textarea>`, un `<template>`, un `<noscript>` ou un SVG, et un titre
+  situé après le `<body>`, sont ignorées ;
+- un résultat contient seulement le chemin fixe, le statut, le nom de la signature, un code de raison et l'indicateur de
+  troncature : jamais un extrait du corps, un nom de branche, un hôte ou un nom de fichier listé ;
+- limite connue : un listing Apache sans liens de tri, ou d'un autre serveur, n'est pas reconnu (faux négatif accepté
+  plutôt qu'un faux positif).
+
 ### 2.3 Cibles de test locales
 
 Les adresses de loopback et privées sont bloquées par défaut. Scanner une cible de labo locale (conteneur Docker, VM)
