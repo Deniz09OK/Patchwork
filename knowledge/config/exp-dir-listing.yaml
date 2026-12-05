@@ -1,0 +1,49 @@
+kind: config
+id: EXP-DIR-LISTING
+title: "Listing de répertoire généré par le serveur à la racine du site"
+severity: info
+summary: >-
+  La sonde a obtenu, sur /, une page générée par le serveur qui liste le contenu d'un répertoire (signature nginx,
+  Apache, Python ou IIS). Selon la documentation officielle, ce comportement n'est actif que s'il est demandé : nginx
+  l'active avec « autoindex on » (désactivé par défaut), Apache avec « Options +Indexes » lorsqu'aucun DirectoryIndex
+  n'existe, IIS avec « directoryBrowse enabled » (désactivé par défaut) ; le module http.server de Python en génère un
+  et sa documentation indique qu'il n'est pas recommandé en production. Un listing montre des noms de fichiers ; il ne
+  prouve pas qu'un contenu sensible a été lu ni exploité, mais il facilite la découverte de fichiers oubliés. Seule la
+  racine « / » est examinée. La sévérité n'est pas établie par la source : le niveau « info » n'est pas un score CVSS.
+  Pour un autre serveur (lighttpd, Caddy, etc.), aucune remédiation n'est validée dans cette base.
+steps:
+  - "Correction : désactiver la génération de listing sur le serveur concerné (nginx : « autoindex off » ; Apache : « Options -Indexes » ; IIS : « directoryBrowse enabled=\"false\" »), ou placer une page d'index dans le répertoire. Les extraits ci-dessous sont des exemples minimaux à adapter."
+  - "Correction : si la page vient du serveur de développement Python (http.server), ne pas l'exposer : sa documentation le déconseille en production ; servir le site par un serveur web de production."
+  - "Correction : désactiver le listing masque les noms de fichiers mais ne protège pas les fichiers eux-mêmes ; vérifier que les éléments listés (sauvegardes, configuration, archives) ont leur place dans le répertoire publié, sinon les retirer."
+  - "Vérification : après rechargement, redemander / ; la réponse doit être une page d'index, un 403 ou un 404, et non une liste de fichiers."
+  - "Vérification : parcourir le site pour confirmer que rien ne dépend du listing (téléchargements, dépôts de fichiers) et, sous Apache, que l'option est bien appliquée dans le contexte permis par AllowOverride si elle est posée dans un .htaccess."
+snippets:
+  - platform: nginx
+    code: |
+      # Inspiré de l'exemple de ngx_http_autoindex_module (« autoindex on » -> « off », valeur par défaut).
+      location / {
+          autoindex off;
+      }
+  - platform: apache
+    code: |
+      # Inspiré de l'exemple de la directive Options (« Options +Includes -Indexes »).
+      <Directory "/chemin/du/site">
+          Options -Indexes
+      </Directory>
+  - platform: iis
+    code: |
+      <!-- web.config : attribut enabled de directoryBrowse (faux par défaut) -->
+      <configuration>
+         <system.webServer>
+            <directoryBrowse enabled="false" />
+         </system.webServer>
+      </configuration>
+references:
+  - https://nginx.org/en/docs/http/ngx_http_autoindex_module.html
+  - https://httpd.apache.org/docs/2.4/mod/core.html
+  - https://httpd.apache.org/docs/2.4/mod/mod_autoindex.html
+  - https://learn.microsoft.com/en-us/iis/configuration/system.webserver/directorybrowse
+  - https://docs.python.org/3/library/http.server.html
+last_reviewed: 2026-12-05
+cwe:
+  - CWE-548

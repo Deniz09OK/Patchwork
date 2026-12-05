@@ -1,0 +1,32 @@
+kind: config
+id: EXP-SERVER-STATUS
+title: "Page d'état Apache (/server-status) accessible sans restriction"
+severity: info
+summary: >-
+  La sonde a obtenu la page d'état d'Apache httpd (mod_status) sur /server-status. La documentation d'Apache décrit
+  cette page comme un rapport sur l'état du serveur, et précise qu'avec ExtendedStatus elle montre la requête et le
+  client de chaque processus ; son exemple d'activation limite l'accès à un domaine précis (« Require host »). Une
+  page ouverte à tous expose donc des informations de fonctionnement et d'activité ; cela ne prouve pas qu'elles ont
+  été exploitées. La sévérité n'est pas établie par la source : le niveau « info » n'est pas un score CVSS. Seul Apache
+  httpd est couvert (c'est la page que la sonde reconnaît) ; pour un autre serveur ou un autre module d'état, aucune
+  remédiation n'est validée dans cette base.
+steps:
+  - "Correction : restreindre l'accès de /server-status aux seules adresses d'administration avec « Require local » ou « Require ip » (extrait ci-dessous, à adapter), ou supprimer le bloc Location si la page n'est pas utilisée."
+  - "Correction : derrière un proxy inverse, l'adresse cliente vue par Apache est celle du proxy ; la documentation de mod_authz_host avertit que Require peut alors ne pas faire ce qui est voulu (mod_remoteip est cité comme piste)."
+  - "Vérification : après validation de la configuration et rechargement, redemander /server-status depuis une adresse non autorisée ; la réponse doit être un refus (403) et non la page d'état."
+  - "Vérification : vérifier depuis une adresse autorisée que la page reste accessible si elle sert à la supervision, afin de ne pas couper les outils qui la lisent (y compris la version lisible par machine en ?auto)."
+snippets:
+  - platform: apache
+    code: |
+      # Exemple d'activation de la documentation de mod_status, avec « Require local »
+      # (mod_authz_host) à la place de « Require host example.com » ; ou « Require ip <adresse> ».
+      <Location "/server-status">
+          SetHandler server-status
+          Require local
+      </Location>
+references:
+  - https://httpd.apache.org/docs/2.4/mod/mod_status.html
+  - https://httpd.apache.org/docs/2.4/mod/mod_authz_host.html
+last_reviewed: 2026-12-05
+cwe:
+  - CWE-497

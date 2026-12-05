@@ -12,7 +12,7 @@ from patchwork.remediation.engine import (
     RemediationEngine,
 )
 from patchwork.remediation.loader import default_knowledge_root
-from patchwork.remediation.schema import ComponentEntry, CVEEntry
+from patchwork.remediation.schema import ComponentEntry, ConfigEntry, CVEEntry
 from patchwork.remediation.validate import validate_knowledge_base
 
 REVIEWED = date(2026, 12, 5)
@@ -55,7 +55,12 @@ def test_the_real_base_contains_exactly_the_expected_entries() -> None:
     entries = [item.entry for item in result.entries]
 
     assert result.errors == ()
-    assert len(entries) == 7
+    assert len(entries) == 10
+    assert sorted(entry.id for entry in entries if isinstance(entry, ConfigEntry)) == [
+        "EXP-DIR-LISTING",
+        "EXP-GIT-HEAD",
+        "EXP-SERVER-STATUS",
+    ]
     assert sorted(entry.id for entry in entries if isinstance(entry, CVEEntry)) == sorted(
         case[0] for case in CVE_CASES
     )

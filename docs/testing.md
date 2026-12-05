@@ -63,6 +63,9 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1` ; la CI utilise de
   documentation, texte sans structure, HTML hostile, troncature à chaque position, charsets, absence de contenu dans les
   résultats et les journaux, tous les états) ; l'analyse statique vérifie que le module ne peut atteindre aucun code
   réseau.
+- Remédiations de configuration : `tests/unit/test_remediate_config.py` (validation des trois entrées réelles,
+  association exacte de chaque `ProbeId`, aucune correspondance approximative, sources officielles, extraits,
+  avertissements) et `tests/integration/test_remediation_wheel.py` (les trois entrées sont présentes dans la wheel).
 - Intégration CLI : `tests/unit/test_cli_reports.py` (options, codes de sortie, écrasement, échecs d'écriture) et
   `tests/integration/test_cli_reports_local.py` (scan d'une cible locale avec de fausses API NVD, KEV et EPSS : nominal,
   pannes, cache périmé, scan partiel, seuils ; la résolution DNS publique est bloquée pendant ces tests) ;

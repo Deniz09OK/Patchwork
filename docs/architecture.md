@@ -220,6 +220,9 @@ Le moteur (`remediation/engine.py`, `RemediationEngine`) applique cet ordre **sa
 à faire : l'entrée de CVE exacte d'abord, puis la règle du composant dont la plage contient la version détectée, sinon
 « Pas encore de remédiation validée » (aucun composant ni CVE n'est complété par déduction). Il charge la base
 embarquée avec `importlib.resources` (ou celle du dépôt en développement) et la valide au chargement.
+`remediate_config(probe_id)` résout une exposition observée par une sonde active : le `ProbeId` est associé par une
+table fixe à une entrée `config` (`EXP-GIT-HEAD`, `EXP-SERVER-STATUS`, `EXP-DIR-LISTING`), sans correspondance
+approximative ; sans entrée validée, le résultat est « pas encore de remédiation validée ».
 Comportements garantis :
 
 - **Chevauchements** : si deux règles d'un même composant ont des plages qui se chevauchent, le moteur refuse la

@@ -7,7 +7,7 @@ Pydantic (`src/patchwork/remediation/schema.py`). Elle est embarquée dans le pa
 |---|---|---|
 | `cves/` | `cve` | Remédiation d'une CVE précise (`CVE-AAAA-NNNN.yaml` en minuscules) |
 | `components/` | `component` | Règle « composant + plage de versions affectées -> version corrigée » |
-| `config/` | `config` | Mauvaise configuration (prévu pour un jalon ultérieur) |
+| `config/` | `config` | Exposition de configuration observée par une sonde active (`EXP-*`) |
 
 Règles : le fichier s'appelle `<id en minuscules>.yaml`, chaque entrée porte au moins une référence `https://` et
 une date `last_reviewed`, et ne contient que des informations vérifiables (avis éditeur, NVD). Une règle de composant
@@ -30,6 +30,22 @@ les correctifs, auquel cas le numéro de version annoncé ne prouve pas l'état 
   précise que ce n'est pas un score CVSS.
 - `backport_risk: true` signale qu'une distribution peut rétroporter des correctifs sans changer le numéro de version.
   Patchwork ne vérifie jamais les correctifs réellement installés.
+
+## Entrées de configuration (`EXP-*`)
+
+Trois entrées, une par sonde du catalogue : `EXP-GIT-HEAD`, `EXP-SERVER-STATUS`, `EXP-DIR-LISTING`. Le moteur les
+associe par identifiant de sonde exact (`RemediationEngine.remediate_config`), jamais par similarité. Règles propres :
+
+- sources : documentation officielle du serveur ou de l'outil (nginx.org, httpd.apache.org, git-scm.com/docs,
+  learn.microsoft.com/en-us/iis, docs.python.org/3/library) ; chaque extrait reprend une directive documentée, sous forme
+  d'exemple minimal à adapter, jamais présenté comme universel ;
+- une exposition n'est pas une exploitation, et la sévérité n'étant pas établie par la source, le niveau est « info »
+  (pas un score CVSS) ;
+- les étapes commencent par « Correction : » ou « Vérification : » et rappellent de tester une restriction d'accès sans
+  couper le service ;
+- un serveur sans documentation officielle exploitable n'a pas d'extrait : l'entrée dit explicitement qu'aucune
+  remédiation n'est validée pour lui (lighttpd, Caddy, etc. ; nginx pour `EXP-SERVER-STATUS`, car la page reconnue est
+  celle d'Apache).
 
 Valider la base (aussi exécuté par la CI) :
 

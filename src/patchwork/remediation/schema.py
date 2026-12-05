@@ -178,7 +178,7 @@ class CVEEntry(_EntryBase):
 
 
 class ConfigEntry(_EntryBase):
-    """Remédiation d'une mauvaise configuration (contrôles prévus dans un jalon ultérieur)."""
+    """Remédiation d'une exposition de configuration, associée à une sonde par identifiant exact."""
 
     kind: Literal["config"]
     id: Annotated[str, Field(pattern=_CONFIG_ID)]

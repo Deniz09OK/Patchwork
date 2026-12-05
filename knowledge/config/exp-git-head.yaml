@@ -1,0 +1,57 @@
+kind: config
+id: EXP-GIT-HEAD
+title: "Dépôt Git exposé : le fichier .git/HEAD est lisible depuis le web"
+severity: info
+summary: >-
+  La sonde a obtenu /.git/HEAD, un fichier du dossier de dépôt Git. La documentation de Git décrit HEAD comme la
+  référence vers la branche active (ou, en « HEAD détaché », vers un commit) ; le même dossier contient aussi les
+  références et la base d'objets du dépôt. Cette observation montre que le dossier .git peut être servi par le site ;
+  elle ne prouve ni que le code source ou des secrets ont été lus, ni qu'une exploitation a eu lieu : Patchwork ne lit
+  jamais un autre fichier .git. La sévérité n'est pas établie par la source : le niveau « info » n'est pas un score
+  CVSS. Les extraits couvrent nginx, Apache httpd et IIS, seuls serveurs pour lesquels la documentation officielle
+  fournit les directives utilisées ; pour un autre serveur, aucune remédiation n'est validée dans cette base.
+steps:
+  - "Correction : retirer le dossier .git (et toute copie de dépôt ou sauvegarde) du répertoire servi par le serveur web ; ne publier que les fichiers nécessaires, par exemple produits par une étape de construction."
+  - "Correction : en complément, refuser au niveau du serveur web les URL contenant /.git/ (extraits nginx, Apache et IIS ci-dessous, à adapter à votre configuration : ce sont des exemples minimaux, pas une configuration universelle)."
+  - "Correction : si le dépôt a pu être lu, considérer son contenu, historique compris, comme connu ; y rechercher des secrets (clés, mots de passe, jetons) et les renouveler le cas échéant."
+  - "Vérification : recharger la configuration puis redemander /.git/HEAD ; la réponse doit être un refus (403 ou 404) et non le contenu du fichier. IIS répond 404 (sous-statut 404.8) pour un segment masqué."
+  - "Vérification : tester aussi quelques pages et ressources normales du site pour vérifier que la règle ne bloque pas de chemins légitimes (par exemple /.github/ ou /.well-known/ selon l'expression utilisée), puis valider la configuration avant de la déployer."
+  - "Vérification : parcourir les journaux d'accès à la recherche de requêtes vers /.git/ antérieures à la correction pour estimer si l'exposition a été exploitée."
+snippets:
+  - platform: nginx
+    code: |
+      # Dans le bloc server concerné. Syntaxe « location ~ » (expression régulière) et « deny all »
+      # de la documentation nginx. Une location à préfixe « ^~ » qui couvre ce chemin passerait avant.
+      location ~ /\.git(/|$) {
+          deny all;
+      }
+  - platform: apache
+    code: |
+      # httpd.conf ou hôte virtuel (le contexte de <DirectoryMatch> n'inclut pas .htaccess).
+      # L'expression est comparée comme sous-chaîne du chemin du système de fichiers.
+      <DirectoryMatch "/\.git/">
+          Require all denied
+      </DirectoryMatch>
+  - platform: iis
+    code: |
+      <!-- web.config : segment masqué, d'après l'exemple de la documentation (« _private ») -->
+      <configuration>
+         <system.webServer>
+            <security>
+               <requestFiltering>
+                  <hiddenSegments>
+                     <add segment=".git" />
+                  </hiddenSegments>
+               </requestFiltering>
+            </security>
+         </system.webServer>
+      </configuration>
+references:
+  - https://git-scm.com/docs/gitrepository-layout
+  - https://nginx.org/en/docs/http/ngx_http_core_module.html
+  - https://nginx.org/en/docs/http/ngx_http_access_module.html
+  - https://httpd.apache.org/docs/2.4/mod/core.html
+  - https://learn.microsoft.com/en-us/iis/configuration/system.webserver/security/requestfiltering/hiddensegments/
+last_reviewed: 2026-12-05
+cwe:
+  - CWE-527
