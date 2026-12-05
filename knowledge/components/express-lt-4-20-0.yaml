@@ -1,6 +1,6 @@
 kind: component
 id: express-lt-4-20-0
-title: "Express antérieur à 4.20.0 : redirection ouverte et XSS corrigés"
+title: "Express antérieur à 4.20.0 : redirection ouverte et XSS corrigés par 4.20.0"
 severity: medium
 component: express
 affected:
@@ -8,14 +8,18 @@ affected:
 fixed_in: "4.20.0"
 backport_risk: false
 summary: >-
-  Les avis de sécurité officiels du projet Express indiquent : CVE-2024-29041 (redirection ouverte dans
-  res.location et res.redirect), versions affectées « <4.19.2 », corrigée en 4.19.2 ; et CVE-2024-43796 (XSS via
-  res.redirect), versions affectées « <4.20.0 », corrigée en 4.20.0. Toute version antérieure à 4.20.0 est donc
-  concernée. La page des mises à jour de sécurité d'Express signale en outre des correctifs de dépendances
-  en 4.21.1 et 4.21.2 : viser la dernière version de la branche. Les versions 5.0.0 en préversion ne sont pas
-  couvertes par cette règle.
+  Règle liée à deux avis de sécurité précis du projet Express, pas à une recommandation de maintenance. L'avis
+  GHSA-rv95-896h-c2vc (CVE-2024-29041, redirection ouverte, note « Moderate », CVSS 6.1) indique les versions
+  affectées « <4.19.2 » et la version corrigée 4.19.2. L'avis GHSA-qw6h-vgh9-j6wx (CVE-2024-43796, XSS via
+  response.redirect(), note « Moderate », CVSS 5.0) indique les versions affectées « <4.20.0 » et la version
+  corrigée 4.20.0. La version 4.20.0 corrige donc ces deux avis ; elle ne garantit pas l'absence d'autres
+  vulnérabilités. La page des mises à jour de sécurité d'Express signale des correctifs ultérieurs, notamment de
+  dépendances, en 4.21.1 et 4.21.2 : cette règle doit être relue à chaque nouvel avis Express. Les préversions
+  5.0.0 ne sont pas couvertes. Selon les avis, l'application n'est touchée que si elle utilise les fonctions
+  concernées avec des données non fiables.
 steps:
-  - "Mettre à jour Express vers 4.20.0 ou supérieur (de préférence la dernière version de la branche utilisée)."
+  - "Mettre à jour Express vers 4.20.0 ou supérieur, puis consulter la page des mises à jour de sécurité d'Express pour les correctifs publiés depuis."
+  - "Vérifier si l'application appelle res.location ou res.redirect avec des données issues de l'utilisateur."
   - "Régénérer le fichier de verrouillage des dépendances et redéployer."
 references:
   - https://github.com/expressjs/express/security/advisories/GHSA-rv95-896h-c2vc

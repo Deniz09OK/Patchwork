@@ -20,8 +20,14 @@ les correctifs, auquel cas le numéro de version annoncé ne prouve pas l'état 
   n'est une source ; un test (`test_kb_content.py`) refuse les références hors liste blanche.
 - **Aucune information non confirmée** : si une plage affectée ou une version corrigée ne peut pas être lue sur la source
   officielle, l'entrée n'est pas écrite.
-- `last_reviewed` est la date réelle de vérification de la source. Les valeurs entre guillemets du résumé sont celles
-  de la source ; la sévérité est reprise de la source quand elle en donne une, sinon c'est un jugement éditorial.
+- **Une version corrigée doit être citée par la source** : `fixed_in` n'est écrit que si un avis ou une annonce la
+  désigne comme corrigeant la vulnérabilité. Une page de fin de vie, de branches supportées ou de « dernière version »
+  ne suffit pas : ces règles de simple support ne sont pas représentables avec ce schéma et sont donc absentes (voir
+  PR3). Une règle de composant est liée à des avis précis, qu'elle nomme, et ne garantit pas l'absence d'autres
+  vulnérabilités.
+- `last_reviewed` est la date réelle de vérification de la source. La sévérité est reprise de la source avec son
+  libellé et son échelle (qui n'est pas toujours un CVSS) ; sans source, le niveau « info » est utilisé et le résumé
+  précise que ce n'est pas un score CVSS.
 - `backport_risk: true` signale qu'une distribution peut rétroporter des correctifs sans changer le numéro de version.
   Patchwork ne vérifie jamais les correctifs réellement installés.
 
