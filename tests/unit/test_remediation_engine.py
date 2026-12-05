@@ -114,6 +114,8 @@ def test_a_rule_that_does_not_cite_the_cve_says_so() -> None:
     uncited = engine(ranged).remediate(finding(cve_id="CVE-2099-9999"))
 
     assert not any("ne cite pas" in caveat for caveat in cited.caveats)
+    assert cited.indirect is False
+    assert uncited.indirect is True
     message = next(caveat for caveat in uncited.caveats if "ne cite pas" in caveat)
     assert "CVE-2099-9999" in message
     assert "CVE-2026-0001, CVE-2026-0002" in message
@@ -126,6 +128,7 @@ def test_component_without_cve_uses_rules_only() -> None:
     remediation = engine(cve, ranged).remediate_component(component())
 
     assert remediation.match is RemediationMatch.COMPONENT
+    assert remediation.indirect is False
     assert not any("ne cite pas" in caveat for caveat in remediation.caveats)
 
 

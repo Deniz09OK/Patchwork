@@ -1,0 +1,492 @@
+import copy
+import importlib.resources
+import json
+import os
+import random
+from pathlib import Path
+
+import pytest
+from jsonschema import Draft202012Validator
+from pydantic import ValidationError
+
+from patchwork.cve.service import CVEAssessment
+from patchwork.models import Confidence, Severity
+from patchwork.recon.crawler import CrawlResult
+from patchwork.remediation.engine import RemediationEngine
+from patchwork.report.build import build_report
+from patchwork.report.export import (
+    json_schema,
+    render_json,
+    render_schema,
+    schema_path,
+    write_json,
+)
+from patchwork.report.model import Report
+from patchwork.report.sanitize import MASK, sanitize_text, sanitize_url
+from tests.unit import report_cases as cases
+
+GOLDEN = Path(__file__).parent.parent / "fixtures" / "report"
+UPDATE = os.environ.get("PATCHWORK_UPDATE_GOLDEN") == "1"
+
+
+def build(name: str, **overrides) -> Report:
+    arguments = {**cases.CASES[name](), **overrides}
+    return build_report(engine=cases.engine(), clock=cases.clock, tool_version="0.1.0", **arguments)
+
+
+def text(path: Path) -> str:
+    return path.read_bytes().decode("utf-8").replace("\r\n", "\n")
+
+
+def published_schema() -> dict:
+    return json.loads(text(schema_path()))
+
+
+def validator() -> Draft202012Validator:
+    schema = published_schema()
+    Draft202012Validator.check_schema(schema)
+    return Draft202012Validator(schema)
+
+
+# --- Fichiers de référence et schéma publié -------------------------------------------------
+
+
+@pytest.mark.parametrize("name", list(cases.CASES))
+def test_json_matches_the_golden_file(name: str) -> None:
+    rendered = render_json(build(name))
+    golden = GOLDEN / f"{name}.json"
+    if UPDATE:
+        golden.write_bytes(rendered.encode("utf-8"))
+
+    assert rendered == text(golden)
+
+
+@pytest.mark.parametrize("name", list(cases.CASES))
+def test_rendered_json_and_goldens_validate_against_the_published_schema(name: str) -> None:
+    schema_validator = validator()
+
+    schema_validator.validate(json.loads(render_json(build(name))))
+    schema_validator.validate(json.loads(text(GOLDEN / f"{name}.json")))
+
+
+def test_published_schema_is_in_sync_with_the_model() -> None:
+    assert json.loads(text(schema_path())) == json_schema()
+    assert text(schema_path()) == render_schema()
+
+
+def test_published_schema_is_versioned_and_packaged() -> None:
+    schema = published_schema()
+
+    assert schema_path().name == "report-v1.schema.json"
+    assert schema["$schema"] == "https://json-schema.org/draft/2020-12/schema"
+    assert schema["properties"]["schema_version"] == {
+        "const": 1,
+        "title": "Schema Version",
+        "type": "integer",
+    }
+    assert "schema_version" in schema["required"]
+    assert schema["additionalProperties"] is False
+    resource = importlib.resources.files("patchwork.report") / "schemas" / "report-v1.schema.json"
+    assert resource.is_file()
+
+
+def test_the_schema_rejects_invalid_reports() -> None:
+    schema_validator = validator()
+    good = json.loads(render_json(build("full")))
+    mutations = {
+        "unknown schema version": lambda d: d.update(schema_version=2),
+        "missing schema version": lambda d: d.pop("schema_version"),
+        "extra field": lambda d: d.update(extra=1),
+        "bad timestamp": lambda d: d.update(generated_at="2026-12-05 10:00:00"),
+        "timestamp without Z": lambda d: d.update(generated_at="2026-12-05T10:00:00+01:00"),
+        "bad confidence": lambda d: d["findings"][0].update(confidence="certain"),
+        "kev as string": lambda d: d["findings"][0].update(kev="oui"),
+        "bad relation": lambda d: d["findings"][0]["remediation"].update(relation="proche"),
+        "bad date": lambda d: d["findings"][0]["remediation"].update(reviewed_on="05/12/2026"),
+        "bad source status": lambda d: d["cve_correlation"]["sources"]["nvd"].update(status="ok"),
+        "missing remediation": lambda d: d["findings"][0].pop("remediation"),
+        "cvss rating from the editorial scale": lambda d: d["findings"][0]["cvss"].update(
+            rating="info"
+        ),
+    }
+
+    for label, mutate in mutations.items():
+        broken = copy.deepcopy(good)
+        mutate(broken)
+        assert not schema_validator.is_valid(broken), label
+
+
+def test_schema_version_policy_is_enforced_by_the_model() -> None:
+    data = json.loads(render_json(build("minimal")))
+
+    assert Report.model_validate(data).schema_version == 1
+    with pytest.raises(ValidationError):
+        Report.model_validate({**data, "schema_version": 2})
+    assert Report.model_validate_json(render_json(build("full"))) == build("full")
+
+
+# --- Sortie déterministe -------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("name", list(cases.CASES))
+def test_output_is_identical_with_a_fixed_clock(name: str) -> None:
+    assert render_json(build(name)) == render_json(build(name))
+
+
+def test_output_does_not_depend_on_input_order() -> None:
+    reference = render_json(build("full"))
+    generator = random.Random(7)
+    for _ in range(10):
+        arguments = cases.full()
+        components = list(arguments["components"])
+        generator.shuffle(components)
+        assessment = arguments["assessment"]
+        findings = list(assessment.findings)
+        generator.shuffle(findings)
+        shuffled = CVEAssessment(
+            findings=tuple(findings),
+            assessed=assessment.assessed,
+            stale_sources=assessment.stale_sources,
+        )
+        report = build("full", components=components, assessment=shuffled)
+
+        assert render_json(report) == reference
+
+
+def test_findings_are_sorted_by_priority_then_identifier() -> None:
+    report = build("full")
+
+    assert [finding.id for finding in report.findings] == [
+        "CVE-2026-0001",
+        "CVE-2026-0002",
+        "CVE-2026-0003",
+        "CVE-2099-0001",
+    ]
+    assert [component.name for component in report.components] == [
+        "hugo",
+        "jquery",
+        "nginx",
+        "php",
+        "wordpress",
+    ]
+
+
+def test_json_format_is_stable_and_portable(tmp_path: Path) -> None:
+    rendered = render_json(build("full"))
+
+    assert rendered.endswith("}\n") and not rendered.endswith("\n\n")
+    assert "\r" not in rendered
+    assert "é" in rendered and "\\u00e9" not in rendered  # UTF-8, pas d'échappement ASCII
+    assert rendered.startswith('{\n  "components"')
+
+    def check_sorted(pairs: list) -> dict:
+        keys = [key for key, _ in pairs]
+        assert keys == sorted(keys)
+        return dict(pairs)
+
+    json.loads(rendered, object_pairs_hook=check_sorted)
+
+    target = tmp_path / "report.json"
+    write_json(build("full"), target)
+    raw = target.read_bytes()
+    assert raw == rendered.encode("utf-8")
+    assert b"\r" not in raw and not raw.startswith(b"\xef\xbb\xbf")
+
+
+def test_timestamps_and_dates_use_one_explicit_utc_format() -> None:
+    from datetime import datetime, timedelta, timezone
+
+    paris = timezone(timedelta(hours=1))
+    moment = datetime(2026, 12, 5, 11, 0, 0, 999_999, tzinfo=paris)
+    built = build_report(
+        engine=cases.engine(), clock=lambda: moment, tool_version="0.1.0", **cases.full()
+    )
+    data = json.loads(render_json(built))
+
+    assert data["generated_at"] == "2026-12-05T10:00:00Z"
+    assert data["cve_correlation"]["sources"]["nvd"]["stale_since"] == "2026-12-02T12:00:00Z"
+    reviewed = {
+        finding["remediation"]["reviewed_on"]
+        for finding in data["findings"]
+        if finding["remediation"]["reviewed_on"]
+    }
+    assert reviewed == {"2026-12-01"}
+
+
+# --- États dégradés et valeurs nulles --------------------------------------------------------
+
+
+def test_unknown_values_are_null_never_false_or_zero() -> None:
+    data = json.loads(render_json(build("degraded")))
+    finding = data["findings"][0]
+
+    assert finding["kev"] is None
+    assert finding["epss"] is None
+    assert finding["priority"] == {
+        "complete": False,
+        "missing_inputs": ["epss", "kev"],
+        "value": 98,
+    }
+
+
+def test_known_false_and_missing_scores_are_kept_distinct() -> None:
+    data = json.loads(render_json(build("full")))
+    by_id = {finding["id"]: finding for finding in data["findings"]}
+
+    assert by_id["CVE-2026-0002"]["kev"] is False
+    assert by_id["CVE-2099-0001"]["kev"] is False
+    assert by_id["CVE-2099-0001"]["epss"] is None  # source disponible, pas de score publié
+    assert by_id["CVE-2099-0001"]["priority"]["complete"] is True
+    assert by_id["CVE-2026-0001"]["kev"] is True
+
+
+def test_a_single_unavailable_source_marks_the_priority_incomplete() -> None:
+    findings = cases.full()["assessment"].findings[:1]
+    only_kev_down = CVEAssessment(findings=findings, assessed=(cases.NGINX,), kev_available=False)
+    only_epss_down = CVEAssessment(findings=findings, assessed=(cases.NGINX,), epss_available=False)
+
+    kev = build("full", assessment=only_kev_down).findings[0].priority
+    epss = build("full", assessment=only_epss_down).findings[0].priority
+
+    assert (kev.complete, kev.missing_inputs) == (False, ["kev"])
+    assert (epss.complete, epss.missing_inputs) == (False, ["epss"])
+
+
+def test_degraded_scan_exposes_sources_unassessed_components_and_crawl_state() -> None:
+    data = json.loads(render_json(build("degraded")))
+    correlation = data["cve_correlation"]
+
+    assert correlation["requested"] is True and correlation["complete"] is False
+    assert correlation["unassessed_components"] == [{"name": "wordpress", "version": "5.8"}]
+    assert correlation["sources"] == {
+        "epss": {"stale_since": None, "status": "unavailable"},
+        "kev": {"stale_since": None, "status": "unavailable"},
+        "nvd": {"stale_since": None, "status": "fresh"},
+    }
+    assert data["scan"]["crawl_interrupted"] is True
+    assert data["scan"]["pages_explored"] == 1
+    assert data["scan"]["pages_not_explored"][0]["fatal"] is True
+    checks = {component["name"]: component["cve_check"] for component in data["components"]}
+    assert checks == {"nginx": "assessed", "wordpress": "unassessed"}
+
+
+def test_stale_data_is_flagged_with_its_date_and_never_presented_as_fresh() -> None:
+    sources = json.loads(render_json(build("full")))["cve_correlation"]["sources"]
+
+    assert sources["nvd"] == {"stale_since": "2026-12-02T12:00:00Z", "status": "stale"}
+    assert sources["kev"]["status"] == "fresh" and sources["kev"]["stale_since"] is None
+
+
+def test_source_states_when_nothing_was_queried_or_everything_failed() -> None:
+    nothing = CVEAssessment(findings=())
+    all_down = CVEAssessment(findings=(), unassessed=(cases.NGINX,))
+
+    quiet = build("full", assessment=nothing).cve_correlation.sources
+    down = build("full", assessment=all_down).cve_correlation.sources
+    skipped = build("minimal").cve_correlation
+
+    assert (quiet.nvd.status, quiet.epss.status, quiet.kev.status) == (
+        "not_queried",
+        "not_queried",
+        "fresh",
+    )
+    assert down.nvd.status == "unavailable"
+    assert (skipped.requested, skipped.complete) == (False, None)
+    assert {skipped.sources.nvd.status, skipped.sources.kev.status} == {"not_queried"}
+
+
+def test_report_without_cve_correlation_has_no_findings() -> None:
+    data = json.loads(render_json(build("minimal")))
+
+    assert data["findings"] == []
+    assert data["components"][0]["cve_check"] == "not_requested"
+    assert data["cve_correlation"]["unassessed_components"] == []
+
+
+def test_scan_information_tool_and_limits() -> None:
+    data = json.loads(render_json(build("full")))
+
+    assert data["tool"] == {"name": "patchwork", "version": "0.1.0"}
+    assert data["scan"]["mode"] == "passive"
+    assert data["scan"]["limits"]["max_pages"] == 10
+    assert data["scan"]["limits"]["max_depth"] == 1
+    assert data["scan"]["allow_private"] is True
+    assert data["schema_version"] == 1
+
+
+# --- Sévérité et CVSS ------------------------------------------------------------------------
+
+
+def test_cvss_is_a_score_with_its_rating_and_never_an_editorial_severity() -> None:
+    data = json.loads(render_json(build("full")))
+    by_id = {finding["id"]: finding for finding in data["findings"]}
+
+    assert by_id["CVE-2026-0001"]["cvss"] == {"base_score": 9.8, "rating": "critical"}
+    assert by_id["CVE-2099-0001"]["cvss"] is None  # pas de score : aucune sévérité affichée
+    assert '"severity"' not in render_json(
+        build("full")
+    )  # la sévérité éditoriale de la base n'est pas exposée
+
+
+def test_a_zero_score_has_the_cvss_none_rating() -> None:
+    assessment = CVEAssessment(
+        findings=(
+            cases.finding(
+                "CVE-2026-0001",
+                cases.NGINX,
+                priority=0,
+                cvss=0.0,
+                severity=Severity.INFO,
+                kev=False,
+                epss=None,
+            ),
+        ),
+        assessed=(cases.NGINX,),
+    )
+
+    finding = build("full", assessment=assessment).findings[0]
+
+    assert finding.cvss is not None and finding.cvss.rating == "none"
+
+
+# --- Remédiations ----------------------------------------------------------------------------
+
+
+def test_direct_indirect_and_missing_remediations() -> None:
+    data = json.loads(render_json(build("full")))
+    by_id = {finding["id"]: finding["remediation"] for finding in data["findings"]}
+
+    entry = by_id["CVE-2026-0001"]
+    assert (entry["match"], entry["relation"], entry["status"]) == ("cve", "direct", "available")
+    assert entry["fixed_in"] == ["1.20.1"] and entry["manual_verification_required"] is False
+
+    citing_rule = by_id["CVE-2026-0002"]
+    assert (citing_rule["match"], citing_rule["relation"]) == ("component", "direct")
+
+    indirect = by_id["CVE-2099-0001"]
+    assert (indirect["match"], indirect["relation"]) == ("component", "indirect")
+    assert indirect["manual_verification_required"] is True
+    assert any("ne cite pas CVE-2099-0001" in caveat for caveat in indirect["caveats"])
+    assert indirect["entry_id"] == "jquery-lt-3-5-0"
+
+    missing = by_id["CVE-2026-0003"]
+    assert (missing["match"], missing["relation"], missing["status"]) == ("none", "none", "none")
+    assert missing["summary"].startswith("Pas encore de remédiation validée")
+    assert missing["entry_id"] is None and missing["reviewed_on"] is None
+    assert missing["manual_verification_required"] is True  # confiance « possible »
+
+
+def test_component_level_remediation_is_labelled_as_such() -> None:
+    components = {c["name"]: c for c in json.loads(render_json(build("full")))["components"]}
+
+    assert components["nginx"]["remediation"]["relation"] == "component"
+    assert components["php"]["remediation"]["relation"] == "none"
+    assert components["php"]["remediation"]["manual_verification_required"] is True
+
+
+def test_remediation_caveats_cover_backport_scope_and_unverified_patches() -> None:
+    components = {c["name"]: c for c in json.loads(render_json(build("full")))["components"]}
+    nginx = " ".join(components["nginx"]["remediation"]["caveats"])
+    jquery = " ".join(components["jquery"]["remediation"]["caveats"])
+
+    assert "Patchwork ne vérifie pas les correctifs installés" in nginx
+    assert "rétroporter" in nginx
+    assert "rétroporter" not in jquery
+    assert "ne garantit pas l'absence d'autres vulnérabilités" in jquery
+
+
+def test_confidence_is_never_raised_by_the_report() -> None:
+    data = json.loads(render_json(build("full")))
+
+    for finding in data["findings"]:
+        assert finding["remediation"]["confidence"] == finding["confidence"]
+    possible = [f for f in data["findings"] if f["confidence"] == Confidence.POSSIBLE.value]
+    assert possible and all(f["remediation"]["manual_verification_required"] for f in possible)
+
+
+def test_a_report_can_be_built_with_the_real_knowledge_base() -> None:
+    real = RemediationEngine.from_knowledge_base()
+    arguments = cases.full()
+    report = build_report(engine=real, clock=cases.clock, tool_version="0.1.0", **arguments)
+
+    validator().validate(json.loads(render_json(report)))
+    assert report.findings
+
+
+# --- Secrets et paramètres de requête ----------------------------------------------------------
+
+
+FORBIDDEN = [
+    "SECRET",
+    "token=",
+    "session=",
+    "abc123",
+    "key=",
+    "user:pw",
+    "pw@",
+    "utm=",
+    "#top",
+    "#frag",
+    "zzz",
+    "Z" * 32,
+    "a1b2a1b2a1b2a1b2a1b2a1b2a1b2a1b2",
+]
+
+
+@pytest.mark.parametrize("name", list(cases.CASES))
+def test_no_secret_query_string_or_credentials_in_the_report(name: str) -> None:
+    rendered = render_json(build(name))
+
+    for forbidden in FORBIDDEN:
+        assert forbidden not in rendered, forbidden
+    assert "?" not in " ".join(
+        part for part in rendered.split('"') if part.startswith(("http://", "https://"))
+    )
+
+
+def test_long_secret_like_values_are_masked() -> None:
+    rendered = render_json(build("full"))
+
+    assert MASK in rendered
+
+
+def test_cookie_values_never_enter_the_report() -> None:
+    from patchwork.models import CookieObservation, HttpObservation, ReconObservation
+
+    cookie = CookieObservation("PHPSESSID", "https://lab.example/", None, "/", True, True, "lax")
+    observation = ReconObservation(
+        HttpObservation("https://lab.example/", 200, (), b"", (), None), (cookie,)
+    )
+
+    rendered = render_json(build("full", crawl=CrawlResult((observation,))))
+
+    assert "secretvalue" not in rendered
+    assert not hasattr(cookie, "value")
+
+
+# --- Nettoyage -------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("raw", "clean"),
+    [
+        ("https://user:pw@example.com/a?x=1#f", "https://example.com/a"),
+        ("http://example.com:8080/a/b?token=1", "http://example.com:8080/a/b"),
+        ("http://[::1]:8080/p?x=1", "http://[::1]:8080/p"),
+        ("/js/app.js?key=abc#x", "/js/app.js"),
+        ("relative/path?x=1", "relative/path"),
+        ("https://example.com", "https://example.com"),
+        ("http://[bad/p?x=1", "http://[bad/p"),
+    ],
+)
+def test_sanitize_url(raw: str, clean: str) -> None:
+    assert sanitize_url(raw) == clean
+
+
+def test_sanitize_text_cleans_urls_and_masks_long_tokens_only_outside_urls() -> None:
+    long_host = "https://" + "a" * 40 + ".example/path?q=1"
+
+    assert sanitize_text("voir https://x.example/y?token=abc ici") == "voir https://x.example/y ici"
+    assert sanitize_text("clé " + "K" * 40) == f"clé {MASK}"
+    assert sanitize_text(long_host) == "https://" + "a" * 40 + ".example/path"
+    assert sanitize_text("nginx/1.18.0 (Ubuntu)") == "nginx/1.18.0 (Ubuntu)"

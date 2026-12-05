@@ -92,6 +92,9 @@ class Remediation:
     confidence: Confidence
     caveats: tuple[str, ...]
     source: str = "kb"
+    # Vrai si la règle de composant appliquée ne cite pas la CVE du résultat : la remédiation
+    # est alors indirecte et ne doit pas passer pour propre à cette CVE.
+    indirect: bool = False
 
     @property
     def available(self) -> bool:

@@ -215,7 +215,10 @@ class RemediationEngine:
         caveats.extend((SCOPE_CAVEAT, VERSION_CAVEAT))
         if rule.backport_risk:
             caveats.append(BACKPORT_CAVEAT)
-        return self._build(RemediationMatch.COMPONENT, rule, (rule.fixed_in,), confidence, caveats)
+        indirect = cve_id is not None and cve_id not in cited
+        return self._build(
+            RemediationMatch.COMPONENT, rule, (rule.fixed_in,), confidence, caveats, indirect
+        )
 
     def _caveats(self, entry: KnowledgeEntry, confidence: Confidence) -> list[str]:
         caveats: list[str] = []
@@ -236,6 +239,7 @@ class RemediationEngine:
         fixed_in: tuple[str, ...],
         confidence: Confidence,
         caveats: list[str],
+        indirect: bool = False,
     ) -> Remediation:
         return Remediation(
             match=match,
@@ -252,6 +256,7 @@ class RemediationEngine:
             reviewed_on=entry.last_reviewed,
             confidence=confidence,
             caveats=tuple(caveats),
+            indirect=indirect,
         )
 
     @staticmethod

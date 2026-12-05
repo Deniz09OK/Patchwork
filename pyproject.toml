@@ -27,6 +27,7 @@ Repository = "https://github.com/Deniz09OK/Patchwork"
 [dependency-groups]
 dev = [
     "coverage>=7.13,<8",
+    "jsonschema>=4.23,<5",
     "mypy>=1.19,<2",
     "pre-commit>=4.5,<5",
     "pytest>=9,<10",
