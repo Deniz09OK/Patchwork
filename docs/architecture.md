@@ -23,8 +23,9 @@ sortie, ce qui rend les étapes testables isolément et remplaçables.
   `BoundedCrawler` applique `robots.txt`, la même origine, la profondeur et le nombre maximal de pages configurés.
 - **fingerprint** transforme les observations en `Component(name, version, evidence, confidence)`. Le moteur couvre
   100 technologies : serveurs/proxys, langages, frameworks back-end et JS, CMS, plugins WordPress, outils exposés et
-  composants d'infrastructure. Les preuves viennent d'en-têtes, de métadonnées HTML, de chemins d'assets et de noms de
-  cookies. Chaque technologie possède une fixture positive et négative. Seules les technologies avec une table CPE relue
+  composants d'infrastructure. Les preuves viennent d'en-têtes, de balises meta generator, d'URL de scripts, de
+  feuilles de style et d'images, d'attributs de la balise html et de noms de cookies : jamais du texte visible de la
+  page. Chaque technologie possède une fixture positive et négative. Seules les technologies avec une table CPE relue
   participent à la corrélation CVE ; une signature seule ne suffit pas à inventer une correspondance NVD.
 - **checks** transforme les observations en résultats de configuration (sans CVE).
 - **correlate** associe les composants aux CVE et les enrichit (CVSS, KEV, EPSS).
@@ -191,10 +192,9 @@ Chaque entrée exige `references` et `last_reviewed`. Un job de CI signale les e
 1. Normaliser le nom du composant en une paire vendeur/produit CPE (table de correspondance dans `fingerprints/`).
 2. Interroger le cache local ; rafraîchir depuis NVD s'il est périmé (respecter les limites de débit, utiliser la clé
    API si fournie).
-3. Évaluer les plages d'applicabilité CPE (`versionStartIncluding`, `versionEndExcluding`, etc.) par rapport à la
-   version détectée.
-4. Attribuer la confiance : `probable` quand la version vient d'une source fiable et tombe dans la plage ; `possible`
-   sinon.
+3. Évaluer les configurations NVD par rapport à la version détectée (voir « Règles d'évaluation » ci-dessous).
+4. Attribuer la confiance : celle du composant détecté, plafonnée à `probable`. Elle n'est jamais augmentée par la
+   corrélation ; un résultat `possible` reste signalé comme à vérifier manuellement.
 5. Enrichir avec KEV et EPSS et calculer une **priorité** : KEV d'abord, puis EPSS, puis CVSS.
 
 `severity` représente la gravité technique et `priority` l'ordre de traitement recommandé. La priorité vaut
@@ -202,6 +202,30 @@ Chaque entrée exige `references` et `last_reviewed`. Un job de CI signale les e
 priorité décroissante puis par identifiant. Une version inconnue, non standard ou hors de la table CPE ne produit pas de
 correspondance spéculative. Les réponses publiques sont conservées 24 h dans un cache SQLite ; la clé NVD facultative
 n'entre jamais dans la clé de cache.
+
+**Règles d'évaluation des configurations.** L'arbre des configurations NVD est conservé (opérateurs `AND`/`OR`). Un
+nœud est évalué à `correspond`, `ne correspond pas` ou `inconnu` ; seule une configuration entièrement `correspond`
+produit un résultat. Sont `inconnus`, donc jamais retenus : un autre produit ou une plateforme (« running on »), une
+négation, un opérateur non géré, un champ CPE d'édition, de langue ou de plateforme. La version CPE `-` signifie « sans
+objet » et jamais « toutes les versions ». Une version détectée stable ne correspond pas à une pré-version ou une mise à
+jour (`8.1.0:rc1`, `beta`, `sp1`). Conséquence assumée : une CVE qui ne s'applique que sous une plateforme précise est
+ignorée plutôt que supposée applicable.
+
+**Robustesse des sources publiques (NVD, KEV, EPSS).**
+
+- Réessais bornés : 4 tentatives au plus, backoff exponentiel avec jitter plafonné à 30 s, `Retry-After` respecté (une
+  valeur supérieure au plafond abandonne la source), aucun réessai pour les erreurs client hors 429. Une source qui a
+  épuisé ses tentatives n'est plus sollicitée pendant le scan.
+- Débit : NVD est espacé de 6 s sans clé API et de 0,6 s avec clé (5 et 50 requêtes par 30 s) ; EPSS d'1 s entre deux
+  lots de 100 CVE.
+- Ordre de lecture : donnée fraîche du cache, sinon réseau. Le repli sur une donnée périmée n'a lieu qu'avec
+  `--allow-stale-cache` et lorsque la source est indisponible ; la donnée est alors toujours signalée comme périmée
+  (date de récupération, marqueur sur chaque résultat).
+- Dégradation : une panne de KEV ou d'EPSS conserve les corrélations NVD avec l'enrichissement marqué « indisponible » ;
+  une panne NVD sur un composant le laisse « non évalué » sans empêcher les autres. Sans aucune donnée NVD, le scan
+  CVE échoue (code 3) plutôt que d'annoncer l'absence de CVE.
+- Isolation : les clients publics ont une origine HTTPS fixe, ne suivent aucune redirection et n'importent ni `safety`
+  ni `recon`. Seuls le produit et la version détectés quittent la machine, jamais l'URL de la cible.
 
 Limite connue : les correctifs rétroportés (paquets de distribution) font que la correspondance par version produit
 des faux positifs. Le rapport l'indique pour les composants concernés au lieu de le cacher.

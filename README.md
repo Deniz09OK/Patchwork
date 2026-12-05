@@ -70,9 +70,26 @@ patchwork scan http://127.0.0.1:8080 --i-am-authorized --allow-private --max-pag
 ```
 
 L'option `--check-cve` ajoute la corrélation des versions reconnues avec NVD, CISA KEV et FIRST EPSS. Elle contacte
-uniquement ces services publics et utilise le cache local `~/.patchwork/cache.sqlite3`. Une clé NVD facultative peut
-être fournie avec la variable d'environnement `NVD_API_KEY`. Une correspondance reste **probable** : elle ne prouve pas
-l'exploitabilité et doit être confirmée sur une cible que vous êtes autorisé à tester.
+uniquement ces services publics (jamais la cible) et utilise le cache local `~/.patchwork/cache.sqlite3`, valable 24 h.
+Une clé NVD facultative peut être fournie avec la variable d'environnement `NVD_API_KEY`. Une correspondance reste
+**probable** : elle ne prouve pas l'exploitabilité et doit être confirmée sur une cible que vous êtes autorisé à tester.
+Chaque résultat affiche sa confiance, reprise de celle du composant détecté et plafonnée à « probable » ; un résultat
+« possible » est signalé comme à vérifier manuellement.
+
+Robustesse de `--check-cve` :
+
+- Les erreurs transitoires (HTTP 429, 5xx, erreurs réseau) sont réessayées au plus 4 fois, avec un backoff exponentiel
+  et un jitter plafonnés à 30 s ; `Retry-After` est respecté, et une valeur supérieure au plafond arrête les tentatives.
+  Les autres erreurs client (4xx) ne sont jamais réessayées.
+- Les requêtes sont espacées selon les limites publiées par NVD : 6 s sans clé API, 0,6 s avec clé.
+- Si KEV ou EPSS est indisponible, les corrélations NVD sont conservées : l'enrichissement manquant est marqué
+  « indisponible », la priorité est signalée « incomplète » et un avertissement est affiché.
+- Si NVD est indisponible pour un composant, les autres restent évalués ; les composants non évalués sont listés et le
+  code de sortie est `3`. Sans aucune donnée NVD, la commande échoue avec le code `3` au lieu d'annoncer « aucune CVE ».
+- Hors ligne, un cache encore frais suffit. Un cache périmé n'est utilisé que si vous le demandez avec
+  `--allow-stale-cache` ; il est alors signalé par un avertissement et par un marqueur sur chaque résultat.
+- Un fichier de cache corrompu produit un message clair et le code de sortie `3` ; supprimez `~/.patchwork/cache.sqlite3`
+  pour le recréer.
 
 ## Règles de livraison et de test
 
