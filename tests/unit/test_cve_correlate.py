@@ -1,7 +1,12 @@
 import pytest
 from packaging.version import Version
 
-from patchwork.cve.correlate import component_cpe, correlate, vulnerability_matches
+from patchwork.cve.correlate import (
+    component_cpe,
+    correlate,
+    finding_confidence,
+    vulnerability_matches,
+)
 from patchwork.cve.nvd import _parse_cve
 from patchwork.cve.service import CVEService
 from patchwork.models import (
@@ -125,24 +130,36 @@ def test_cpe_mapping_and_version_override() -> None:
 @pytest.mark.asyncio
 async def test_service_skips_unknown_versions_and_enriches_known_components() -> None:
     class FakeNVD:
+        source = "nvd"
+        stale_since = None
+
         async def vulnerabilities(self, cpe_name: str):
             assert cpe_name.split(":")[5] == "1.18.0"
             return (cve(),)
 
     class FakeKEV:
+        source = "kev"
+        stale_since = None
+
         async def known_exploited(self):
             return frozenset()
 
     class FakeEPSS:
+        source = "epss"
+        stale_since = None
+
         async def scores(self, cve_ids: frozenset[str]):
             return {cve_id: 0.2 for cve_id in cve_ids}
 
     service = CVEService(FakeNVD(), FakeKEV(), FakeEPSS())
 
-    findings = await service.assess([component(), component(None), component(name="unknown")])
+    assessment = await service.assess([component(), component(None), component(name="unknown")])
 
-    assert len(findings) == 1
-    assert findings[0].epss == 0.2
+    assert len(assessment.findings) == 1
+    assert assessment.findings[0].epss == 0.2
+    assert assessment.findings[0].kev is False
+    assert assessment.complete
+    assert assessment.stale_sources == {}
 
 
 def test_packaging_handles_prerelease_ordering() -> None:
@@ -354,3 +371,33 @@ def test_malformed_nvd_configurations_are_ignored_without_error() -> None:
 
     assert parsed is not None
     assert not vulnerability_matches(component("1.18.0"), parsed)
+
+
+# --- Confiance ----------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("component_confidence", "expected"),
+    [
+        (Confidence.POSSIBLE, Confidence.POSSIBLE),
+        (Confidence.PROBABLE, Confidence.PROBABLE),
+        # Une version ne prouve jamais l'exploitabilité : jamais au-dessus de « probable ».
+        (Confidence.CONFIRMED, Confidence.PROBABLE),
+    ],
+)
+def test_finding_confidence_follows_the_component_and_is_never_raised(
+    component_confidence: Confidence, expected: Confidence
+) -> None:
+    detected = Component("nginx", "1.18.0", (), component_confidence)
+
+    findings = correlate(detected, (cve(),), kev=frozenset(), epss={})
+
+    assert findings[0].confidence is expected
+    assert finding_confidence(component_confidence) is expected
+
+
+def test_unknown_kev_is_reported_as_unknown_not_as_not_listed() -> None:
+    findings = correlate(component(), (cve(cvss=5.0),), kev=None, epss={"CVE-2026-0001": 0.5})
+
+    assert findings[0].kev is None
+    assert findings[0].priority == 500 + 50

@@ -79,15 +79,16 @@ def correlate(
     component: Component,
     vulnerabilities: tuple[CVE, ...],
     *,
-    kev: frozenset[str],
+    kev: frozenset[str] | None,
     epss: dict[str, float],
 ) -> tuple[CVEFinding, ...]:
     findings: list[CVEFinding] = []
+    confidence = finding_confidence(component.confidence)
     for cve in vulnerabilities:
         if not vulnerability_matches(component, cve):
             continue
         score = epss.get(cve.id)
-        exploited = cve.id in kev
+        exploited = None if kev is None else cve.id in kev
         priority = (10_000 if exploited else 0) + round((score or 0) * 1_000)
         priority += round((cve.cvss or 0) * 10)
         findings.append(
@@ -100,10 +101,22 @@ def correlate(
                 cvss=cve.cvss,
                 kev=exploited,
                 epss=score,
-                confidence=Confidence.PROBABLE,
+                confidence=confidence,
             )
         )
     return tuple(sorted(findings, key=lambda finding: (-finding.priority, finding.cve_id)))
+
+
+_CONFIDENCE_RANK = {Confidence.POSSIBLE: 0, Confidence.PROBABLE: 1, Confidence.CONFIRMED: 2}
+
+
+def finding_confidence(component_confidence: Confidence) -> Confidence:
+    """Confiance d'une CVE : celle du composant, plafonnée à « probable ».
+
+    Une correspondance par version ne prouve jamais l'exploitabilité (correctifs rétroportés,
+    configuration) : elle ne peut donc pas être « confirmed », ni plus fiable que la détection.
+    """
+    return min(component_confidence, Confidence.PROBABLE, key=_CONFIDENCE_RANK.__getitem__)
 
 
 def _match_verdict(match: CPEMatch, version: str, expected_parts: list[str]) -> _Verdict:

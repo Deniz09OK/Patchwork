@@ -3,6 +3,7 @@ import sqlite3
 from typer.testing import CliRunner
 
 from patchwork.cli import app
+from patchwork.cve.service import CVEAssessment
 from patchwork.models import (
     Component,
     Confidence,
@@ -125,20 +126,24 @@ def test_check_cve_reports_enriched_findings(monkeypatch) -> None:
     async def fake_collect(*args, **kwargs):
         return (observation,)
 
-    async def fake_assess(components):
+    async def fake_assess(components, *, allow_stale):
         assert components[0].name == component.name
         assert components[0].version == component.version
-        return (
-            CVEFinding(
-                cve_id="CVE-2026-0001",
-                description="Fixture synthétique",
-                component=component,
-                severity=Severity.CRITICAL,
-                priority=10_800,
-                cvss=5.0,
-                kev=True,
-                epss=0.75,
-                confidence=Confidence.PROBABLE,
+        assert allow_stale is False
+        return CVEAssessment(
+            assessed=(component,),
+            findings=(
+                CVEFinding(
+                    cve_id="CVE-2026-0001",
+                    description="Fixture synthétique",
+                    component=component,
+                    severity=Severity.CRITICAL,
+                    priority=10_800,
+                    cvss=5.0,
+                    kev=True,
+                    epss=0.75,
+                    confidence=Confidence.PROBABLE,
+                ),
             ),
         )
 
@@ -172,8 +177,8 @@ def test_check_cve_without_applicable_finding_says_so(monkeypatch) -> None:
     async def fake_collect(*args, **kwargs):
         return (observation,)
 
-    async def fake_assess(components):
-        return ()
+    async def fake_assess(components, *, allow_stale):
+        return CVEAssessment(findings=())
 
     monkeypatch.setattr("patchwork.cli._collect", fake_collect)
     monkeypatch.setattr("patchwork.cli._assess", fake_assess)
@@ -202,7 +207,7 @@ def test_check_cve_corrupted_cache_is_a_clean_error(monkeypatch) -> None:
     async def fake_collect(*args, **kwargs):
         return (observation,)
 
-    async def corrupted_cache(components):
+    async def corrupted_cache(components, *, allow_stale):
         raise sqlite3.DatabaseError("file is not a database")
 
     monkeypatch.setattr("patchwork.cli._collect", fake_collect)
@@ -247,3 +252,178 @@ def test_check_cve_with_a_real_corrupted_cache_file(monkeypatch, tmp_path) -> No
     assert result.exit_code == 3
     assert "Échec de la corrélation CVE" in result.output
     assert "Traceback" not in result.output
+
+
+# --- Corrélation CVE dégradée -----------------------------------------------------------------
+
+NGINX = Component(name="nginx", version="1.18.0", evidence=(), confidence=Confidence.PROBABLE)
+PHP = Component(name="php", version="7.4.3", evidence=(), confidence=Confidence.PROBABLE)
+
+
+def observation() -> ReconObservation:
+    return ReconObservation(
+        http=HttpObservation(
+            url="https://example.com/",
+            status_code=200,
+            headers=(("server", "nginx/1.18.0"),),
+            content=b"",
+            redirect_urls=(),
+            tls=None,
+        ),
+        cookies=(),
+    )
+
+
+def finding(
+    component: Component = NGINX,
+    *,
+    kev: bool | None = False,
+    epss: float | None = 0.5,
+    confidence: Confidence = Confidence.PROBABLE,
+) -> CVEFinding:
+    return CVEFinding(
+        cve_id="CVE-2026-0001",
+        description="Fixture synthétique",
+        component=component,
+        severity=Severity.HIGH,
+        priority=575,
+        cvss=7.5,
+        kev=kev,
+        epss=epss,
+        confidence=confidence,
+    )
+
+
+def scan_with(monkeypatch, assessment: CVEAssessment, *extra: str):
+    async def fake_collect(*args, **kwargs):
+        return (observation(),)
+
+    seen: dict[str, bool] = {}
+
+    async def fake_assess(components, *, allow_stale):
+        seen["allow_stale"] = allow_stale
+        return assessment
+
+    monkeypatch.setattr("patchwork.cli._collect", fake_collect)
+    monkeypatch.setattr("patchwork.cli._assess", fake_assess)
+    result = runner.invoke(
+        app,
+        ["scan", "https://example.com", "--i-am-authorized", "--check-cve", *extra],
+    )
+    return result, seen
+
+
+def test_check_cve_shows_the_finding_confidence(monkeypatch) -> None:
+    assessment = CVEAssessment(findings=(finding(),), assessed=(NGINX,))
+
+    result, _ = scan_with(monkeypatch, assessment)
+
+    assert result.exit_code == 0
+    assert "confiance : probable" in result.output
+    assert "à vérifier manuellement" not in result.output
+
+
+def test_check_cve_flags_possible_findings_as_needing_manual_verification(monkeypatch) -> None:
+    possible = Component("nginx", "1.18.0", (), Confidence.POSSIBLE)
+    assessment = CVEAssessment(
+        findings=(finding(possible, confidence=Confidence.POSSIBLE),), assessed=(possible,)
+    )
+
+    result, _ = scan_with(monkeypatch, assessment)
+
+    assert "confiance : possible (à vérifier manuellement)" in result.output
+
+
+def test_check_cve_kev_outage_is_explicit_and_keeps_the_results(monkeypatch) -> None:
+    assessment = CVEAssessment(
+        findings=(finding(kev=None),), assessed=(NGINX,), kev_available=False
+    )
+
+    result, _ = scan_with(monkeypatch, assessment)
+
+    assert result.exit_code == 0
+    assert "CVE-2026-0001" in result.output
+    assert "KEV indisponible" in result.output
+    assert "priorité 575 (incomplète)" in result.output
+    assert "Avertissement : CISA KEV indisponible" in result.output
+    assert "non listée KEV" not in result.output
+
+
+def test_check_cve_epss_outage_is_explicit_and_keeps_the_results(monkeypatch) -> None:
+    assessment = CVEAssessment(
+        findings=(finding(epss=None),), assessed=(NGINX,), epss_available=False
+    )
+
+    result, _ = scan_with(monkeypatch, assessment)
+
+    assert result.exit_code == 0
+    assert "EPSS indisponible" in result.output
+    assert "EPSS inconnu" not in result.output
+    assert "Avertissement : FIRST EPSS indisponible" in result.output
+
+
+def test_check_cve_partial_nvd_outage_prints_results_then_fails_with_code_3(monkeypatch) -> None:
+    assessment = CVEAssessment(findings=(finding(),), assessed=(NGINX,), unassessed=(PHP,))
+
+    result, _ = scan_with(monkeypatch, assessment)
+
+    assert result.exit_code == 3
+    assert "CVE-2026-0001" in result.output
+    assert "NVD indisponible pour : php 7.4.3" in result.output
+    assert "n'ont pas été évalués" in result.output
+
+
+def test_check_cve_without_any_nvd_data_fails_and_suggests_the_stale_option(monkeypatch) -> None:
+    assessment = CVEAssessment(findings=(), unassessed=(NGINX,))
+
+    result, _ = scan_with(monkeypatch, assessment)
+
+    assert result.exit_code == 3
+    assert "aucune donnée NVD disponible" in result.output
+    assert "--allow-stale-cache" in result.output
+    assert "Aucune CVE applicable" not in result.output
+
+
+def test_check_cve_without_any_nvd_data_even_stale_says_so(monkeypatch) -> None:
+    assessment = CVEAssessment(findings=(), unassessed=(NGINX,))
+
+    result, seen = scan_with(monkeypatch, assessment, "--allow-stale-cache")
+
+    assert seen["allow_stale"] is True
+    assert result.exit_code == 3
+    assert "Aucune donnée en cache n'est disponible non plus" in result.output
+
+
+def test_check_cve_marks_stale_data_and_never_presents_it_as_fresh(monkeypatch) -> None:
+    # 2026-12-02 12:00 UTC
+    assessment = CVEAssessment(
+        findings=(finding(),),
+        assessed=(NGINX,),
+        stale_sources={"nvd": 1_796_212_800.0, "kev": 1_796_212_800.0},
+    )
+
+    result, seen = scan_with(monkeypatch, assessment, "--allow-stale-cache")
+
+    assert seen["allow_stale"] is True
+    assert result.exit_code == 0
+    assert "données périmées : kev, nvd" in result.output
+    assert "Avertissement : données NVD périmées (récupérées le 2026-12-02 12:00 UTC)" in (
+        result.output
+    )
+    assert "Avertissement : données KEV périmées" in result.output
+
+
+def test_fresh_data_carries_no_stale_marker(monkeypatch) -> None:
+    result, _ = scan_with(monkeypatch, CVEAssessment(findings=(finding(),), assessed=(NGINX,)))
+
+    assert "périmées" not in result.output
+    assert "Avertissement" not in result.output
+
+
+def test_allow_stale_cache_requires_check_cve() -> None:
+    result = runner.invoke(
+        app, ["scan", "https://example.com", "--i-am-authorized", "--allow-stale-cache"]
+    )
+
+    assert result.exit_code == 2
+    assert "--check-cve" in result.output

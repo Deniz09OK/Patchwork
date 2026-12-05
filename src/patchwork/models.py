@@ -53,7 +53,7 @@ class CVEFinding:
     severity: Severity
     priority: int
     cvss: float | None
-    kev: bool
+    kev: bool | None  # None : catalogue KEV indisponible, exploitation non vérifiée
     epss: float | None
     confidence: Confidence
 
