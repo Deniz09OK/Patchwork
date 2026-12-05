@@ -55,6 +55,10 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1` ; la CI utilise de
   tronqué, HTTPS, loopback, adresses épinglées, absence du jeton dans les sorties), `test_cli_verify_check.py` (codes de
   sortie, autorisation) et `tests/integration/test_verification_local.py` (vrais serveurs HTTP locaux, dont une
   redirection vers un second serveur qui ne doit jamais être contacté).
+- Sondes actives : `tests/unit/test_probes.py` (catalogue, preuve expirée ou fausse, adresses épinglées sans DNS,
+  redirections, plafond de 4 Kio, budget de 12, 429/503, erreurs répétées, rien sur disque),
+  `test_probe_isolation.py` (analyse statique : aucun module n'importe les sondes, le crawler passif ne peut pas les
+  atteindre) et `tests/integration/test_active_probes_local.py` (vrais serveurs locaux, scan passif sans sonde).
 - Intégration CLI : `tests/unit/test_cli_reports.py` (options, codes de sortie, écrasement, échecs d'écriture) et
   `tests/integration/test_cli_reports_local.py` (scan d'une cible locale avec de fausses API NVD, KEV et EPSS : nominal,
   pannes, cache périmé, scan partiel, seuils ; la résolution DNS publique est bloquée pendant ces tests) ;

@@ -86,6 +86,26 @@ soit publié **sur la cible**, ce qu'un fichier local falsifié ne permet pas.
 - échec fermé : au moindre doute (réponse trop volumineuse, tronquée, redirection, défi absent, expiré ou expiré pendant
   la vérification), aucune preuve n'est délivrée. DNS TXT n'est pas pris en charge.
 
+**Client de sondes (`ActiveProbeClient`).** Il n'existe que pour une preuve valide et ne fait que trois requêtes
+possibles, choisies par identifiant (jamais par URL ou chemin) :
+
+| Identifiant | Requête |
+|---|---|
+| `git-head` | `GET /.git/HEAD` |
+| `server-status` | `GET /server-status` |
+| `directory-listing` | `GET /` |
+
+- GET seulement, sans query string, sans redirection suivie (la destination n'est jamais contactée) ;
+- preuve refusée si elle n'a pas été délivrée par la vérification (sous-classe, objet imité, autorité remplacée) ou si
+  elle a expiré, y compris entre deux sondes ; une preuve ne vaut que pour son origine ;
+- seules les adresses épinglées par la preuve sont utilisées, sans nouvelle résolution DNS ; les adresses non publiques
+  exigent toujours `--allow-private` : l'exemption loopback de la vérification ne s'étend pas aux sondes ; HTTPS est
+  obligatoire pour un hôte public ;
+- corps lu en mémoire et coupé à **4 Kio**, jamais écrit sur disque ;
+- **12 requêtes au plus** pour l'ensemble des sondes, nouvelles tentatives comprises, avec le débit et la durée du
+  scan ; après 429/503 répétés (trois réponses), erreurs de connexion répétées, budget ou durée épuisés, toute sonde
+  suivante est refusée.
+
 ### 2.3 Cibles de test locales
 
 Les adresses de loopback et privées sont bloquées par défaut. Scanner une cible de labo locale (conteneur Docker, VM)
