@@ -16,8 +16,8 @@ from patchwork.cve.enrichment import EPSSClient, KEVClient
 from patchwork.cve.nvd import NVDClient
 from patchwork.cve.service import CVEAssessment, CVEService
 from patchwork.fingerprint.engine import FingerprintEngine
-from patchwork.models import Component, Confidence, CVEFinding, ReconObservation
-from patchwork.recon.crawler import BoundedCrawler
+from patchwork.models import Component, Confidence, CVEFinding
+from patchwork.recon.crawler import BoundedCrawler, CrawlResult
 from patchwork.safety.authorization import AuthorizationError, require_authorization
 from patchwork.safety.client import TargetClient
 from patchwork.safety.errors import TargetSafetyError
@@ -115,22 +115,43 @@ def scan(
 
     typer.echo(f"Autorisation confirmée pour {target}.", err=True)
     try:
-        observations = asyncio.run(
+        crawl = asyncio.run(
             _collect(target, allow_private=allow_private, max_pages=max_pages, max_depth=max_depth)
         )
     except (TargetSafetyError, httpx.HTTPError, TimeoutError) as error:
         typer.secho(f"Échec de la reconnaissance : {error}", err=True, fg=typer.colors.RED)
         raise typer.Exit(code=ExitCode.EXECUTION_ERROR) from None
 
-    components = FingerprintEngine().detect(observations)
-    typer.echo(f"{len(observations)} page(s) explorée(s).")
+    components = FingerprintEngine().detect(crawl.observations)
+    typer.echo(f"{len(crawl.observations)} page(s) explorée(s).")
+    for crawl_error in crawl.errors:
+        typer.secho(
+            f"Avertissement : page non explorée {crawl_error.url} : {crawl_error.message}",
+            err=True,
+            fg=typer.colors.YELLOW,
+        )
+    if crawl.interrupted:
+        typer.secho(
+            "Avertissement : l'exploration s'est arrêtée avant la fin ; "
+            "les résultats sont partiels.",
+            err=True,
+            fg=typer.colors.YELLOW,
+        )
+
+    def finish() -> None:
+        # Une exploration interrompue par une erreur de scan est incomplète : code 3.
+        if crawl.interrupted:
+            raise typer.Exit(code=ExitCode.EXECUTION_ERROR)
+
     if not components:
         typer.echo("Aucune technologie détectée.")
+        finish()
         return
     for component in components:
         version = component.version or "version inconnue"
         typer.echo(f"{component.name} — {version} — confiance : {component.confidence.value}")
     if not check_cve:
+        finish()
         return
     try:
         assessment = asyncio.run(_assess(components, allow_stale=allow_stale_cache))
@@ -146,6 +167,7 @@ def scan(
         typer.secho(f"Échec de la corrélation CVE : {error}", err=True, fg=typer.colors.RED)
         raise typer.Exit(code=ExitCode.EXECUTION_ERROR) from None
     _report_assessment(assessment, allow_stale=allow_stale_cache)
+    finish()
 
 
 def _report_assessment(assessment: CVEAssessment, *, allow_stale: bool) -> None:
@@ -234,7 +256,7 @@ async def _collect(
     allow_private: bool,
     max_pages: int,
     max_depth: int,
-) -> tuple[ReconObservation, ...]:
+) -> CrawlResult:
     limits = ScanLimits(max_pages=max_pages, max_depth=max_depth)
     async with TargetClient(limits=limits, allow_private=allow_private) as client:
         return await BoundedCrawler(client).crawl(target)

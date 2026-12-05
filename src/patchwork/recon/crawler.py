@@ -1,4 +1,5 @@
 from collections import deque
+from dataclasses import dataclass
 from urllib.robotparser import RobotFileParser
 
 import httpx
@@ -7,8 +8,49 @@ from patchwork.models import ReconObservation
 from patchwork.recon.collector import ReconCollector
 from patchwork.recon.html_parser import parse_html
 from patchwork.safety.client import USER_AGENT, TargetClient
-from patchwork.safety.errors import InvalidTargetError
+from patchwork.safety.errors import (
+    InvalidTargetError,
+    NonPublicAddressError,
+    RedirectPolicyError,
+    RepeatedConnectionError,
+    RepeatedThrottleError,
+    ResponseTooLargeError,
+    TargetSafetyError,
+)
 from patchwork.safety.policy import origin
+
+# Erreurs propres à une page : cette branche du crawl s'arrête, les autres continuent. Une
+# redirection vers une autre origine est refusée (jamais suivie) et signalée.
+_PAGE_ERRORS = (
+    RedirectPolicyError,
+    ResponseTooLargeError,
+    NonPublicAddressError,
+    InvalidTargetError,
+    httpx.HTTPError,
+)
+# Erreurs qui concernent la cible ou le scan entier : continuer reviendrait à insister auprès
+# d'une cible qui limite le débit ou ne répond plus, ou à dépasser la durée maximale du scan.
+_FATAL_ERRORS = (RepeatedConnectionError, RepeatedThrottleError, TimeoutError)
+
+
+@dataclass(frozen=True, slots=True)
+class CrawlError:
+    """Page non explorée, avec la raison."""
+
+    url: str
+    message: str
+    fatal: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class CrawlResult:
+    observations: tuple[ReconObservation, ...]
+    errors: tuple[CrawlError, ...] = ()
+
+    @property
+    def interrupted(self) -> bool:
+        """Vrai si le crawl s'est arrêté avant d'avoir épuisé ses pages (erreur de scan)."""
+        return any(error.fatal for error in self.errors)
 
 
 class BoundedCrawler:
@@ -16,18 +58,37 @@ class BoundedCrawler:
         self._client = client
         self._collector = ReconCollector(client)
 
-    async def crawl(self, start_url: str) -> tuple[ReconObservation, ...]:
+    async def crawl(self, start_url: str) -> CrawlResult:
+        """Explore la cible à partir de ``start_url``.
+
+        Une erreur sur la page racine fait échouer le scan : il n'y a encore rien à conserver.
+        Ensuite, une erreur propre à une page n'arrête que cette branche ; une erreur de scan
+        (cible injoignable ou qui limite le débit, durée maximale dépassée) arrête le crawl.
+        Dans les deux cas les observations déjà collectées sont conservées.
+        """
         start = self._client.transport.policy.validate_url(start_url)
         robots = await self._load_robots(start)
         queue = deque([(str(start), 0)])
         queued = {str(start)}
         observations: list[ReconObservation] = []
+        errors: list[CrawlError] = []
 
         while queue and len(observations) < self._client.limits.max_pages:
             url, depth = queue.popleft()
             if not robots.can_fetch(USER_AGENT, url):
                 continue
-            observation = await self._collector.collect(url)
+            try:
+                observation = await self._collector.collect(url)
+            except _FATAL_ERRORS as error:
+                if depth == 0 and not observations:
+                    raise
+                errors.append(CrawlError(url, str(error), fatal=True))
+                break
+            except _PAGE_ERRORS as error:
+                if depth == 0 and not observations:
+                    raise
+                errors.append(CrawlError(url, _describe(error)))
+                continue
             observations.append(observation)
             if depth >= self._client.limits.max_depth:
                 continue
@@ -45,7 +106,7 @@ class BoundedCrawler:
                 if normalized not in queued:
                     queued.add(normalized)
                     queue.append((normalized, depth + 1))
-        return tuple(observations)
+        return CrawlResult(tuple(observations), tuple(errors))
 
     async def _load_robots(self, start: httpx.URL) -> RobotFileParser:
         robots_url = start.copy_with(path="/robots.txt", query=None, fragment=None)
@@ -58,3 +119,9 @@ class BoundedCrawler:
         else:
             robots.parse(response.content.decode("utf-8", errors="replace").splitlines())
         return robots
+
+
+def _describe(error: Exception) -> str:
+    if isinstance(error, TargetSafetyError):
+        return str(error)
+    return f"{type(error).__name__} : {error}" if str(error) else type(error).__name__

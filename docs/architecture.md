@@ -21,6 +21,12 @@ sortie, ce qui rend les étapes testables isolément et remplaçables.
   exclusivement `TargetClient` et la connexion GET existante pour produire les observations HTTP et TLS, sans requête
   supplémentaire. Les cookies sont limités à leurs noms et attributs de sécurité, sans conserver leurs valeurs.
   `BoundedCrawler` applique `robots.txt`, la même origine, la profondeur et le nombre maximal de pages configurés.
+  Une erreur propre à une page (redirection vers une autre origine ou vers une adresse non publique, réponse trop
+  volumineuse, erreur de transport, boucle de redirections) n'arrête que cette branche : la destination est refusée et
+  jamais suivie, la page est signalée et les observations déjà collectées sont conservées. Une erreur qui concerne le
+  scan (cible injoignable ou qui limite le débit après trois essais, durée maximale dépassée) arrête le crawl en
+  conservant ses observations et le marque interrompu. Une erreur sur la page racine fait échouer le scan, faute
+  d'observation à conserver.
 - **fingerprint** transforme les observations en `Component(name, version, evidence, confidence)`. Le moteur couvre
   100 technologies : serveurs/proxys, langages, frameworks back-end et JS, CMS, plugins WordPress, outils exposés et
   composants d'infrastructure. Les preuves viennent d'en-têtes, de balises meta generator, d'URL de scripts, de
