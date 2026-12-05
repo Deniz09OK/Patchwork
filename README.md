@@ -82,6 +82,14 @@ Une clé NVD facultative peut être fournie avec la variable d'environnement `NV
 Chaque résultat affiche sa confiance, reprise de celle du composant détecté et plafonnée à « probable » ; un résultat
 « possible » est signalé comme à vérifier manuellement.
 
+### Défi de propriété (préparation du mode active-safe)
+
+`patchwork verify https://exemple.org` crée un défi local de 24 h et affiche comment publier le jeton (fichier
+`/.well-known/patchwork-verify.txt` ou balise `<meta name="patchwork-verify">`). La commande ne fait **aucune requête** :
+elle prépare seulement le défi. Le jeton n'est affiché qu'une fois et seul son SHA-256 est conservé dans
+`~/.patchwork/challenges.json` ; sous Windows, les droits restrictifs du fichier ne sont pas garantis. La vérification
+distante et les sondes actives ne sont pas encore disponibles.
+
 ### Rapports et seuil d'échec
 
 Sans `--format`, rien n'est écrit sur le disque : seule la sortie console existe. `--format` est répétable

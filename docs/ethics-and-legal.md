@@ -45,6 +45,24 @@ Le mode actif exige en plus une **preuve de contrôle** de la cible, par l'une d
 Le jeton est aléatoire, lié à l'hôte et valable un temps limité. L'outil refuse les sondes actives si la vérification
 échoue ou a expiré.
 
+**Défi local (`patchwork verify <url>`).** La commande crée un défi sans aucune requête réseau ni résolution DNS :
+
+- l'argument est réduit à son **origine** (schéma, hôte, port) : chemin, requête, fragment et identifiants sont refusés ;
+  l'hôte est normalisé de façon déterministe (minuscules, IDN en ASCII, IP canonique, port explicite) et les écritures
+  d'adresses IP ambiguës (`127.1`, `0x7f000001`) sont refusées ;
+- le jeton est `secrets.token_urlsafe(32)` ; il est **affiché une seule fois** et n'est **jamais écrit en clair** :
+  `~/.patchwork/challenges.json` ne contient que son SHA-256, l'origine normalisée et les dates ;
+- un seul défi valide par origine (une nouvelle exécution remplace l'ancien) ; il expire au bout de **24 heures** ;
+- le fichier est écrit de façon atomique (fichier temporaire puis remplacement). Les droits restrictifs (`0600` pour le
+  fichier, `0700` pour le dossier) sont appliqués **sous POSIX uniquement** ; sous Windows ils ne sont pas garantis (la
+  commande le signale), ce qui est acceptable puisque le fichier ne contient jamais le jeton ;
+- un fichier absent est un état vide ; un fichier corrompu est mis de côté (`challenges.json.corrupt`) ; une entrée mal
+  formée ou incohérente (expiration prolongée, création dans le futur, hachage ou origine invalides) est ignorée.
+
+Le fichier d'état n'est pas une frontière de sécurité : il n'accorde rien à lui seul. Une preuve exige que le jeton
+soit publié **sur la cible**, ce qu'un fichier local falsifié ne permet pas. Cette version ne vérifie pas encore la
+publication : la vérification distante et le mode active-safe arrivent dans des jalons suivants.
+
 ### 2.3 Cibles de test locales
 
 Les adresses de loopback et privées sont bloquées par défaut. Scanner une cible de labo locale (conteneur Docker, VM)

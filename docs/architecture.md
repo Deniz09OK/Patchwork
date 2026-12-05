@@ -27,6 +27,9 @@ sortie, ce qui rend les étapes testables isolément et remplaçables.
   scan (cible injoignable ou qui limite le débit après trois essais, durée maximale dépassée) arrête le crawl en
   conservant ses observations et le marque interrompu. Une erreur sur la page racine fait échouer le scan, faute
   d'observation à conserver.
+- **safety/ownership** crée les défis de propriété locaux du mode active-safe (jeton aléatoire, hachage seul sur disque,
+  une origine = un défi de 24 h) et définit `OwnershipProof`, la capacité que seule la vérification (jalon suivant)
+  pourra produire ; il ne fait aucune requête réseau.
 - **fingerprint** transforme les observations en `Component(name, version, evidence, confidence)`. Le moteur couvre
   100 technologies : serveurs/proxys, langages, frameworks back-end et JS, CMS, plugins WordPress, outils exposés et
   composants d'infrastructure. Les preuves viennent d'en-têtes, de balises meta generator, d'URL de scripts, de
