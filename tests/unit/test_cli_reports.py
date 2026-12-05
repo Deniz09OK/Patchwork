@@ -633,7 +633,11 @@ def test_report_without_check_cve_says_correlation_was_not_requested(scan, tmp_p
 
 
 def test_help_documents_the_report_options() -> None:
+    import re
+
     result = runner.invoke(app, ["scan", "--help"])
+    # En CI, rich colore l'aide et peut découper les noms d'options : on retire les séquences ANSI.
+    text = re.sub(r"\[[0-9;]*m", "", result.output)
 
     for option in ("--format", "--output", "--force", "--fail-on"):
-        assert option in result.output
+        assert option in text
