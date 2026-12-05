@@ -1,0 +1,23 @@
+kind: component
+id: nginx-lt-1-30-8
+title: "nginx antérieur à 1.30.8 : avis de sécurité nginx.org corrigés depuis"
+severity: medium
+component: nginx
+affected:
+  version_start_including: "0.1.17"
+  version_end_excluding: "1.30.8"
+fixed_in: "1.30.8"
+backport_risk: true
+summary: >-
+  La page des avis de sécurité de nginx.org indique, au 2026-12-05, que chaque version de 0.1.17 à 1.30.7 figure
+  dans la plage « Vulnerable » d'au moins un avis corrigé dans la branche 1.30 (derniers correctifs de cette
+  branche : 1.30.8). La page ne donne pas de niveau de gravité : il dépend de l'avis et de la configuration
+  utilisée. Le numéro de version annoncé par le serveur ne prouve pas l'état des correctifs, car une distribution
+  Linux peut rétroporter des correctifs sans le modifier ; Patchwork ne vérifie pas les correctifs installés.
+steps:
+  - "Identifier la version réellement installée (binaire ou paquet) et son origine (nginx.org ou distribution)."
+  - "Passer à nginx 1.30.8 ou supérieur, ou installer le paquet de la distribution qui intègre les correctifs des avis publiés."
+  - "Consulter la page des avis nginx.org pour repérer ceux qui concernent les modules réellement activés dans la configuration."
+references:
+  - https://nginx.org/en/security_advisories.html
+last_reviewed: 2026-12-05

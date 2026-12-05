@@ -1,0 +1,24 @@
+kind: component
+id: express-lt-4-20-0
+title: "Express antérieur à 4.20.0 : redirection ouverte et XSS corrigés"
+severity: medium
+component: express
+affected:
+  version_end_excluding: "4.20.0"
+fixed_in: "4.20.0"
+backport_risk: false
+summary: >-
+  Les avis de sécurité officiels du projet Express indiquent : CVE-2024-29041 (redirection ouverte dans
+  res.location et res.redirect), versions affectées « <4.19.2 », corrigée en 4.19.2 ; et CVE-2024-43796 (XSS via
+  res.redirect), versions affectées « <4.20.0 », corrigée en 4.20.0. Toute version antérieure à 4.20.0 est donc
+  concernée. La page des mises à jour de sécurité d'Express signale en outre des correctifs de dépendances
+  en 4.21.1 et 4.21.2 : viser la dernière version de la branche. Les versions 5.0.0 en préversion ne sont pas
+  couvertes par cette règle.
+steps:
+  - "Mettre à jour Express vers 4.20.0 ou supérieur (de préférence la dernière version de la branche utilisée)."
+  - "Régénérer le fichier de verrouillage des dépendances et redéployer."
+references:
+  - https://github.com/expressjs/express/security/advisories/GHSA-rv95-896h-c2vc
+  - https://github.com/expressjs/express/security/advisories/GHSA-qw6h-vgh9-j6wx
+  - https://expressjs.com/en/advanced/security-updates.html
+last_reviewed: 2026-12-05

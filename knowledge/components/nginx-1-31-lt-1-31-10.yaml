@@ -1,0 +1,23 @@
+kind: component
+id: nginx-1-31-lt-1-31-10
+title: "nginx 1.31.0 à 1.31.9 : avis de sécurité nginx.org corrigé en 1.31.10"
+severity: medium
+component: nginx
+affected:
+  version_start_including: "1.31.0"
+  version_end_excluding: "1.31.10"
+fixed_in: "1.31.10"
+backport_risk: true
+summary: >-
+  La page des avis de sécurité de nginx.org indique, au 2026-12-05, pour l'avis « Excessive CPU usage in TLS 1.3
+  with ssl_early_data » (CVE-2026-132779) : « Vulnerable: 1.21.4-1.31.9 » et « Not vulnerable: 1.31.10+,
+  1.30.8+ ». Les versions 1.31.0 à 1.31.9 sont donc dans la plage vulnérable de cet avis, selon la configuration
+  utilisée. Le numéro de version annoncé par le serveur ne prouve pas l'état des correctifs (rétroportage par une
+  distribution) ; Patchwork ne vérifie pas les correctifs installés. Les versions antérieures à 1.30.8 sont
+  couvertes par la règle nginx-lt-1-30-8.
+steps:
+  - "Identifier la version réellement installée (binaire ou paquet) et son origine (nginx.org ou distribution)."
+  - "Passer à nginx 1.31.10 ou supérieur, ou à une version de la branche 1.30 en 1.30.8 ou supérieur."
+references:
+  - https://nginx.org/en/security_advisories.html
+last_reviewed: 2026-12-05

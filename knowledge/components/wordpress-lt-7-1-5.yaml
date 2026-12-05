@@ -1,0 +1,22 @@
+kind: component
+id: wordpress-lt-7-1-5
+title: "WordPress antérieur à 7.1.5 : seule la dernière version est officiellement supportée"
+severity: low
+component: wordpress
+affected:
+  version_end_excluding: "7.1.5"
+fixed_in: "7.1.5"
+backport_risk: false
+summary: >-
+  La page de sécurité de wordpress.org indique : « While only the latest version of WordPress is officially
+  supported, the Security Team also backports fixes to older versions as a courtesy ». Au 2026-12-05, la page des
+  versions de wordpress.org liste 7.1.5 (18 novembre 2026) comme dernière version. Une version antérieure n'est donc
+  pas officiellement supportée, même si des correctifs peuvent y être rétroportés par courtoisie. Cette règle ne
+  désigne pas une CVE précise et dépend de la date : une version plus récente que 7.1.5 peut avoir été publiée depuis.
+steps:
+  - "Mettre à jour WordPress vers la dernière version publiée (au moins 7.1.5)."
+  - "Mettre à jour aussi les extensions et thèmes, et vérifier que les mises à jour automatiques de sécurité sont actives."
+references:
+  - https://wordpress.org/about/security/
+  - https://wordpress.org/download/releases/
+last_reviewed: 2026-12-05

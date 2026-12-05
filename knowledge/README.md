@@ -14,6 +14,17 @@ une date `last_reviewed`, et ne contient que des informations vérifiables (avis
 indique explicitement `backport_risk` : vrai si le logiciel est livré par des paquets de distribution qui rétroportent
 les correctifs, auquel cas le numéro de version annoncé ne prouve pas l'état des correctifs.
 
+## Provenance et relecture
+
+- **Sources officielles uniquement** : avis éditeur, bulletin du projet ou documentation officielle. Aucun agrégateur
+  n'est une source ; un test (`test_kb_content.py`) refuse les références hors liste blanche.
+- **Aucune information non confirmée** : si une plage affectée ou une version corrigée ne peut pas être lue sur la source
+  officielle, l'entrée n'est pas écrite.
+- `last_reviewed` est la date réelle de vérification de la source. Les valeurs entre guillemets du résumé sont celles
+  de la source ; la sévérité est reprise de la source quand elle en donne une, sinon c'est un jugement éditorial.
+- `backport_risk: true` signale qu'une distribution peut rétroporter des correctifs sans changer le numéro de version.
+  Patchwork ne vérifie jamais les correctifs réellement installés.
+
 Valider la base (aussi exécuté par la CI) :
 
 ```

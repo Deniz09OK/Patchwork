@@ -1,0 +1,24 @@
+kind: component
+id: python-lt-3-11-0
+title: "Python antérieur à 3.11 : branche en fin de vie pour le projet Python"
+severity: low
+component: python
+affected:
+  version_start_including: "2.6.0"
+  version_end_excluding: "3.11.0"
+fixed_in: "3.11.0"
+backport_risk: true
+summary: >-
+  Le guide des développeurs Python (devguide.python.org/versions) indique, au 2026-12-05, le statut
+  « end-of-life » pour les branches 2.6, 2.7 et 3.0 à 3.10 (par exemple 3.10 : 2026-10-01 ; 3.9 : 2025-10-31 ;
+  3.8 : 2024-10-07 ; 3.7 : 2023-06-27 ; 2.7 : 2020-01-01). Les branches 3.11 à 3.15 y sont supportées ; la fin de
+  vie de 3.11 y est prévue en octobre 2027. Cette règle ne désigne pas une CVE précise. Une distribution peut
+  continuer à fournir ses propres correctifs pour une branche ancienne : le numéro de version annoncé ne prouve
+  pas l'état des correctifs, et Patchwork ne vérifie pas les correctifs installés.
+steps:
+  - "Identifier la version de Python réellement utilisée par le serveur et son origine (python.org ou distribution)."
+  - "Passer à une branche supportée par le projet Python ; privilégier la plus récente que l'application accepte."
+  - "Si la version provient d'une distribution, vérifier auprès de celle-ci que les correctifs de sécurité sont toujours fournis."
+references:
+  - https://devguide.python.org/versions/
+last_reviewed: 2026-12-05
