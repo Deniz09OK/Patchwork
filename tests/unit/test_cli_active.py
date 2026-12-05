@@ -125,7 +125,7 @@ def test_the_mode_option_is_a_closed_choice_and_passive_by_default() -> None:
     bad = runner.invoke(
         app, ["scan", "https://lab.example", "--i-am-authorized", "--mode", "agressif"]
     )
-    help_text = re.sub(r"\[[0-9;]*m", "", runner.invoke(app, ["scan", "--help"]).output)
+    help_text = re.sub(r"\x1b\[[0-9;]*m", "", runner.invoke(app, ["scan", "--help"]).output)
 
     assert bad.exit_code == 2
     assert "--mode" in help_text and "--fail-on-exposure" in help_text
