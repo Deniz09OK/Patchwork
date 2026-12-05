@@ -374,6 +374,20 @@ Garanties :
   sémantique) incrémente `schema_version` et publie un nouveau fichier `report-vN.schema.json` ; les anciens schémas
   restent publiés et un rapport de version N reste valide contre le schéma N. Un lecteur refuse une version inconnue.
 
+## 6 ter. Scan actif (`scan --mode active-safe`)
+
+`cli.scan` enchaîne : (1) validation des options, de l'origine de la cible et de la destination des rapports, **avant
+toute requête** ; (2) vérification de propriété (`safety/verification`, au plus deux requêtes, aucune pour le loopback) ;
+(3) reconnaissance passive, avec un résolveur qui ne renvoie que les adresses épinglées par la preuve ; (4) sondes
+(`active.run_probes` -> `safety/probes.ActiveProbeClient`) ; (5) corrélation CVE éventuelle ; (6) rapports v2.
+
+- `active.py` est le seul module hors de `safety/` qui connaisse le client de sondes ; `cli.py` ne l'importe pas, et
+  aucun chemin du catalogue n'est atteignable depuis le scan passif (analyse statique et test avec un client piégé).
+- `active.run_probes` traduit chaque incident en résultat : limitation de débit, erreurs répétées, durée dépassée ->
+  `probe_failed` puis `probes_halted` pour les sondes suivantes ; budget -> `budget_exhausted` ; preuve expirée ou
+  adresse refusée -> `not_run` / `probes_halted`. Aucun texte d'erreur de la cible n'est conservé.
+- Une sonde sans conclusion (`inconclusive`, `error`) rend le scan partiel : code `3`, rapport tout de même écrit.
+
 ## 7. Gestion des erreurs et journalisation
 
 - Les erreurs réseau sont des résultats sur le scan, pas des plantages : le rapport liste ce qui n'a pas pu être
@@ -385,7 +399,8 @@ Garanties :
   rapports refusée, fichier existant sans `--force`, `--fail-on` sans `--check-cve`) ;
   `3` erreur d'exécution ou résultat incomplet (reconnaissance impossible, exploration interrompue, corrélation CVE
   incomplète ou sans donnée NVD, cache illisible, base de remédiation invalide, écriture d'un rapport impossible) ;
-  `1` seuil `--fail-on` atteint, uniquement si le scan est complet ; `0` sinon. Un scan partiel (code `3`) l'emporte donc
+  `1` seuil `--fail-on` atteint ou, avec `--fail-on-exposure`, exposition confirmée par une sonde, uniquement si le scan
+  est complet ; `0` sinon. Un scan partiel (code `3`) l'emporte donc
   toujours sur le seuil, car un résultat incomplet ne prouve pas l'absence de vulnérabilité plus grave.
 - Rapports (`--format`, `--output`, `--force`) : sans `--format`, aucun fichier n'est écrit. Les fichiers portent des noms
   fixes (`patchwork-report.json`, `.md`, `.html`), indépendants de la cible. Chaque fichier est écrit dans un fichier

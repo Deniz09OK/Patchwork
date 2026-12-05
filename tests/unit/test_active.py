@@ -1,0 +1,183 @@
+"""Exécuteur de sondes : arrêt propre, correspondance des incidents, jamais « non exposée »."""
+
+from datetime import UTC, datetime, timedelta
+
+import httpx
+import pytest
+
+import patchwork.active as active
+from patchwork.active import ProbeRun, run_probes
+from patchwork.exposure.interpret import Outcome, Reason
+from patchwork.safety.catalog import ProbeId, ProbeResponse
+from patchwork.safety.errors import (
+    ExpiredProofError,
+    InvalidTargetError,
+    ProbesHaltedError,
+    RepeatedConnectionError,
+    RepeatedThrottleError,
+    RequestBudgetError,
+)
+from patchwork.safety.ownership import Origin, OwnershipMethod, _grant
+
+T0 = datetime(2026, 12, 5, 10, 0, 0, tzinfo=UTC)
+
+
+def proof(origin: str = "https://lab.example", address: str = "93.184.216.34"):
+    return _grant(
+        Origin.parse(origin),
+        OwnershipMethod.WELL_KNOWN,
+        verified_at=T0,
+        expires_at=T0 + timedelta(hours=24),
+        fingerprint="0123456789ab",
+        pinned_addresses=(address,),
+    )
+
+
+def response(probe: ProbeId, status: int = 404, body: bytes = b"") -> ProbeResponse:
+    return ProbeResponse(probe, status, {"content-type": "text/html"}, body, truncated=False)
+
+
+class FakeClient:
+    """Rejoue un script : une réponse ou une exception par sonde, dans l'ordre."""
+
+    script: list[object] = []
+    calls: list[ProbeId] = []
+
+    def __init__(self, *args, **kwargs) -> None:
+        pass
+
+    async def __aenter__(self) -> "FakeClient":
+        return self
+
+    async def __aexit__(self, *args) -> None:
+        return None
+
+    async def probe(self, probe: ProbeId) -> ProbeResponse:
+        type(self).calls.append(probe)
+        item = type(self).script.pop(0)
+        if isinstance(item, BaseException):
+            raise item
+        assert isinstance(item, ProbeResponse)
+        return item
+
+
+@pytest.fixture
+def fake(monkeypatch) -> type[FakeClient]:
+    FakeClient.script = []
+    FakeClient.calls = []
+    monkeypatch.setattr(active, "ActiveProbeClient", FakeClient)
+    return FakeClient
+
+
+async def run(script: list[object], fake_client: type[FakeClient]) -> ProbeRun:
+    fake_client.script = list(script)
+    return await run_probes(proof(), allow_private=False)
+
+
+@pytest.mark.asyncio
+async def test_a_complete_run_covers_the_catalogue_in_order(fake) -> None:
+    result = await run([response(probe) for probe in ProbeId], fake)
+
+    assert [item.probe_id for item in result.results] == list(ProbeId) == fake.calls
+    assert all(item.outcome is Outcome.NOT_EXPOSED for item in result.results)
+    assert not result.incomplete and result.problems == () and result.exposed == ()
+
+
+@pytest.mark.asyncio
+async def test_exposures_are_listed_and_do_not_make_the_run_incomplete(fake) -> None:
+    head = response(ProbeId.GIT_HEAD, 200, b"ref: refs/heads/main\n")
+
+    result = await run(
+        [head, response(ProbeId.SERVER_STATUS), response(ProbeId.DIRECTORY_LISTING)], fake
+    )
+
+    assert [item.probe_id for item in result.exposed] == [ProbeId.GIT_HEAD]
+    assert not result.incomplete
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("error", "message"),
+    [
+        (RepeatedThrottleError("x"), "limitation de débit"),
+        (RepeatedConnectionError("x"), "injoignable"),
+        (TimeoutError(), "durée maximale"),
+        (httpx.ReadError("secret-content"), "erreur réseau"),
+        (InvalidTargetError("secret-content"), "règles de sécurité"),
+    ],
+)
+async def test_an_incident_stops_the_following_probes(fake, error, message) -> None:
+    result = await run([response(ProbeId.GIT_HEAD), error], fake)
+
+    reasons = [item.reason for item in result.results]
+    assert reasons == [Reason.NOT_FOUND, Reason.PROBE_FAILED, Reason.PROBES_HALTED]
+    assert fake.calls == [ProbeId.GIT_HEAD, ProbeId.SERVER_STATUS]  # la troisième n'est pas envoyée
+    assert result.incomplete and len(result.problems) == 1 and message in result.problems[0]
+    assert "secret-content" not in "".join(result.problems)  # jamais le détail de l'erreur
+    assert all(item.outcome is not Outcome.NOT_EXPOSED for item in result.results[1:])
+
+
+@pytest.mark.asyncio
+async def test_an_exhausted_budget_is_reported_as_such(fake) -> None:
+    result = await run([response(ProbeId.GIT_HEAD), RequestBudgetError("x")], fake)
+
+    assert [item.reason for item in result.results][1:] == [
+        Reason.BUDGET_EXHAUSTED,
+        Reason.PROBES_HALTED,
+    ]
+    assert result.problems == ("budget de requêtes épuisé",)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("error", [ExpiredProofError("x"), ProbesHaltedError("x")])
+async def test_an_expired_proof_or_a_halted_client_stops_cleanly(fake, error) -> None:
+    result = await run([response(ProbeId.GIT_HEAD), error], fake)
+
+    assert [item.reason for item in result.results][1:] == [Reason.PROBES_HALTED] * 2
+    assert result.incomplete and len(fake.calls) == 2
+
+
+@pytest.mark.asyncio
+async def test_an_inconclusive_probe_makes_the_run_incomplete(fake) -> None:
+    result = await run(
+        [
+            response(ProbeId.GIT_HEAD, 302),
+            response(ProbeId.SERVER_STATUS),
+            response(ProbeId.DIRECTORY_LISTING),
+        ],
+        fake,
+    )
+
+    assert result.results[0].outcome is Outcome.INCONCLUSIVE
+    assert result.incomplete and result.problems == ()
+
+
+@pytest.mark.asyncio
+async def test_an_expired_proof_at_the_start_sends_nothing() -> None:
+    late = lambda: T0 + timedelta(days=2)  # noqa: E731
+
+    result = await run_probes(proof(), allow_private=False, clock=late)
+
+    assert [item.reason for item in result.results] == [Reason.NOT_RUN] * 3
+    assert result.problems == ("preuve de propriété expirée",) and result.incomplete
+
+
+@pytest.mark.asyncio
+async def test_a_private_address_without_allow_private_sends_nothing() -> None:
+    result = await run_probes(
+        proof("http://lab.example", "10.0.0.5"), allow_private=False, clock=lambda: T0
+    )
+
+    assert [item.reason for item in result.results] == [Reason.NOT_RUN] * 3
+    assert result.problems == ("requête refusée par les règles de sécurité",)
+
+
+@pytest.mark.asyncio
+async def test_a_forged_proof_is_refused_without_any_probe() -> None:
+    from types import SimpleNamespace
+
+    fake_proof = SimpleNamespace(origin="x", pinned_addresses=("1.1.1.1",))
+
+    result = await run_probes(fake_proof, allow_private=False)  # type: ignore[arg-type]
+
+    assert all(item.reason is Reason.NOT_RUN for item in result.results)

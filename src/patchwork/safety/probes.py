@@ -41,11 +41,16 @@ PROBE_BODY_LIMIT_BYTES = 4096
 __all__ = [
     "MAX_PROBE_REQUESTS",
     "PROBE_BODY_LIMIT_BYTES",
+    "PROBE_FAILURES",
     "PROBE_PATHS",
     "ActiveProbeClient",
     "ProbeId",
     "ProbeResponse",
 ]
+
+
+#: Erreurs qu'une sonde peut lever : le client est alors arrêté ; l'appelant ne lit aucun détail.
+PROBE_FAILURES = (TargetSafetyError, httpx.HTTPError, TimeoutError)
 
 
 class ActiveProbeClient:
@@ -118,7 +123,7 @@ class ActiveProbeClient:
         url = f"{self._proof.origin}{PROBE_PATHS[probe_id]}"
         try:
             response = await self._client.get(url, follow_redirects=False, truncate=True)
-        except (TargetSafetyError, httpx.HTTPError, TimeoutError):
+        except PROBE_FAILURES:
             self._halted = True
             raise
         return ProbeResponse(

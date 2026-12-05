@@ -83,6 +83,12 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1` ; la CI utilise de
   attributs autorisés, CSP, liens) et le Markdown (analyse CommonMark : ni HTML, ni image, ni lien non validé, titres
   attendus) avec un scénario hostile. Les régénérer volontairement : `PATCHWORK_UPDATE_GOLDEN=1 uv run pytest tests/unit/test_report.py`, puis relire
   le diff. Le schéma v2 se régénère avec `uv run python -m patchwork.report.export > src/patchwork/report/schemas/report-v2.schema.json` (le v1 ne se régénère jamais).
+- Scan actif : `tests/integration/test_scan_active_local.py` (laboratoire local réel : défaut passif sans sonde, actif
+  sans autorisation ni preuve, jeton faux, défi expiré, preuves well-known et meta, loopback exempté, privé non loopback
+  refusé, trois expositions, redirection vers une seconde cible jamais contactée, 429/503, erreur 500, priorité des
+  codes 0/1/2/3, absence de jeton et de contenu dans les artefacts ; aucun DNS : `getaddrinfo` échoue pour tout nom
+  d'hôte), `test_cli_active.py` et `test_active.py` (refus de preuve, arrêt propre, budget, expiration) et
+  `test_cli_wheel.py` (mode actif depuis la wheel installée).
 - Versions et release : `tests/unit/test_release.py` (calcul major, minor et patch, versions invalides, doublons,
   édition de `pyproject.toml` et du journal), `test_release_workflow.py` (analyse statique du workflow) et
   `test_version_consistency.py` (une seule source de version) ; la wheel installée affiche la bonne version. Le

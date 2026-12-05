@@ -106,6 +106,12 @@ possibles, choisies par identifiant (jamais par URL ou chemin) :
   scan ; après 429/503 répétés (trois réponses), erreurs de connexion répétées, budget ou durée épuisés, toute sonde
   suivante est refusée.
 
+**Utilisation par `scan --mode active-safe`.** La preuve de propriété est vérifiée à chaque scan actif, avant la
+reconnaissance et toute sonde ; sans elle, la commande sort en code 2 sans autre requête que celles de la vérification
+(deux au plus, aucune pour le loopback). La reconnaissance et les sondes ne se connectent qu'aux adresses épinglées par la
+preuve. Le scan passif (défaut) ne crée jamais le client de sondes. Les sondes s'arrêtent à la première limitation de débit,
+série d'erreurs, expiration de la preuve ou durée dépassée.
+
 **Interprétation des sondes (`exposure/interpret`).** Elle est locale : aucune requête, aucun élargissement du
 catalogue. Une exposition n'est `exposed` (confiance `confirmed`) que si une signature **structurelle** est
 directement observée ; un code 200, un mot dans le texte visible ou une page de documentation ne suffisent jamais.

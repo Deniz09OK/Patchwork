@@ -18,6 +18,8 @@ version.
 - Rapport JSON `schema_version: 2` (schéma v1 conservé) avec blocs de propriété, de sondes et de qualité des données.
 - Mode actif en préparation : défi de propriété, vérification, client de sondes à catalogue fermé et interprétation
   locale des réponses (non encore branchés sur la commande `scan`).
+- `scan --mode active-safe` : preuve de propriété, reconnaissance passive, trois sondes en lecture seule,
+  rapports v2 et option `--fail-on-exposure`.
 - Version lue dynamiquement depuis les métadonnées du paquet, et processus de release par PR.
 
 ## [0.1.0] - 2026-12-05
