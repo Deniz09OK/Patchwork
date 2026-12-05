@@ -14,6 +14,7 @@ dependencies = [
     "httpx>=0.28,<1",
     "packaging>=25,<27",
     "pydantic>=2.12,<3",
+    "pyyaml>=6.0,<7",
     "typer>=0.20,<1",
 ]
 
@@ -33,10 +34,15 @@ dev = [
     "pytest-cov>=7,<8",
     "ruff>=0.17,<1",
     "trustme>=1.2,<2",
+    "types-pyyaml>=6.0,<7",
 ]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/patchwork"]
+
+# La base de remédiation (données YAML) est embarquée dans le paquet installé.
+[tool.hatch.build.targets.wheel.force-include]
+"knowledge" = "patchwork/knowledge"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

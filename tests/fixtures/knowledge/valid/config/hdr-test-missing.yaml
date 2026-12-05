@@ -1,0 +1,18 @@
+# Données SYNTHÉTIQUES de test : ne pas copier dans la vraie base.
+kind: config
+id: HDR-TEST-MISSING
+title: L'en-tête de test est absent
+severity: medium
+cwe: [CWE-693]
+owasp: A05:2021
+summary: >
+  Entrée fictive utilisée uniquement pour tester le schéma et le chargeur de la base.
+steps:
+  - Ajouter l'en-tête de test dans la configuration du serveur fictif.
+snippets:
+  - platform: nginx
+    code: |
+      add_header X-Test "1" always;
+references:
+  - https://example.com/docs/test-header
+last_reviewed: 2026-12-01

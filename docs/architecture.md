@@ -164,6 +164,7 @@ dépôt, et pourra être traduit plus tard.
 
 ```yaml
 # knowledge/config/hdr-csp-missing.yaml
+kind: config
 id: HDR-CSP-MISSING
 title: L'en-tête Content-Security-Policy est absent
 severity: medium
@@ -186,6 +187,17 @@ references:
   - https://developer.mozilla.org/docs/Web/HTTP/CSP
 last_reviewed: 2026-12-01
 ```
+
+Chaque fichier déclare son type avec `kind` (`cve`, `component` ou `config`) et se trouve dans le dossier
+correspondant (`knowledge/cves/`, `knowledge/components/`, `knowledge/config/`), sous le nom `<identifiant en
+minuscules>.yaml`. Une règle de composant ajoute `component`, `affected` (bornes `version_start_*` / `version_end_*`),
+`fixed_in` et `backport_risk` (choix explicite : le numéro de version annoncé par un logiciel packagé par une
+distribution ne prouve pas l'état des correctifs). Le chargeur est volontairement strict : `yaml.safe_load` renforcé
+(clés dupliquées, ancres et alias refusés, 64 Kio par fichier, UTF-8), champs inconnus refusés, références `https://`
+uniquement, caractères de contrôle interdits, noms de composants limités à ceux qui disposent d'une table CPE. La
+commande `python -m patchwork.remediation.validate [dossier]` valide toute la base (code de sortie 1 si une entrée est
+invalide) ; elle est exécutée par la CI sous Linux et Windows. Une entrée non relue depuis plus de 365 jours produit un
+avertissement non bloquant. Le dossier `knowledge/` est embarqué dans le paquet installé (`patchwork/knowledge`).
 
 Ordre de recherche pour un résultat : identifiant exact (`CVE-...`, `HDR-...`) -> règle de composant (nom + plage de
 versions -> « passer à X ») -> conseil générique au niveau CWE -> « pas encore de remédiation validée » (explicite,
