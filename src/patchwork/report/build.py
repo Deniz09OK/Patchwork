@@ -82,6 +82,7 @@ def build_report(
     engine: RemediationEngine,
     clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     tool_version: str = __version__,
+    correlation_requested: bool = False,
 ) -> Report:
     """Construit le rapport (``assessment`` vaut None si la corrélation CVE n'est pas demandée)."""
     ordered_components = sorted(components, key=_component_key)
@@ -91,9 +92,10 @@ def build_report(
         tool=ToolInfo(name="patchwork", version=tool_version),
         scan=_scan_info(target, limits, allow_private, crawl),
         components=[
-            _component_info(component, assessment, engine) for component in ordered_components
+            _component_info(component, assessment, engine, correlation_requested)
+            for component in ordered_components
         ],
-        cve_correlation=_correlation_info(assessment),
+        cve_correlation=_correlation_info(assessment, correlation_requested),
         findings=_findings(assessment, engine),
     )
 
@@ -133,7 +135,10 @@ def _evidence_info(evidence: Evidence) -> EvidenceInfo:
 
 
 def _component_info(
-    component: Component, assessment: CVEAssessment | None, engine: RemediationEngine
+    component: Component,
+    assessment: CVEAssessment | None,
+    engine: RemediationEngine,
+    correlation_requested: bool,
 ) -> ComponentInfo:
     # Après nettoyage des URL, deux preuves peuvent devenir identiques : on les fusionne.
     evidence = sorted(
@@ -145,16 +150,19 @@ def _component_info(
         version=component.version,
         confidence=component.confidence,
         evidence=evidence,
-        cve_check=_cve_check(component, assessment),
+        cve_check=_cve_check(component, assessment, correlation_requested),
         remediation=_remediation_info(
             engine.remediate_component(component), component.confidence, for_finding=False
         ),
     )
 
 
-def _cve_check(component: Component, assessment: CVEAssessment | None) -> CveCheck:
+def _cve_check(
+    component: Component, assessment: CVEAssessment | None, correlation_requested: bool
+) -> CveCheck:
     if assessment is None:
-        return "not_requested"
+        # Demandée mais non lancée (aucun composant) : rien n'est évaluable.
+        return "not_applicable" if correlation_requested else "not_requested"
     if component in assessment.unassessed:
         return "unassessed"
     if component in assessment.assessed:
@@ -166,12 +174,14 @@ def _ref(component: Component) -> ComponentRef:
     return ComponentRef(name=component.name, version=component.version)
 
 
-def _correlation_info(assessment: CVEAssessment | None) -> CveCorrelation:
+def _correlation_info(
+    assessment: CVEAssessment | None, correlation_requested: bool
+) -> CveCorrelation:
     if assessment is None:
         not_queried = SourceStatus(status="not_queried", stale_since=None)
         return CveCorrelation(
-            requested=False,
-            complete=None,
+            requested=correlation_requested,
+            complete=True if correlation_requested else None,
             unassessed_components=[],
             sources=DataSources(nvd=not_queried, kev=not_queried, epss=not_queried),
         )

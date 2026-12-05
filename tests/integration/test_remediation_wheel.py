@@ -2,7 +2,6 @@
 
 import json
 import os
-import shutil
 import subprocess
 import textwrap
 from pathlib import Path
@@ -64,19 +63,11 @@ SCRIPT = textwrap.dedent(
 
 
 @pytest.mark.integration
-@pytest.mark.skipif(shutil.which("uv") is None, reason="uv est nécessaire pour construire la wheel")
-def test_engine_uses_the_knowledge_base_shipped_in_the_installed_wheel(tmp_path: Path) -> None:
-    dist = tmp_path / "dist"
+def test_engine_uses_the_knowledge_base_shipped_in_the_installed_wheel(
+    wheel: Path, tmp_path: Path
+) -> None:
     neutral = tmp_path / "neutral"
     neutral.mkdir()
-    subprocess.run(  # noqa: S603
-        ["uv", "build", "--wheel", "--out-dir", str(dist)],  # noqa: S607
-        cwd=REPOSITORY,
-        check=True,
-        capture_output=True,
-        timeout=300,
-    )
-    wheel = next(dist.glob("*.whl"))
 
     result = subprocess.run(  # noqa: S603
         ["uv", "run", "--no-project", "--with", str(wheel), "python", "-I", "-c", SCRIPT],  # noqa: S607
