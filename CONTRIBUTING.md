@@ -30,6 +30,9 @@ Deux branches sont permanentes :
 5. Pour publier sur `main`, ouvrir une PR de `develop` vers `main` et la fusionner avec un **merge commit** afin de
    conserver un historique commun entre les deux branches permanentes.
 6. Supprimer la branche de travail après sa fusion.
+7. Ajouter une ligne au `CHANGELOG.md` sous « Non publié » pour tout changement visible par un utilisateur. Les
+   versions ne se modifient jamais à la main : elles passent par le workflow de release
+   ([`docs/versioning.md`](docs/versioning.md)).
 
 ### Noms de branches
 

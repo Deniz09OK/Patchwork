@@ -1,0 +1,25 @@
+# Journal des modifications
+
+Toutes les modifications notables de Patchwork sont consignées ici, dans l'esprit de
+[Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Le projet suit le
+[versionnage sémantique](https://semver.org/lang/fr/) (voir [`docs/versioning.md`](docs/versioning.md)) : tant que la
+version majeure est 0, l'API et les formats peuvent encore évoluer.
+
+Les entrées sont ajoutées sous « Non publié » au fil des PR ; le workflow de release les déplace sous la nouvelle
+version.
+
+## [Non publié]
+
+### Ajouté
+
+- Passerelle réseau sécurisée, collecte passive, fingerprinting, exploration bornée et corrélation CVE (NVD, CISA
+  KEV, EPSS).
+- Base de remédiation validée (CVE, composants, expositions de configuration) et rapports JSON, Markdown et HTML.
+- Rapport JSON `schema_version: 2` (schéma v1 conservé) avec blocs de propriété, de sondes et de qualité des données.
+- Mode actif en préparation : défi de propriété, vérification, client de sondes à catalogue fermé et interprétation
+  locale des réponses (non encore branchés sur la commande `scan`).
+- Version lue dynamiquement depuis les métadonnées du paquet, et processus de release par PR.
+
+## [0.1.0] - 2026-12-05
+
+Point de départ du suivi des versions : première version du dépôt, jamais publiée.

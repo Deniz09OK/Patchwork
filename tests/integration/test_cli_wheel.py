@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import threading
+import tomllib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -13,6 +14,9 @@ from jsonschema import Draft202012Validator
 from patchwork.report.export import schema_path
 
 REPOSITORY = Path(__file__).parent.parent.parent
+VERSION = tomllib.loads((REPOSITORY / "pyproject.toml").read_text(encoding="utf-8"))["project"][
+    "version"
+]
 NAMES = ("patchwork-report.json", "patchwork-report.md", "patchwork-report.html")
 PAGE = b'<html><head><script src="/js/jquery-3.4.1.min.js"></script></head></html>'
 
@@ -65,6 +69,7 @@ def test_installed_cli_writes_the_three_formats_outside_the_repository(
         "--format", "json", "--format", "markdown", "--format", "html", "--output", str(out),
     ]  # fmt: skip
     try:
+        version = run_installed(wheel, neutral, "--version")
         first = run_installed(wheel, neutral, *arguments)
         again = run_installed(wheel, neutral, *arguments)
         forced = run_installed(wheel, neutral, *arguments, "--force")
@@ -74,6 +79,10 @@ def test_installed_cli_writes_the_three_formats_outside_the_repository(
         thread.join(timeout=5)
 
     assert first.returncode == 0, first.stderr
+    assert (
+        version.stdout.strip() == f"patchwork {VERSION}"
+    )  # lue depuis les métadonnées de la wheel
+    assert wheel.name.startswith(f"patchwork-{VERSION}-")
     assert sorted(path.name for path in out.iterdir()) == sorted(NAMES)
     assert REPOSITORY.resolve() not in out.resolve().parents
     assert "nginx — 1.18.0" in first.stdout and "jquery — 3.4.1" in first.stdout
@@ -82,6 +91,7 @@ def test_installed_cli_writes_the_three_formats_outside_the_repository(
     data = json.loads((out / NAMES[0]).read_text(encoding="utf-8"))
     Draft202012Validator(json.loads(schema_path().read_bytes())).validate(data)
     assert data["schema_version"] == 2
+    assert data["tool"] == {"name": "patchwork", "version": VERSION}
     assert {component["name"] for component in data["components"]} == {"nginx", "jquery"}
     assert data["cve_correlation"]["requested"] is False
     markdown = (out / NAMES[1]).read_text(encoding="utf-8")

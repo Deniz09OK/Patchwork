@@ -14,6 +14,9 @@ La plupart des scanners s'arrêtent à « voici une liste de CVE ». L'objectif 
 > d'observations HTTP/TLS/cookies, le fingerprinting initial, le crawler borné et la corrélation NVD/KEV/EPSS sont
 > disponibles. La conception est dans [`docs/`](docs/).
 
+Les versions suivent le versionnage sémantique ; voir [`CHANGELOG.md`](CHANGELOG.md) et
+[`docs/versioning.md`](docs/versioning.md).
+
 ## Ce que l'outil fait (cible du MVP)
 
 - Reconnaissance passive : en-têtes HTTP, configuration TLS, cookies, détection des technologies et de leurs versions.

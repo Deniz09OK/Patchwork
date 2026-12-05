@@ -1,0 +1,147 @@
+name: Release PR
+
+# Prépare une version : calcule la suivante, met à jour pyproject.toml, uv.lock et CHANGELOG.md sur une
+# branche release/vX.Y.Z et ouvre une PR vers develop. Aucun commit direct sur develop ou main, aucun tag,
+# aucune release GitHub, aucun secret : seul le jeton éphémère du dépôt est utilisé.
+# Procédure complète : docs/versioning.md.
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "Niveau de version : major (incompatibilité), minor (fonctionnalité), patch (correctif)"
+        type: choice
+        options: [patch, minor, major]
+        required: true
+      dry_run:
+        description: "Simulation : calcule et vérifie sans créer de branche ni de PR"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-pr
+  cancel-in-progress: false
+
+env:
+  EXPECTED_REPOSITORY: Deniz09OK/Patchwork
+
+jobs:
+  plan:
+    name: Plan (calcul et garde-fous)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.next.outputs.version }}
+    steps:
+      - name: Refuse toute exécution hors de develop
+        env:
+          REF: ${{ github.ref }}
+          EVENT: ${{ github.event_name }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          if [ "$EVENT" != "workflow_dispatch" ]; then echo "::error::Déclenchement manuel uniquement."; exit 1; fi
+          if [ "$REPOSITORY" != "$EXPECTED_REPOSITORY" ]; then echo "::error::Dépôt inattendu : $REPOSITORY."; exit 1; fi
+          if [ "$REF" != "refs/heads/develop" ]; then echo "::error::Ce workflow ne s'exécute que depuis develop (reçu : $REF)."; exit 1; fi
+
+      - name: Check out develop
+        uses: actions/checkout@v7
+        with:
+          ref: develop
+
+      - name: Install uv and Python
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+
+      - name: Calcule la version suivante
+        id: next
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          version="$(uv run --no-project python tools/release.py next --bump "$BUMP")"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Version suivante : $version"
+
+      - name: Vérifie que la version n'existe pas déjà
+        env:
+          VERSION: ${{ steps.next.outputs.version }}
+        run: |
+          git ls-remote --heads --tags origin \
+            | uv run --no-project python tools/release.py check-new --version "$VERSION"
+
+      - name: Résumé
+        env:
+          VERSION: ${{ steps.next.outputs.version }}
+          BUMP: ${{ inputs.bump }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          {
+            echo "## Release $VERSION ($BUMP)"
+            if [ "$DRY_RUN" = "true" ]; then
+              echo "Simulation : aucune branche ni PR créée."
+            else
+              echo "La PR release/v$VERSION vers develop sera ouverte par le job suivant."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  open-release-pr:
+    name: Ouvre la PR de release
+    needs: plan
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Refuse toute exécution hors de develop
+        env:
+          REF: ${{ github.ref }}
+          EVENT: ${{ github.event_name }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          if [ "$EVENT" != "workflow_dispatch" ]; then echo "::error::Déclenchement manuel uniquement."; exit 1; fi
+          if [ "$REPOSITORY" != "$EXPECTED_REPOSITORY" ]; then echo "::error::Dépôt inattendu : $REPOSITORY."; exit 1; fi
+          if [ "$REF" != "refs/heads/develop" ]; then echo "::error::Ce workflow ne s'exécute que depuis develop (reçu : $REF)."; exit 1; fi
+
+      - name: Check out develop
+        uses: actions/checkout@v7
+        with:
+          ref: develop
+
+      - name: Install uv and Python
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+
+      - name: Crée la branche de release et applique la version
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          set -eu
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git ls-remote --heads --tags origin | uv run --no-project python tools/release.py check-new --version "$VERSION"
+          git switch -c "release/v$VERSION"
+          uv run --no-project python tools/release.py apply --version "$VERSION"
+          uv lock
+          uv run --no-project python tools/release.py check-lock --version "$VERSION"
+          changed="$(git status --porcelain | awk '{print $2}' | sort | tr '\n' ' ')"
+          if [ "$changed" != "CHANGELOG.md pyproject.toml uv.lock " ]; then
+            echo "::error::Fichiers modifiés inattendus : $changed"; exit 1
+          fi
+          git add CHANGELOG.md pyproject.toml uv.lock
+          git commit -m "chore(release): prépare la version $VERSION"
+          git push origin "release/v$VERSION"
+
+      - name: Ouvre la PR vers develop
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          gh pr create --base develop --head "release/v$VERSION" \
+            --title "chore(release): prépare la version $VERSION" \
+            --body "Prépare la version $VERSION : pyproject.toml, uv.lock et CHANGELOG.md. À fusionner en squash dans develop après relecture ; la version rejoindra main lors de la prochaine promotion develop vers main. Aucun tag ni release publique n'est créé. Les vérifications automatiques ne se lancent pas sur une PR ouverte par ce workflow : fermer puis rouvrir la PR pour les déclencher (voir docs/versioning.md)."
