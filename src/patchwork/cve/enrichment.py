@@ -23,6 +23,7 @@ class KEVClient(PublicDataClient):
 class EPSSClient(PublicDataClient):
     origin = "https://api.first.org"
     source = "epss"
+    min_interval_seconds = 1.0
 
     async def scores(self, cve_ids: frozenset[str]) -> dict[str, float]:
         scores: dict[str, float] = {}

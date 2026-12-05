@@ -6,6 +6,10 @@ from patchwork.cve.cache import SQLiteCache
 from patchwork.cve.http import PublicDataClient
 from patchwork.models import CVE, CPEMatch
 
+# Limites publiées par NVD : 5 requêtes / 30 s sans clé API, 50 requêtes / 30 s avec clé.
+INTERVAL_WITHOUT_API_KEY_SECONDS = 6.0
+INTERVAL_WITH_API_KEY_SECONDS = 0.6
+
 
 class NVDClient(PublicDataClient):
     origin = "https://services.nvd.nist.gov"
@@ -17,9 +21,14 @@ class NVDClient(PublicDataClient):
         *,
         api_key: str | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
+        **options: Any,
     ) -> None:
         headers = {"apiKey": api_key} if api_key else None
-        super().__init__(cache, transport=transport, headers=headers)
+        options.setdefault(
+            "min_interval_seconds",
+            INTERVAL_WITH_API_KEY_SECONDS if api_key else INTERVAL_WITHOUT_API_KEY_SECONDS,
+        )
+        super().__init__(cache, transport=transport, headers=headers, **options)
 
     async def vulnerabilities(self, cpe_name: str) -> tuple[CVE, ...]:
         payload = await self._get_object(

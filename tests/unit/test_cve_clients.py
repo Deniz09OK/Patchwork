@@ -7,7 +7,7 @@ import pytest
 from patchwork.cve.cache import SQLiteCache
 from patchwork.cve.enrichment import EPSSClient, KEVClient
 from patchwork.cve.nvd import NVDClient
-from tests.fakes import RecordingTransport
+from tests.fakes import RecordingTransport, no_sleep
 
 FIXTURES = Path(__file__).parent.parent / "fixtures"
 
@@ -22,9 +22,9 @@ async def test_public_clients_parse_and_cache_responses(tmp_path) -> None:
     nvd_transport = RecordingTransport(lambda request: fixture_response("nvd/nginx.json"))
     kev_transport = RecordingTransport(lambda request: fixture_response("kev.json"))
     epss_transport = RecordingTransport(lambda request: fixture_response("epss.json"))
-    nvd = NVDClient(cache, transport=nvd_transport)
-    kev = KEVClient(cache, transport=kev_transport)
-    epss = EPSSClient(cache, transport=epss_transport)
+    nvd = NVDClient(cache, transport=nvd_transport, sleeper=no_sleep)
+    kev = KEVClient(cache, transport=kev_transport, sleeper=no_sleep)
+    epss = EPSSClient(cache, transport=epss_transport, sleeper=no_sleep)
 
     vulnerabilities = await nvd.vulnerabilities("cpe:2.3:a:f5:nginx:*")
     cached = await nvd.vulnerabilities("cpe:2.3:a:f5:nginx:*")
@@ -50,7 +50,9 @@ async def test_public_clients_parse_and_cache_responses(tmp_path) -> None:
 @pytest.mark.asyncio
 async def test_epss_empty_input_does_not_make_a_request(tmp_path) -> None:
     transport = RecordingTransport(lambda request: fixture_response("epss.json"))
-    client = EPSSClient(SQLiteCache(tmp_path / "cache.sqlite3"), transport=transport)
+    client = EPSSClient(
+        SQLiteCache(tmp_path / "cache.sqlite3"), transport=transport, sleeper=no_sleep
+    )
 
     assert await client.scores(frozenset()) == {}
     assert transport.requests == []
@@ -64,6 +66,7 @@ async def test_nvd_api_key_is_sent_but_not_part_of_the_cache_key(tmp_path) -> No
         SQLiteCache(tmp_path / "cache.sqlite3"),
         api_key="test-secret",
         transport=transport,
+        sleeper=no_sleep,
     )
 
     await client.vulnerabilities("cpe:2.3:a:f5:nginx:*")
@@ -76,7 +79,9 @@ async def test_nvd_api_key_is_sent_but_not_part_of_the_cache_key(tmp_path) -> No
 @pytest.mark.asyncio
 async def test_non_200_public_response_is_an_error(tmp_path) -> None:
     transport = RecordingTransport(lambda request: httpx.Response(503))
-    client = KEVClient(SQLiteCache(tmp_path / "cache.sqlite3"), transport=transport)
+    client = KEVClient(
+        SQLiteCache(tmp_path / "cache.sqlite3"), transport=transport, sleeper=no_sleep
+    )
 
     with pytest.raises(httpx.HTTPError, match="503"):
         await client.known_exploited()
@@ -97,7 +102,9 @@ async def test_epss_batches_more_than_one_hundred_cves(tmp_path) -> None:
         )
 
     transport = RecordingTransport(handler)
-    client = EPSSClient(SQLiteCache(tmp_path / "cache.sqlite3"), transport=transport)
+    client = EPSSClient(
+        SQLiteCache(tmp_path / "cache.sqlite3"), transport=transport, sleeper=no_sleep
+    )
     cve_ids = frozenset(f"CVE-2026-{number:04d}" for number in range(101))
 
     scores = await client.scores(cve_ids)
