@@ -1,6 +1,16 @@
+from enum import Enum
+
 from packaging.version import InvalidVersion, Version
 
-from patchwork.models import CVE, Component, Confidence, CPEMatch, CVEFinding, Severity
+from patchwork.models import (
+    CVE,
+    Component,
+    Confidence,
+    ConfigurationNode,
+    CPEMatch,
+    CVEFinding,
+    Severity,
+)
 
 _CPE_NAMES = {
     "nginx": ("f5", "nginx"),
@@ -22,7 +32,19 @@ def component_cpe(component: Component, *, version: str | None = None) -> str | 
     return f"cpe:2.3:a:{vendor}:{product}:{version or '*'}:*:*:*:*:*:*:*"
 
 
+class _Verdict(Enum):
+    MATCH = "match"
+    NO_MATCH = "no_match"
+    UNKNOWN = "unknown"
+
+
 def vulnerability_matches(component: Component, cve: CVE) -> bool:
+    """Indique si la version détectée est affectée, de façon volontairement conservatrice.
+
+    Seule une configuration entièrement évaluable à partir du composant observé peut
+    conclure. Tout ce qui dépend d'un autre produit, d'une plateforme, d'une négation ou
+    d'un champ CPE non géré reste « inconnu » et ne produit jamais de correspondance.
+    """
     if component.version is None:
         return False
     expected_cpe = component_cpe(component)
@@ -30,11 +52,27 @@ def vulnerability_matches(component: Component, cve: CVE) -> bool:
         return False
     expected_parts = expected_cpe.split(":")
     return any(
-        _match_applies(match.criteria, expected_parts)
-        and _version_applies(component.version, match)
-        for match in cve.matches
-        if match.vulnerable
+        _evaluate(node, component.version, expected_parts) is _Verdict.MATCH
+        for node in cve.configurations
     )
+
+
+def _evaluate(node: ConfigurationNode, version: str, expected_parts: list[str]) -> _Verdict:
+    if node.negate:
+        return _Verdict.UNKNOWN
+    verdicts = [_match_verdict(match, version, expected_parts) for match in node.matches]
+    verdicts.extend(_evaluate(child, version, expected_parts) for child in node.children)
+    if not verdicts:
+        return _Verdict.UNKNOWN
+    if node.operator == "OR":
+        if _Verdict.MATCH in verdicts:
+            return _Verdict.MATCH
+        return _Verdict.UNKNOWN if _Verdict.UNKNOWN in verdicts else _Verdict.NO_MATCH
+    if node.operator == "AND":
+        if _Verdict.NO_MATCH in verdicts:
+            return _Verdict.NO_MATCH
+        return _Verdict.UNKNOWN if _Verdict.UNKNOWN in verdicts else _Verdict.MATCH
+    return _Verdict.UNKNOWN
 
 
 def correlate(
@@ -68,22 +106,32 @@ def correlate(
     return tuple(sorted(findings, key=lambda finding: (-finding.priority, finding.cve_id)))
 
 
-def _match_applies(criteria: str, expected_parts: list[str]) -> bool:
-    parts = criteria.split(":")
-    if len(parts) != 13:
-        return False
-    return parts[2:5] == expected_parts[2:5]
-
-
-def _version_applies(version: str, match: CPEMatch) -> bool:
+def _match_verdict(match: CPEMatch, version: str, expected_parts: list[str]) -> _Verdict:
     parts = match.criteria.split(":")
-    exact_version = parts[5]
-    if exact_version not in {"*", "-"} and exact_version != version:
+    if len(parts) != 13 or parts[:2] != ["cpe", "2.3"]:
+        return _Verdict.UNKNOWN
+    # Autre produit ou plateforme (« running on ») : on ne sait pas l'évaluer.
+    if not match.vulnerable or parts[2:5] != expected_parts[2:5]:
+        return _Verdict.UNKNOWN
+    # Édition, langue, plateforme logicielle ou matérielle : champ non géré.
+    if any(part not in {"*", "-"} for part in parts[7:]):
+        return _Verdict.UNKNOWN
+    return _Verdict.MATCH if _version_applies(version, match, parts) else _Verdict.NO_MATCH
+
+
+def _version_applies(version: str, match: CPEMatch, parts: list[str]) -> bool:
+    exact_version, update = parts[5], parts[6]
+    if exact_version == "-":
+        # « - » signifie « sans objet » : ce n'est pas « toutes les versions ».
+        return False
+    if exact_version != "*":
+        return _exact_version_applies(version, exact_version, update)
+    if update != "*":
         return False
     try:
         candidate = Version(version)
     except InvalidVersion:
-        return exact_version == version
+        return False
     try:
         if match.version_start_including and candidate < Version(match.version_start_including):
             return False
@@ -96,6 +144,21 @@ def _version_applies(version: str, match: CPEMatch) -> bool:
     except InvalidVersion:
         return False
     return True
+
+
+def _exact_version_applies(version: str, exact_version: str, update: str) -> bool:
+    # Une version détectée « 8.1.0 » est stable : elle ne correspond ni à « 8.1.0:rc1 » ni
+    # à une autre mise à jour (beta, sp1...). Seule « 8.1.0:- » ou « 8.1.0:* » la couvre.
+    if update in {"*", "-"}:
+        return _same_version(version, exact_version)
+    return _same_version(version, f"{exact_version}{update}")
+
+
+def _same_version(left: str, right: str) -> bool:
+    try:
+        return Version(left) == Version(right)
+    except InvalidVersion:
+        return left == right
 
 
 def _severity(cvss: float | None) -> Severity:

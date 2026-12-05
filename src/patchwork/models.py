@@ -28,11 +28,21 @@ class CPEMatch:
 
 
 @dataclass(frozen=True, slots=True)
+class ConfigurationNode:
+    """Nœud de configuration NVD : combine ses correspondances et sous-nœuds avec AND ou OR."""
+
+    operator: str
+    negate: bool
+    matches: tuple[CPEMatch, ...] = ()
+    children: tuple["ConfigurationNode", ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
 class CVE:
     id: str
     description: str
     cvss: float | None
-    matches: tuple[CPEMatch, ...]
+    configurations: tuple[ConfigurationNode, ...]
 
 
 @dataclass(frozen=True, slots=True)

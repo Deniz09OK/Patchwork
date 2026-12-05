@@ -2,11 +2,13 @@ import pytest
 from packaging.version import Version
 
 from patchwork.cve.correlate import component_cpe, correlate, vulnerability_matches
+from patchwork.cve.nvd import _parse_cve
 from patchwork.cve.service import CVEService
 from patchwork.models import (
     CVE,
     Component,
     Confidence,
+    ConfigurationNode,
     CPEMatch,
     Severity,
 )
@@ -24,7 +26,13 @@ def cve(cve_id: str = "CVE-2026-0001", **match_values) -> CVE:
         id=cve_id,
         description="Fixture synthétique",
         cvss=match_values.pop("cvss", 9.8),
-        matches=(CPEMatch(criteria=criteria, vulnerable=True, **match_values),),
+        configurations=(
+            ConfigurationNode(
+                "OR",
+                False,
+                (CPEMatch(criteria=criteria, vulnerable=True, **match_values),),
+            ),
+        ),
     )
 
 
@@ -63,7 +71,9 @@ def test_unknown_version_product_and_non_vulnerable_matches_are_rejected() -> No
         id="CVE-2026-0001",
         description="",
         cvss=None,
-        matches=(CPEMatch(criteria=NGINX_WILDCARD, vulnerable=False),),
+        configurations=(
+            ConfigurationNode("OR", False, (CPEMatch(criteria=NGINX_WILDCARD, vulnerable=False),)),
+        ),
     )
     assert not vulnerability_matches(component(), non_vulnerable)
     assert not vulnerability_matches(component(), cve(criteria="invalid"))
@@ -137,3 +147,210 @@ async def test_service_skips_unknown_versions_and_enriches_known_components() ->
 
 def test_packaging_handles_prerelease_ordering() -> None:
     assert Version("1.18.0rc1") < Version("1.18.0")
+
+
+# --- Cas synthétiques reproduits pendant la revue (faux positifs) -----------------------------
+
+
+def nvd_cve(*configurations: dict) -> CVE:
+    parsed = _parse_cve({"cve": {"id": "CVE-2026-0100", "configurations": list(configurations)}})
+    assert parsed is not None
+    return parsed
+
+
+def cpe_match(criteria: str = NGINX_WILDCARD, *, vulnerable: bool = True, **bounds: str) -> dict:
+    return {"vulnerable": vulnerable, "criteria": criteria, **bounds}
+
+
+def test_version_dash_means_not_applicable_not_every_version() -> None:
+    not_applicable = "cpe:2.3:a:f5:nginx:-:*:*:*:*:*:*:*"
+
+    assert not vulnerability_matches(component("1.18.0"), cve(criteria=not_applicable))
+
+
+def test_and_configuration_requires_every_part_and_never_matches_unverifiable_platforms() -> None:
+    affected = nvd_cve(
+        {
+            "operator": "AND",
+            "nodes": [
+                {"operator": "OR", "cpeMatch": [cpe_match(versionEndExcluding="1.20.0")]},
+                {
+                    "operator": "OR",
+                    "cpeMatch": [
+                        cpe_match("cpe:2.3:o:linux:linux_kernel:*:*:*:*:*:*:*:*", vulnerable=False)
+                    ],
+                },
+            ],
+        }
+    )
+
+    # Reproduction de la revue : la CVE ne vaut que sous un OS précis, impossible à vérifier.
+    assert not vulnerability_matches(component("1.18.0"), affected)
+
+
+def test_and_configuration_matches_when_every_part_concerns_the_detected_component() -> None:
+    affected = nvd_cve(
+        {
+            "operator": "AND",
+            "nodes": [
+                {"operator": "OR", "cpeMatch": [cpe_match(versionStartIncluding="1.18.0")]},
+                {"operator": "OR", "cpeMatch": [cpe_match(versionEndExcluding="1.20.0")]},
+            ],
+        }
+    )
+
+    assert vulnerability_matches(component("1.18.0"), affected)
+    assert not vulnerability_matches(component("1.20.0"), affected)
+    assert not vulnerability_matches(component("1.17.0"), affected)
+
+
+def test_and_configuration_is_rejected_as_soon_as_one_part_does_not_match() -> None:
+    affected = nvd_cve(
+        {
+            "operator": "AND",
+            "nodes": [
+                {"operator": "OR", "cpeMatch": [cpe_match(versionEndExcluding="1.18.0")]},
+                {"operator": "OR", "cpeMatch": [cpe_match(versionStartIncluding="1.0.0")]},
+            ],
+        }
+    )
+
+    assert not vulnerability_matches(component("1.18.0"), affected)
+
+
+def test_or_node_matches_when_one_alternative_is_the_detected_component() -> None:
+    affected = nvd_cve(
+        {
+            "nodes": [
+                {
+                    "operator": "OR",
+                    "cpeMatch": [
+                        cpe_match("cpe:2.3:a:apache:http_server:*:*:*:*:*:*:*:*"),
+                        cpe_match(versionEndExcluding="1.20.0"),
+                    ],
+                }
+            ]
+        }
+    )
+
+    assert vulnerability_matches(component("1.18.0"), affected)
+    assert not vulnerability_matches(component("1.20.0"), affected)
+
+
+def test_any_matching_configuration_is_enough() -> None:
+    affected = nvd_cve(
+        {"nodes": [{"operator": "OR", "cpeMatch": [cpe_match(versionEndExcluding="1.0.0")]}]},
+        {"nodes": [{"operator": "OR", "cpeMatch": [cpe_match(versionEndExcluding="2.0.0")]}]},
+    )
+
+    assert vulnerability_matches(component("1.18.0"), affected)
+
+
+def test_nested_children_keep_their_own_operator() -> None:
+    affected = nvd_cve(
+        {
+            "nodes": [
+                {
+                    "operator": "AND",
+                    "cpeMatch": [cpe_match(versionEndExcluding="2.0.0")],
+                    "children": [
+                        {
+                            "operator": "OR",
+                            "cpeMatch": [cpe_match("cpe:2.3:o:microsoft:windows:*:*:*:*:*:*:*:*")],
+                        }
+                    ],
+                }
+            ]
+        }
+    )
+
+    assert not vulnerability_matches(component("1.18.0"), affected)
+
+
+@pytest.mark.parametrize(
+    "configuration",
+    [
+        {"negate": True, "nodes": [{"operator": "OR", "cpeMatch": [cpe_match()]}]},
+        {"nodes": [{"operator": "OR", "negate": True, "cpeMatch": [cpe_match()]}]},
+        {"nodes": [{"operator": "XOR", "cpeMatch": [cpe_match()]}]},
+        {"nodes": [{"operator": "OR", "cpeMatch": []}]},
+        {"nodes": []},
+        {
+            "nodes": [
+                {
+                    "operator": "OR",
+                    "cpeMatch": [cpe_match("cpe:2.3:a:f5:nginx:*:*:*:*:*:*:windows:*")],
+                }
+            ]
+        },
+        {
+            "nodes": [
+                {"operator": "OR", "cpeMatch": [cpe_match("cpe:2.3:a:f5:nginx:*:*:fr:*:*:*:*:*")]}
+            ]
+        },
+        {
+            "nodes": [
+                {"operator": "OR", "cpeMatch": [cpe_match("cpe:2.3:a:f5:nginx:*:beta:*:*:*:*:*:*")]}
+            ]
+        },
+    ],
+)
+def test_unsupported_configurations_never_produce_a_match(configuration: dict) -> None:
+    assert not vulnerability_matches(component("1.18.0"), nvd_cve(configuration))
+
+
+@pytest.mark.parametrize(
+    ("version", "criteria", "expected"),
+    [
+        # Reproduction de la revue : PHP 8.1.0 stable n'est pas 8.1.0 rc1.
+        ("8.1.0", "cpe:2.3:a:php:php:8.1.0:rc1:*:*:*:*:*:*", False),
+        ("8.1.0rc1", "cpe:2.3:a:php:php:8.1.0:rc1:*:*:*:*:*:*", True),
+        ("8.1.0rc2", "cpe:2.3:a:php:php:8.1.0:rc1:*:*:*:*:*:*", False),
+        ("8.1.0", "cpe:2.3:a:php:php:8.1.0:-:*:*:*:*:*:*", True),
+        ("8.1.0", "cpe:2.3:a:php:php:8.1.0:*:*:*:*:*:*:*", True),
+        ("8.1.1", "cpe:2.3:a:php:php:8.1.0:-:*:*:*:*:*:*", False),
+        ("8.1.0", "cpe:2.3:a:php:php:8.1.0:beta1:*:*:*:*:*:*", False),
+        ("8.1.0", "cpe:2.3:a:php:php:8.1.0:p1:*:*:*:*:*:*", False),
+        ("8.1.0", "cpe:2.3:a:php:php:*:rc1:*:*:*:*:*:*", False),
+    ],
+)
+def test_prerelease_and_update_fields_are_distinguished_from_stable_versions(
+    version: str, criteria: str, expected: bool
+) -> None:
+    affected = cve(criteria=criteria)
+
+    assert vulnerability_matches(component(version, name="php"), affected) is expected
+
+
+def test_nvd_configuration_tree_is_preserved_by_the_parser() -> None:
+    parsed = nvd_cve(
+        {
+            "operator": "AND",
+            "nodes": [
+                {"operator": "OR", "negate": False, "cpeMatch": [cpe_match()]},
+                {"operator": "or", "negate": True, "cpeMatch": []},
+            ],
+        }
+    )
+
+    configuration = parsed.configurations[0]
+    assert configuration.operator == "AND"
+    assert [(node.operator, node.negate) for node in configuration.children] == [
+        ("OR", False),
+        ("OR", True),
+    ]
+    assert configuration.children[0].matches[0].criteria == NGINX_WILDCARD
+
+
+def test_malformed_nvd_configurations_are_ignored_without_error() -> None:
+    parsed = _parse_cve(
+        {
+            "cve": {
+                "id": "CVE-2026-0101",
+                "configurations": ["x", {"nodes": "x"}, {"nodes": [1, {"cpeMatch": "x"}]}],
+            }
+        }
+    )
+
+    assert parsed is not None
+    assert not vulnerability_matches(component("1.18.0"), parsed)

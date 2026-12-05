@@ -34,7 +34,8 @@ async def test_public_clients_parse_and_cache_responses(tmp_path) -> None:
     assert vulnerabilities[0].id == "CVE-2026-0001"
     assert vulnerabilities[0].description == "Synthetic nginx test vulnerability"
     assert vulnerabilities[0].cvss == 9.8
-    assert vulnerabilities[0].matches[0].version_end_excluding == "1.18.1"
+    first_match = vulnerabilities[0].configurations[0].children[0].matches[0]
+    assert first_match.version_end_excluding == "1.18.1"
     assert cached == vulnerabilities
     assert exploited == frozenset({"CVE-2026-0001"})
     assert scores == {"CVE-2026-0001": 0.75}
