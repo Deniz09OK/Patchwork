@@ -31,6 +31,8 @@ T0 = datetime(2026, 12, 5, 10, 0, 0, tzinfo=UTC)
 TOKEN = "Tk3n-" + "A" * 38
 PUBLIC = "93.184.216.34"
 HOME = "https://example.com"
+# Selon la version de Python, html.parser voit ces contenus comme du texte (absent) ou des balises.
+TEXT_ONLY = object()
 
 
 class Clock:
@@ -244,8 +246,8 @@ async def test_a_file_that_is_not_utf8_is_a_mismatch(tmp_path) -> None:
         ("dans un script", page(f"<script>var x = '{meta()}';</script>"), Outcome.ABSENT),
         ("dans noscript", page(f"<noscript>{meta()}</noscript>"), Outcome.NOT_IN_HEAD),
         ("dans template", page(f"<template>{meta()}</template>"), Outcome.NOT_IN_HEAD),
-        ("dans title", page(f"<title>{meta()}</title>"), Outcome.NOT_IN_HEAD),
-        ("dans textarea", page(f"<textarea>{meta()}</textarea>"), Outcome.NOT_IN_HEAD),
+        ("dans title", page(f"<title>{meta()}</title>"), TEXT_ONLY),
+        ("dans textarea", page(f"<textarea>{meta()}</textarea>"), TEXT_ONLY),
         ("dupliquée", page(meta() + meta()), Outcome.AMBIGUOUS),
         ("dupliquée dont une fausse", page(meta("faux") + meta()), Outcome.AMBIGUOUS),
         ("sans contenu", page('<meta name="patchwork-verify">'), Outcome.AMBIGUOUS),
@@ -268,7 +270,8 @@ async def test_unsafe_or_malformed_meta_tags_never_prove_ownership(
 ) -> None:
     error = await refused(setup_store(tmp_path), served({"/": html}))
 
-    assert error.attempts[1][1] is outcome, label
+    expected = {Outcome.ABSENT, Outcome.NOT_IN_HEAD} if outcome is TEXT_ONLY else {outcome}
+    assert error.attempts[1][1] in expected, label
 
 
 @pytest.mark.asyncio
