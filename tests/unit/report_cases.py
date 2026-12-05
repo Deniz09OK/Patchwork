@@ -220,3 +220,92 @@ def degraded() -> dict:
 
 
 CASES = {"minimal": minimal, "full": full, "degraded": degraded}
+
+
+# --- Scénario hostile : toutes les données externes tentent d'injecter du contenu actif ----------
+
+HOSTILE_COMPONENT = "<script>alert(1)</script>"
+HOSTILE_DESCRIPTION = (
+    "<img src=x onerror=alert(1)> [clic](javascript:alert(1)) ![i](https://evil.example/p.png) "
+    "<https://evil.example/auto> https://evil.example/bare www.evil.example"
+    "\n# Faux titre\n---\n- faux item"
+)
+
+
+def hostile_engine() -> RemediationEngine:
+    entry = cve_entry(
+        id="CVE-2026-0666",
+        title="<b>Titre</b> [t](javascript:alert(1))",
+        summary="<script>alert(1)</script> `x` ```` y ``` z",
+        steps=["[lien](javascript:alert(1))", "<img src=x onerror=alert(1)>"],
+        snippets=[
+            {
+                "platform": "nginx",
+                "code": "a\n```\nb\n````\n</code></pre><script>alert(1)</script>\n",
+            }
+        ],
+        references=[
+            "https://example.com/ok",
+            'https://example.com/a"onmouseover="alert(1)',
+            "https://example.com/p(a)",
+        ],
+        fixed_in=[{"component": "nginx", "version": "1.20.1"}],
+    )
+    return RemediationEngine(
+        [KnowledgeDocument.model_validate(entry).root], clock=lambda: date(2026, 12, 5)
+    )
+
+
+def hostile() -> dict:
+    target = component(
+        HOSTILE_COMPONENT,
+        '1.0"><img src=x onerror=alert(1)>',
+        evidence=(
+            Evidence(
+                "https://evil<script>.example/<img src=x onerror=alert(1)>?q=1",
+                "header:x-evil",
+                "[clic](javascript:alert(1)) ![i](https://evil.example/p.png) <https://evil.example>",
+            ),
+            Evidence("https://lab.example/", "cookie:name", '"><svg onload=alert(1)>'),
+            Evidence("https://lab.example/", "html:asset-url", "javascript:alert(1)"),
+            Evidence(
+                "https://lab.example/",
+                "header:x-multi",
+                "ligne\n# Faux titre\n---\n- faux item\n```` a ``` b `` c ` d",
+            ),
+        ),
+    )
+    nginx = component("nginx", "1.18.0")
+    findings = (
+        finding(
+            "CVE-2026-0666", nginx, priority=500, cvss=8.0, severity=Severity.HIGH,
+            kev=False, epss=0.1,
+        ),
+        CVEFinding(
+            cve_id='CVE-2026-0667"><script>alert(1)</script>',
+            description=HOSTILE_DESCRIPTION,
+            component=target,
+            severity=Severity.LOW,
+            priority=1,
+            cvss=1.0,
+            kev=None,
+            epss=None,
+            confidence=Confidence.POSSIBLE,
+        ),
+    )  # fmt: skip
+    return {
+        "target": "http://evil<script>.example/?a=1",
+        "limits": LIMITS,
+        "allow_private": False,
+        "crawl": CrawlResult(
+            (observation("http://x/"),),
+            (
+                CrawlError(
+                    "https://evil.example/<img src=x onerror=alert(1)>?k=v",
+                    "<script>alert(2)</script> [x](javascript:alert(3))\n# Faux titre",
+                ),
+            ),
+        ),
+        "components": [target, nginx],
+        "assessment": CVEAssessment(findings=findings, assessed=(nginx,), kev_available=False),
+    }

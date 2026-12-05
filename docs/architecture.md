@@ -280,6 +280,22 @@ composants avec preuves, confiance et remédiation, corrélation CVE (demandée 
 évalués, état de chaque source : `fresh`, `stale` avec sa date, `unavailable` ou `not_queried`), findings CVE et
 `generated_at` (horloge injectable, UTC, `AAAA-MM-JJThh:mm:ssZ` ; les dates de relecture sont `AAAA-MM-JJ`).
 
+**Rendus Markdown et HTML.** `report/view.py` calcule une seule fois, en français, la vue commune (avertissements en
+tête, états des sources, priorités incomplètes, libellés de remédiation directe, indirecte, de composant ou absente,
+rétroportage et limites des versions corrigées, pages non explorées) ; `report/markdown.py` et `report/html.py` ne
+font que la mettre en forme avec des gabarits Jinja2 embarqués dans le paquet (`report/templates/`). Règles de
+sécurité : toute donnée issue de la cible, des CVE ou de la base est une donnée externe et est échappée.
+
+- HTML : échappement automatique activé explicitement, jamais de `safe` ni de `Markup`, page autonome (CSS intégré,
+  sans script ni ressource externe), CSP `default-src 'none'` avec la seule feuille de style autorisée par son
+  empreinte SHA-256, `referrer` désactivé ; seuls sont cliquables les liens HTTPS validés (références de la base, sans
+  parenthèse, guillemet, espace ni identifiants) et les liens NVD construits depuis un identifiant `CVE-AAAA-NNNN`
+  valide, avec `rel="noopener noreferrer"`. Les URL issues de la cible ne sont jamais des liens.
+- Markdown : tout texte est échappé par défaut (`finalize` de Jinja) ; il est ramené à une ligne (aucun titre, liste,
+  tableau ou séparateur injecté), les URL et adresses sont affichées en code (pas de lien automatique), les
+  caractères de contrôle et de direction sont retirés, et les clôtures de code sont plus longues que toute suite
+  d'accents graves du contenu.
+
 Garanties :
 
 - `kev` et `epss` valent `null` quand l'information est inconnue ou la source indisponible, jamais `false` ou `0`
