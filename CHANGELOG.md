@@ -10,6 +10,12 @@ version.
 
 ## [Non publié]
 
+### Ajouté
+
+- Fondations de la couche IA optionnelle (`patchwork.ai`) : requête d'adaptation à champs autorisés, constructeur de
+  prompt, masquage des secrets, validateur strict de sortie et fournisseur désactivé. Aucun appel réseau, aucune option
+  de CLI : l'IA reste désactivée et non branchée.
+
 ### Modifié
 
 - Workflow de release : contrôle du réglage de création de PR avant de pousser (quand l'API le permet) et reprise

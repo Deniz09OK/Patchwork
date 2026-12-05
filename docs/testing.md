@@ -89,6 +89,11 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1` ; la CI utilise de
   codes 0/1/2/3, absence de jeton et de contenu dans les artefacts ; aucun DNS : `getaddrinfo` échoue pour tout nom
   d'hôte), `test_cli_active.py` et `test_active.py` (refus de preuve, arrêt propre, budget, expiration) et
   `test_cli_wheel.py` (mode actif depuis la wheel installée).
+- Couche IA (fondations) : `tests/unit/test_ai_validate.py` (contrat JSON, limites, éléments techniques ajoutés, Unicode,
+  encodages, sorties partiellement valides, fuzz et propriétés), `test_ai_prompt.py` (fichiers de référence
+  `tests/fixtures/ai/`, injections dans chaque champ, délimiteurs imités, secrets), `test_ai_redact_provider.py`
+  (masquage, journaux, erreurs, fournisseur désactivé sans réseau, isolation, toutes les entrées de la base). Aucun
+  fournisseur réel.
 - Versions et release : `tests/unit/test_release.py` (calcul major, minor et patch, versions invalides, doublons,
   édition de `pyproject.toml` et du journal), `test_release_workflow.py` (analyse statique du workflow) et
   `test_version_consistency.py` (une seule source de version) ; la wheel installée affiche la bonne version. Le

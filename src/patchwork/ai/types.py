@@ -1,0 +1,220 @@
+"""Types de la couche IA : requête d'adaptation à champs typés, prompt, texte adapté, erreurs.
+
+Une ``AdaptationRequest`` ne se construit que depuis des champs autorisés et validés. Elle ne
+contient jamais : hôte, URL (cible, preuve ou référence), adresse IP, cookie, jeton, paramètre de
+requête, description NVD, extrait de configuration ni texte libre de l'utilisateur. Toute valeur qui
+sort du format attendu est refusée (``UnsafeInputError``), jamais corrigée.
+"""
+
+import re
+import unicodedata
+from collections.abc import Sequence
+from dataclasses import dataclass
+from enum import StrEnum
+from typing import Literal
+
+from patchwork.models import Component, Remediation, RemediationMatch
+
+Language = Literal["fr", "en"]
+
+MAX_TITLE = 200
+MAX_SUMMARY = 2_000
+MAX_STEP = 500
+MAX_STEPS = 20
+MAX_FIXED_IN = 10
+
+_COMPONENT = re.compile(r"[a-z][a-z0-9-]{0,39}", re.ASCII)
+_VERSION = re.compile(r"[0-9]+(?:\.[0-9A-Za-z]{1,12}){0,4}(?:[-+~][0-9A-Za-z.]{1,20})?", re.ASCII)
+_ENTRY_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,79}", re.ASCII)
+_ALLOWED_CONTROLS = frozenset("\n\t")
+
+
+class Platform(StrEnum):
+    """Indice de plateforme : valeurs fixes, jamais du texte libre."""
+
+    DEBIAN = "debian"
+    UBUNTU = "ubuntu"
+    RHEL = "rhel"
+    ALPINE = "alpine"
+    DOCKER = "docker"
+    WINDOWS = "windows"
+
+
+class AIError(Exception):
+    """Erreur de la couche IA. Le message ne contient jamais de contenu de scan ni de secret."""
+
+
+class UnsafeInputError(AIError):
+    """Une donnée destinée au prompt sort du format autorisé : aucune adaptation n'est tentée."""
+
+
+class AIDisabledError(AIError):
+    """L'IA n'est pas activée : aucun fournisseur n'est appelé."""
+
+
+class Rejection(StrEnum):
+    """Pourquoi une sortie est rejetée en entier. Codes fermés, sans contenu."""
+
+    EMPTY = "empty"
+    TOO_LARGE = "too_large"
+    NOT_JSON = "not_json"
+    DUPLICATE_KEY = "duplicate_key"
+    NOT_OBJECT = "not_object"
+    BAD_FIELDS = "bad_fields"  # champs manquants, en trop ou de mauvais type
+    BAD_TEXT = "bad_text"  # texte vide, trop long, avec espaces en bord ou sans lettres
+    FORBIDDEN_CHARACTER = "forbidden_character"
+    FORBIDDEN_SCRIPT = "forbidden_script"  # lettre hors alphabet latin, chiffre non ASCII...
+    ENCODED_BLOB = "encoded_blob"
+    NEW_TECHNICAL_TOKEN = "new_technical_token"  # CVE, version, nombre, URL, IP, commande...
+    PROMPT_LEAK = "prompt_leak"
+
+
+_REJECTION_LABELS = {
+    Rejection.EMPTY: "sortie vide",
+    Rejection.TOO_LARGE: "sortie trop volumineuse",
+    Rejection.NOT_JSON: "JSON invalide",
+    Rejection.DUPLICATE_KEY: "clé en double",
+    Rejection.NOT_OBJECT: "la sortie n'est pas un objet JSON",
+    Rejection.BAD_FIELDS: "champs invalides",
+    Rejection.BAD_TEXT: "texte invalide",
+    Rejection.FORBIDDEN_CHARACTER: "caractère interdit",
+    Rejection.FORBIDDEN_SCRIPT: "caractère hors alphabet latin ou non ASCII",
+    Rejection.ENCODED_BLOB: "contenu encodé",
+    Rejection.NEW_TECHNICAL_TOKEN: "élément technique absent des données autorisées",
+    Rejection.PROMPT_LEAK: "reprise des consignes",
+}
+
+
+class OutputRejectedError(AIError):
+    """Sortie du modèle rejetée en entier (jamais réparée). Le message n'en cite aucun extrait."""
+
+    def __init__(self, reason: Rejection) -> None:
+        super().__init__(f"Sortie IA rejetée : {_REJECTION_LABELS[reason]}.")
+        self.reason = reason
+
+
+@dataclass(frozen=True, slots=True)
+class Prompt:
+    """Messages à envoyer à un modèle : consignes fixes, puis données délimitées."""
+
+    system: str
+    user: str
+
+
+@dataclass(frozen=True, slots=True)
+class AdaptedText:
+    """Texte adapté et validé : de la prose seulement ; les extraits restent ceux de la base."""
+
+    summary: str
+    steps: tuple[str, ...]
+    notes: tuple[str, ...]
+
+
+def _clean_text(value: object, *, name: str, limit: int, multiline: bool = False) -> str:
+    if not isinstance(value, str) or not value.strip() or len(value) > limit:
+        raise UnsafeInputError(f"Champ « {name} » invalide.")
+    allowed = _ALLOWED_CONTROLS if multiline else frozenset()
+    for character in value:
+        if unicodedata.category(character)[0] == "C" and character not in allowed:
+            raise UnsafeInputError(f"Champ « {name} » invalide.")
+    return value
+
+
+@dataclass(frozen=True, slots=True)
+class AdaptationRequest:
+    """Données autorisées pour adapter une remédiation validée. Construire avec ``create``."""
+
+    component: str
+    version: str | None
+    entry_id: str
+    title: str
+    summary: str
+    steps: tuple[str, ...]
+    fixed_in: tuple[str, ...]
+    language: Language
+    platform: Platform | None
+
+    @classmethod
+    def create(
+        cls,
+        *,
+        component: str,
+        version: str | None,
+        entry_id: str,
+        title: str,
+        summary: str,
+        steps: Sequence[str],
+        fixed_in: Sequence[str] = (),
+        language: Language = "fr",
+        platform: Platform | None = None,
+    ) -> "AdaptationRequest":
+        if not isinstance(component, str) or _COMPONENT.fullmatch(component) is None:
+            raise UnsafeInputError("Nom de composant invalide.")
+        if version is not None and (
+            not isinstance(version, str) or _VERSION.fullmatch(version) is None
+        ):
+            raise UnsafeInputError("Version invalide.")
+        if not isinstance(entry_id, str) or _ENTRY_ID.fullmatch(entry_id) is None:
+            raise UnsafeInputError("Identifiant d'entrée invalide.")
+        if language not in ("fr", "en"):
+            raise UnsafeInputError("Langue invalide.")
+        if platform is not None and not isinstance(platform, Platform):
+            raise UnsafeInputError("Plateforme invalide.")
+        if not steps or len(steps) > MAX_STEPS or len(fixed_in) > MAX_FIXED_IN:
+            raise UnsafeInputError("Étapes ou versions corrigées invalides.")
+        if any(not isinstance(item, str) or _VERSION.fullmatch(item) is None for item in fixed_in):
+            raise UnsafeInputError("Version corrigée invalide.")
+        return cls(
+            component=component,
+            version=version,
+            entry_id=entry_id,
+            title=_clean_text(title, name="title", limit=MAX_TITLE),
+            summary=_clean_text(summary, name="summary", limit=MAX_SUMMARY, multiline=True),
+            steps=tuple(_clean_text(item, name="step", limit=MAX_STEP) for item in steps),
+            fixed_in=tuple(fixed_in),
+            language=language,
+            platform=platform,
+        )
+
+    @classmethod
+    def from_remediation(
+        cls,
+        remediation: Remediation,
+        component: Component,
+        *,
+        language: Language = "fr",
+        platform: Platform | None = None,
+    ) -> "AdaptationRequest":
+        """Depuis une remédiation validée de CVE ou de composant ; jamais sans entrée de la base.
+
+        Les résultats « aucune remédiation », les expositions de configuration, les références
+        (URL), les extraits de configuration et les mises en garde ne sont jamais transmis.
+        """
+        if (
+            not remediation.available
+            or remediation.entry_id is None
+            or remediation.title is None
+            or remediation.match not in {RemediationMatch.CVE, RemediationMatch.COMPONENT}
+        ):
+            raise UnsafeInputError("Aucune remédiation validée de CVE ou de composant à adapter.")
+        return cls.create(
+            component=component.name,
+            version=component.version,
+            entry_id=remediation.entry_id,
+            title=remediation.title,
+            summary=remediation.summary,
+            steps=remediation.steps,
+            fixed_in=remediation.fixed_in,
+            language=language,
+            platform=platform,
+        )
+
+    def allowed_text(self) -> tuple[str, ...]:
+        """Tout le texte autorisé : aucun élément technique de la sortie ne peut en sortir."""
+        parts = [self.component, self.entry_id, self.title, self.summary, *self.steps]
+        parts.extend(self.fixed_in)
+        if self.version is not None:
+            parts.append(self.version)
+        if self.platform is not None:
+            parts.append(self.platform.value)
+        return tuple(parts)
