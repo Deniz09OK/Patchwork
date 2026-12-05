@@ -1,5 +1,6 @@
 import asyncio
 import os
+import sqlite3
 from enum import IntEnum
 from pathlib import Path
 from typing import Annotated
@@ -19,6 +20,8 @@ from patchwork.recon.crawler import BoundedCrawler
 from patchwork.safety.authorization import AuthorizationError, require_authorization
 from patchwork.safety.client import TargetClient
 from patchwork.safety.errors import TargetSafetyError
+
+CACHE_PATH = Path.home() / ".patchwork" / "cache.sqlite3"
 
 
 class ExitCode(IntEnum):
@@ -112,6 +115,14 @@ def scan(
         return
     try:
         findings = asyncio.run(_assess(components))
+    except sqlite3.Error as error:
+        typer.secho(
+            f"Échec de la corrélation CVE : le cache local {CACHE_PATH} est inutilisable "
+            f"({error}). Supprimez ce fichier pour le recréer.",
+            err=True,
+            fg=typer.colors.RED,
+        )
+        raise typer.Exit(code=ExitCode.EXECUTION_ERROR) from None
     except (httpx.HTTPError, OSError, ValueError) as error:
         typer.secho(f"Échec de la corrélation CVE : {error}", err=True, fg=typer.colors.RED)
         raise typer.Exit(code=ExitCode.EXECUTION_ERROR) from None
@@ -140,7 +151,7 @@ async def _collect(
 
 
 async def _assess(components: tuple[Component, ...]) -> tuple[CVEFinding, ...]:
-    cache = SQLiteCache(Path.home() / ".patchwork" / "cache.sqlite3")
+    cache = SQLiteCache(CACHE_PATH)
     async with (
         NVDClient(cache, api_key=os.environ.get("NVD_API_KEY")) as nvd,
         KEVClient(cache) as kev,

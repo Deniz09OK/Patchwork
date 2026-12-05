@@ -1,3 +1,5 @@
+import sqlite3
+
 from typer.testing import CliRunner
 
 from patchwork.cli import app
@@ -182,3 +184,66 @@ def test_check_cve_without_applicable_finding_says_so(monkeypatch) -> None:
 
     assert result.exit_code == 0
     assert "Aucune CVE applicable" in result.output
+
+
+def test_check_cve_corrupted_cache_is_a_clean_error(monkeypatch) -> None:
+    observation = ReconObservation(
+        http=HttpObservation(
+            url="https://example.com/",
+            status_code=200,
+            headers=(("server", "nginx/1.18.0"),),
+            content=b"",
+            redirect_urls=(),
+            tls=None,
+        ),
+        cookies=(),
+    )
+
+    async def fake_collect(*args, **kwargs):
+        return (observation,)
+
+    async def corrupted_cache(components):
+        raise sqlite3.DatabaseError("file is not a database")
+
+    monkeypatch.setattr("patchwork.cli._collect", fake_collect)
+    monkeypatch.setattr("patchwork.cli._assess", corrupted_cache)
+    result = runner.invoke(
+        app,
+        ["scan", "https://example.com", "--i-am-authorized", "--check-cve"],
+    )
+
+    assert result.exit_code == 3
+    assert "cache local" in result.output
+    assert "file is not a database" in result.output
+    assert "Traceback" not in result.output
+    assert result.exception is None or isinstance(result.exception, SystemExit)
+
+
+def test_check_cve_with_a_real_corrupted_cache_file(monkeypatch, tmp_path) -> None:
+    corrupted = tmp_path / "cache.sqlite3"
+    corrupted.write_text("pas une base SQLite", encoding="utf-8")
+    observation = ReconObservation(
+        http=HttpObservation(
+            url="https://example.com/",
+            status_code=200,
+            headers=(("server", "nginx/1.18.0"),),
+            content=b"",
+            redirect_urls=(),
+            tls=None,
+        ),
+        cookies=(),
+    )
+
+    async def fake_collect(*args, **kwargs):
+        return (observation,)
+
+    monkeypatch.setattr("patchwork.cli._collect", fake_collect)
+    monkeypatch.setattr("patchwork.cli.CACHE_PATH", corrupted)
+    result = runner.invoke(
+        app,
+        ["scan", "https://example.com", "--i-am-authorized", "--check-cve"],
+    )
+
+    assert result.exit_code == 3
+    assert "Échec de la corrélation CVE" in result.output
+    assert "Traceback" not in result.output

@@ -1,3 +1,5 @@
+import sqlite3
+
 import pytest
 
 from patchwork.cve.cache import SQLiteCache
@@ -22,3 +24,42 @@ def test_cache_reopens_the_database(tmp_path, ttl: int) -> None:
     SQLiteCache(path).set("epss", "key", "payload")
 
     assert SQLiteCache(path).get("epss", "key", ttl_seconds=ttl) == "payload"
+
+
+def test_cache_connections_are_closed_so_the_file_can_be_deleted(tmp_path) -> None:
+    # Régression : sous Windows, une connexion non fermée verrouille le fichier (WinError 32).
+    path = tmp_path / "cache.sqlite3"
+    cache = SQLiteCache(path)
+
+    cache.set("nvd", "request", "payload")
+    assert cache.get("nvd", "request", ttl_seconds=60) == "payload"
+    assert cache.get_entry("nvd", "request") is not None
+    assert cache.get("nvd", "absent", ttl_seconds=60) is None
+
+    path.unlink()
+
+    assert not path.exists()
+
+
+def test_cache_get_never_returns_stale_data_but_get_entry_does(tmp_path) -> None:
+    now = [1_000.0]
+    cache = SQLiteCache(tmp_path / "cache.sqlite3", clock=lambda: now[0])
+    cache.set("kev", "feed", "payload")
+
+    now[0] += 59
+    assert cache.get("kev", "feed", ttl_seconds=60) == "payload"
+
+    now[0] += 1
+    assert cache.get("kev", "feed", ttl_seconds=60) is None
+    entry = cache.get_entry("kev", "feed")
+    assert entry is not None
+    assert entry.payload == "payload"
+    assert entry.fetched_at == 1_000.0
+
+
+def test_corrupted_cache_file_raises_a_sqlite_error(tmp_path) -> None:
+    path = tmp_path / "cache.sqlite3"
+    path.write_text("ceci n'est pas une base SQLite", encoding="utf-8")
+
+    with pytest.raises(sqlite3.DatabaseError):
+        SQLiteCache(path)
