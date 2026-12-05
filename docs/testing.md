@@ -80,6 +80,10 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1` ; la CI utilise de
   attributs autorisés, CSP, liens) et le Markdown (analyse CommonMark : ni HTML, ni image, ni lien non validé, titres
   attendus) avec un scénario hostile. Les régénérer volontairement : `PATCHWORK_UPDATE_GOLDEN=1 uv run pytest tests/unit/test_report.py`, puis relire
   le diff. Le schéma v2 se régénère avec `uv run python -m patchwork.report.export > src/patchwork/report/schemas/report-v2.schema.json` (le v1 ne se régénère jamais).
+- Versions et release : `tests/unit/test_release.py` (calcul major, minor et patch, versions invalides, doublons,
+  édition de `pyproject.toml` et du journal), `test_release_workflow.py` (analyse statique du workflow) et
+  `test_version_consistency.py` (une seule source de version) ; la wheel installée affiche la bonne version. Le
+  workflow de release n'est jamais exécuté par les tests.
 - Les fixtures ne contiennent **aucun** contenu réel de site tiers ni secret ; utiliser des cibles de labo ou des
   données synthétiques.
 
