@@ -50,8 +50,8 @@ section sous `## [X.Y.Z] - AAAA-MM-JJ` et en rouvre une vide ; il refuse de publ
    autrement.
 6. Supprimer la branche `release/vX.Y.Z`. Mettre à jour son dépôt local avec `uv sync`.
 
-Aucun **tag** et aucune **release GitHub** ne sont créés : si elles sont décidées plus tard, ce sera une action
-volontaire et séparée.
+Le workflow de release ne crée ni **tag** ni **release GitHub**. Le tag d'une version publiée se crée séparément, avec
+le workflow `Tag release` (voir « Tags des versions publiées »). Aucune release GitHub n'est créée automatiquement.
 
 ### Prérequis du dépôt
 
@@ -74,6 +74,40 @@ workflow tente donc la lecture (`tools/release.py check-pr-capability`) et disti
 
 La capacité de créer une PR ne peut donc pas être garantie à l'avance : le contrôle est un garde-fou partiel, présenté
 comme tel. Le verdict est écrit dans le résumé de l'exécution, y compris en simulation (`dry_run`).
+
+## Tags des versions publiées
+
+Le tag annoté `vX.Y.Z` marque le commit de `main` qui publie la version `X.Y.Z`. Il se crée avec le workflow
+**Tag release** (`.github/workflows/tag.yml`), séparé du workflow de release, **uniquement depuis `main`**, jamais depuis
+`develop` ni une branche de travail.
+
+Garde-fous (tous vérifiés par `tools/release.py check-tag` et par des tests) :
+
+- déclenchement manuel (`workflow_dispatch`), **simulation (`dry_run`) par défaut**, refus de toute référence autre que
+  `refs/heads/main` et de tout autre dépôt ;
+- la version demandée doit être valide (`X.Y.Z`) et **identique, caractère pour caractère**, à celle de `pyproject.toml`
+  sur `main` ; `CHANGELOG.md` doit contenir la section `## [X.Y.Z]` ;
+- un tag existant est **refusé** : un tag n'est jamais déplacé, écrasé ni supprimé (aucun `--force`, aucune suppression
+  dans le workflow) ;
+- le tag est **annoté** (`git tag -a`), posé sur le commit de `main` validé par la simulation ; si `main` a bougé entre la
+  simulation et la création, le workflow s'arrête ;
+- permissions minimales : `contents: read` partout, `contents: write` seulement pour le job qui pousse le tag ; aucun
+  secret ; aucune release GitHub.
+
+### Créer le tag v0.2.0 sur le `main` actuel
+
+La version 0.2.0 est publiée sur `main` (`pyproject.toml` et `CHANGELOG.md` l'indiquent) sans tag. Le tag se pose sur le
+`main` **au moment de l'exécution**, qui contient donc aussi les changements fusionnés depuis (par exemple le workflow de
+release fiabilisé), pas seulement le commit de la release. Procédure, **uniquement après un feu vert explicite** :
+
+1. GitHub, onglet **Actions**, workflow **Tag release**, **Run workflow** : branche **main**, version `0.2.0`, **dry_run
+   coché**. Vérifier dans le résumé : tag `v0.2.0` autorisé, commit de `main` visé attendu.
+2. Relancer avec **dry_run décoché** pour créer le tag annoté `v0.2.0` sur ce commit.
+3. Vérifier en local : `git fetch --tags`, `git cat-file -t v0.2.0` (affiche `tag`) et `git show v0.2.0`.
+
+Si le tag est posé sur un mauvais commit, le workflow ne le corrigera jamais : la décision (et toute suppression ou
+remplacement) revient à une action manuelle, volontaire et documentée. Une release GitHub éventuelle se crée ensuite à la
+main depuis le tag, sans automatisation.
 
 ## En cas d'échec et reprise
 

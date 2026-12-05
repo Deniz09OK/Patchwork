@@ -89,6 +89,9 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1` ; la CI utilise de
   codes 0/1/2/3, absence de jeton et de contenu dans les artefacts ; aucun DNS : `getaddrinfo` échoue pour tout nom
   d'hôte), `test_cli_active.py` et `test_active.py` (refus de preuve, arrêt propre, budget, expiration) et
   `test_cli_wheel.py` (mode actif depuis la wheel installée).
+- Tags : `tests/unit/test_tag.py` (version égale à `pyproject.toml`, section du journal, tag existant ou pelé refusé)
+  et `test_tag_workflow.py` (analyse statique : `main` seulement, simulation par défaut, permissions, jamais de
+  déplacement ni de suppression). Le workflow de tag n'est jamais exécuté par les tests.
 - Couche IA (fondations) : `tests/unit/test_ai_validate.py` (contrat JSON, limites, éléments techniques ajoutés, Unicode,
   encodages, sorties partiellement valides, fuzz et propriétés), `test_ai_prompt.py` (fichiers de référence
   `tests/fixtures/ai/`, injections dans chaque champ, délimiteurs imités, secrets), `test_ai_redact_provider.py`
