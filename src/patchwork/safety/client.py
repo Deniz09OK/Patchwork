@@ -119,11 +119,19 @@ class TargetClient:
     async def aclose(self) -> None:
         await self._client.aclose()
 
-    async def get(self, url: str, *, follow_redirects: bool = True) -> TargetResponse:
-        return await self.request("GET", url, follow_redirects=follow_redirects)
+    async def get(
+        self, url: str, *, follow_redirects: bool = True, max_attempts: int = MAX_ATTEMPTS
+    ) -> TargetResponse:
+        return await self.request(
+            "GET", url, follow_redirects=follow_redirects, max_attempts=max_attempts
+        )
 
-    async def head(self, url: str, *, follow_redirects: bool = True) -> TargetResponse:
-        return await self.request("HEAD", url, follow_redirects=follow_redirects)
+    async def head(
+        self, url: str, *, follow_redirects: bool = True, max_attempts: int = MAX_ATTEMPTS
+    ) -> TargetResponse:
+        return await self.request(
+            "HEAD", url, follow_redirects=follow_redirects, max_attempts=max_attempts
+        )
 
     async def request(
         self,
@@ -131,7 +139,9 @@ class TargetClient:
         url: str,
         *,
         follow_redirects: bool = True,
+        max_attempts: int = MAX_ATTEMPTS,
     ) -> TargetResponse:
+        """Envoie une requête ; ``max_attempts=1`` interdit toute nouvelle tentative."""
         method = method.upper()
         if method not in {"GET", "HEAD"}:
             raise UnsupportedMethodError("Seules les méthodes GET et HEAD sont autorisées.")
@@ -148,9 +158,11 @@ class TargetClient:
                 except (httpx.ConnectError, httpx.ConnectTimeout) as error:
                     throttled_responses = 0
                     connection_errors += 1
-                    if connection_errors >= MAX_ATTEMPTS:
+                    if connection_errors >= max_attempts:
                         raise RepeatedConnectionError(
                             "La cible reste injoignable après trois tentatives."
+                            if max_attempts == MAX_ATTEMPTS
+                            else "La cible est injoignable : aucune nouvelle tentative."
                         ) from error
                     await self._sleeper(_backoff_delay(connection_errors))
                     continue
@@ -158,9 +170,11 @@ class TargetClient:
                 connection_errors = 0
                 if result.status_code in THROTTLE_STATUSES:
                     throttled_responses += 1
-                    if throttled_responses >= MAX_ATTEMPTS:
+                    if throttled_responses >= max_attempts:
                         raise RepeatedThrottleError(
                             "La cible a renvoyé trois réponses 429/503 consécutives."
+                            if max_attempts == MAX_ATTEMPTS
+                            else "La cible limite le débit (429/503) : aucune nouvelle tentative."
                         )
                     await self._sleeper(_backoff_delay(throttled_responses, result))
                     continue

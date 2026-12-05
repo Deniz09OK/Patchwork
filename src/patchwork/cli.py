@@ -30,13 +30,14 @@ from patchwork.report.files import (
 )
 from patchwork.safety.authorization import AuthorizationError, require_authorization
 from patchwork.safety.client import TargetClient
-from patchwork.safety.errors import TargetSafetyError
+from patchwork.safety.errors import NonPublicAddressError, TargetSafetyError
 from patchwork.safety.ownership import (
     ChallengeStore,
     InvalidOriginError,
     IssuedChallenge,
     Origin,
 )
+from patchwork.safety.verification import VerificationRefused, verify_ownership
 
 CACHE_PATH = Path.home() / ".patchwork" / "cache.sqlite3"
 CHALLENGE_PATH = Path.home() / ".patchwork" / "challenges.json"
@@ -85,10 +86,28 @@ def verify(
         str,
         typer.Argument(help="Origin of the target (scheme, host, optional port; no path)."),
     ],
+    check: Annotated[
+        bool,
+        typer.Option(
+            "--check",
+            help=(
+                "Check remotely that the published token proves control of the target "
+                "(at most two requests). Requires --i-am-authorized."
+            ),
+        ),
+    ] = False,
+    i_am_authorized: Annotated[
+        bool,
+        typer.Option("--i-am-authorized", help="With --check: confirm you are authorized."),
+    ] = False,
+    allow_private: Annotated[
+        bool,
+        typer.Option("--allow-private", help="With --check: allow private or loopback targets."),
+    ] = False,
 ) -> None:
-    """Create a local ownership challenge (24 h) and print the publication instructions.
+    """Create a local ownership challenge (24 h), or check its publication with --check.
 
-    No network request is made: this command only prepares the challenge.
+    Without --check, no network request is made: the command only prepares the challenge.
     """
     try:
         origin = Origin.parse(url)
@@ -96,6 +115,11 @@ def verify(
         raise _usage_error(
             f"Origine invalide : {error}. Exemple : https://exemple.org ou https://exemple.org:8443."
         ) from None
+    if check:
+        _check_ownership(origin, i_am_authorized=i_am_authorized, allow_private=allow_private)
+        return
+    if i_am_authorized or allow_private:
+        raise _usage_error("--i-am-authorized et --allow-private n'ont de sens qu'avec --check.")
     store = ChallengeStore(CHALLENGE_PATH)
     try:
         issued = store.issue(origin)
@@ -116,6 +140,45 @@ def verify(
             fg=typer.colors.YELLOW,
         )
     typer.echo(_challenge_instructions(issued))
+
+
+def _check_ownership(origin: Origin, *, i_am_authorized: bool, allow_private: bool) -> None:
+    """Vérifie à distance la preuve de propriété ; l'autorisation est exigée avant toute requête."""
+    try:
+        require_authorization(i_am_authorized)
+    except AuthorizationError as error:
+        typer.secho(f"{error}\n\n{LEGAL_WARNING}", err=True, fg=typer.colors.YELLOW)
+        raise typer.Exit(code=ExitCode.USAGE_ERROR) from None
+    store = ChallengeStore(CHALLENGE_PATH)
+    try:
+        proof = asyncio.run(verify_ownership(store, origin, allow_private=allow_private))
+    except NonPublicAddressError:
+        raise _usage_error(
+            f"{origin} résout vers une adresse non publique : --allow-private est requis pour "
+            "une cible de laboratoire."
+        ) from None
+    except VerificationRefused as error:
+        typer.secho(f"{error}.", err=True, fg=typer.colors.RED)
+        code = ExitCode.EXECUTION_ERROR if error.infrastructure else ExitCode.USAGE_ERROR
+        raise typer.Exit(code=code) from None
+    except (TargetSafetyError, httpx.HTTPError, TimeoutError) as error:
+        typer.secho(f"Vérification impossible : {error}", err=True, fg=typer.colors.RED)
+        raise typer.Exit(code=ExitCode.EXECUTION_ERROR) from None
+    for warning in store.warnings:
+        typer.secho(f"Avertissement : {warning}.", err=True, fg=typer.colors.YELLOW)
+    addresses = ", ".join(proof.pinned_addresses)
+    expires = proof.expires_at.strftime("%Y-%m-%dT%H:%M:%SZ")
+    if proof.status == "loopback_exempt":
+        typer.echo(
+            f"loopback_exempt : la preuve de propriété est levée pour {origin} (adresses : "
+            f"{addresses}). Aucune requête n'a été envoyée."
+        )
+        return
+    typer.echo(
+        f"Propriété vérifiée pour {origin} (méthode : {proof.method.value}, "
+        f"empreinte du défi : {proof.fingerprint}).\n"
+        f"Adresses épinglées : {addresses}. Valable jusqu'au {expires}."
+    )
 
 
 def _challenge_instructions(issued: IssuedChallenge) -> str:

@@ -1,0 +1,324 @@
+"""Vérification de propriété : prouve que l'utilisateur contrôle la cible avant tout mode actif.
+
+Deux méthodes, essayées dans cet ordre, pour **deux requêtes au plus** (aucune nouvelle tentative,
+aucune redirection suivie) :
+
+1. fichier ``/.well-known/patchwork-verify.txt`` (1 Kio au plus), contenant uniquement le jeton ;
+2. balise ``<meta name="patchwork-verify" content="...">`` dans le ``<head>`` de la page d'accueil
+   (64 Kio au plus).
+
+Garanties : tout passe par ``TargetClient`` (donc par la politique de ``safety``) ; l'hôte est
+résolu **une seule fois**, les adresses validées sont épinglées (requêtes et preuve) ;
+HTTPS est obligatoire pour un hôte public ; seul le loopback est exempté de preuve ; le jeton est
+comparé par son empreinte en temps constant et n'est jamais écrit dans un message, un journal ou
+une exception ; au moindre doute, aucune preuve n'est délivrée (échec fermé).
+"""
+
+import hashlib
+import hmac
+import ipaddress
+from collections.abc import Callable
+from datetime import UTC, datetime
+from enum import StrEnum
+from html.parser import HTMLParser
+
+import httpx
+
+from patchwork.config import ScanLimits
+from patchwork.safety.client import REDIRECT_STATUSES, TargetClient
+from patchwork.safety.errors import ResponseTooLargeError, TargetSafetyError
+from patchwork.safety.ownership import (
+    CHALLENGE_TTL,
+    Challenge,
+    ChallengeStore,
+    Origin,
+    OwnershipMethod,
+    OwnershipProof,
+    _grant,
+)
+from patchwork.safety.policy import HostResolver, TargetPolicy, effective_port
+
+FILE_PATH = "/.well-known/patchwork-verify.txt"
+FILE_LIMIT_BYTES = 1024
+PAGE_LIMIT_BYTES = 64 * 1024
+META_NAME = "patchwork-verify"
+_FETCH_DURATION_SECONDS = 30
+_ABSENT_STATUSES = frozenset({401, 403, 404, 410})
+# Contenus où une balise <meta> n'est jamais une vraie balise de l'en-tête.
+_INERT_CONTAINERS = frozenset(
+    {
+        "noscript", "template", "svg", "math", "title", "textarea", "iframe",
+        "noembed", "xmp", "select", "object", "frameset",
+    }
+)  # fmt: skip
+
+
+class RefusalReason(StrEnum):
+    """Pourquoi aucune preuve n'a été délivrée."""
+
+    NO_CHALLENGE = "no_challenge"  # défi absent ou expiré
+    EXPIRED = "expired"  # le défi a expiré pendant la vérification
+    INSECURE_SCHEME = "insecure_scheme"  # HTTP sur un hôte public
+    NOT_PROVEN = "not_proven"  # le jeton n'a pas été trouvé ou ne correspond pas
+    UNAVAILABLE = "unavailable"  # erreurs réseau : rien n'a pu être établi
+
+
+class Outcome(StrEnum):
+    """Résultat d'une méthode ; ne contient jamais le jeton ni le contenu reçu."""
+
+    ABSENT = "absent"
+    MISMATCH = "mismatch"
+    REDIRECT = "redirect"
+    REDIRECT_CROSS_ORIGIN = "redirect_cross_origin"
+    TOO_LARGE = "too_large"
+    NOT_IN_HEAD = "not_in_head"
+    AMBIGUOUS = "ambiguous"
+    ERROR = "error"
+
+
+_OUTCOME_TEXT = {
+    Outcome.ABSENT: "rien n'est publié",
+    Outcome.MISMATCH: "un contenu est publié mais ne correspond pas au défi",
+    Outcome.REDIRECT: "redirection non suivie (la preuve doit être servie directement)",
+    Outcome.REDIRECT_CROSS_ORIGIN: "redirection vers une autre origine refusée (non contactée)",
+    Outcome.TOO_LARGE: "réponse trop volumineuse",
+    Outcome.NOT_IN_HEAD: "balise trouvée hors de l'en-tête <head> : ignorée",
+    Outcome.AMBIGUOUS: "balise dupliquée ou mal formée : refusée",
+    Outcome.ERROR: "erreur réseau ou réponse inexploitable",
+}
+_REASON_TEXT = {
+    RefusalReason.NO_CHALLENGE: "aucun défi valide pour cette origine (absent ou expiré) : "
+    "lancer d'abord patchwork verify <url>",
+    RefusalReason.EXPIRED: "le défi a expiré pendant la vérification",
+    RefusalReason.INSECURE_SCHEME: "HTTPS est obligatoire pour un hôte public",
+    RefusalReason.NOT_PROVEN: "le jeton du défi n'a pas été trouvé sur la cible",
+    RefusalReason.UNAVAILABLE: "la cible n'a pas pu être interrogée",
+}
+
+
+class VerificationRefused(Exception):
+    """Aucune preuve : le message ne contient ni jeton ni contenu reçu de la cible."""
+
+    def __init__(
+        self, reason: RefusalReason, attempts: tuple[tuple[str, Outcome], ...] = ()
+    ) -> None:
+        details = "; ".join(f"{method} : {_OUTCOME_TEXT[outcome]}" for method, outcome in attempts)
+        message = f"Vérification refusée : {_REASON_TEXT[reason]}"
+        super().__init__(f"{message} ({details})" if details else message)
+        self.reason = reason
+        self.attempts = attempts
+
+    @property
+    def infrastructure(self) -> bool:
+        """Vrai si l'échec vient du réseau plutôt que d'une preuve absente ou refusée."""
+        return self.reason is RefusalReason.UNAVAILABLE
+
+
+class PinnedResolver(HostResolver):
+    """Renvoie toujours les adresses déjà validées : aucune nouvelle résolution DNS."""
+
+    def __init__(self, addresses: tuple[str, ...]) -> None:
+        self.addresses = addresses
+
+    async def resolve(self, host: str, port: int) -> tuple[str, ...]:
+        return self.addresses
+
+
+async def verify_ownership(
+    store: ChallengeStore,
+    origin: Origin,
+    *,
+    allow_private: bool = False,
+    resolver: HostResolver | None = None,
+    transport: httpx.AsyncBaseTransport | None = None,
+    exempt_loopback: bool = True,
+    clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+) -> OwnershipProof:
+    """Délivre une preuve de propriété ou lève ``VerificationRefused`` (ou une erreur de safety).
+
+    ``exempt_loopback=False`` désactive l'exemption : réservé aux tests, qui doivent exercer la
+    vérification réseau sur un serveur local. Le désactiver ne peut que durcir la vérification.
+    """
+    policy = TargetPolicy(allow_private=allow_private, resolver=resolver)
+    addresses = await policy.resolver.resolve(origin.host, origin.port)  # une seule résolution
+    policy.validate_addresses(origin.host, addresses)
+    pinned = tuple(sorted(set(addresses)))
+    parsed = [ipaddress.ip_address(address) for address in pinned]
+    now = clock().astimezone(UTC)
+
+    if exempt_loopback and all(address.is_loopback for address in parsed):
+        return _grant(
+            origin,
+            OwnershipMethod.LOOPBACK,
+            verified_at=now,
+            expires_at=now + CHALLENGE_TTL,
+            fingerprint=None,
+            pinned_addresses=pinned,
+        )
+    if origin.scheme != "https" and any(address.is_global for address in parsed):
+        raise VerificationRefused(RefusalReason.INSECURE_SCHEME)
+    challenge = store.get(origin)
+    if challenge is None:
+        raise VerificationRefused(RefusalReason.NO_CHALLENGE)
+
+    attempts: list[tuple[str, Outcome]] = []
+    method: OwnershipMethod | None = None
+    for candidate, label, fetch in (
+        (OwnershipMethod.WELL_KNOWN, "fichier .well-known", _check_file),
+        (OwnershipMethod.META, "balise meta", _check_page),
+    ):
+        outcome = await fetch(origin, challenge, pinned, allow_private, transport)
+        if outcome is None:
+            method = candidate
+            break
+        attempts.append((label, outcome))
+    if method is None:
+        only_errors = all(outcome is Outcome.ERROR for _, outcome in attempts)
+        reason = RefusalReason.UNAVAILABLE if only_errors else RefusalReason.NOT_PROVEN
+        raise VerificationRefused(reason, tuple(attempts))
+
+    verified_at = clock().astimezone(UTC)
+    if challenge.is_expired(verified_at):
+        raise VerificationRefused(RefusalReason.EXPIRED)
+    return _grant(
+        origin,
+        method,
+        verified_at=verified_at,
+        expires_at=challenge.expires_at,
+        fingerprint=challenge.fingerprint,
+        pinned_addresses=pinned,
+    )
+
+
+def _matches(candidate: str, challenge: Challenge) -> bool:
+    """Compare les empreintes en temps constant : le jeton lui-même n'est jamais comparé."""
+    digest = hashlib.sha256(candidate.encode("utf-8")).hexdigest()
+    return hmac.compare_digest(digest, challenge.token_sha256)
+
+
+async def _fetch(
+    origin: Origin,
+    path: str,
+    limit: int,
+    pinned: tuple[str, ...],
+    allow_private: bool,
+    transport: httpx.AsyncBaseTransport | None,
+) -> tuple[Outcome | None, bytes]:
+    """Une seule requête GET, sans nouvelle tentative ni redirection ; sinon un résultat d'échec."""
+    limits = ScanLimits(max_response_bytes=limit, scan_duration_seconds=_FETCH_DURATION_SECONDS)
+    url = f"{origin}{path}"
+    try:
+        async with TargetClient(
+            limits=limits,
+            allow_private=allow_private,
+            resolver=PinnedResolver(pinned),
+            transport=transport,
+        ) as client:
+            response = await client.get(url, follow_redirects=False, max_attempts=1)
+    except ResponseTooLargeError:
+        return Outcome.TOO_LARGE, b""
+    except (TargetSafetyError, httpx.HTTPError, TimeoutError):
+        return Outcome.ERROR, b""
+    if response.status_code in REDIRECT_STATUSES:
+        return _redirect_outcome(origin, response.url, response.headers.get("location")), b""
+    if response.status_code in _ABSENT_STATUSES:
+        return Outcome.ABSENT, b""
+    if response.status_code != 200:
+        return Outcome.ERROR, b""
+    return None, response.content
+
+
+def _redirect_outcome(origin: Origin, current: httpx.URL, location: str | None) -> Outcome:
+    """Classe une redirection sans la suivre. Une adresse que httpx refuse d'analyser échoue
+    plus tôt, dans la requête elle-même, et devient une erreur."""
+    target = current.join(location or "")
+    destination = (target.scheme.lower(), target.host.lower(), effective_port(target))
+    same_origin = destination == (origin.scheme, origin.host, origin.port)
+    return Outcome.REDIRECT if same_origin else Outcome.REDIRECT_CROSS_ORIGIN
+
+
+async def _check_file(
+    origin: Origin,
+    challenge: Challenge,
+    pinned: tuple[str, ...],
+    allow_private: bool,
+    transport: httpx.AsyncBaseTransport | None,
+) -> Outcome | None:
+    failure, content = await _fetch(
+        origin, FILE_PATH, FILE_LIMIT_BYTES, pinned, allow_private, transport
+    )
+    if failure is not None:
+        return failure
+    try:
+        # Seuls les espaces et fins de ligne autour du jeton sont tolérés.
+        candidate = content.decode("utf-8").strip()
+    except UnicodeDecodeError:
+        return Outcome.MISMATCH
+    return None if _matches(candidate, challenge) else Outcome.MISMATCH
+
+
+async def _check_page(
+    origin: Origin,
+    challenge: Challenge,
+    pinned: tuple[str, ...],
+    allow_private: bool,
+    transport: httpx.AsyncBaseTransport | None,
+) -> Outcome | None:
+    failure, content = await _fetch(origin, "/", PAGE_LIMIT_BYTES, pinned, allow_private, transport)
+    if failure is not None:
+        return failure
+    parser = _HeadMetaParser()
+    parser.feed(content.decode("utf-8", errors="replace"))
+    parser.close()
+    if len(parser.in_head) > 1:
+        return Outcome.AMBIGUOUS
+    if not parser.in_head:
+        return Outcome.NOT_IN_HEAD if parser.outside_head else Outcome.ABSENT
+    value = parser.in_head[0]
+    if value is None:
+        return Outcome.AMBIGUOUS
+    # Contenu exact : aucun espace n'est toléré autour du jeton dans la balise.
+    return None if _matches(value, challenge) else Outcome.MISMATCH
+
+
+class _HeadMetaParser(HTMLParser):
+    """Relève les balises <meta name="patchwork-verify"> et si elles sont dans le <head>."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.in_head: list[str | None] = []
+        self.outside_head = 0
+        self._head_open = False
+        self._head_done = False
+        self._inert_depth = 0
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "head":
+            self._head_open = not self._head_done
+        elif tag == "body":
+            self._head_open = False
+            self._head_done = True
+        elif tag in _INERT_CONTAINERS:
+            self._inert_depth += 1
+        elif tag == "meta" and self._is_verification_meta(attrs):
+            if self._head_open and self._inert_depth == 0:
+                self.in_head.append(self._content(attrs))
+            else:
+                self.outside_head += 1
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "head":
+            self._head_open = False
+            self._head_done = True
+        elif tag in _INERT_CONTAINERS:
+            self._inert_depth = max(0, self._inert_depth - 1)
+
+    @staticmethod
+    def _is_verification_meta(attrs: list[tuple[str, str | None]]) -> bool:
+        name = next((value for key, value in attrs if key == "name"), None)
+        return name is not None and name.lower() == META_NAME
+
+    @staticmethod
+    def _content(attrs: list[tuple[str, str | None]]) -> str | None:
+        value = next((value for key, value in attrs if key == "content"), None)
+        return value or None

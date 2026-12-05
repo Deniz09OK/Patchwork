@@ -87,8 +87,14 @@ Chaque résultat affiche sa confiance, reprise de celle du composant détecté e
 `patchwork verify https://exemple.org` crée un défi local de 24 h et affiche comment publier le jeton (fichier
 `/.well-known/patchwork-verify.txt` ou balise `<meta name="patchwork-verify">`). La commande ne fait **aucune requête** :
 elle prépare seulement le défi. Le jeton n'est affiché qu'une fois et seul son SHA-256 est conservé dans
-`~/.patchwork/challenges.json` ; sous Windows, les droits restrictifs du fichier ne sont pas garantis. La vérification
-distante et les sondes actives ne sont pas encore disponibles.
+`~/.patchwork/challenges.json` ; sous Windows, les droits restrictifs du fichier ne sont pas garantis.
+
+Une fois le jeton publié, `patchwork verify https://exemple.org --check --i-am-authorized` vérifie la publication
+(**deux requêtes au plus** : le fichier, puis la balise meta dans le `<head>` de `/`). Sans `--i-am-authorized`, rien
+n'est envoyé. HTTPS est obligatoire pour un hôte public ; une cible privée exige `--allow-private`. Seul le loopback est
+exempté (`loopback_exempt`, aucune requête). Les redirections ne sont jamais suivies. La commande confirme la preuve et
+les adresses épinglées ; elle n'est utilisée par aucun scan pour l'instant, et les sondes actives ne sont pas encore
+disponibles.
 
 ### Rapports et seuil d'échec
 
