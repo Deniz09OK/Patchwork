@@ -48,7 +48,9 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1` ; la CI utilise de
   tester le schéma, le chargeur et la commande de validation ; les cas invalides sont fabriqués dans les tests.
 - `tests/fixtures/report/` : fichiers de référence (golden) du rapport JSON (minimal, complet, dégradé), construits
   avec une horloge fixe et une base de remédiation synthétique ; ils sont aussi validés contre le schéma publié.
-  Les régénérer volontairement : `PATCHWORK_UPDATE_GOLDEN=1 uv run pytest tests/unit/test_report.py`, puis relire
+  Les rendus Markdown et HTML y figurent aussi (`*.md`, `*.html`) ; les tests analysent le HTML (éléments et
+  attributs autorisés, CSP, liens) et le Markdown (analyse CommonMark : ni HTML, ni image, ni lien non validé, titres
+  attendus) avec un scénario hostile. Les régénérer volontairement : `PATCHWORK_UPDATE_GOLDEN=1 uv run pytest tests/unit/test_report.py`, puis relire
   le diff. Le schéma publié se régénère avec `uv run python -m patchwork.report.export`.
 - Les fixtures ne contiennent **aucun** contenu réel de site tiers ni secret ; utiliser des cibles de labo ou des
   données synthétiques.

@@ -1,0 +1,36 @@
+{% if remediation.available %}
+{% if remediation.title %}
+- Remédiation : {{ remediation.title }}
+{% endif %}
+- Résumé : {{ remediation.summary }}
+{% if remediation.fixed_in %}
+- Version(s) corrigée(s) selon la base : {{ remediation.fixed_in|join(", ") }}
+{% endif %}
+{% if remediation.reviewed_on %}
+- Dernière relecture de l'entrée : {{ remediation.reviewed_on }}
+{% endif %}
+{% if remediation.steps %}
+- Étapes :
+{% for step in remediation.steps %}
+  {{ loop.index }}. {{ step }}
+{% endfor %}
+{% endif %}
+{% if remediation.references %}
+- Références :
+{% for reference in remediation.references %}
+  - {{ reference|link }}
+{% endfor %}
+{% endif %}
+{% for snippet in remediation.snippets %}
+
+{{ snippet.code|block(snippet.platform) }}
+{% endfor %}
+{% else %}
+- {{ remediation.summary }}
+{% endif %}
+{% if remediation.caveats %}
+- Mises en garde :
+{% for caveat in remediation.caveats %}
+  - {{ caveat }}
+{% endfor %}
+{% endif %}

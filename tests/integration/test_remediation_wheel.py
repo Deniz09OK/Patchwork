@@ -29,13 +29,31 @@ SCRIPT = textwrap.dedent(
         )
 
 
+    from datetime import UTC, datetime
+
+    from patchwork.config import ScanLimits
+    from patchwork.recon.crawler import CrawlResult
+    from patchwork.report.build import build_report
+    from patchwork.report.html import render_html
+    from patchwork.report.markdown import render_markdown
+
     engine = RemediationEngine.from_knowledge_base(clock=lambda: date(2026, 12, 5))
+    report = build_report(
+        target="https://lab.example/", limits=ScanLimits(), allow_private=False,
+        crawl=CrawlResult(()), components=[Component("nginx", "1.18.0", (), Confidence.PROBABLE)],
+        assessment=None, engine=engine, clock=lambda: datetime(2026, 12, 5, tzinfo=UTC),
+        tool_version="0.1.0",
+    )
+    markdown = render_markdown(report)
+    html = render_html(report)
     cve = engine.remediate(finding("CVE-2021-41773", "apache", "2.4.49"))
     rule = engine.remediate(finding("CVE-2099-0001", "jquery", "3.4.1"))
     none = engine.remediate(finding("CVE-2099-0001", "nginx", "1.30.0"))
     schema = importlib.resources.files("patchwork.report") / "schemas" / "report-v1.schema.json"
     print(json.dumps({
         "schema_packaged": schema.is_file(),
+        "markdown": markdown.splitlines()[0],
+        "html": [html.splitlines()[0], "Content-Security-Policy" in html, "<script" in html],
         "root": str(default_knowledge_root()),
         "cve": [cve.match.value, cve.entry_id, list(cve.fixed_in)],
         "rule": [rule.match.value, rule.entry_id, list(rule.fixed_in)],
@@ -76,6 +94,8 @@ def test_engine_uses_the_knowledge_base_shipped_in_the_installed_wheel(tmp_path:
     assert root.parts[-2:] == ("patchwork", "knowledge")
     assert REPOSITORY.resolve() not in root.parents
     assert data["schema_packaged"] is True
+    assert data["markdown"] == "# Rapport Patchwork"
+    assert data["html"] == ["<!DOCTYPE html>", True, False]  # gabarits embarqués dans la wheel
     assert data["cve"] == ["cve", "CVE-2021-41773", ["2.4.51"]]
     assert data["rule"] == ["component", "jquery-lt-3-5-0", ["3.5.0"]]
     assert data["none"][0] == "none"

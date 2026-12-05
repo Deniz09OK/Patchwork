@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="{{ csp }}">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rapport Patchwork : {{ r.target }}</title>
+<style>
+:root { color-scheme: light dark; --fond: #ffffff; --texte: #1b1f24; --discret: #57606a; --bord: #d0d7de; --carte: #f6f8fa; --alerte: #9a6700; --alerte-fond: #fff8c5; --danger: #cf222e; --ok: #1a7f37; }
+@media (prefers-color-scheme: dark) { :root { --fond: #0d1117; --texte: #e6edf3; --discret: #9198a1; --bord: #30363d; --carte: #161b22; --alerte: #d29922; --alerte-fond: #272115; --danger: #ff7b72; --ok: #3fb950; } }
+* { box-sizing: border-box; }
+body { margin: 0 auto; max-width: 62rem; padding: 1.5rem 1rem 3rem; background: var(--fond); color: var(--texte); font: 16px/1.55 system-ui, sans-serif; }
+h1, h2, h3 { line-height: 1.25; }
+h2 { margin-top: 2.2rem; padding-bottom: .3rem; border-bottom: 1px solid var(--bord); }
+code, pre { font-family: ui-monospace, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { padding: .8rem; background: var(--carte); border: 1px solid var(--bord); border-radius: 6px; overflow-x: auto; white-space: pre-wrap; }
+a { color: inherit; text-decoration: underline; }
+.discret { color: var(--discret); }
+.alertes { padding: .6rem 1rem; background: var(--alerte-fond); border: 1px solid var(--alerte); border-radius: 6px; }
+.alertes li { margin: .3rem 0; }
+.carte { margin: 1rem 0; padding: .8rem 1rem; background: var(--carte); border: 1px solid var(--bord); border-radius: 6px; }
+.carte h3 { margin-top: 0; }
+.etiquette { display: inline-block; padding: 0 .5rem; border: 1px solid var(--bord); border-radius: 1rem; font-size: .85em; }
+.verifier, .stale, .unavailable, .incomplete { border-color: var(--alerte); color: var(--alerte); font-weight: 600; }
+.direct { border-color: var(--ok); color: var(--ok); }
+.indirect { border-color: var(--alerte); color: var(--alerte); font-weight: 600; }
+.none { border-color: var(--danger); color: var(--danger); }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: .2rem 1rem; margin: .5rem 0; }
+dt { color: var(--discret); }
+dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 40rem) { dl { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+<h1>Rapport Patchwork</h1>
+<p class="discret">Généré le {{ r.generated_at }} (UTC) par {{ r.tool }} ; format de rapport v{{ r.schema_version }}.</p>
+</header>
+<main>
+{% if r.warnings %}
+<section aria-labelledby="avertissements">
+<h2 id="avertissements">Avertissements sur la qualité des données</h2>
+<ul class="alertes">
+{% for warning in r.warnings %}
+<li><strong>Attention</strong> : {{ warning }}</li>
+{% endfor %}
+</ul>
+</section>
+{% endif %}
+<section aria-labelledby="resume">
+<h2 id="resume">Résumé du scan</h2>
+<dl>
+<dt>Cible</dt><dd><code>{{ r.target }}</code></dd>
+<dt>Mode</dt><dd>{{ r.mode }}</dd>
+<dt>Pages explorées</dt><dd>{{ r.pages_explored }}</dd>
+<dt>Limites</dt><dd>{% for limit in r.limits %}{{ limit }}{% if not loop.last %} ; {% endif %}{% endfor %}</dd>
+</dl>
+</section>
+{% if r.correlation_requested %}
+<section aria-labelledby="sources">
+<h2 id="sources">Sources de données</h2>
+<ul>
+{% for source in r.sources %}
+<li><span class="etiquette {{ source.state }}">{{ source.label }}</span></li>
+{% endfor %}
+</ul>
+</section>
+{% endif %}
+<section aria-labelledby="composants">
+<h2 id="composants">Composants détectés</h2>
+{% for component in r.components %}
+<article class="carte">
+<h3>{{ component.heading }}</h3>
+<dl>
+<dt>Confiance de la détection</dt><dd>{{ component.confidence_label }}</dd>
+<dt>Corrélation CVE</dt><dd>{{ component.cve_check_label }}</dd>
+</dl>
+{% if component.evidence %}
+<p>Preuves :</p>
+<ul>
+{% for item in component.evidence %}
+<li>{{ item.source }} sur <code>{{ item.url }}</code> : <code>{{ item.detail }}</code></li>
+{% endfor %}
+</ul>
+{% endif %}
+{% with remediation = component.remediation %}
+{% include "remediation.html.j2" %}
+{% endwith %}
+</article>
+{% else %}
+<p>Aucun composant détecté.</p>
+{% endfor %}
+</section>
+<section aria-labelledby="cve">
+<h2 id="cve">Vulnérabilités connues (CVE)</h2>
+{% for finding in r.findings %}
+<article class="carte">
+<h3>{{ finding.id }} sur {{ finding.component }}</h3>
+<dl>
+<dt>Confiance</dt><dd>{{ finding.confidence_label }}</dd>
+<dt>Score CVSS</dt><dd>{{ finding.cvss_label }}</dd>
+<dt>Priorité</dt><dd>{{ finding.priority_label }}{% if finding.priority_incomplete %} <span class="etiquette incomplete">priorité incomplète</span>{% endif %}</dd>
+<dt>Exploitation active (KEV)</dt><dd>{{ finding.kev_label }}</dd>
+<dt>Probabilité d'exploitation (EPSS)</dt><dd>{{ finding.epss_label }}</dd>
+{% if finding.nvd and finding.nvd.url %}
+<dt>Fiche</dt><dd><a href="{{ finding.nvd.url }}" rel="noopener noreferrer">{{ finding.nvd.label }}</a></dd>
+{% endif %}
+<dt>Description</dt><dd>{{ finding.description }}</dd>
+</dl>
+{% with remediation = finding.remediation %}
+{% include "remediation.html.j2" %}
+{% endwith %}
+</article>
+{% else %}
+{% if r.correlation_requested %}
+<p>Aucune CVE applicable n'a été retenue pour les composants évalués.</p>
+{% else %}
+<p>La corrélation CVE n'a pas été demandée.</p>
+{% endif %}
+{% endfor %}
+</section>
+{% if r.unassessed %}
+<section aria-labelledby="non-evalues">
+<h2 id="non-evalues">Composants non évalués</h2>
+<ul>
+{% for name in r.unassessed %}
+<li>{{ name }}</li>
+{% endfor %}
+</ul>
+</section>
+{% endif %}
+{% if r.page_issues or r.crawl_interrupted %}
+<section aria-labelledby="pages">
+<h2 id="pages">Pages non explorées</h2>
+{% if r.crawl_interrupted %}
+<p><span class="etiquette incomplete">exploration interrompue</span> Les résultats sont partiels.</p>
+{% endif %}
+<ul>
+{% for issue in r.page_issues %}
+<li><code>{{ issue.url }}</code> : {{ issue.message }}{% if issue.fatal %} (a interrompu l'exploration){% endif %}</li>
+{% endfor %}
+</ul>
+</section>
+{% endif %}
+<section aria-labelledby="limites">
+<h2 id="limites">Limites de ce rapport</h2>
+<ul>
+{% for note in r.general_limits %}
+<li>{{ note }}</li>
+{% endfor %}
+</ul>
+</section>
+</main>
+</body>
+</html>
