@@ -206,7 +206,8 @@ n'entre jamais dans la clé de cache.
 **Règles d'évaluation des configurations.** L'arbre des configurations NVD est conservé (opérateurs `AND`/`OR`). Un
 nœud est évalué à `correspond`, `ne correspond pas` ou `inconnu` ; seule une configuration entièrement `correspond`
 produit un résultat. Sont `inconnus`, donc jamais retenus : un autre produit ou une plateforme (« running on »), une
-négation, un opérateur non géré, un champ CPE d'édition, de langue ou de plateforme. La version CPE `-` signifie « sans
+négation, un opérateur non géré, un champ CPE d'édition, de langue ou de plateforme (hors l'édition logicielle
+`open_source`, utilisée par NVD pour nginx). La version CPE `-` signifie « sans
 objet » et jamais « toutes les versions ». Une version détectée stable ne correspond pas à une pré-version ou une mise à
 jour (`8.1.0:rc1`, `beta`, `sp1`). Conséquence assumée : une CVE qui ne s'applique que sous une plateforme précise est
 ignorée plutôt que supposée applicable.

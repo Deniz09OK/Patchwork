@@ -32,6 +32,11 @@ def component_cpe(component: Component, *, version: str | None = None) -> str | 
     return f"cpe:2.3:a:{vendor}:{product}:{version or '*'}:*:*:*:*:*:*:*"
 
 
+_NEUTRAL_FIELD_VALUES = frozenset({"*", "-"})
+_SW_EDITION_INDEX = 9
+_ACCEPTED_FIELD_VALUES = {_SW_EDITION_INDEX: _NEUTRAL_FIELD_VALUES | {"open_source"}}
+
+
 class _Verdict(Enum):
     MATCH = "match"
     NO_MATCH = "no_match"
@@ -126,9 +131,12 @@ def _match_verdict(match: CPEMatch, version: str, expected_parts: list[str]) -> 
     # Autre produit ou plateforme (« running on ») : on ne sait pas l'évaluer.
     if not match.vulnerable or parts[2:5] != expected_parts[2:5]:
         return _Verdict.UNKNOWN
-    # Édition, langue, plateforme logicielle ou matérielle : champ non géré.
-    if any(part not in {"*", "-"} for part in parts[7:]):
-        return _Verdict.UNKNOWN
+    # Édition, langue, plateforme logicielle ou matérielle : champ non géré, sauf l'édition
+    # logicielle « open_source » (NVD l'utilise pour nginx), que les produits détectés par
+    # leur en-tête public ne permettent pas de distinguer d'une édition commerciale.
+    for index, part in enumerate(parts[7:], start=7):
+        if part not in _ACCEPTED_FIELD_VALUES.get(index, _NEUTRAL_FIELD_VALUES):
+            return _Verdict.UNKNOWN
     return _Verdict.MATCH if _version_applies(version, match, parts) else _Verdict.NO_MATCH
 
 

@@ -1,3 +1,6 @@
+import json
+from pathlib import Path
+
 import pytest
 from packaging.version import Version
 
@@ -18,6 +21,7 @@ from patchwork.models import (
     Severity,
 )
 
+FIXTURES = Path(__file__).parent.parent / "fixtures"
 NGINX_WILDCARD = "cpe:2.3:a:f5:nginx:*:*:*:*:*:*:*:*"
 
 
@@ -401,3 +405,31 @@ def test_unknown_kev_is_reported_as_unknown_not_as_not_listed() -> None:
 
     assert findings[0].kev is None
     assert findings[0].priority == 500 + 50
+
+
+# --- Régression observée sur une réponse NVD réelle (nginx, CVE-2022-41741) -------------------
+
+OPEN_SOURCE_NGINX = "cpe:2.3:a:f5:nginx:*:*:*:*:open_source:*:*:*"
+
+
+def test_real_nvd_open_source_edition_is_not_a_false_negative() -> None:
+    payload = json.loads((FIXTURES / "nvd/nginx-open-source.json").read_text(encoding="utf-8"))
+    parsed = _parse_cve(payload["vulnerabilities"][0])
+
+    assert parsed is not None
+    assert vulnerability_matches(component("1.18.0"), parsed)
+    assert vulnerability_matches(component("1.22.0"), parsed)
+    assert not vulnerability_matches(component("1.22.1"), parsed)
+    assert not vulnerability_matches(component("1.1.2"), parsed)
+
+
+def test_only_the_open_source_software_edition_is_accepted() -> None:
+    open_source = cve(criteria=OPEN_SOURCE_NGINX, version_end_excluding="1.20.0")
+    plus = cve(criteria="cpe:2.3:a:f5:nginx:*:*:*:*:plus:*:*:*", version_end_excluding="1.20.0")
+    wrong_slot = cve(
+        criteria="cpe:2.3:a:f5:nginx:*:*:open_source:*:*:*:*:*", version_end_excluding="1.20.0"
+    )
+
+    assert vulnerability_matches(component("1.18.0"), open_source)
+    assert not vulnerability_matches(component("1.18.0"), plus)
+    assert not vulnerability_matches(component("1.18.0"), wrong_slot)
