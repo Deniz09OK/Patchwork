@@ -31,8 +31,15 @@ from patchwork.report.files import (
 from patchwork.safety.authorization import AuthorizationError, require_authorization
 from patchwork.safety.client import TargetClient
 from patchwork.safety.errors import TargetSafetyError
+from patchwork.safety.ownership import (
+    ChallengeStore,
+    InvalidOriginError,
+    IssuedChallenge,
+    Origin,
+)
 
 CACHE_PATH = Path.home() / ".patchwork" / "cache.sqlite3"
+CHALLENGE_PATH = Path.home() / ".patchwork" / "challenges.json"
 
 
 class ExitCode(IntEnum):
@@ -70,6 +77,70 @@ def main(
     ] = False,
 ) -> None:
     pass
+
+
+@app.command()
+def verify(
+    url: Annotated[
+        str,
+        typer.Argument(help="Origin of the target (scheme, host, optional port; no path)."),
+    ],
+) -> None:
+    """Create a local ownership challenge (24 h) and print the publication instructions.
+
+    No network request is made: this command only prepares the challenge.
+    """
+    try:
+        origin = Origin.parse(url)
+    except InvalidOriginError as error:
+        raise _usage_error(
+            f"Origine invalide : {error}. Exemple : https://exemple.org ou https://exemple.org:8443."
+        ) from None
+    store = ChallengeStore(CHALLENGE_PATH)
+    try:
+        issued = store.issue(origin)
+    except OSError as error:
+        typer.secho(
+            f"Impossible d'écrire le fichier d'état {CHALLENGE_PATH} : {error.strerror or error}.",
+            err=True,
+            fg=typer.colors.RED,
+        )
+        raise typer.Exit(code=ExitCode.EXECUTION_ERROR) from None
+    for warning in store.warnings:
+        typer.secho(f"Avertissement : {warning}.", err=True, fg=typer.colors.YELLOW)
+    if not store.restricted_permissions:
+        typer.secho(
+            "Avertissement : les droits restrictifs du fichier d'état ne sont pas garantis sur ce "
+            "système ; il ne contient que l'empreinte du jeton, jamais le jeton.",
+            err=True,
+            fg=typer.colors.YELLOW,
+        )
+    typer.echo(_challenge_instructions(issued))
+
+
+def _challenge_instructions(issued: IssuedChallenge) -> str:
+    challenge = issued.challenge
+    origin = str(challenge.origin)
+    expires = challenge.expires_at.strftime("%Y-%m-%dT%H:%M:%SZ")
+    lines = [f"Défi de propriété créé pour {origin} (valable 24 h, jusqu'au {expires})."]
+    if issued.replaced:
+        lines.append(
+            "Le défi précédent de cette origine est remplacé : son jeton n'est plus valide."
+        )
+    lines += [
+        "",
+        "Jeton (affiché une seule fois ; seule son empreinte est conservée sur ce poste) :",
+        f"  {issued.token}",
+        f"Empreinte du défi : {challenge.fingerprint}",
+        "",
+        "Publier le jeton sur la cible, au choix :",
+        f"  1. Fichier : {origin}/.well-known/patchwork-verify.txt, contenant uniquement le jeton.",
+        f'  2. Balise : <meta name="patchwork-verify" content="{issued.token}"> dans le <head> de '
+        f"{origin}/.",
+        "",
+        "Cette version ne vérifie pas encore la publication du jeton et n'envoie aucune requête.",
+    ]
+    return "\n".join(lines)
 
 
 class FailOn(StrEnum):

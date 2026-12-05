@@ -46,6 +46,10 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1` ; la CI utilise de
   n'appelle NVD, KEV ou EPSS, et `test_cve_isolation.py` vérifie qu'aucun client CVE ne contacte la cible.
 - `tests/fixtures/knowledge/valid/` : mini-base **synthétique** (entrées fictives, références `example.com`) pour
   tester le schéma, le chargeur et la commande de validation ; les cas invalides sont fabriqués dans les tests.
+- Défi de propriété : `tests/unit/test_ownership.py` et `test_cli_verify.py`. Ils n'utilisent que des dossiers
+  temporaires (une fixture automatique redirige le fichier d'état et le cache, jamais le vrai `~/.patchwork`), bloquent
+  toute résolution DNS et toute connexion, n'affichent jamais le jeton (assertions booléennes) et testent les droits
+  POSIX ou, sous Windows, l'absence de garantie.
 - Intégration CLI : `tests/unit/test_cli_reports.py` (options, codes de sortie, écrasement, échecs d'écriture) et
   `tests/integration/test_cli_reports_local.py` (scan d'une cible locale avec de fausses API NVD, KEV et EPSS : nominal,
   pannes, cache périmé, scan partiel, seuils ; la résolution DNS publique est bloquée pendant ces tests) ;
