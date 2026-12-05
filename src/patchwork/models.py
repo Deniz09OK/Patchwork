@@ -59,10 +59,11 @@ class CVEFinding:
 
 
 class RemediationMatch(StrEnum):
-    """Origine d'une remédiation : entrée de CVE exacte, règle de composant ou rien."""
+    """Origine d'une remédiation : CVE exacte, règle de composant, configuration ou rien."""
 
     CVE = "cve"
     COMPONENT = "component"
+    CONFIG = "config"  # exposition de configuration, par identifiant de sonde exact
     NONE = "none"
 
 

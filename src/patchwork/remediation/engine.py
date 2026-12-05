@@ -1,16 +1,19 @@
 """Association des remédiations validées aux résultats.
 
 Ordre de recherche : identifiant de CVE exact, puis règle de composant (nom + plage de versions),
-sinon « pas encore de remédiation validée ». Rien n'est déduit au-delà du contenu de la base :
-pas de repli CWE, pas d'IA. Le résultat ne dépend jamais de l'ordre de chargement des fichiers.
+sinon « pas encore de remédiation validée ». Une exposition de configuration se résout par
+l'identifiant exact de sa sonde (``remediate_config``), sans correspondance approximative. Rien
+n'est déduit au-delà du contenu de la base : pas de repli CWE, pas d'IA. Le résultat ne dépend
+jamais de l'ordre de chargement des fichiers.
 """
 
 import re
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date
 from itertools import combinations
 from pathlib import Path
+from types import MappingProxyType
 
 from packaging.version import InvalidVersion, Version
 
@@ -23,8 +26,15 @@ from patchwork.models import (
     RemediationSnippet,
 )
 from patchwork.remediation.loader import default_knowledge_root
-from patchwork.remediation.schema import ComponentEntry, CVEEntry, KnowledgeEntry, VersionRange
+from patchwork.remediation.schema import (
+    ComponentEntry,
+    ConfigEntry,
+    CVEEntry,
+    KnowledgeEntry,
+    VersionRange,
+)
 from patchwork.remediation.validate import STALE_AFTER_DAYS, Issue, validate_knowledge_base
+from patchwork.safety.catalog import ProbeId
 
 _CVE_ID = re.compile(r"CVE-\d{4}-\d{4,}")
 
@@ -39,6 +49,19 @@ VERSION_CAVEAT = (
 BACKPORT_CAVEAT = (
     "Les distributions peuvent rétroporter des correctifs sans changer le numéro de version : "
     "vérifier l'état réel du paquet installé auprès de la distribution."
+)
+# Association fixe sonde -> entrée de configuration : aucune recherche par similarité.
+PROBE_ENTRY_IDS: Mapping[ProbeId, str] = MappingProxyType(
+    {
+        ProbeId.GIT_HEAD: "EXP-GIT-HEAD",
+        ProbeId.SERVER_STATUS: "EXP-SERVER-STATUS",
+        ProbeId.DIRECTORY_LISTING: "EXP-DIR-LISTING",
+    }
+)
+CONFIG_CAVEAT = (
+    "Les extraits sont des exemples minimaux inspirés de la documentation officielle, à adapter à "
+    "votre configuration ; tester toute restriction d'accès sans couper le service. Une exposition "
+    "observée ne prouve pas qu'elle a été exploitée."
 )
 SCOPE_CAVEAT = (
     "La version indiquée corrige les avis cités ; "
@@ -112,6 +135,7 @@ class RemediationEngine:
         self._clock = clock
         cve_entries: dict[str, CVEEntry] = {}
         rules: dict[str, list[ComponentEntry]] = {}
+        config_entries: dict[str, ConfigEntry] = {}
         for entry in sorted(entries, key=lambda item: item.id):
             if isinstance(entry, CVEEntry):
                 if entry.id in cve_entries:
@@ -119,13 +143,16 @@ class RemediationEngine:
                 cve_entries[entry.id] = entry
             elif isinstance(entry, ComponentEntry):
                 rules.setdefault(entry.component, []).append(entry)
-            # Les entrées « config » ne sont pas utilisées : les contrôles de configuration
-            # relèvent d'un jalon ultérieur.
+            else:  # entrée de configuration
+                if entry.id in config_entries:
+                    raise KnowledgeBaseError(f"Entrée de configuration en double : {entry.id}.")
+                config_entries[entry.id] = entry
         for component, component_rules in rules.items():
             for first, second in combinations(component_rules, 2):
                 if ranges_overlap(first.affected, second.affected):
                     raise AmbiguousRulesError(component, first, second)
         self._cve_entries = cve_entries
+        self._config_entries = config_entries
         self._rules = {name: tuple(items) for name, items in rules.items()}
 
     @classmethod
@@ -164,6 +191,23 @@ class RemediationEngine:
         if rule is not None:
             return self._from_rule(rule, component, component.confidence, None)
         return self._none(component, component.confidence, None)
+
+    def remediate_config(
+        self, probe_id: ProbeId, confidence: Confidence = Confidence.CONFIRMED
+    ) -> Remediation:
+        """Remédiation d'une exposition observée par une sonde : identifiant exact uniquement.
+
+        ``confidence`` est celle du résultat de la sonde et n'est jamais augmentée. Sans entrée
+        validée pour cet identifiant (ou pour une valeur qui n'est pas un ``ProbeId``), le
+        résultat est « pas encore de remédiation validée » : rien n'est déduit.
+        """
+        entry_id = PROBE_ENTRY_IDS.get(probe_id) if isinstance(probe_id, ProbeId) else None
+        entry = None if entry_id is None else self._config_entries.get(entry_id)
+        if entry is None:
+            return self._none_config(probe_id, confidence)
+        caveats = self._caveats(entry, confidence)
+        caveats.append(CONFIG_CAVEAT)
+        return self._build(RemediationMatch.CONFIG, entry, (), confidence, caveats)
 
     def _applicable_rule(self, component: Component) -> ComponentEntry | None:
         if component.version is None:
@@ -235,7 +279,7 @@ class RemediationEngine:
     @staticmethod
     def _build(
         match: RemediationMatch,
-        entry: CVEEntry | ComponentEntry,
+        entry: KnowledgeEntry,
         fixed_in: tuple[str, ...],
         confidence: Confidence,
         caveats: list[str],
@@ -272,6 +316,28 @@ class RemediationEngine:
                 f"Pas encore de remédiation validée dans la base pour {target}. "
                 "Aucune remédiation n'est déduite ni inventée : consulter les avis du projet ou "
                 "de l'éditeur."
+            ),
+            steps=(),
+            snippets=(),
+            fixed_in=(),
+            references=(),
+            reviewed_on=None,
+            confidence=confidence,
+            caveats=tuple(caveats),
+        )
+
+    @staticmethod
+    def _none_config(probe_id: object, confidence: Confidence) -> Remediation:
+        subject = f"la sonde « {probe_id} »" if isinstance(probe_id, ProbeId) else "cette sonde"
+        caveats = [MANUAL_VERIFICATION_CAVEAT] if confidence is Confidence.POSSIBLE else []
+        return Remediation(
+            match=RemediationMatch.NONE,
+            entry_id=None,
+            title=None,
+            summary=(
+                f"Pas encore de remédiation validée dans la base pour {subject}. "
+                "Aucune remédiation n'est déduite ni inventée : consulter la documentation "
+                "officielle du serveur."
             ),
             steps=(),
             snippets=(),

@@ -48,6 +48,19 @@ SCRIPT = textwrap.dedent(
     cve = engine.remediate(finding("CVE-2021-41773", "apache", "2.4.49"))
     rule = engine.remediate(finding("CVE-2099-0001", "jquery", "3.4.1"))
     none = engine.remediate(finding("CVE-2099-0001", "nginx", "1.30.0"))
+    from patchwork.safety.catalog import ProbeId
+    config = {
+        probe.value: [
+            r.match.value, r.entry_id, [s.platform for s in r.snippets], len(r.references),
+        ]
+        for probe in ProbeId
+        for r in [engine.remediate_config(probe)]
+    }
+    config_files = sorted(
+        entry.name
+        for entry in (default_knowledge_root() / "config").iterdir()
+        if entry.suffix == ".yaml"
+    )
     schema = importlib.resources.files("patchwork.report") / "schemas" / "report-v1.schema.json"
     print(json.dumps({
         "schema_packaged": schema.is_file(),
@@ -57,6 +70,8 @@ SCRIPT = textwrap.dedent(
         "cve": [cve.match.value, cve.entry_id, list(cve.fixed_in)],
         "rule": [rule.match.value, rule.entry_id, list(rule.fixed_in)],
         "none": [none.match.value, none.summary[:30]],
+        "config": config,
+        "config_files": config_files,
     }))
     """
 )
@@ -89,5 +104,15 @@ def test_engine_uses_the_knowledge_base_shipped_in_the_installed_wheel(
     assert data["html"] == ["<!DOCTYPE html>", True, False]  # gabarits embarqués dans la wheel
     assert data["cve"] == ["cve", "CVE-2021-41773", ["2.4.51"]]
     assert data["rule"] == ["component", "jquery-lt-3-5-0", ["3.5.0"]]
+    assert data["config_files"] == [
+        "exp-dir-listing.yaml",
+        "exp-git-head.yaml",
+        "exp-server-status.yaml",
+    ]
+    assert data["config"] == {
+        "git-head": ["config", "EXP-GIT-HEAD", ["nginx", "apache", "iis"], 5],
+        "server-status": ["config", "EXP-SERVER-STATUS", ["apache"], 2],
+        "directory-listing": ["config", "EXP-DIR-LISTING", ["nginx", "apache", "iis"], 5],
+    }
     assert data["none"][0] == "none"
     assert data["none"][1].startswith("Pas encore de remédiation")
