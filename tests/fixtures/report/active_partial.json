@@ -1,0 +1,157 @@
+{
+  "components": [
+    {
+      "confidence": "probable",
+      "cve_check": "not_requested",
+      "evidence": [
+        {
+          "detail": "nginx/1.18.0",
+          "source": "header:server",
+          "url": "https://lab.example/"
+        }
+      ],
+      "name": "nginx",
+      "remediation": {
+        "caveats": [
+          "La version indiquée corrige les avis cités ; elle ne garantit pas l'absence d'autres vulnérabilités.",
+          "Patchwork ne vérifie pas les correctifs installés : le numéro de version annoncé ne prouve pas l'état des correctifs.",
+          "Les distributions peuvent rétroporter des correctifs sans changer le numéro de version : vérifier l'état réel du paquet installé auprès de la distribution."
+        ],
+        "confidence": "probable",
+        "entry_id": "nginx-lt-1-20-1",
+        "fixed_in": [
+          "1.20.1"
+        ],
+        "manual_verification_required": false,
+        "match": "component",
+        "references": [
+          "https://example.com/advisory"
+        ],
+        "relation": "component",
+        "reviewed_on": "2026-12-01",
+        "snippets": [],
+        "source": "kb",
+        "status": "available",
+        "steps": [
+          "Mettre à jour."
+        ],
+        "summary": "Règle fictive nginx liée à CVE-2026-0001.",
+        "title": "Vulnérabilité fictive"
+      },
+      "version": "1.18.0"
+    }
+  ],
+  "cve_correlation": {
+    "complete": null,
+    "requested": false,
+    "sources": {
+      "epss": {
+        "stale_since": null,
+        "status": "not_queried"
+      },
+      "kev": {
+        "stale_since": null,
+        "status": "not_queried"
+      },
+      "nvd": {
+        "stale_since": null,
+        "status": "not_queried"
+      }
+    },
+    "unassessed_components": []
+  },
+  "data_quality": {
+    "crawl_complete": true,
+    "cve_complete": null,
+    "probes": {
+      "budget_exhausted": false,
+      "complete": false,
+      "errors": [
+        "git-head",
+        "server-status",
+        "directory-listing"
+      ],
+      "halted": true,
+      "inconclusive": [],
+      "not_run": [
+        "server-status",
+        "directory-listing"
+      ],
+      "requested": true
+    }
+  },
+  "findings": [],
+  "generated_at": "2026-12-05T10:00:00Z",
+  "ownership": {
+    "challenge_fingerprint": "0123456789ab",
+    "expires_at": "2026-12-06T10:00:00Z",
+    "method": "meta",
+    "origin": "https://lab.example",
+    "status": "verified",
+    "verified_at": "2026-12-05T10:00:00Z"
+  },
+  "probes": {
+    "max_requests": 12,
+    "results": [
+      {
+        "confidence": null,
+        "editorial_severity": null,
+        "id": "git-head",
+        "outcome": "error",
+        "path": "/.git/HEAD",
+        "reason": "probe_failed",
+        "remediation": null,
+        "signature": null,
+        "status_code": null,
+        "truncated": false
+      },
+      {
+        "confidence": null,
+        "editorial_severity": null,
+        "id": "server-status",
+        "outcome": "error",
+        "path": "/server-status",
+        "reason": "probes_halted",
+        "remediation": null,
+        "signature": null,
+        "status_code": null,
+        "truncated": false
+      },
+      {
+        "confidence": null,
+        "editorial_severity": null,
+        "id": "directory-listing",
+        "outcome": "error",
+        "path": "/",
+        "reason": "not_run",
+        "remediation": null,
+        "signature": null,
+        "status_code": null,
+        "truncated": false
+      }
+    ],
+    "status": "partial"
+  },
+  "scan": {
+    "allow_private": false,
+    "crawl_interrupted": false,
+    "limits": {
+      "max_concurrent_requests": 2,
+      "max_depth": 2,
+      "max_pages": 25,
+      "max_response_bytes": 2097152,
+      "request_timeout_seconds": 10.0,
+      "requests_per_second": 2.0,
+      "scan_duration_seconds": 300
+    },
+    "mode": "active-safe",
+    "pages_explored": 1,
+    "pages_not_explored": [],
+    "target": "https://lab.example/"
+  },
+  "schema_version": 2,
+  "tool": {
+    "name": "patchwork",
+    "version": "0.1.0"
+  }
+}
