@@ -10,6 +10,8 @@ version.
 
 ## [Non publié]
 
+## [0.2.0] - 2026-12-05
+
 ### Ajouté
 
 - Passerelle réseau sécurisée, collecte passive, fingerprinting, exploration bornée et corrélation CVE (NVD, CISA
