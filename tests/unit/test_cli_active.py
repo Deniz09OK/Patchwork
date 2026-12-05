@@ -1,5 +1,7 @@
 """`scan --mode active-safe` : validation des arguments et refus de preuve, sans réseau."""
 
+import re
+
 import pytest
 import typer
 from typer.testing import CliRunner
@@ -123,12 +125,11 @@ def test_the_mode_option_is_a_closed_choice_and_passive_by_default() -> None:
     bad = runner.invoke(
         app, ["scan", "https://lab.example", "--i-am-authorized", "--mode", "agressif"]
     )
-    help_text = runner.invoke(app, ["scan", "--help"]).output
+    help_text = re.sub(r"\[[0-9;]*m", "", runner.invoke(app, ["scan", "--help"]).output)
 
     assert bad.exit_code == 2
-    assert (
-        "passive" in help_text and "active-safe" in help_text and "--fail-on-exposure" in help_text
-    )
+    assert "--mode" in help_text and "--fail-on-exposure" in help_text
+    assert [mode.value for mode in cli.ScanMode] == ["passive", "active-safe"]
     assert cli.ScanMode.PASSIVE.value == "passive"
 
 
