@@ -1,0 +1,326 @@
+"""Scénarios complets : cible locale et fausses API NVD, KEV et EPSS (aucun accès public)."""
+
+import hashlib
+import json
+import socket
+import sqlite3
+import threading
+from collections.abc import Iterator
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+import pytest
+from jsonschema import Draft202012Validator
+from typer.testing import CliRunner
+
+from patchwork.cli import app
+from patchwork.cve.enrichment import EPSSClient, KEVClient
+from patchwork.cve.nvd import NVDClient
+from patchwork.report.export import schema_path
+
+pytestmark = pytest.mark.integration
+
+runner = CliRunner()
+NAMES = ("patchwork-report.json", "patchwork-report.md", "patchwork-report.html")
+PAGE = b'<html><head><script src="/js/jquery-3.4.1.min.js"></script></head><body>x</body></html>'
+CVES = {"nginx": ("CVE-2026-1001", 9.8), "jquery": ("CVE-2026-1002", 7.5)}
+
+
+def serve(handler: type[BaseHTTPRequestHandler]) -> Iterator[ThreadingHTTPServer]:
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield server
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+class Target(BaseHTTPRequestHandler):
+    server_version = "nginx/1.18.0"
+    sys_version = ""
+
+    def log_message(self, *args) -> None:
+        return
+
+    def do_GET(self) -> None:
+        if self.path == "/robots.txt":
+            self.send_response(404)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html")
+        self.send_header("Content-Length", str(len(PAGE)))
+        self.end_headers()
+        self.wfile.write(PAGE)
+
+
+class FakeApis(BaseHTTPRequestHandler):
+    """Une même fausse API pour NVD, KEV et EPSS ; les pannes se règlent par source."""
+
+    statuses: dict[str, int] = {}
+    failing_products: set[str] = set()
+    requests: list[tuple[str, str]] = []
+
+    def log_message(self, *args) -> None:
+        return
+
+    def do_GET(self) -> None:
+        url = urlparse(self.path)
+        query = parse_qs(url.query)
+        if url.path.startswith("/rest/json/cves"):
+            source, product = "nvd", query["cpeName"][0].split(":")[4]
+        elif "known_exploited" in url.path:
+            source, product = "kev", ""
+        else:
+            source, product = "epss", ""
+        type(self).requests.append((source, product))
+        status = type(self).statuses.get(source, 200)
+        if source == "nvd" and product not in CVES:
+            status = 404
+        if product in type(self).failing_products:
+            status = 503
+        if status != 200:
+            self.send_response(status)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        if source == "nvd":
+            cve_id, score = CVES[product]
+            vendor = {"nginx": "f5", "jquery": "jquery"}[product]
+            criteria = f"cpe:2.3:a:{vendor}:{product}:*:*:*:*:*:*:*:*"
+            body = {
+                "vulnerabilities": [
+                    {
+                        "cve": {
+                            "id": cve_id,
+                            "descriptions": [{"lang": "en", "value": f"Fausse CVE {cve_id}"}],
+                            "metrics": {"cvssMetricV31": [{"cvssData": {"baseScore": score}}]},
+                            "configurations": [
+                                {
+                                    "nodes": [
+                                        {
+                                            "operator": "OR",
+                                            "cpeMatch": [
+                                                {
+                                                    "vulnerable": True,
+                                                    "criteria": criteria,
+                                                    "versionEndExcluding": "99",
+                                                }
+                                            ],
+                                        }
+                                    ]
+                                }
+                            ],
+                        }
+                    }
+                ]
+            }
+        elif source == "kev":
+            body = {"vulnerabilities": [{"cveID": "CVE-2026-1001"}]}
+        else:
+            ids = query["cve"][0].split(",")
+            body = {"data": [{"cve": cve_id, "epss": "0.5"} for cve_id in ids]}
+        raw = json.dumps(body).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+
+@pytest.fixture
+def target() -> Iterator[ThreadingHTTPServer]:
+    yield from serve(Target)
+
+
+@pytest.fixture
+def apis() -> Iterator[ThreadingHTTPServer]:
+    FakeApis.statuses = {}
+    FakeApis.failing_products = set()
+    FakeApis.requests = []
+    yield from serve(FakeApis)
+
+
+@pytest.fixture(autouse=True)
+def no_public_network(monkeypatch, tmp_path) -> None:
+    """Aucune résolution DNS publique : seules les adresses locales sont joignables."""
+    real = socket.getaddrinfo
+
+    def guarded(host, *args, **kwargs):
+        if host not in {"127.0.0.1", "localhost"}:
+            raise OSError(f"résolution bloquée pendant les tests : {host}")
+        return real(host, *args, **kwargs)
+
+    monkeypatch.setattr(socket, "getaddrinfo", guarded)
+    monkeypatch.setattr("patchwork.cli.CACHE_PATH", tmp_path / "cache.sqlite3")
+    monkeypatch.setattr("patchwork.cve.nvd.INTERVAL_WITHOUT_API_KEY_SECONDS", 0.0)
+    monkeypatch.setattr(EPSSClient, "min_interval_seconds", 0.0)
+    monkeypatch.setattr("patchwork.cve.http.INITIAL_BACKOFF_SECONDS", 0.0)
+    monkeypatch.delenv("NVD_API_KEY", raising=False)
+
+
+def point_clients_at(monkeypatch, port: int) -> None:
+    origin = f"http://127.0.0.1:{port}"
+    for client in (NVDClient, KEVClient, EPSSClient):
+        monkeypatch.setattr(client, "origin", origin)
+
+
+def scan(
+    target: ThreadingHTTPServer, out: Path, *arguments: str
+) -> tuple[int, str, str, dict | None]:
+    result = runner.invoke(
+        app,
+        [
+            "scan", f"http://127.0.0.1:{target.server_port}", "--i-am-authorized",
+            "--allow-private", "--check-cve", "--output", str(out),
+            "--format", "json", "--format", "markdown", "--format", "html", *arguments,
+        ],
+    )  # fmt: skip
+    report = out / NAMES[0]
+    data = json.loads(report.read_text(encoding="utf-8")) if report.exists() else None
+    return result.exit_code, result.stdout, result.stderr, data
+
+
+def valid_against_schema(data: dict) -> None:
+    schema = json.loads(schema_path().read_bytes().decode("utf-8"))
+    Draft202012Validator(schema).validate(data)
+
+
+def test_nominal_scan_writes_three_consistent_reports(target, apis, monkeypatch, tmp_path) -> None:
+    point_clients_at(monkeypatch, apis.server_port)
+
+    code, stdout, stderr, data = scan(target, tmp_path / "out")
+
+    assert code == 0, stderr
+    assert sorted(path.name for path in (tmp_path / "out").iterdir()) == sorted(NAMES)
+    valid_against_schema(data)
+    assert [finding["id"] for finding in data["findings"]] == ["CVE-2026-1001", "CVE-2026-1002"]
+    assert data["findings"][0]["kev"] is True and data["findings"][1]["kev"] is False
+    assert data["findings"][0]["epss"] == 0.5
+    assert {s["status"] for s in data["cve_correlation"]["sources"].values()} == {"fresh"}
+    assert data["scan"]["pages_explored"] == 1 and data["scan"]["allow_private"] is True
+    for line in stdout.splitlines():
+        if line.startswith("CVE-"):
+            assert line.split(" — ")[0] in {"CVE-2026-1001", "CVE-2026-1002"}
+    markdown = (tmp_path / "out" / NAMES[1]).read_text(encoding="utf-8")
+    html = (tmp_path / "out" / NAMES[2]).read_text(encoding="utf-8")
+    for finding in data["findings"]:
+        assert f"### {finding['id']} sur" in markdown and finding["id"] in html
+    # Seules les fausses API locales ont été interrogées.
+    assert {source for source, _ in FakeApis.requests} == {"nvd", "kev", "epss"}
+    assert len(FakeApis.requests) == 4
+
+
+def test_kev_and_epss_outage_keeps_the_correlation_and_marks_the_reports(
+    target, apis, monkeypatch, tmp_path
+) -> None:
+    point_clients_at(monkeypatch, apis.server_port)
+    FakeApis.statuses = {"kev": 500, "epss": 503}
+
+    code, _, stderr, data = scan(target, tmp_path / "out")
+
+    assert code == 0
+    valid_against_schema(data)
+    sources = data["cve_correlation"]["sources"]
+    assert sources["kev"]["status"] == "unavailable" and sources["epss"]["status"] == "unavailable"
+    assert all(f["kev"] is None and f["epss"] is None for f in data["findings"])
+    assert all(f["priority"]["complete"] is False for f in data["findings"])
+    assert "INDISPONIBLE" in (tmp_path / "out" / NAMES[1]).read_text(encoding="utf-8")
+    assert "priorité incomplète" in (tmp_path / "out" / NAMES[2]).read_text(encoding="utf-8")
+    assert "Avertissement : CISA KEV indisponible" in stderr
+    assert sum(1 for source, _ in FakeApis.requests if source == "kev") == 4  # tentatives bornées
+
+
+def test_stale_cache_is_used_only_when_allowed_and_is_flagged(
+    target, apis, monkeypatch, tmp_path
+) -> None:
+    point_clients_at(monkeypatch, apis.server_port)
+    assert scan(target, tmp_path / "first")[0] == 0
+    with sqlite3.connect(tmp_path / "cache.sqlite3") as connection:
+        connection.execute("UPDATE responses SET fetched_at = fetched_at - 259200")
+    FakeApis.statuses = {"nvd": 503, "kev": 503, "epss": 503}  # sources en panne
+
+    refused = scan(target, tmp_path / "refused")
+    allowed = scan(target, tmp_path / "allowed", "--allow-stale-cache")
+
+    assert refused[0] == 3
+    assert refused[3]["cve_correlation"]["sources"]["nvd"]["status"] == "unavailable"
+    assert allowed[0] == 0
+    sources = allowed[3]["cve_correlation"]["sources"]
+    assert {sources[name]["status"] for name in ("nvd", "kev", "epss")} == {"stale"}
+    assert all(sources[name]["stale_since"] for name in sources)
+    assert "PÉRIMÉES" in (tmp_path / "allowed" / NAMES[1]).read_text(encoding="utf-8")
+    assert "données NVD périmées" in allowed[2]
+
+
+def test_partial_correlation_exits_with_3_and_still_writes_reports(
+    target, apis, monkeypatch, tmp_path
+) -> None:
+    point_clients_at(monkeypatch, apis.server_port)
+    FakeApis.failing_products = {"jquery"}
+
+    code, _, _, data = scan(target, tmp_path / "out", "--fail-on", "low")
+
+    assert code == 3  # le scan partiel l'emporte sur le seuil
+    assert data["cve_correlation"]["complete"] is False
+    assert data["cve_correlation"]["unassessed_components"] == [
+        {"name": "jquery", "version": "3.4.1"}
+    ]
+    assert [f["id"] for f in data["findings"]] == ["CVE-2026-1001"]
+    assert (tmp_path / "out" / NAMES[2]).is_file()
+
+
+@pytest.mark.parametrize(("threshold", "code"), [("critical", 1), ("high", 1), ("low", 1)])
+def test_fail_on_threshold_with_real_correlation(
+    target, apis, monkeypatch, tmp_path, threshold, code
+) -> None:
+    point_clients_at(monkeypatch, apis.server_port)
+
+    result = scan(target, tmp_path / "out", "--fail-on", threshold)
+
+    assert result[0] == code
+    assert (tmp_path / "out" / NAMES[0]).is_file()  # rapports écrits avant la sortie en code 1
+
+
+def test_fail_on_above_every_score_exits_with_0(target, apis, monkeypatch, tmp_path) -> None:
+    point_clients_at(monkeypatch, apis.server_port)
+    CVES["nginx"] = ("CVE-2026-1001", 7.2)
+    try:
+        code = scan(target, tmp_path / "out", "--fail-on", "critical")[0]
+    finally:
+        CVES["nginx"] = ("CVE-2026-1001", 9.8)
+
+    assert code == 0
+
+
+def test_the_report_files_are_byte_identical_between_two_identical_scans_except_the_clock(
+    target, apis, monkeypatch, tmp_path
+) -> None:
+    point_clients_at(monkeypatch, apis.server_port)
+    scan(target, tmp_path / "a")
+    scan(target, tmp_path / "b")
+
+    def stable(path: Path) -> str:
+        text = path.read_text(encoding="utf-8")
+        return "\n".join(
+            line
+            for line in text.splitlines()
+            if "generated_at" not in line and "Généré le" not in line
+        )
+
+    for name in NAMES:
+        assert (
+            hashlib.sha256(stable(tmp_path / "a" / name).encode()).hexdigest()
+            == hashlib.sha256(stable(tmp_path / "b" / name).encode()).hexdigest()
+        )
+
+
+def test_no_public_resolution_is_possible_during_these_tests() -> None:
+    with pytest.raises(OSError, match="résolution bloquée"):
+        socket.getaddrinfo("services.nvd.nist.gov", 443)
+    assert NVDClient.origin == "https://services.nvd.nist.gov"  # restauré après chaque test

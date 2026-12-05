@@ -82,6 +82,39 @@ Une clé NVD facultative peut être fournie avec la variable d'environnement `NV
 Chaque résultat affiche sa confiance, reprise de celle du composant détecté et plafonnée à « probable » ; un résultat
 « possible » est signalé comme à vérifier manuellement.
 
+### Rapports et seuil d'échec
+
+Sans `--format`, rien n'est écrit sur le disque : seule la sortie console existe. `--format` est répétable
+(`markdown`, `html`, `json`) et `--output` choisit le dossier (créé si nécessaire, dossier courant par défaut) :
+
+```
+patchwork scan https://lab.example --i-am-authorized --check-cve   --format json --format markdown --format html --output rapports/
+```
+
+Les fichiers ont des noms fixes, sans lien avec la cible : `patchwork-report.json`, `patchwork-report.md` et
+`patchwork-report.html`. Le JSON suit le schéma publié `src/patchwork/report/schemas/report-v1.schema.json` ; le HTML est
+une page autonome sans script ni ressource externe. Aucun fichier n'est écrasé sans `--force` (la vérification se fait
+avant le scan, pour l'ensemble des formats demandés). Chaque fichier est écrit de façon atomique : un rapport n'est
+jamais à moitié écrit et aucun fichier temporaire ne subsiste après un échec. Les dossiers du code et de la base de
+remédiation sont refusés.
+
+`--fail-on low|medium|high|critical` (avec `--check-cve`) fait sortir avec le code `1` si un résultat a un score CVSS
+de base dont le niveau atteint le seuil (ordre : `low` < `medium` < `high` < `critical`). Un résultat sans score CVSS
+n'est jamais compté, et n'est jamais traité comme critique. Tous les résultats comptent, quelle que soit leur confiance.
+
+| Code | Signification |
+|---|---|
+| `0` | scan complet, aucun seuil `--fail-on` atteint |
+| `1` | scan complet, seuil `--fail-on` atteint |
+| `2` | usage ou autorisation : options incompatibles, destination refusée, fichier existant sans `--force`, `--fail-on` sans `--check-cve` (détecté avant toute requête) |
+| `3` | erreur d'exécution **ou résultat partiel** : reconnaissance impossible, exploration interrompue, corrélation CVE incomplète ou sans donnée NVD, cache illisible, écriture d'un rapport impossible |
+
+Les codes se résolvent dans cet ordre : `2` avant le scan, puis `3` l'emporte sur `1`, puis `1`, puis `0`. Un scan partiel
+sort donc en `3` même si un seuil est atteint. Les rapports sont tout de même écrits dans ce cas (ils documentent
+l'état dégradé : sources indisponibles ou périmées, composants non évalués, pages non explorées), sauf si la
+reconnaissance a échoué ou si l'étape CVE a planté. Les messages d'état sont affichés sur la sortie d'erreur ; la sortie
+standard reste inchangée.
+
 Robustesse de `--check-cve` :
 
 - Les erreurs transitoires (HTTP 429, 5xx, erreurs réseau) sont réessayées au plus 4 fois, avec un backoff exponentiel

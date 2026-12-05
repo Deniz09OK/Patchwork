@@ -46,6 +46,10 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1` ; la CI utilise de
   n'appelle NVD, KEV ou EPSS, et `test_cve_isolation.py` vérifie qu'aucun client CVE ne contacte la cible.
 - `tests/fixtures/knowledge/valid/` : mini-base **synthétique** (entrées fictives, références `example.com`) pour
   tester le schéma, le chargeur et la commande de validation ; les cas invalides sont fabriqués dans les tests.
+- Intégration CLI : `tests/unit/test_cli_reports.py` (options, codes de sortie, écrasement, échecs d'écriture) et
+  `tests/integration/test_cli_reports_local.py` (scan d'une cible locale avec de fausses API NVD, KEV et EPSS : nominal,
+  pannes, cache périmé, scan partiel, seuils ; la résolution DNS publique est bloquée pendant ces tests) ;
+  `tests/integration/test_cli_wheel.py` exécute le CLI installé depuis la wheel, hors du dépôt, avec les trois formats.
 - `tests/fixtures/report/` : fichiers de référence (golden) du rapport JSON (minimal, complet, dégradé), construits
   avec une horloge fixe et une base de remédiation synthétique ; ils sont aussi validés contre le schéma publié.
   Les rendus Markdown et HTML y figurent aussi (`*.md`, `*.html`) ; les tests analysent le HTML (éléments et

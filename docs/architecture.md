@@ -319,9 +319,21 @@ Garanties :
   vérifié.
 - Journalisation structurée (`logging`), sans secrets ni corps de réponse. `--verbose` augmente le détail mais ne fuit
   jamais les clés.
-- Codes de sortie : `0` scan terminé, aucun résultat au-dessus du seuil ; `1` résultats au-dessus du seuil
-  `--fail-on` ; `2` erreur d'usage ou d'autorisation ; `3` erreur d'exécution. Patchwork est ainsi utilisable dans des
-  pipelines CI.
+- Codes de sortie, utilisables dans des pipelines CI. Par ordre de priorité :
+  `2` erreur d'usage ou d'autorisation, détectée **avant toute requête** (options incompatibles, destination des
+  rapports refusée, fichier existant sans `--force`, `--fail-on` sans `--check-cve`) ;
+  `3` erreur d'exécution ou résultat incomplet (reconnaissance impossible, exploration interrompue, corrélation CVE
+  incomplète ou sans donnée NVD, cache illisible, base de remédiation invalide, écriture d'un rapport impossible) ;
+  `1` seuil `--fail-on` atteint, uniquement si le scan est complet ; `0` sinon. Un scan partiel (code `3`) l'emporte donc
+  toujours sur le seuil, car un résultat incomplet ne prouve pas l'absence de vulnérabilité plus grave.
+- Rapports (`--format`, `--output`, `--force`) : sans `--format`, aucun fichier n'est écrit. Les fichiers portent des noms
+  fixes (`patchwork-report.json`, `.md`, `.html`), indépendants de la cible. Chaque fichier est écrit dans un fichier
+  temporaire du même dossier puis remplacé de façon atomique ; si une écriture échoue, les fichiers créés par l'appel
+  sont retirés et aucun fichier temporaire ne subsiste. Rien n'est écrasé sans `--force`, même avec plusieurs formats
+  (la vérification se fait avant le scan). Les rapports sont écrits aussi pour un scan partiel ou un seuil atteint,
+  puisqu'ils documentent l'état dégradé ; ils ne le sont pas si la reconnaissance a échoué ou si l'étape CVE a planté
+  (cache illisible, erreur réseau non traitée), faute de résultat fiable. Les dossiers du code et de la base de
+  remédiation sont refusés comme destination.
 
 ## 8. Extensibilité (post-MVP)
 

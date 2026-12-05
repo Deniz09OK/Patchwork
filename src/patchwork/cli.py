@@ -2,7 +2,7 @@ import asyncio
 import os
 import sqlite3
 from datetime import UTC, datetime
-from enum import IntEnum
+from enum import IntEnum, StrEnum
 from pathlib import Path
 from typing import Annotated
 
@@ -16,8 +16,18 @@ from patchwork.cve.enrichment import EPSSClient, KEVClient
 from patchwork.cve.nvd import NVDClient
 from patchwork.cve.service import CVEAssessment, CVEService
 from patchwork.fingerprint.engine import FingerprintEngine
-from patchwork.models import Component, Confidence, CVEFinding
+from patchwork.models import Component, Confidence, CVEFinding, Severity
 from patchwork.recon.crawler import BoundedCrawler, CrawlResult
+from patchwork.remediation.engine import KnowledgeBaseError, RemediationEngine
+from patchwork.report.build import build_report
+from patchwork.report.files import (
+    ReportFormat,
+    ReportOutputError,
+    ReportPlan,
+    ReportWriteError,
+    prepare,
+    write_reports,
+)
 from patchwork.safety.authorization import AuthorizationError, require_authorization
 from patchwork.safety.client import TargetClient
 from patchwork.safety.errors import TargetSafetyError
@@ -62,6 +72,30 @@ def main(
     pass
 
 
+class FailOn(StrEnum):
+    """Seuils de --fail-on, sur le niveau qualitatif du score CVSS de base."""
+
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+    CRITICAL = "critical"
+
+
+_FAIL_ON_RANK = {FailOn.LOW: 1, FailOn.MEDIUM: 2, FailOn.HIGH: 3, FailOn.CRITICAL: 4}
+_SEVERITY_RANK = {
+    Severity.INFO: 0,
+    Severity.LOW: 1,
+    Severity.MEDIUM: 2,
+    Severity.HIGH: 3,
+    Severity.CRITICAL: 4,
+}
+
+
+def _usage_error(message: str) -> typer.Exit:
+    typer.secho(message, err=True, fg=typer.colors.RED)
+    return typer.Exit(code=ExitCode.USAGE_ERROR)
+
+
 @app.command()
 def scan(
     target: Annotated[str, typer.Argument(help="URL of the authorized target.")],
@@ -98,6 +132,38 @@ def scan(
             ),
         ),
     ] = False,
+    report_formats: Annotated[
+        list[ReportFormat] | None,
+        typer.Option(
+            "--format",
+            help=(
+                "Write a report in this format (markdown, html or json); repeatable. "
+                "Without --format, no file is written."
+            ),
+        ),
+    ] = None,
+    output: Annotated[
+        Path | None,
+        typer.Option(
+            "--output",
+            help="Directory for the report files (created if needed; default: current directory).",
+        ),
+    ] = None,
+    force: Annotated[
+        bool,
+        typer.Option("--force", help="Replace existing report files instead of refusing."),
+    ] = False,
+    fail_on: Annotated[
+        FailOn | None,
+        typer.Option(
+            "--fail-on",
+            help=(
+                "With --check-cve: exit with code 1 if a finding has a CVSS base score rating at "
+                "or above this level (low, medium, high or critical). Findings without a CVSS "
+                "score never count."
+            ),
+        ),
+    ] = None,
 ) -> None:
     try:
         require_authorization(i_am_authorized)
@@ -106,12 +172,15 @@ def scan(
         raise typer.Exit(code=ExitCode.USAGE_ERROR) from None
 
     if allow_stale_cache and not check_cve:
-        typer.secho(
-            "--allow-stale-cache n'a de sens qu'avec --check-cve.",
-            err=True,
-            fg=typer.colors.RED,
+        raise _usage_error("--allow-stale-cache n'a de sens qu'avec --check-cve.")
+    if fail_on is not None and not check_cve:
+        raise _usage_error(
+            "--fail-on n'a de sens qu'avec --check-cve : sans corrélation CVE, aucun seuil ne "
+            "pourrait être atteint."
         )
-        raise typer.Exit(code=ExitCode.USAGE_ERROR)
+    if (output is not None or force) and not report_formats:
+        raise _usage_error("--output et --force n'ont de sens qu'avec --format.")
+    plan, engine = _prepare_reports(report_formats, output, force)
 
     typer.echo(f"Autorisation confirmée pour {target}.", err=True)
     try:
@@ -137,40 +206,133 @@ def scan(
             err=True,
             fg=typer.colors.YELLOW,
         )
+    # Une exploration interrompue par une erreur de scan est incomplète : code 3.
+    exit_code = ExitCode.EXECUTION_ERROR if crawl.interrupted else ExitCode.SUCCESS
 
-    def finish() -> None:
-        # Une exploration interrompue par une erreur de scan est incomplète : code 3.
-        if crawl.interrupted:
-            raise typer.Exit(code=ExitCode.EXECUTION_ERROR)
-
+    assessment: CVEAssessment | None = None
     if not components:
         typer.echo("Aucune technologie détectée.")
-        finish()
-        return
-    for component in components:
-        version = component.version or "version inconnue"
-        typer.echo(f"{component.name} — {version} — confiance : {component.confidence.value}")
-    if not check_cve:
-        finish()
-        return
+    else:
+        for component in components:
+            version = component.version or "version inconnue"
+            typer.echo(f"{component.name} — {version} — confiance : {component.confidence.value}")
+        if check_cve:
+            try:
+                assessment = asyncio.run(_assess(components, allow_stale=allow_stale_cache))
+            except sqlite3.Error as error:
+                typer.secho(
+                    f"Échec de la corrélation CVE : le cache local {CACHE_PATH} est "
+                    f"inutilisable ({error}). Supprimez ce fichier pour le recréer.",
+                    err=True,
+                    fg=typer.colors.RED,
+                )
+                raise typer.Exit(code=ExitCode.EXECUTION_ERROR) from None
+            except (httpx.HTTPError, OSError, ValueError) as error:
+                typer.secho(f"Échec de la corrélation CVE : {error}", err=True, fg=typer.colors.RED)
+                raise typer.Exit(code=ExitCode.EXECUTION_ERROR) from None
+            verdict = _report_assessment(assessment, allow_stale=allow_stale_cache)
+            if verdict is not ExitCode.SUCCESS:
+                exit_code = ExitCode.EXECUTION_ERROR
+
+    # Les rapports sont écrits même si le scan est partiel ou si un seuil est atteint : ils
+    # documentent justement l'état dégradé.
+    if plan is not None and engine is not None:
+        written = _write_reports(
+            plan,
+            engine,
+            target=target,
+            limits=ScanLimits(max_pages=max_pages, max_depth=max_depth),
+            allow_private=allow_private,
+            crawl=crawl,
+            components=components,
+            assessment=assessment,
+            correlation_requested=check_cve,
+        )
+        if not written:
+            exit_code = ExitCode.EXECUTION_ERROR
+
+    # Priorité des codes : 3 (erreur d'exécution ou résultats partiels) avant 1 (seuil atteint).
+    if (
+        exit_code is ExitCode.SUCCESS
+        and fail_on is not None
+        and _threshold_reached(assessment, fail_on)
+    ):
+        exit_code = ExitCode.FINDINGS
+    if exit_code is not ExitCode.SUCCESS:
+        raise typer.Exit(code=exit_code)
+
+
+def _prepare_reports(
+    formats: list[ReportFormat] | None, output: Path | None, force: bool
+) -> tuple[ReportPlan | None, RemediationEngine | None]:
+    """Vérifie la destination et charge la base AVANT le scan : aucune requête inutile."""
+    if not formats:
+        return None, None
     try:
-        assessment = asyncio.run(_assess(components, allow_stale=allow_stale_cache))
-    except sqlite3.Error as error:
+        plan = prepare(formats, Path(".") if output is None else output, force=force)
+    except ReportOutputError as error:
+        raise _usage_error(str(error)) from None
+    try:
+        engine = RemediationEngine.from_knowledge_base()
+    except KnowledgeBaseError as error:
+        typer.secho(f"Base de remédiation inutilisable : {error}", err=True, fg=typer.colors.RED)
+        raise typer.Exit(code=ExitCode.EXECUTION_ERROR) from None
+    return plan, engine
+
+
+def _write_reports(
+    plan: ReportPlan,
+    engine: RemediationEngine,
+    *,
+    target: str,
+    limits: ScanLimits,
+    allow_private: bool,
+    crawl: CrawlResult,
+    components: tuple[Component, ...],
+    assessment: CVEAssessment | None,
+    correlation_requested: bool,
+) -> bool:
+    report = build_report(
+        target=target,
+        limits=limits,
+        allow_private=allow_private,
+        crawl=crawl,
+        components=components,
+        assessment=assessment,
+        engine=engine,
+        correlation_requested=correlation_requested,
+    )
+    try:
+        paths = write_reports(report, plan)
+    except ReportWriteError as error:
         typer.secho(
-            f"Échec de la corrélation CVE : le cache local {CACHE_PATH} est inutilisable "
-            f"({error}). Supprimez ce fichier pour le recréer.",
+            f"Impossible d'écrire le rapport : {error}. Aucun fichier incomplet n'a été laissé.",
             err=True,
             fg=typer.colors.RED,
         )
-        raise typer.Exit(code=ExitCode.EXECUTION_ERROR) from None
-    except (httpx.HTTPError, OSError, ValueError) as error:
-        typer.secho(f"Échec de la corrélation CVE : {error}", err=True, fg=typer.colors.RED)
-        raise typer.Exit(code=ExitCode.EXECUTION_ERROR) from None
-    _report_assessment(assessment, allow_stale=allow_stale_cache)
-    finish()
+        return False
+    for path in paths:
+        typer.echo(f"Rapport écrit : {path}", err=True)
+    return True
 
 
-def _report_assessment(assessment: CVEAssessment, *, allow_stale: bool) -> None:
+def _threshold_reached(assessment: CVEAssessment | None, threshold: FailOn) -> bool:
+    """Vrai si un finding a un score CVSS dont le niveau atteint le seuil.
+
+    Un finding sans score CVSS n'est jamais compté : son niveau « info » est une valeur par
+    défaut, pas une mesure.
+    """
+    if assessment is None:
+        return False
+    limit = _FAIL_ON_RANK[threshold]
+    return any(
+        finding.cvss is not None and _SEVERITY_RANK[finding.severity] >= limit
+        for finding in assessment.findings
+    )
+
+
+def _report_assessment(assessment: CVEAssessment, *, allow_stale: bool) -> ExitCode:
+    """Affiche le résultat de la corrélation ; retourne 3 s'il est incomplet, sinon 0."""
     if assessment.unassessed and not assessment.assessed:
         hint = (
             " Aucune donnée en cache n'est disponible non plus."
@@ -183,7 +345,7 @@ def _report_assessment(assessment: CVEAssessment, *, allow_stale: bool) -> None:
             err=True,
             fg=typer.colors.RED,
         )
-        raise typer.Exit(code=ExitCode.EXECUTION_ERROR)
+        return ExitCode.EXECUTION_ERROR
 
     if assessment.findings:
         for finding in assessment.findings:
@@ -194,8 +356,7 @@ def _report_assessment(assessment: CVEAssessment, *, allow_stale: bool) -> None:
     warnings = _assessment_warnings(assessment)
     for warning in warnings:
         typer.secho(f"Avertissement : {warning}", err=True, fg=typer.colors.YELLOW)
-    if not assessment.complete:
-        raise typer.Exit(code=ExitCode.EXECUTION_ERROR)
+    return ExitCode.SUCCESS if assessment.complete else ExitCode.EXECUTION_ERROR
 
 
 def _format_finding(finding: CVEFinding, assessment: CVEAssessment) -> str:
