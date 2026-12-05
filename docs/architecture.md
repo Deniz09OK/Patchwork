@@ -285,11 +285,45 @@ des faux positifs. Le rapport l'indique pour les composants concernés au lieu d
 
 ## 6 bis. Modèle de rapport et export JSON
 
-Le rapport est un modèle Pydantic (`report/model.py`, `schema_version: 1`) construit par `report/build.py`, seule
+Le rapport est un modèle Pydantic (`report/model.py`, `schema_version: 2`) construit par `report/build.py`, seule
 frontière entre les dataclasses du pipeline et le rapport. `report/export.py` produit le JSON (clés triées,
-indentation de 2 espaces, UTF-8 sans BOM, une seule fin de ligne LF) et le schéma JSON publié
-`src/patchwork/report/schemas/report-v1.schema.json` (embarqué dans le paquet, régénéré avec
-`uv run python -m patchwork.report.export`). Le rendu Markdown et HTML et l'intégration CLI viennent ensuite.
+indentation de 2 espaces, UTF-8 sans BOM, une seule fin de ligne LF) et les schémas JSON publiés
+`src/patchwork/report/schemas/report-v1.schema.json` (gelé) et `report-v2.schema.json` (embarqués dans le paquet ;
+le v2 se régénère avec `uv run python -m patchwork.report.export`). L'intégration CLI du mode actif viendra ensuite.
+
+**Version 2.** Tous les nouveaux rapports, passifs compris, sont en v2. Elle ajoute :
+
+- `scan.mode` : `passive` ou `active-safe` ;
+- `ownership` : `status` (`not_requested`, `verified` ou `loopback_exempt`), `method` (`well-known`, `meta` ou
+  `loopback`), `origin` normalisée, `verified_at`, `expires_at` et `challenge_fingerprint` (12 caractères, `null` pour
+  le loopback). Jamais le jeton, son hachage complet ni le contenu publié ;
+- `probes` : `status` (`not_requested`, `completed`, `partial`), `max_requests` (budget global) et `results`, les trois
+  sondes du catalogue dans l'ordre du catalogue. Chaque résultat porte `id`, `path` fixe, `status_code`, `outcome`
+  (`exposed`, `not_exposed`, `inconclusive`, `error`), `confidence`, `signature`, `reason`, `truncated`,
+  `editorial_severity` et `remediation`. Aucun corps de réponse, nom de branche, hôte ou nom de fichier listé ;
+- `data_quality` : `crawl_complete`, `cve_complete` et, pour les sondes, `requested`, `complete`, `budget_exhausted`,
+  `halted`, `not_run`, `errors` et `inconclusive` ;
+- remédiations de type `config` (`match: config`, `relation: direct`).
+
+En mode passif, `ownership` et `probes` valent `not_requested` (`results` vide, `budget` et champs null) : l'absence
+d'une sonde n'est jamais un `not_exposed`. Une sonde non lancée ou arrêtée est un `error` avec la raison `not_run`,
+`probes_halted`, `budget_exhausted` ou `probe_failed` et un statut `null`.
+
+La **sévérité éditoriale** (`editorial_severity`) est un champ distinct du CVSS : `{level, basis: knowledge-base,
+entry_id}`, repris de l'entrée de la base de remédiation, non nul seulement pour une exposition dont l'entrée existe.
+Les sondes n'ont ni `cvss`, ni `priority`, ni `epss`, ni `kev`. Règles de cohérence (vérifiées par le modèle et, hors
+calculs dérivés, par le schéma) : `exposed` si et seulement si une signature de cette sonde est présente, avec la
+confiance `confirmed` et la raison `signature_observed` ; `remediation` non nulle si et seulement si `exposed` ;
+`confidence` nulle pour `inconclusive` et `error` ; `status_code` nul si et seulement si aucune réponse n'a été obtenue.
+
+**Choisir le schéma.** Un lecteur lit d'abord `schema_version` : `1` -> `report-v1.schema.json`, `2` ->
+`report-v2.schema.json`. Toute autre valeur (absente, `0`, `3`, chaîne, booléen, flottant) est refusée ;
+`report.export.load_report` le fait et lève `UnsupportedSchemaVersionError`. Un rapport v1 n'est pas valide contre le
+schéma v2 et inversement. Le schéma v1 et son modèle (`report/model_v1.py`) sont gelés : un test en vérifie l'empreinte
+SHA-256 et les rapports v1 de référence (`tests/fixtures/report/v1/`).
+
+Les rendus Markdown et HTML ne changent pas dans cette version : ils ignorent les nouveaux blocs et n'affichent que la
+version du format (« format de rapport v2 »).
 
 Contenu : outil et version, scan (cible, mode, limites, pages explorées, pages non explorées, exploration interrompue),
 composants avec preuves, confiance et remédiation, corrélation CVE (demandée ou non, complète ou non, composants non
@@ -317,7 +351,7 @@ Garanties :
 - `kev` et `epss` valent `null` quand l'information est inconnue ou la source indisponible, jamais `false` ou `0`
   par défaut ; `priority.complete` est faux, avec `missing_inputs`, quand KEV ou EPSS manquait.
 - `cvss` (score de base et niveau qualitatif) est `null` sans score : aucune sévérité n'est affichée comme si elle en
-  venait d'un. La sévérité éditoriale de la base de remédiation n'est pas exposée et n'est jamais mélangée à un CVSS.
+  venait d'un. La sévérité éditoriale de la base de remédiation n'apparaît que pour les sondes, sous `editorial_severity`, jamais mélangée à un CVSS.
 - Les URL des preuves, du scan et des erreurs perdent identifiants, paramètres de requête et fragment ; les valeurs
   de cookies ne sont jamais collectées ; les suites ressemblant à un secret sont masquées (`[masqué]`).
 - `remediation.relation` : `direct` (entrée de la CVE ou règle qui la cite), `indirect` (règle de composant qui ne cite

@@ -7,6 +7,7 @@ import random
 import pytest
 
 from patchwork.exposure.interpret import (
+    FAILURE_REASONS,
     Outcome,
     ProbeResult,
     Reason,
@@ -560,7 +561,8 @@ def test_every_outcome_reason_and_signature_is_reachable() -> None:
     results += [
         interpret(response(p, "x", status)) for p in ProbeId for status in (401, 404, 302, 500, 204)
     ]
-    results += [html(LISTING, SPA), html(LISTING, SPA, truncated=True), failed(GIT)]
+    results += [html(LISTING, SPA), html(LISTING, SPA, truncated=True)]
+    results += [failed(GIT, reason) for reason in sorted(FAILURE_REASONS)]
     results += [interpret(response(GIT, "ref: refs/heads/main\nx"))]
     results += [interpret(response(LISTING, "x", headers={"content-type": "image/png"}))]
     results += [interpret(response(LISTING, b"\x00", headers=HTML))]
@@ -579,3 +581,17 @@ def test_nested_inert_containers_stay_inert_until_the_outer_one_closes() -> None
 
     assert html(LISTING, nested).outcome is Outcome.NOT_EXPOSED
     assert html(LISTING, nested + PYTHON).outcome is Outcome.EXPOSED  # une vraie page suit
+
+
+@pytest.mark.parametrize("reason", sorted(FAILURE_REASONS))
+def test_every_failure_reason_is_an_error_without_response(reason) -> None:
+    result = failed(ProbeId.SERVER_STATUS, reason)
+
+    assert result.outcome is Outcome.ERROR and result.reason is reason
+    assert result.status_code is None and result.signature is None
+
+
+@pytest.mark.parametrize("reason", [Reason.SIGNATURE_OBSERVED, Reason.NOT_FOUND, Reason.TRUNCATED])
+def test_a_response_reason_cannot_describe_a_failed_probe(reason) -> None:
+    with pytest.raises(ValueError, match="Raison d'échec"):
+        failed(ProbeId.GIT_HEAD, reason)

@@ -23,7 +23,7 @@ from types import MappingProxyType, TracebackType
 import httpx
 
 from patchwork.config import ScanLimits
-from patchwork.safety.catalog import PROBE_PATHS, ProbeId, ProbeResponse
+from patchwork.safety.catalog import MAX_PROBE_REQUESTS, PROBE_PATHS, ProbeId, ProbeResponse
 from patchwork.safety.client import TargetClient
 from patchwork.safety.errors import (
     ExpiredProofError,
@@ -37,7 +37,6 @@ from patchwork.safety.ownership import OwnershipProof, is_issued_by_verification
 from patchwork.safety.policy import TargetPolicy
 from patchwork.safety.verification import PinnedResolver
 
-MAX_PROBE_REQUESTS = 12
 PROBE_BODY_LIMIT_BYTES = 4096
 __all__ = [
     "MAX_PROBE_REQUESTS",

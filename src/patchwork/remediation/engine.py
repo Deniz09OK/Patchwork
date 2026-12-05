@@ -301,6 +301,7 @@ class RemediationEngine:
             confidence=confidence,
             caveats=tuple(caveats),
             indirect=indirect,
+            severity=entry.severity,
         )
 
     @staticmethod

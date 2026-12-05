@@ -77,24 +77,26 @@ def test_published_schema_is_in_sync_with_the_model() -> None:
 def test_published_schema_is_versioned_and_packaged() -> None:
     schema = published_schema()
 
-    assert schema_path().name == "report-v1.schema.json"
+    assert schema_path().name == "report-v2.schema.json"
     assert schema["$schema"] == "https://json-schema.org/draft/2020-12/schema"
     assert schema["properties"]["schema_version"] == {
-        "const": 1,
+        "const": 2,
         "title": "Schema Version",
         "type": "integer",
     }
     assert "schema_version" in schema["required"]
     assert schema["additionalProperties"] is False
-    resource = importlib.resources.files("patchwork.report") / "schemas" / "report-v1.schema.json"
-    assert resource.is_file()
+    for name in ("report-v1.schema.json", "report-v2.schema.json"):
+        resource = importlib.resources.files("patchwork.report") / "schemas" / name
+        assert resource.is_file()
 
 
 def test_the_schema_rejects_invalid_reports() -> None:
     schema_validator = validator()
     good = json.loads(render_json(build("full")))
     mutations = {
-        "unknown schema version": lambda d: d.update(schema_version=2),
+        "unknown schema version": lambda d: d.update(schema_version=3),
+        "previous schema version": lambda d: d.update(schema_version=1),
         "missing schema version": lambda d: d.pop("schema_version"),
         "extra field": lambda d: d.update(extra=1),
         "bad timestamp": lambda d: d.update(generated_at="2026-12-05 10:00:00"),
@@ -119,9 +121,11 @@ def test_the_schema_rejects_invalid_reports() -> None:
 def test_schema_version_policy_is_enforced_by_the_model() -> None:
     data = json.loads(render_json(build("minimal")))
 
-    assert Report.model_validate(data).schema_version == 1
+    assert Report.model_validate(data).schema_version == 2
     with pytest.raises(ValidationError):
-        Report.model_validate({**data, "schema_version": 2})
+        Report.model_validate({**data, "schema_version": 1})
+    with pytest.raises(ValidationError):
+        Report.model_validate({**data, "schema_version": 3})
     assert Report.model_validate_json(render_json(build("full"))) == build("full")
 
 
@@ -311,7 +315,7 @@ def test_scan_information_tool_and_limits() -> None:
     assert data["scan"]["limits"]["max_pages"] == 10
     assert data["scan"]["limits"]["max_depth"] == 1
     assert data["scan"]["allow_private"] is True
-    assert data["schema_version"] == 1
+    assert data["schema_version"] == 2
 
 
 # --- Sévérité et CVSS ------------------------------------------------------------------------
@@ -497,3 +501,10 @@ def test_schema_command_prints_the_published_schema(capsysbinary) -> None:
 
     assert main() == 0
     assert capsysbinary.readouterr().out.decode("utf-8") == render_schema()
+
+
+def test_schema_command_can_print_the_previous_version(capsysbinary) -> None:
+    from patchwork.report.export import main
+
+    assert main(["1"]) == 0
+    assert capsysbinary.readouterr().out.decode("utf-8") == render_schema(1)

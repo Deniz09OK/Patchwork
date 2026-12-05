@@ -45,6 +45,9 @@ class Reason(StrEnum):
     UNSUPPORTED_CHARSET = "unsupported_charset"
     UNEXPECTED_LAYOUT = "unexpected_layout"
     PROBE_FAILED = "probe_failed"  # la sonde n'a pas pu être envoyée ou terminée
+    BUDGET_EXHAUSTED = "budget_exhausted"  # budget global de requêtes épuisé
+    PROBES_HALTED = "probes_halted"  # les sondes ont été arrêtées avant celle-ci
+    NOT_RUN = "not_run"  # aucune réponse ni tentative enregistrée pour cette sonde
 
 
 class Signature(StrEnum):
@@ -74,11 +77,17 @@ class ProbeResult:
     truncated: bool = False
 
 
-def failed(probe_id: ProbeId) -> ProbeResult:
+#: Raisons d'une sonde sans réponse : jamais interprétées comme « non exposé ».
+FAILURE_REASONS = frozenset(
+    {Reason.PROBE_FAILED, Reason.BUDGET_EXHAUSTED, Reason.PROBES_HALTED, Reason.NOT_RUN}
+)
+
+
+def failed(probe_id: ProbeId, reason: Reason = Reason.PROBE_FAILED) -> ProbeResult:
     """Résultat d'une sonde qui n'a pas abouti (budget, limitation de débit, erreur réseau...)."""
-    return ProbeResult(
-        probe_id, PROBE_PATHS[probe_id], None, Outcome.ERROR, None, None, Reason.PROBE_FAILED
-    )
+    if reason not in FAILURE_REASONS:
+        raise ValueError("Raison d'échec inconnue pour une sonde sans réponse.")
+    return ProbeResult(probe_id, PROBE_PATHS[probe_id], None, Outcome.ERROR, None, None, reason)
 
 
 def interpret(response: ProbeResponse) -> ProbeResult:

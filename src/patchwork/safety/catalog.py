@@ -9,6 +9,9 @@ from dataclasses import dataclass
 from enum import StrEnum
 from types import MappingProxyType
 
+#: Budget global de requêtes pour l'ensemble des sondes d'un scan, nouvelles tentatives comprises.
+MAX_PROBE_REQUESTS = 12
+
 
 class ProbeId(StrEnum):
     """Les seules sondes possibles. Ajouter une sonde exige de modifier ce catalogue."""

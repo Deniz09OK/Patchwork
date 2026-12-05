@@ -93,6 +93,8 @@ class Remediation:
     confidence: Confidence
     caveats: tuple[str, ...]
     source: str = "kb"
+    # Sévérité éditoriale de l'entrée de la base (jamais un score CVSS) ; None sans entrée.
+    severity: Severity | None = None
     # Vrai si la règle de composant appliquée ne cite pas la CVE du résultat : la remédiation
     # est alors indirecte et ne doit pas passer pour propre à cette CVE.
     indirect: bool = False

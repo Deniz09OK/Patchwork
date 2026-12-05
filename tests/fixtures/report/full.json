@@ -193,6 +193,19 @@
     },
     "unassessed_components": []
   },
+  "data_quality": {
+    "crawl_complete": true,
+    "cve_complete": true,
+    "probes": {
+      "budget_exhausted": null,
+      "complete": null,
+      "errors": [],
+      "halted": null,
+      "inconclusive": [],
+      "not_run": [],
+      "requested": false
+    }
+  },
   "findings": [
     {
       "component": {
@@ -375,6 +388,19 @@
     }
   ],
   "generated_at": "2026-12-05T10:00:00Z",
+  "ownership": {
+    "challenge_fingerprint": null,
+    "expires_at": null,
+    "method": null,
+    "origin": null,
+    "status": "not_requested",
+    "verified_at": null
+  },
+  "probes": {
+    "max_requests": null,
+    "results": [],
+    "status": "not_requested"
+  },
   "scan": {
     "allow_private": true,
     "crawl_interrupted": false,
@@ -398,7 +424,7 @@
     ],
     "target": "https://lab.example/app"
   },
-  "schema_version": 1,
+  "schema_version": 2,
   "tool": {
     "name": "patchwork",
     "version": "0.1.0"

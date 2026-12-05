@@ -81,7 +81,7 @@ def test_installed_cli_writes_the_three_formats_outside_the_repository(
 
     data = json.loads((out / NAMES[0]).read_text(encoding="utf-8"))
     Draft202012Validator(json.loads(schema_path().read_bytes())).validate(data)
-    assert data["schema_version"] == 1
+    assert data["schema_version"] == 2
     assert {component["name"] for component in data["components"]} == {"nginx", "jquery"}
     assert data["cve_correlation"]["requested"] is False
     markdown = (out / NAMES[1]).read_text(encoding="utf-8")

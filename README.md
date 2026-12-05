@@ -106,7 +106,7 @@ patchwork scan https://lab.example --i-am-authorized --check-cve   --format json
 ```
 
 Les fichiers ont des noms fixes, sans lien avec la cible : `patchwork-report.json`, `patchwork-report.md` et
-`patchwork-report.html`. Le JSON suit le schéma publié `src/patchwork/report/schemas/report-v1.schema.json` ; le HTML est
+`patchwork-report.html`. Le JSON est au format `schema_version: 2` et suit le schéma publié `src/patchwork/report/schemas/report-v2.schema.json` (le schéma v1 reste publié, inchangé, pour les anciens rapports) ; le HTML est
 une page autonome sans script ni ressource externe. Aucun fichier n'est écrasé sans `--force` (la vérification se fait
 avant le scan, pour l'ensemble des formats demandés). Chaque fichier est écrit de façon atomique : un rapport n'est
 jamais à moitié écrit et aucun fichier temporaire ne subsiste après un échec. Les dossiers du code et de la base de
