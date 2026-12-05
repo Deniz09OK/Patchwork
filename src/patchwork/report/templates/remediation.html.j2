@@ -1,0 +1,44 @@
+<p><span class="etiquette {{ remediation.relation }}">{{ remediation.relation_label }}</span>{% if remediation.manual_verification %} <span class="etiquette verifier">à vérifier manuellement</span>{% endif %}</p>
+{% if remediation.available %}
+<dl>
+{% if remediation.title %}
+<dt>Remédiation</dt><dd>{{ remediation.title }}</dd>
+{% endif %}
+<dt>Résumé</dt><dd>{{ remediation.summary }}</dd>
+{% if remediation.fixed_in %}
+<dt>Version(s) corrigée(s) selon la base</dt><dd>{{ remediation.fixed_in|join(", ") }}</dd>
+{% endif %}
+{% if remediation.reviewed_on %}
+<dt>Dernière relecture</dt><dd>{{ remediation.reviewed_on }}</dd>
+{% endif %}
+</dl>
+{% if remediation.steps %}
+<p>Étapes :</p>
+<ol>
+{% for step in remediation.steps %}
+<li>{{ step }}</li>
+{% endfor %}
+</ol>
+{% endif %}
+{% if remediation.references %}
+<p>Références :</p>
+<ul>
+{% for reference in remediation.references %}
+<li>{% if reference.url %}<a href="{{ reference.url }}" rel="noopener noreferrer">{{ reference.label }}</a>{% else %}<code>{{ reference.label }}</code>{% endif %}</li>
+{% endfor %}
+</ul>
+{% endif %}
+{% for snippet in remediation.snippets %}
+<pre><code>{{ snippet.code }}</code></pre>
+{% endfor %}
+{% else %}
+<p>{{ remediation.summary }}</p>
+{% endif %}
+{% if remediation.caveats %}
+<p>Mises en garde :</p>
+<ul>
+{% for caveat in remediation.caveats %}
+<li>{{ caveat }}</li>
+{% endfor %}
+</ul>
+{% endif %}

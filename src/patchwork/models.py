@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from enum import StrEnum
 
 
@@ -56,6 +56,53 @@ class CVEFinding:
     kev: bool | None  # None : catalogue KEV indisponible, exploitation non vérifiée
     epss: float | None
     confidence: Confidence
+
+
+class RemediationMatch(StrEnum):
+    """Origine d'une remédiation : entrée de CVE exacte, règle de composant ou rien."""
+
+    CVE = "cve"
+    COMPONENT = "component"
+    NONE = "none"
+
+
+@dataclass(frozen=True, slots=True)
+class RemediationSnippet:
+    platform: str
+    code: str
+
+
+@dataclass(frozen=True, slots=True)
+class Remediation:
+    """Remédiation issue de la base validée, jamais déduite ni inventée.
+
+    ``caveats`` contient les mises en garde à afficher telles quelles (confiance, rétroportage,
+    portée des avis, entrée ancienne). ``confidence`` est celle du résultat, jamais augmentée.
+    """
+
+    match: RemediationMatch
+    entry_id: str | None
+    title: str | None
+    summary: str
+    steps: tuple[str, ...]
+    snippets: tuple[RemediationSnippet, ...]
+    fixed_in: tuple[str, ...]
+    references: tuple[str, ...]
+    reviewed_on: date | None
+    confidence: Confidence
+    caveats: tuple[str, ...]
+    source: str = "kb"
+    # Vrai si la règle de composant appliquée ne cite pas la CVE du résultat : la remédiation
+    # est alors indirecte et ne doit pas passer pour propre à cette CVE.
+    indirect: bool = False
+
+    @property
+    def available(self) -> bool:
+        return self.match is not RemediationMatch.NONE
+
+    @property
+    def needs_manual_verification(self) -> bool:
+        return self.confidence is Confidence.POSSIBLE
 
 
 @dataclass(frozen=True, slots=True)

@@ -24,6 +24,11 @@ _CPE_NAMES = {
 }
 
 
+def mapped_components() -> frozenset[str]:
+    """Noms des technologies disposant d'une table CPE (donc corrélables aux CVE)."""
+    return frozenset(_CPE_NAMES)
+
+
 def component_cpe(component: Component, *, version: str | None = None) -> str | None:
     names = _CPE_NAMES.get(component.name)
     if names is None:

@@ -1,0 +1,110 @@
+# Rapport Patchwork
+
+*Généré le {{ r.generated_at }} (UTC) par {{ r.tool }} ; format de rapport v{{ r.schema_version }}.*
+{% if r.warnings %}
+
+## Avertissements sur la qualité des données
+
+{% for warning in r.warnings %}
+- **Attention** : {{ warning }}
+{% endfor %}
+{% endif %}
+
+## Résumé du scan
+
+- Cible : {{ r.target|code }}
+- Mode : {{ r.mode }}
+- Pages explorées : {{ r.pages_explored }}
+{% for limit in r.limits %}
+- Limite : {{ limit }}
+{% endfor %}
+{% if r.correlation_requested %}
+
+## Sources de données
+
+{% for source in r.sources %}
+- {{ source.label }}
+{% endfor %}
+{% endif %}
+
+## Composants détectés
+{% for component in r.components %}
+
+### {{ component.heading }}
+
+- Confiance de la détection : {{ component.confidence_label }}
+- Corrélation CVE : {{ component.cve_check_label }}
+{% if component.evidence %}
+- Preuves :
+{% for item in component.evidence %}
+  - {{ item.source }} sur {{ item.url|code }} : {{ item.detail|code }}
+{% endfor %}
+{% endif %}
+
+**{{ component.remediation.relation_label }}**{% if component.remediation.manual_verification %} (à vérifier manuellement){% endif +%}
+
+{% with remediation = component.remediation %}
+{% include "remediation.md.j2" %}
+{% endwith %}
+{% else %}
+
+Aucun composant détecté.
+{% endfor %}
+{% if r.findings %}
+
+## Vulnérabilités connues (CVE)
+{% for finding in r.findings %}
+
+### {{ finding.id }} sur {{ finding.component }}
+
+- Confiance : {{ finding.confidence_label }}
+- Score CVSS : {{ finding.cvss_label }}
+- Priorité : {{ finding.priority_label }}
+- Exploitation active (KEV) : {{ finding.kev_label }}
+- Probabilité d'exploitation (EPSS) : {{ finding.epss_label }}
+{% if finding.nvd %}
+- Fiche : {{ finding.nvd|link }}
+{% endif %}
+- Description : {{ finding.description }}
+
+**{{ finding.remediation.relation_label }}**{% if finding.remediation.manual_verification %} (à vérifier manuellement){% endif +%}
+
+{% with remediation = finding.remediation %}
+{% include "remediation.md.j2" %}
+{% endwith %}
+{% endfor %}
+{% elif r.correlation_requested %}
+
+## Vulnérabilités connues (CVE)
+
+Aucune CVE applicable n'a été retenue pour les composants évalués.
+{% endif %}
+{% if r.unassessed %}
+
+## Composants non évalués
+
+{% for name in r.unassessed %}
+- {{ name }}
+{% endfor %}
+{% endif %}
+{% if r.page_issues or r.crawl_interrupted %}
+
+## Pages non explorées
+{% if r.crawl_interrupted %}
+
+L'exploration a été interrompue : les résultats sont partiels.
+{% endif %}
+{% if r.page_issues %}
+
+{% for issue in r.page_issues %}
+- {{ issue.url|code }} : {{ issue.message }}{% if issue.fatal %} (a interrompu l'exploration){% endif %}
+
+{% endfor %}
+{% endif %}
+{% endif %}
+
+## Limites de ce rapport
+
+{% for note in r.general_limits %}
+- {{ note }}
+{% endfor %}

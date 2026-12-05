@@ -1,0 +1,576 @@
+"""Rendus Markdown et HTML : fichiers de référence, sécurité, cohérence avec le JSON."""
+
+import base64
+import hashlib
+import json
+import os
+import re
+from html.parser import HTMLParser
+from pathlib import Path
+
+import pytest
+from markdown_it import MarkdownIt
+
+from patchwork.report import html as html_module
+from patchwork.report import markdown as markdown_module
+from patchwork.report.build import build_report
+from patchwork.report.export import render_json
+from patchwork.report.html import render_html, write_html
+from patchwork.report.links import nvd_url, safe_https_url
+from patchwork.report.markdown import (
+    code_block,
+    escape_inline,
+    inline_code,
+    link,
+    render_markdown,
+    write_markdown,
+)
+from patchwork.report.model import Report
+from patchwork.report.view import build_view
+from tests.unit import report_cases as cases
+
+GOLDEN = Path(__file__).parent.parent / "fixtures" / "report"
+SOURCES = Path(__file__).parent.parent.parent / "src" / "patchwork" / "report"
+UPDATE = os.environ.get("PATCHWORK_UPDATE_GOLDEN") == "1"
+
+
+def build(name: str) -> Report:
+    arguments = {**cases.CASES[name]()} if name in cases.CASES else {**getattr(cases, name)()}
+    engine = cases.hostile_engine() if name == "hostile" else cases.engine()
+    return build_report(engine=engine, clock=cases.clock, tool_version="0.1.0", **arguments)
+
+
+def text(path: Path) -> str:
+    return path.read_bytes().decode("utf-8").replace("\r\n", "\n")
+
+
+# --- Fichiers de référence ----------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("name", list(cases.CASES))
+@pytest.mark.parametrize(("extension", "render"), [("md", render_markdown), ("html", render_html)])
+def test_rendering_matches_the_golden_file(name: str, extension: str, render) -> None:
+    rendered = render(build(name))
+    golden = GOLDEN / f"{name}.{extension}"
+    if UPDATE:
+        golden.write_bytes(rendered.encode("utf-8"))
+
+    assert rendered == text(golden)
+
+
+@pytest.mark.parametrize("name", [*cases.CASES, "hostile"])
+@pytest.mark.parametrize("render", [render_markdown, render_html])
+def test_rendering_is_deterministic_utf8_and_has_one_final_newline(name: str, render) -> None:
+    first, second = render(build(name)), render(build(name))
+
+    assert first == second
+    assert first.endswith("\n") and not first.endswith("\n\n")
+    assert "\r" not in first
+    assert first.encode("utf-8").decode("utf-8") == first
+    assert not first.startswith("﻿")
+
+
+def test_files_are_written_as_utf8_without_newline_conversion(tmp_path: Path) -> None:
+    report = build("full")
+
+    write_markdown(report, tmp_path / "rapport.md")
+    write_html(report, tmp_path / "rapport.html")
+
+    for name, render in (("rapport.md", render_markdown), ("rapport.html", render_html)):
+        raw = (tmp_path / name).read_bytes()
+        assert raw == render(report).encode("utf-8")
+        assert b"\r" not in raw and not raw.startswith(b"\xef\xbb\xbf")
+    assert "é".encode() in (tmp_path / "rapport.md").read_bytes()
+
+
+# --- Analyse du HTML ----------------------------------------------------------------------------
+
+ALLOWED_TAGS = {
+    "html", "head", "meta", "title", "style", "body", "header", "main", "section", "article",
+    "h1", "h2", "h3", "p", "ul", "ol", "li", "dl", "dt", "dd", "span", "strong", "code", "pre", "a",
+}  # fmt: skip
+ALLOWED_ATTRIBUTES = {
+    "html": {"lang"},
+    "meta": {"charset", "http-equiv", "content", "name"},
+    "section": {"aria-labelledby"},
+    "h2": {"id"},
+    "article": {"class"},
+    "ul": {"class"},
+    "p": {"class"},
+    "span": {"class"},
+    "a": {"href", "rel"},
+}
+
+
+class Inspector(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.tags: list[str] = []
+        self.attributes: list[tuple[str, str, str | None]] = []
+        self.links: list[tuple[str, str | None]] = []
+        self.text: list[str] = []
+        self.headings: list[tuple[str, str]] = []
+        self._heading: str | None = None
+        self.style = ""
+        self._in_style = False
+        self.meta: list[dict[str, str | None]] = []
+
+    def handle_starttag(self, tag: str, attrs: list) -> None:
+        self.tags.append(tag)
+        for name, value in attrs:
+            self.attributes.append((tag, name, value))
+        if tag == "a":
+            self.links.append((dict(attrs).get("href", ""), dict(attrs).get("rel")))
+        if tag == "meta":
+            self.meta.append(dict(attrs))
+        if tag in ("h2", "h3"):
+            self._heading = tag
+            self.headings.append((tag, ""))
+        self._in_style = tag == "style"
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in ("h2", "h3"):
+            self._heading = None
+        if tag == "style":
+            self._in_style = False
+
+    def handle_data(self, data: str) -> None:
+        if self._in_style:
+            self.style += data
+        else:
+            self.text.append(data)
+            if self._heading:
+                tag, previous = self.headings[-1]
+                self.headings[-1] = (tag, previous + data)
+
+
+def inspect(rendered: str) -> Inspector:
+    inspector = Inspector()
+    inspector.feed(rendered)
+    inspector.close()
+    return inspector
+
+
+@pytest.mark.parametrize("name", [*cases.CASES, "hostile"])
+def test_html_contains_only_passive_elements(name: str) -> None:
+    inspector = inspect(render_html(build(name)))
+
+    assert set(inspector.tags) <= ALLOWED_TAGS
+    for tag, attribute, _ in inspector.attributes:
+        assert attribute in ALLOWED_ATTRIBUTES.get(tag, set()), (tag, attribute)
+        assert not attribute.startswith("on")
+        assert attribute not in {"src", "srcset", "style", "action", "formaction", "data"}
+
+
+@pytest.mark.parametrize("name", [*cases.CASES, "hostile"])
+def test_html_page_is_self_contained_with_a_strict_csp(name: str) -> None:
+    rendered = render_html(build(name))
+    inspector = inspect(rendered)
+    policy = next(
+        meta["content"]
+        for meta in inspector.meta
+        if (meta.get("http-equiv") or "").lower() == "content-security-policy"
+    )
+    digest = base64.b64encode(hashlib.sha256(inspector.style.encode("utf-8")).digest()).decode()
+
+    assert "default-src 'none'" in policy
+    assert "script-src 'none'" in policy
+    assert f"style-src 'sha256-{digest}'" in policy  # l'empreinte correspond à la feuille de style
+    assert "unsafe-inline" not in policy and "unsafe-eval" not in policy
+    assert "base-uri 'none'" in policy and "form-action 'none'" in policy
+    assert {"name": "referrer", "content": "no-referrer"} in inspector.meta
+    assert "@import" not in inspector.style and "url(" not in inspector.style
+    assert (
+        "<script" not in rendered.lower()
+        and "javascript:" not in rendered.replace("javascript&#58;", "").split("<body>")[0]
+    )
+
+
+@pytest.mark.parametrize("name", [*cases.CASES, "hostile"])
+def test_html_links_are_validated_https_with_noopener_noreferrer(name: str) -> None:
+    inspector = inspect(render_html(build(name)))
+
+    for href, rel in inspector.links:
+        assert re.fullmatch(r"https://[A-Za-z0-9\-._~:/?#@%&=+,;$!*']+", href), href
+        assert rel == "noopener noreferrer"
+        assert href.startswith(("https://nvd.nist.gov/vuln/detail/CVE-", "https://example.com/"))
+
+
+def test_hostile_content_is_escaped_in_html() -> None:
+    rendered = render_html(build("hostile"))
+    inspector = inspect(rendered)
+    visible = " ".join(inspector.text)
+
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in rendered
+    assert "<script>" not in rendered and "<img" not in rendered and "<svg" not in rendered
+    assert "onerror=alert(1)" in visible  # présent comme texte, pas comme attribut
+    assert not any(attribute.startswith("on") for _, attribute, _ in inspector.attributes)
+    # Seuls les liens validés sont cliquables : ni l'URL piégée ni celle avec parenthèses.
+    hrefs = [href for href, _ in inspector.links]
+    assert "https://example.com/ok" in hrefs
+    assert not any("onmouseover" in href or "(" in href for href in hrefs)
+    assert "https://nvd.nist.gov/vuln/detail/CVE-2026-0666" in hrefs
+    assert not any("0667" in href for href in hrefs)  # identifiant invalide : pas de lien NVD
+    assert "<code>https://example.com/a&#34;onmouseover=&#34;alert(1)</code>" in rendered
+
+
+def test_html_structure_is_not_modified_by_external_text() -> None:
+    inspector = inspect(render_html(build("hostile")))
+    headings = [text for tag, text in inspector.headings if tag == "h2"]
+
+    assert headings == [
+        "Avertissements sur la qualité des données",
+        "Résumé du scan",
+        "Sources de données",
+        "Composants détectés",
+        "Vulnérabilités connues (CVE)",
+        "Pages non explorées",
+        "Limites de ce rapport",
+    ]
+    assert not any("Faux titre" in text for _, text in inspector.headings)
+
+
+# --- Analyse du Markdown (CommonMark) -------------------------------------------------------------
+
+
+def parse(markdown: str):
+    return MarkdownIt("commonmark").parse(markdown)
+
+
+def flatten(tokens):
+    for token in tokens:
+        yield token
+        if token.children:
+            yield from flatten(token.children)
+
+
+def plain(inline) -> str:
+    parts = []
+    for child in inline.children or []:
+        if child.type in {"text", "code_inline"}:
+            parts.append(child.content)
+        elif child.type in {"softbreak", "hardbreak"}:
+            parts.append(" ")
+    return "".join(parts)
+
+
+@pytest.mark.parametrize("name", [*cases.CASES, "hostile"])
+def test_markdown_has_no_html_images_or_unvalidated_links(name: str) -> None:
+    tokens = list(flatten(parse(render_markdown(build(name)))))
+    types = {token.type for token in tokens}
+
+    assert not types & {"html_block", "html_inline", "image", "hr"}
+    for token in tokens:
+        if token.type == "link_open":
+            href = token.attrs["href"]
+            assert href.startswith(
+                ("https://nvd.nist.gov/vuln/detail/CVE-", "https://example.com/")
+            )
+            assert safe_https_url(href) == href
+
+
+def test_hostile_markdown_cannot_change_the_report_structure() -> None:
+    rendered = render_markdown(build("hostile"))
+    tokens = parse(rendered)
+    headings = [
+        plain(tokens[index + 1])
+        for index, token in enumerate(tokens)
+        if token.type == "heading_open"
+    ]
+
+    assert headings[0] == "Rapport Patchwork"
+    assert "Faux titre" not in " ".join(headings)
+    assert [heading for heading in headings if heading.startswith("CVE-")] == [
+        "CVE-2026-0666 sur nginx 1.18.0",
+        'CVE-2026-0667"><script>alert(1)</script> sur '
+        '<script>alert(1)</script> 1.0"><img src=x onerror=alert(1)>',
+    ]
+    assert "javascript:alert(1)" in rendered  # présent comme texte (échappé ou en code)
+    assert all(
+        token.attrs["href"] != "javascript:alert(1)"
+        for token in flatten(tokens)
+        if token.type == "link_open"
+    )
+    assert not any(token.type == "hr" for token in tokens)
+
+
+def test_hostile_markdown_text_round_trips_as_plain_text() -> None:
+    tokens = parse(render_markdown(build("hostile")))
+    texts = [plain(token) for token in tokens if token.type == "inline"]
+    expected = " ".join(cases.HOSTILE_DESCRIPTION.split())
+
+    assert f"Description : {expected}" in texts
+
+
+def test_code_fences_are_longer_than_any_backtick_run_in_their_content() -> None:
+    tokens = parse(render_markdown(build("hostile")))
+    fences = [token for token in tokens if token.type == "fence"]
+
+    assert len(fences) == 1
+    fence = fences[0]
+    assert fence.info == "nginx"
+    assert fence.content == "a\n```\nb\n````\n</code></pre><script>alert(1)</script>\n"
+    assert len(fence.markup) == 5  # « ```` » (4) + 1
+
+
+@pytest.mark.parametrize(
+    "snippet",
+    ["`", "``", "```", "````x", "a\n```\nb", "~~~\nx\n~~~", "    indenté", "</pre>"],
+)
+def test_code_blocks_survive_any_backtick_series(snippet: str) -> None:
+    tokens = parse(str(code_block(snippet, "nginx")))
+    fences = [token for token in tokens if token.type == "fence"]
+
+    assert len(fences) == 1 and fences[0].content == snippet.rstrip("\n") + "\n"
+    assert len(tokens) == 1
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["`", "``", "a `b` c", "``` `` `", "  espaces  ", "`début", "fin`", "x\ny\tz"],
+)
+def test_inline_code_round_trips(value: str) -> None:
+    rendered = str(inline_code(value))
+    inline = next(token for token in parse(rendered) if token.type == "inline")
+
+    assert [child.type for child in inline.children] == ["code_inline"]
+    assert inline.children[0].content == " ".join(value.split())
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "[x](javascript:alert(1))",
+        "![i](https://evil.example/p.png)",
+        "<script>alert(1)</script>",
+        "<https://evil.example>",
+        "https://evil.example/bare www.evil.example mail@evil.example",
+        "# titre\n---\n- item\n1. un\n> citation\n| a | b |\n|---|---|",
+        "*gras* _it_ ~~barré~~ `code` \\ & &amp; &#60;",
+        "[ref]: https://evil.example\n[ref]",
+        "$x$ ! ![",
+    ],
+)
+def test_escaped_text_is_inert_and_round_trips(value: str) -> None:
+    document = f"Texte : {escape_inline(value)}\n"
+    tokens = parse(document)
+    types = {token.type for token in flatten(tokens)}
+
+    assert [token.type for token in tokens] == ["paragraph_open", "inline", "paragraph_close"]
+    assert not types & {"link_open", "image", "html_inline", "html_block", "heading_open"}
+    assert plain(tokens[1]) == "Texte : " + " ".join(value.split())
+
+
+def test_control_and_bidirectional_characters_are_removed() -> None:
+    assert escape_inline("a‮b\x00c​d") == "a b c d"
+    assert str(inline_code("x‮y")) == "`x y`"
+    assert "‮" not in str(code_block("x‮y"))
+
+
+def test_markdown_link_is_a_link_only_for_a_validated_destination() -> None:
+    assert str(link("a_b", "https://example.com/x")) == "[a\\_b](https://example.com/x)"
+    assert str(link('https://evil.example/"x', None)) == '`https://evil.example/"x`'
+
+
+# --- Liens ----------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "http://example.com/a",
+        "javascript:alert(1)",
+        "https://user:pw@example.com/a",
+        "https://example.com/a b",
+        'https://example.com/a"b',
+        "https://example.com/a(b)",
+        "https://example.com/<x>",
+        "https://example.com/a`b",
+        "https://example.com/a\\b",
+        "https:///path",
+        "//example.com/a",
+    ],
+)
+def test_unsafe_urls_are_not_clickable(value: str) -> None:
+    assert safe_https_url(value) is None
+
+
+def test_https_urls_are_accepted_and_nvd_links_need_a_valid_identifier() -> None:
+    assert safe_https_url("https://example.com/a?b=c&d=e#f") is not None
+    assert nvd_url("CVE-2026-0001") == "https://nvd.nist.gov/vuln/detail/CVE-2026-0001"
+    for invalid in ("CVE-26-1", "cve-2026-0001", 'CVE-2026-0001"><x>', "CVE-2026-0001 ", ""):
+        assert nvd_url(invalid) is None
+
+
+# --- Cohérence JSON, Markdown et HTML -----------------------------------------------------------
+
+
+@pytest.mark.parametrize("name", list(cases.CASES))
+def test_json_markdown_and_html_tell_the_same_story(name: str) -> None:
+    report = build(name)
+    data = json.loads(render_json(report))
+    markdown_tokens = parse(render_markdown(report))
+    md_headings = [
+        plain(markdown_tokens[i + 1])
+        for i, token in enumerate(markdown_tokens)
+        if token.type == "heading_open" and token.tag == "h3"
+    ]
+    html = inspect(render_html(report))
+    html_headings = [text for tag, text in html.headings if tag == "h3"]
+    markdown = " ".join(plain(token) for token in markdown_tokens if token.type == "inline")
+    html_text = " ".join(html.text)
+
+    assert md_headings == html_headings
+    component_headings = [
+        f"{c['name']} {c['version']}" if c["version"] else f"{c['name']} (version inconnue)"
+        for c in data["components"]
+    ]
+    finding_headings = [
+        f"{f['id']} sur {f['component']['name']} {f['component']['version']}"
+        for f in data["findings"]
+    ]
+    assert md_headings == component_headings + finding_headings
+
+    for finding in data["findings"]:
+        priority = finding["priority"]
+        incomplete = f"{priority['value']} (incomplète"
+        for rendered in (markdown, html_text):
+            assert (incomplete in rendered) == (not priority["complete"]) or (
+                incomplete in rendered
+            )
+            for version in finding["remediation"]["fixed_in"]:
+                assert version in rendered
+        assert (f"Priorité : {incomplete}" in markdown) == (not priority["complete"])
+        assert (incomplete in html_text) == (not priority["complete"])
+    for status in data["cve_correlation"]["sources"].values():
+        marker = {"stale": "PÉRIMÉES", "unavailable": "INDISPONIBLE"}.get(status["status"])
+        for rendered in (markdown, html_text):
+            if marker:
+                assert marker in rendered
+            if status["stale_since"]:
+                assert status["stale_since"] in rendered
+    for unassessed in data["cve_correlation"]["unassessed_components"]:
+        for rendered in (markdown, html_text):
+            assert f"{unassessed['name']} {unassessed['version']}" in rendered
+    for issue in data["scan"]["pages_not_explored"]:
+        for rendered in (markdown, html_text):
+            assert issue["url"] in rendered and issue["message"] in rendered
+    assert ("L'exploration a été interrompue" in markdown) == data["scan"]["crawl_interrupted"]
+    assert ("exploration interrompue" in html_text) == data["scan"]["crawl_interrupted"]
+
+
+@pytest.mark.parametrize("name", list(cases.CASES))
+def test_both_formats_share_the_same_warnings(name: str) -> None:
+    view = build_view(build(name))
+    markdown = render_markdown(build(name))
+    html_text = " ".join(inspect(render_html(build(name))).text)
+
+    for warning in view.warnings:
+        assert " ".join(warning.split()) in " ".join(html_text.split())
+        # Le Markdown échappe certains caractères : on compare le texte rendu par un analyseur.
+    plain_markdown = " ".join(plain(token) for token in parse(markdown) if token.type == "inline")
+    for warning in view.warnings:
+        assert " ".join(warning.split()) in plain_markdown
+
+
+def test_each_remediation_relation_has_a_distinct_visible_label() -> None:
+    markdown = render_markdown(build("full"))
+    html_text = " ".join(inspect(render_html(build("full"))).text)
+
+    for label in (
+        "Remédiation propre à cette CVE",
+        "Remédiation indirecte : règle de composant qui ne cite pas cette CVE, à vérifier",
+        "Remédiation de composant (sans CVE)",
+        "Pas encore de remédiation validée",
+    ):
+        assert label in " ".join(html_text.split())
+        assert label.split(" : ")[0] in markdown
+
+
+def test_presentation_never_turns_an_editorial_severity_into_cvss() -> None:
+    for rendered in (render_markdown(build("full")), render_html(build("full"))):
+        assert "sévérité" not in rendered.lower()
+        assert "pas de score CVSS" in rendered  # CVE sans score : aucun niveau affiché
+        assert "niveau CVSS : critique" in rendered
+
+
+def test_degraded_and_stale_states_are_visible_at_the_top_of_the_report() -> None:
+    degraded = render_markdown(build("degraded"))
+    stale = render_markdown(build("full"))
+
+    assert degraded.index("Avertissements sur la qualité des données") < degraded.index(
+        "Résumé du scan"
+    )
+    for expected in (
+        "CISA KEV indisponible",
+        "FIRST EPSS indisponible",
+        "Composants non évalués faute de données NVD : wordpress 5.8",
+        "priorité incomplète",
+        "résultats sont partiels",
+    ):
+        assert expected in degraded
+    assert "incomplète : FIRST EPSS et CISA KEV manquant" in degraded
+    assert "Données NVD périmées (récupérées le 2026-12-02T12:00:00Z)" in stale
+    assert "à vérifier manuellement" in stale
+    assert "rétroporter" in stale
+
+
+def test_report_without_cve_correlation_says_so_prominently() -> None:
+    markdown = render_markdown(build("minimal"))
+
+    assert "La corrélation CVE n'a pas été demandée" in markdown.split("## Résumé du scan")[0]
+
+
+# --- Garde-fous de code -----------------------------------------------------------------------
+
+
+def test_html_autoescape_is_enabled_and_unsafe_filters_are_never_used() -> None:
+    assert html_module._environment().autoescape is True
+    for path in [*SOURCES.glob("*.py"), *(SOURCES / "templates").glob("*.j2")]:
+        content = path.read_text(encoding="utf-8")
+        assert "|safe" not in content and "| safe" not in content, path.name
+        assert "Markup" not in content and "markupsafe" not in content, path.name
+        assert "autoescape=False" not in content.replace("autoescape=False,  # noqa", "X"), (
+            path.name
+        )
+    assert "autoescape=False,  # noqa: S701" in (SOURCES / "markdown.py").read_text(
+        encoding="utf-8"
+    )
+
+
+def test_markdown_engine_escapes_every_expression_by_default() -> None:
+    environment = markdown_module._environment()
+    template = environment.from_string("{{ value }} {{ value|code }}")
+
+    assert template.render(value="[x](y) <b>") == "\\[x\\](y) \\<b\\> `[x](y) <b>`"
+
+
+def test_templates_are_packaged_with_the_library() -> None:
+    import importlib.resources
+
+    folder = importlib.resources.files("patchwork.report") / "templates"
+    names = sorted(entry.name for entry in folder.iterdir() if entry.name.endswith(".j2"))
+
+    assert names == [
+        "remediation.html.j2",
+        "remediation.md.j2",
+        "report.html.j2",
+        "report.md.j2",
+    ]
+
+
+def test_empty_values_render_as_nothing() -> None:
+    environment = markdown_module._environment()
+
+    assert str(inline_code("  \n ")) == ""
+    assert environment.from_string("[{{ value }}]").render(value=None) == "[]"
+    assert escape_inline("") == ""
+
+
+def test_csp_requires_the_embedded_stylesheet() -> None:
+    from jinja2 import DictLoader, Environment
+
+    environment = Environment(loader=DictLoader({html_module.TEMPLATE: "<html></html>"}))
+
+    with pytest.raises(RuntimeError, match="feuille de style"):
+        html_module.content_security_policy(environment)

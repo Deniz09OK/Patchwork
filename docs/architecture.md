@@ -164,6 +164,7 @@ dépôt, et pourra être traduit plus tard.
 
 ```yaml
 # knowledge/config/hdr-csp-missing.yaml
+kind: config
 id: HDR-CSP-MISSING
 title: L'en-tête Content-Security-Policy est absent
 severity: medium
@@ -187,9 +188,38 @@ references:
 last_reviewed: 2026-12-01
 ```
 
+Chaque fichier déclare son type avec `kind` (`cve`, `component` ou `config`) et se trouve dans le dossier
+correspondant (`knowledge/cves/`, `knowledge/components/`, `knowledge/config/`), sous le nom `<identifiant en
+minuscules>.yaml`. Une règle de composant ajoute `component`, `affected` (bornes `version_start_*` / `version_end_*`),
+`fixed_in` et `backport_risk` (choix explicite : le numéro de version annoncé par un logiciel packagé par une
+distribution ne prouve pas l'état des correctifs). Le chargeur est volontairement strict : `yaml.safe_load` renforcé
+(clés dupliquées, ancres et alias refusés, 64 Kio par fichier, UTF-8), champs inconnus refusés, références `https://`
+uniquement, caractères de contrôle interdits, noms de composants limités à ceux qui disposent d'une table CPE. La
+commande `python -m patchwork.remediation.validate [dossier]` valide toute la base (code de sortie 1 si une entrée est
+invalide) ; elle est exécutée par la CI sous Linux et Windows. Une entrée non relue depuis plus de 365 jours produit un
+avertissement non bloquant. Le dossier `knowledge/` est embarqué dans le paquet installé (`patchwork/knowledge`).
+
 Ordre de recherche pour un résultat : identifiant exact (`CVE-...`, `HDR-...`) -> règle de composant (nom + plage de
 versions -> « passer à X ») -> conseil générique au niveau CWE -> « pas encore de remédiation validée » (explicite,
 jamais inventée).
+
+Le moteur (`remediation/engine.py`, `RemediationEngine`) applique cet ordre **sans le repli CWE ni l'IA**, qui restent
+à faire : l'entrée de CVE exacte d'abord, puis la règle du composant dont la plage contient la version détectée, sinon
+« Pas encore de remédiation validée » (aucun composant ni CVE n'est complété par déduction). Il charge la base
+embarquée avec `importlib.resources` (ou celle du dépôt en développement) et la valide au chargement.
+Comportements garantis :
+
+- **Chevauchements** : si deux règles d'un même composant ont des plages qui se chevauchent, le moteur refuse la
+  base avec `AmbiguousRulesError` (identifiants des règles et composant), sans jamais dépendre de l'ordre des
+  fichiers ; les plages disjointes sont acceptées (par exemple deux branches d'un même logiciel).
+- **Confiance** : celle du résultat est propagée telle quelle, jamais augmentée ; un résultat « possible » est
+  présenté comme « à vérifier manuellement ».
+- **Mises en garde** (`Remediation.caveats`) : date de relecture et entrée non relue depuis plus de 365 jours ;
+  « Patchwork ne vérifie pas les correctifs installés » dès qu'une version corrigée est proposée ; rétroportage possible
+  quand `backport_risk` est vrai ; pour une règle de composant, la version corrige les avis cités et ne garantit pas
+  l'absence d'autres vulnérabilités, et la règle signale qu'elle ne cite pas la CVE du résultat le cas échéant.
+- Les entrées `config` sont ignorées (contrôles de configuration hors M4). Les recommandations de maintenance
+  (fin de support) et les conditions de configuration ne sont pas représentées par le schéma actuel.
 
 Chaque entrée exige `references` et `last_reviewed`. Un job de CI signale les entrées plus anciennes qu'un seuil.
 
@@ -237,15 +267,73 @@ ignorée plutôt que supposée applicable.
 Limite connue : les correctifs rétroportés (paquets de distribution) font que la correspondance par version produit
 des faux positifs. Le rapport l'indique pour les composants concernés au lieu de le cacher.
 
+## 6 bis. Modèle de rapport et export JSON
+
+Le rapport est un modèle Pydantic (`report/model.py`, `schema_version: 1`) construit par `report/build.py`, seule
+frontière entre les dataclasses du pipeline et le rapport. `report/export.py` produit le JSON (clés triées,
+indentation de 2 espaces, UTF-8 sans BOM, une seule fin de ligne LF) et le schéma JSON publié
+`src/patchwork/report/schemas/report-v1.schema.json` (embarqué dans le paquet, régénéré avec
+`uv run python -m patchwork.report.export`). Le rendu Markdown et HTML et l'intégration CLI viennent ensuite.
+
+Contenu : outil et version, scan (cible, mode, limites, pages explorées, pages non explorées, exploration interrompue),
+composants avec preuves, confiance et remédiation, corrélation CVE (demandée ou non, complète ou non, composants non
+évalués, état de chaque source : `fresh`, `stale` avec sa date, `unavailable` ou `not_queried`), findings CVE et
+`generated_at` (horloge injectable, UTC, `AAAA-MM-JJThh:mm:ssZ` ; les dates de relecture sont `AAAA-MM-JJ`).
+
+**Rendus Markdown et HTML.** `report/view.py` calcule une seule fois, en français, la vue commune (avertissements en
+tête, états des sources, priorités incomplètes, libellés de remédiation directe, indirecte, de composant ou absente,
+rétroportage et limites des versions corrigées, pages non explorées) ; `report/markdown.py` et `report/html.py` ne
+font que la mettre en forme avec des gabarits Jinja2 embarqués dans le paquet (`report/templates/`). Règles de
+sécurité : toute donnée issue de la cible, des CVE ou de la base est une donnée externe et est échappée.
+
+- HTML : échappement automatique activé explicitement, jamais de `safe` ni de `Markup`, page autonome (CSS intégré,
+  sans script ni ressource externe), CSP `default-src 'none'` avec la seule feuille de style autorisée par son
+  empreinte SHA-256, `referrer` désactivé ; seuls sont cliquables les liens HTTPS validés (références de la base, sans
+  parenthèse, guillemet, espace ni identifiants) et les liens NVD construits depuis un identifiant `CVE-AAAA-NNNN`
+  valide, avec `rel="noopener noreferrer"`. Les URL issues de la cible ne sont jamais des liens.
+- Markdown : tout texte est échappé par défaut (`finalize` de Jinja) ; il est ramené à une ligne (aucun titre, liste,
+  tableau ou séparateur injecté), les URL et adresses sont affichées en code (pas de lien automatique), les
+  caractères de contrôle et de direction sont retirés, et les clôtures de code sont plus longues que toute suite
+  d'accents graves du contenu.
+
+Garanties :
+
+- `kev` et `epss` valent `null` quand l'information est inconnue ou la source indisponible, jamais `false` ou `0`
+  par défaut ; `priority.complete` est faux, avec `missing_inputs`, quand KEV ou EPSS manquait.
+- `cvss` (score de base et niveau qualitatif) est `null` sans score : aucune sévérité n'est affichée comme si elle en
+  venait d'un. La sévérité éditoriale de la base de remédiation n'est pas exposée et n'est jamais mélangée à un CVSS.
+- Les URL des preuves, du scan et des erreurs perdent identifiants, paramètres de requête et fragment ; les valeurs
+  de cookies ne sont jamais collectées ; les suites ressemblant à un secret sont masquées (`[masqué]`).
+- `remediation.relation` : `direct` (entrée de la CVE ou règle qui la cite), `indirect` (règle de composant qui ne cite
+  pas la CVE : à vérifier, jamais présentée comme remédiation propre à cette CVE), `component` ou `none` (« Pas encore
+  de remédiation validée »). `manual_verification_required` est vrai pour une confiance « possible » ou une
+  remédiation indirecte. Les mises en garde (rétroportage, portée des avis, entrée ancienne) sont reprises dans
+  `caveats`.
+- **Version du schéma** : toute modification de la structure (ajout, retrait, renommage, changement de type ou de
+  sémantique) incrémente `schema_version` et publie un nouveau fichier `report-vN.schema.json` ; les anciens schémas
+  restent publiés et un rapport de version N reste valide contre le schéma N. Un lecteur refuse une version inconnue.
+
 ## 7. Gestion des erreurs et journalisation
 
 - Les erreurs réseau sont des résultats sur le scan, pas des plantages : le rapport liste ce qui n'a pas pu être
   vérifié.
 - Journalisation structurée (`logging`), sans secrets ni corps de réponse. `--verbose` augmente le détail mais ne fuit
   jamais les clés.
-- Codes de sortie : `0` scan terminé, aucun résultat au-dessus du seuil ; `1` résultats au-dessus du seuil
-  `--fail-on` ; `2` erreur d'usage ou d'autorisation ; `3` erreur d'exécution. Patchwork est ainsi utilisable dans des
-  pipelines CI.
+- Codes de sortie, utilisables dans des pipelines CI. Par ordre de priorité :
+  `2` erreur d'usage ou d'autorisation, détectée **avant toute requête** (options incompatibles, destination des
+  rapports refusée, fichier existant sans `--force`, `--fail-on` sans `--check-cve`) ;
+  `3` erreur d'exécution ou résultat incomplet (reconnaissance impossible, exploration interrompue, corrélation CVE
+  incomplète ou sans donnée NVD, cache illisible, base de remédiation invalide, écriture d'un rapport impossible) ;
+  `1` seuil `--fail-on` atteint, uniquement si le scan est complet ; `0` sinon. Un scan partiel (code `3`) l'emporte donc
+  toujours sur le seuil, car un résultat incomplet ne prouve pas l'absence de vulnérabilité plus grave.
+- Rapports (`--format`, `--output`, `--force`) : sans `--format`, aucun fichier n'est écrit. Les fichiers portent des noms
+  fixes (`patchwork-report.json`, `.md`, `.html`), indépendants de la cible. Chaque fichier est écrit dans un fichier
+  temporaire du même dossier puis remplacé de façon atomique ; si une écriture échoue, les fichiers créés par l'appel
+  sont retirés et aucun fichier temporaire ne subsiste. Rien n'est écrasé sans `--force`, même avec plusieurs formats
+  (la vérification se fait avant le scan). Les rapports sont écrits aussi pour un scan partiel ou un seuil atteint,
+  puisqu'ils documentent l'état dégradé ; ils ne le sont pas si la reconnaissance a échoué ou si l'étape CVE a planté
+  (cache illisible, erreur réseau non traitée), faute de résultat fiable. Les dossiers du code et de la base de
+  remédiation sont refusés comme destination.
 
 ## 8. Extensibilité (post-MVP)
 

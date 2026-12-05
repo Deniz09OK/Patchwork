@@ -1,0 +1,16 @@
+# Données SYNTHÉTIQUES de test : ne pas copier dans la vraie base.
+kind: component
+id: nginx-lt-1-20-1
+title: Règle fictive pour nginx antérieur à 1.20.1
+severity: medium
+component: nginx
+affected:
+  version_end_excluding: "1.20.1"
+fixed_in: "1.20.1"
+backport_risk: true
+summary: Règle fictive utilisée uniquement pour tester le schéma et le chargeur de la base.
+steps:
+  - Passer à la version corrigée indiquée par l'éditeur.
+references:
+  - https://example.com/releases/nginx
+last_reviewed: 2026-12-01
