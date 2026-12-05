@@ -1,0 +1,680 @@
+{
+  "$defs": {
+    "ComponentInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "$ref": "#/$defs/Confidence"
+        },
+        "cve_check": {
+          "enum": [
+            "assessed",
+            "unassessed",
+            "not_applicable",
+            "not_requested"
+          ],
+          "title": "Cve Check",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/EvidenceInfo"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "remediation": {
+          "$ref": "#/$defs/RemediationInfo"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Version"
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "confidence",
+        "evidence",
+        "cve_check",
+        "remediation"
+      ],
+      "title": "ComponentInfo",
+      "type": "object"
+    },
+    "ComponentRef": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Version"
+        }
+      },
+      "required": [
+        "name",
+        "version"
+      ],
+      "title": "ComponentRef",
+      "type": "object"
+    },
+    "Confidence": {
+      "enum": [
+        "confirmed",
+        "probable",
+        "possible"
+      ],
+      "title": "Confidence",
+      "type": "string"
+    },
+    "CrawlErrorInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "fatal": {
+          "title": "Fatal",
+          "type": "boolean"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "url": {
+          "title": "Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url",
+        "message",
+        "fatal"
+      ],
+      "title": "CrawlErrorInfo",
+      "type": "object"
+    },
+    "CveCorrelation": {
+      "additionalProperties": false,
+      "properties": {
+        "complete": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Complete"
+        },
+        "requested": {
+          "title": "Requested",
+          "type": "boolean"
+        },
+        "sources": {
+          "$ref": "#/$defs/DataSources"
+        },
+        "unassessed_components": {
+          "items": {
+            "$ref": "#/$defs/ComponentRef"
+          },
+          "title": "Unassessed Components",
+          "type": "array"
+        }
+      },
+      "required": [
+        "requested",
+        "complete",
+        "unassessed_components",
+        "sources"
+      ],
+      "title": "CveCorrelation",
+      "type": "object"
+    },
+    "CvssInfo": {
+      "additionalProperties": false,
+      "description": "Score CVSS de base et son niveau qualitatif (jamais une sévérité éditoriale).",
+      "properties": {
+        "base_score": {
+          "title": "Base Score",
+          "type": "number"
+        },
+        "rating": {
+          "enum": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "critical"
+          ],
+          "title": "Rating",
+          "type": "string"
+        }
+      },
+      "required": [
+        "base_score",
+        "rating"
+      ],
+      "title": "CvssInfo",
+      "type": "object"
+    },
+    "DataSources": {
+      "additionalProperties": false,
+      "properties": {
+        "epss": {
+          "$ref": "#/$defs/SourceStatus"
+        },
+        "kev": {
+          "$ref": "#/$defs/SourceStatus"
+        },
+        "nvd": {
+          "$ref": "#/$defs/SourceStatus"
+        }
+      },
+      "required": [
+        "nvd",
+        "kev",
+        "epss"
+      ],
+      "title": "DataSources",
+      "type": "object"
+    },
+    "EvidenceInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "detail": {
+          "title": "Detail",
+          "type": "string"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "url": {
+          "title": "Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url",
+        "source",
+        "detail"
+      ],
+      "title": "EvidenceInfo",
+      "type": "object"
+    },
+    "FindingInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "component": {
+          "$ref": "#/$defs/ComponentRef"
+        },
+        "confidence": {
+          "$ref": "#/$defs/Confidence"
+        },
+        "cvss": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CvssInfo"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "epss": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Epss"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kev": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Kev"
+        },
+        "kind": {
+          "const": "cve",
+          "title": "Kind",
+          "type": "string"
+        },
+        "priority": {
+          "$ref": "#/$defs/PriorityInfo"
+        },
+        "remediation": {
+          "$ref": "#/$defs/RemediationInfo"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "description",
+        "component",
+        "confidence",
+        "cvss",
+        "priority",
+        "kev",
+        "epss",
+        "remediation"
+      ],
+      "title": "FindingInfo",
+      "type": "object"
+    },
+    "LimitsInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "max_concurrent_requests": {
+          "title": "Max Concurrent Requests",
+          "type": "integer"
+        },
+        "max_depth": {
+          "title": "Max Depth",
+          "type": "integer"
+        },
+        "max_pages": {
+          "title": "Max Pages",
+          "type": "integer"
+        },
+        "max_response_bytes": {
+          "title": "Max Response Bytes",
+          "type": "integer"
+        },
+        "request_timeout_seconds": {
+          "title": "Request Timeout Seconds",
+          "type": "number"
+        },
+        "requests_per_second": {
+          "title": "Requests Per Second",
+          "type": "number"
+        },
+        "scan_duration_seconds": {
+          "title": "Scan Duration Seconds",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "requests_per_second",
+        "max_concurrent_requests",
+        "max_pages",
+        "max_depth",
+        "request_timeout_seconds",
+        "scan_duration_seconds",
+        "max_response_bytes"
+      ],
+      "title": "LimitsInfo",
+      "type": "object"
+    },
+    "PriorityInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "complete": {
+          "title": "Complete",
+          "type": "boolean"
+        },
+        "missing_inputs": {
+          "items": {
+            "enum": [
+              "epss",
+              "kev"
+            ],
+            "type": "string"
+          },
+          "title": "Missing Inputs",
+          "type": "array"
+        },
+        "value": {
+          "title": "Value",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "value",
+        "complete",
+        "missing_inputs"
+      ],
+      "title": "PriorityInfo",
+      "type": "object"
+    },
+    "RemediationInfo": {
+      "additionalProperties": false,
+      "description": "Remédiation issue de la base validée.\n\n``relation`` : ``direct`` (entrée de la CVE, ou règle qui cite cette CVE), ``indirect`` (règle\nde composant qui ne cite pas cette CVE : à vérifier, elle ne vaut pas remédiation propre à la\nCVE), ``component`` (remédiation d'un composant, sans CVE) ou ``none`` (pas encore de\nremédiation validée).",
+      "properties": {
+        "caveats": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Caveats",
+          "type": "array"
+        },
+        "confidence": {
+          "$ref": "#/$defs/Confidence"
+        },
+        "entry_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Entry Id"
+        },
+        "fixed_in": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Fixed In",
+          "type": "array"
+        },
+        "manual_verification_required": {
+          "title": "Manual Verification Required",
+          "type": "boolean"
+        },
+        "match": {
+          "enum": [
+            "cve",
+            "component",
+            "none"
+          ],
+          "title": "Match",
+          "type": "string"
+        },
+        "references": {
+          "items": {
+            "type": "string"
+          },
+          "title": "References",
+          "type": "array"
+        },
+        "relation": {
+          "enum": [
+            "direct",
+            "indirect",
+            "component",
+            "none"
+          ],
+          "title": "Relation",
+          "type": "string"
+        },
+        "reviewed_on": {
+          "anyOf": [
+            {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reviewed On"
+        },
+        "snippets": {
+          "items": {
+            "$ref": "#/$defs/SnippetInfo"
+          },
+          "title": "Snippets",
+          "type": "array"
+        },
+        "source": {
+          "const": "kb",
+          "title": "Source",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "available",
+            "none"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "steps": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Steps",
+          "type": "array"
+        },
+        "summary": {
+          "title": "Summary",
+          "type": "string"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Title"
+        }
+      },
+      "required": [
+        "status",
+        "match",
+        "relation",
+        "source",
+        "entry_id",
+        "title",
+        "summary",
+        "steps",
+        "snippets",
+        "fixed_in",
+        "references",
+        "reviewed_on",
+        "confidence",
+        "manual_verification_required",
+        "caveats"
+      ],
+      "title": "RemediationInfo",
+      "type": "object"
+    },
+    "ScanInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "allow_private": {
+          "title": "Allow Private",
+          "type": "boolean"
+        },
+        "crawl_interrupted": {
+          "title": "Crawl Interrupted",
+          "type": "boolean"
+        },
+        "limits": {
+          "$ref": "#/$defs/LimitsInfo"
+        },
+        "mode": {
+          "const": "passive",
+          "title": "Mode",
+          "type": "string"
+        },
+        "pages_explored": {
+          "title": "Pages Explored",
+          "type": "integer"
+        },
+        "pages_not_explored": {
+          "items": {
+            "$ref": "#/$defs/CrawlErrorInfo"
+          },
+          "title": "Pages Not Explored",
+          "type": "array"
+        },
+        "target": {
+          "title": "Target",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target",
+        "mode",
+        "allow_private",
+        "limits",
+        "pages_explored",
+        "pages_not_explored",
+        "crawl_interrupted"
+      ],
+      "title": "ScanInfo",
+      "type": "object"
+    },
+    "SnippetInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "platform": {
+          "title": "Platform",
+          "type": "string"
+        }
+      },
+      "required": [
+        "platform",
+        "code"
+      ],
+      "title": "SnippetInfo",
+      "type": "object"
+    },
+    "SourceStatus": {
+      "additionalProperties": false,
+      "properties": {
+        "stale_since": {
+          "anyOf": [
+            {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Stale Since"
+        },
+        "status": {
+          "enum": [
+            "fresh",
+            "stale",
+            "unavailable",
+            "not_queried"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "stale_since"
+      ],
+      "title": "SourceStatus",
+      "type": "object"
+    },
+    "ToolInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version"
+      ],
+      "title": "ToolInfo",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "components": {
+      "items": {
+        "$ref": "#/$defs/ComponentInfo"
+      },
+      "title": "Components",
+      "type": "array"
+    },
+    "cve_correlation": {
+      "$ref": "#/$defs/CveCorrelation"
+    },
+    "findings": {
+      "items": {
+        "$ref": "#/$defs/FindingInfo"
+      },
+      "title": "Findings",
+      "type": "array"
+    },
+    "generated_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$",
+      "title": "Generated At",
+      "type": "string"
+    },
+    "scan": {
+      "$ref": "#/$defs/ScanInfo"
+    },
+    "schema_version": {
+      "const": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "tool": {
+      "$ref": "#/$defs/ToolInfo"
+    }
+  },
+  "required": [
+    "schema_version",
+    "generated_at",
+    "tool",
+    "scan",
+    "components",
+    "cve_correlation",
+    "findings"
+  ],
+  "title": "Rapport Patchwork (schema_version 1)",
+  "type": "object"
+}

@@ -267,6 +267,36 @@ ignorée plutôt que supposée applicable.
 Limite connue : les correctifs rétroportés (paquets de distribution) font que la correspondance par version produit
 des faux positifs. Le rapport l'indique pour les composants concernés au lieu de le cacher.
 
+## 6 bis. Modèle de rapport et export JSON
+
+Le rapport est un modèle Pydantic (`report/model.py`, `schema_version: 1`) construit par `report/build.py`, seule
+frontière entre les dataclasses du pipeline et le rapport. `report/export.py` produit le JSON (clés triées,
+indentation de 2 espaces, UTF-8 sans BOM, une seule fin de ligne LF) et le schéma JSON publié
+`src/patchwork/report/schemas/report-v1.schema.json` (embarqué dans le paquet, régénéré avec
+`uv run python -m patchwork.report.export`). Le rendu Markdown et HTML et l'intégration CLI viennent ensuite.
+
+Contenu : outil et version, scan (cible, mode, limites, pages explorées, pages non explorées, exploration interrompue),
+composants avec preuves, confiance et remédiation, corrélation CVE (demandée ou non, complète ou non, composants non
+évalués, état de chaque source : `fresh`, `stale` avec sa date, `unavailable` ou `not_queried`), findings CVE et
+`generated_at` (horloge injectable, UTC, `AAAA-MM-JJThh:mm:ssZ` ; les dates de relecture sont `AAAA-MM-JJ`).
+
+Garanties :
+
+- `kev` et `epss` valent `null` quand l'information est inconnue ou la source indisponible, jamais `false` ou `0`
+  par défaut ; `priority.complete` est faux, avec `missing_inputs`, quand KEV ou EPSS manquait.
+- `cvss` (score de base et niveau qualitatif) est `null` sans score : aucune sévérité n'est affichée comme si elle en
+  venait d'un. La sévérité éditoriale de la base de remédiation n'est pas exposée et n'est jamais mélangée à un CVSS.
+- Les URL des preuves, du scan et des erreurs perdent identifiants, paramètres de requête et fragment ; les valeurs
+  de cookies ne sont jamais collectées ; les suites ressemblant à un secret sont masquées (`[masqué]`).
+- `remediation.relation` : `direct` (entrée de la CVE ou règle qui la cite), `indirect` (règle de composant qui ne cite
+  pas la CVE : à vérifier, jamais présentée comme remédiation propre à cette CVE), `component` ou `none` (« Pas encore
+  de remédiation validée »). `manual_verification_required` est vrai pour une confiance « possible » ou une
+  remédiation indirecte. Les mises en garde (rétroportage, portée des avis, entrée ancienne) sont reprises dans
+  `caveats`.
+- **Version du schéma** : toute modification de la structure (ajout, retrait, renommage, changement de type ou de
+  sémantique) incrémente `schema_version` et publie un nouveau fichier `report-vN.schema.json` ; les anciens schémas
+  restent publiés et un rapport de version N reste valide contre le schéma N. Un lecteur refuse une version inconnue.
+
 ## 7. Gestion des erreurs et journalisation
 
 - Les erreurs réseau sont des résultats sur le scan, pas des plantages : le rapport liste ce qui n'a pas pu être

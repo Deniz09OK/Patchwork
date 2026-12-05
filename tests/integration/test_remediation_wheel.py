@@ -13,6 +13,7 @@ REPOSITORY = Path(__file__).parent.parent.parent
 
 SCRIPT = textwrap.dedent(
     """
+    import importlib.resources
     import json
     from datetime import date
 
@@ -32,7 +33,9 @@ SCRIPT = textwrap.dedent(
     cve = engine.remediate(finding("CVE-2021-41773", "apache", "2.4.49"))
     rule = engine.remediate(finding("CVE-2099-0001", "jquery", "3.4.1"))
     none = engine.remediate(finding("CVE-2099-0001", "nginx", "1.30.0"))
+    schema = importlib.resources.files("patchwork.report") / "schemas" / "report-v1.schema.json"
     print(json.dumps({
+        "schema_packaged": schema.is_file(),
         "root": str(default_knowledge_root()),
         "cve": [cve.match.value, cve.entry_id, list(cve.fixed_in)],
         "rule": [rule.match.value, rule.entry_id, list(rule.fixed_in)],
@@ -72,6 +75,7 @@ def test_engine_uses_the_knowledge_base_shipped_in_the_installed_wheel(tmp_path:
     root = Path(data["root"]).resolve()
     assert root.parts[-2:] == ("patchwork", "knowledge")
     assert REPOSITORY.resolve() not in root.parents
+    assert data["schema_packaged"] is True
     assert data["cve"] == ["cve", "CVE-2021-41773", ["2.4.51"]]
     assert data["rule"] == ["component", "jquery-lt-3-5-0", ["3.5.0"]]
     assert data["none"][0] == "none"

@@ -46,6 +46,10 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1` ; la CI utilise de
   n'appelle NVD, KEV ou EPSS, et `test_cve_isolation.py` vérifie qu'aucun client CVE ne contacte la cible.
 - `tests/fixtures/knowledge/valid/` : mini-base **synthétique** (entrées fictives, références `example.com`) pour
   tester le schéma, le chargeur et la commande de validation ; les cas invalides sont fabriqués dans les tests.
+- `tests/fixtures/report/` : fichiers de référence (golden) du rapport JSON (minimal, complet, dégradé), construits
+  avec une horloge fixe et une base de remédiation synthétique ; ils sont aussi validés contre le schéma publié.
+  Les régénérer volontairement : `PATCHWORK_UPDATE_GOLDEN=1 uv run pytest tests/unit/test_report.py`, puis relire
+  le diff. Le schéma publié se régénère avec `uv run python -m patchwork.report.export`.
 - Les fixtures ne contiennent **aucun** contenu réel de site tiers ni secret ; utiliser des cibles de labo ou des
   données synthétiques.
 
