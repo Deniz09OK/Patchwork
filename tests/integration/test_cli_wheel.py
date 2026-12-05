@@ -104,3 +104,87 @@ def test_installed_cli_writes_the_three_formats_outside_the_repository(
     assert "existe déjà" in again.stderr
     assert forced.returncode == 0
     assert sorted(path.name for path in out.iterdir()) == sorted(NAMES)
+
+
+class ExposedLab(BaseHTTPRequestHandler):
+    """Laboratoire local qui expose les trois éléments du catalogue de sondes."""
+
+    server_version = "nginx/1.18.0"
+    sys_version = ""
+    hits: list[str] = []  # noqa: RUF012
+
+    def log_message(self, *args) -> None:
+        return
+
+    def do_GET(self) -> None:
+        type(self).hits.append(self.path)
+        if self.path == "/.git/HEAD":
+            body, kind = b"ref: refs/heads/s3cr3t-branch\n", "text/plain"
+        elif self.path == "/server-status":
+            body, kind = (
+                b"<html><head><title>Apache Status</title></head><body>"
+                b"<h1>Apache Server Status for s3cr3t.lab (via 127.0.0.1)</h1></body></html>",
+                "text/html",
+            )
+        elif self.path == "/":
+            body, kind = (
+                b"<html><head><title>Index of /</title></head><body><h1>Index of /</h1><pre>"
+                b'<a href="../">../</a></pre></body></html>',
+                "text/html",
+            )
+        else:
+            body, kind = b"", "text/plain"
+        self.send_response(200 if body else 404)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+@pytest.mark.integration
+def test_installed_cli_runs_the_active_mode_outside_the_repository(
+    wheel: Path, tmp_path: Path
+) -> None:
+    neutral = tmp_path / "neutral"
+    neutral.mkdir()
+    out = tmp_path / "rapports"
+    ExposedLab.hits = []
+    server = ThreadingHTTPServer(("127.0.0.1", 0), ExposedLab)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    base = [
+        "scan",
+        f"http://127.0.0.1:{server.server_port}",
+        "--i-am-authorized",
+        "--allow-private",
+    ]
+    try:
+        passive = run_installed(wheel, neutral, *base)
+        passive_hits = list(ExposedLab.hits)
+        ExposedLab.hits.clear()
+        active = run_installed(
+            wheel, neutral, *base, "--mode", "active-safe", "--fail-on-exposure",
+            "--format", "json", "--format", "markdown", "--format", "html", "--output", str(out),
+        )  # fmt: skip
+        refused = run_installed(wheel, neutral, "scan", "http://10.0.0.5:8080", "--i-am-authorized",
+                                "--allow-private", "--mode", "active-safe")  # fmt: skip
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+    assert passive.returncode == 0, passive.stderr
+    assert "/.git/HEAD" not in passive_hits and "/server-status" not in passive_hits
+    assert active.returncode == 1, active.stderr  # exposition confirmée avec --fail-on-exposure
+    assert ExposedLab.hits[-3:] == ["/.git/HEAD", "/server-status", "/"]
+    data = json.loads((out / NAMES[0]).read_text(encoding="utf-8"))
+    Draft202012Validator(json.loads(schema_path().read_bytes())).validate(data)
+    assert data["scan"]["mode"] == "active-safe"
+    assert data["ownership"]["status"] == "loopback_exempt"
+    assert [item["outcome"] for item in data["probes"]["results"]] == ["exposed"] * 3
+    assert data["tool"]["version"] == VERSION
+    for name in NAMES:
+        assert "s3cr3t" not in (out / name).read_text(encoding="utf-8").lower()
+    assert "s3cr3t" not in (active.stdout + active.stderr).lower()
+    assert refused.returncode == 2  # IP privée non loopback : pas de preuve, rien n'est envoyé
+    assert REPOSITORY.resolve() not in out.resolve().parents

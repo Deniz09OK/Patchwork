@@ -59,7 +59,8 @@ def test_only_the_safety_package_may_import_the_probe_client() -> None:
         if PROBES in names or any(name.endswith("ActiveProbeClient") for name in names):
             importers.append(path.relative_to(ROOT).as_posix())
 
-    assert importers == []  # aucun module n'importe encore les sondes (la CLI viendra en PR8)
+    # Seul l'exécuteur de sondes (active.py) importe le client ; ni la CLI ni le rapport ne le font.
+    assert importers == ["active.py"]
 
 
 @pytest.mark.parametrize(
@@ -73,8 +74,16 @@ def test_the_passive_crawler_cannot_reach_the_probe_client(entry) -> None:
     assert "patchwork.safety.verification" not in reachable
 
 
-def test_the_passive_scan_command_does_not_reach_the_probe_client() -> None:
-    assert PROBES not in closure("patchwork.cli")
+def test_the_probe_client_is_reached_only_through_the_active_runner() -> None:
+    assert PROBES in closure("patchwork.active")
+    assert "patchwork.safety.probes" not in modules_of(ROOT / "cli.py")
+    assert "patchwork.active" in modules_of(ROOT / "cli.py")
+    for entry in (
+        "patchwork.report.build",
+        "patchwork.report.view",
+        "patchwork.exposure.interpret",
+    ):
+        assert PROBES not in closure(entry), entry
 
 
 def test_the_probe_module_does_no_file_or_database_io() -> None:

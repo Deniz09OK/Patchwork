@@ -131,6 +131,6 @@ plugins et les scans authentifiés restent post-MVP.
 | **M2 - Reconnaissance** | Collecte HTTP/TLS/cookies/en-têtes, détection des technologies, crawler borné. |
 | **M3 - CVE** | Clients NVD/KEV/EPSS avec cache, correspondance CPE, niveaux de confiance. |
 | **M4 - Remédiation et rapport** | Base de connaissances, rapports Markdown/HTML/JSON. |
-| **M5 - Contrôles active-safe** | Vérification de propriété et sondes de mauvaise configuration. |
+| **M5 - Contrôles active-safe** | Vérification de propriété et sondes de mauvaise configuration (`scan --mode active-safe`). |
 | **M6 - Couche IA optionnelle** | Fournisseurs locaux (Ollama) et avec clé personnelle. |
 | **Post-MVP** | Interface web, système de plugins pour les contrôles, scans authentifiés, plus de couverture de la base. |

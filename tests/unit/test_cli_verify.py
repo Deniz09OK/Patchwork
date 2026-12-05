@@ -61,7 +61,7 @@ def test_verify_prints_the_instructions_and_stores_only_the_hash() -> None:
     assert contains(result.stdout, "https://example.com/.well-known/patchwork-verify.txt")
     assert contains(result.stdout, f'<meta name="patchwork-verify" content="{token}">')
     assert contains(result.stdout, "affiché une seule fois")
-    assert contains(result.stdout, "ne vérifie pas encore la publication du jeton")
+    assert contains(result.stdout, "Cette commande n'envoie aucune requête")
     assert contains(
         result.stdout, "Empreinte du défi : " + document["challenges"][0]["token_sha256"][:12]
     )

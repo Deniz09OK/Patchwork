@@ -1,6 +1,7 @@
 import asyncio
 import os
 import sqlite3
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from enum import IntEnum, StrEnum
 from pathlib import Path
@@ -10,11 +11,13 @@ import httpx
 import typer
 
 from patchwork import __version__
+from patchwork.active import ProbeRun, run_probes
 from patchwork.config import ScanLimits
 from patchwork.cve.cache import SQLiteCache
 from patchwork.cve.enrichment import EPSSClient, KEVClient
 from patchwork.cve.nvd import NVDClient
 from patchwork.cve.service import CVEAssessment, CVEService
+from patchwork.exposure.interpret import ProbeResult
 from patchwork.fingerprint.engine import FingerprintEngine
 from patchwork.models import Component, Confidence, CVEFinding, Severity
 from patchwork.recon.crawler import BoundedCrawler, CrawlResult
@@ -36,11 +39,15 @@ from patchwork.safety.ownership import (
     InvalidOriginError,
     IssuedChallenge,
     Origin,
+    OwnershipProof,
 )
-from patchwork.safety.verification import VerificationRefused, verify_ownership
+from patchwork.safety.policy import HostResolver
+from patchwork.safety.verification import PinnedResolver, VerificationRefused, verify_ownership
 
 CACHE_PATH = Path.home() / ".patchwork" / "cache.sqlite3"
 CHALLENGE_PATH = Path.home() / ".patchwork" / "challenges.json"
+NEWLINE = chr(10)
+PARAGRAPH = NEWLINE * 2
 
 
 class ExitCode(IntEnum):
@@ -147,8 +154,30 @@ def _check_ownership(origin: Origin, *, i_am_authorized: bool, allow_private: bo
     try:
         require_authorization(i_am_authorized)
     except AuthorizationError as error:
-        typer.secho(f"{error}\n\n{LEGAL_WARNING}", err=True, fg=typer.colors.YELLOW)
+        typer.secho(f"{error}{PARAGRAPH}{LEGAL_WARNING}", err=True, fg=typer.colors.YELLOW)
         raise typer.Exit(code=ExitCode.USAGE_ERROR) from None
+    proof = _obtain_proof(origin, allow_private)
+    addresses = ", ".join(proof.pinned_addresses)
+    expires = proof.expires_at.strftime("%Y-%m-%dT%H:%M:%SZ")
+    if proof.status == "loopback_exempt":
+        typer.echo(
+            f"loopback_exempt : la preuve de propriété est levée pour {origin} (adresses : "
+            f"{addresses}). Aucune requête n'a été envoyée."
+        )
+        return
+    typer.echo(
+        f"Propriété vérifiée pour {origin} (méthode : {proof.method.value}, "
+        f"empreinte du défi : {proof.fingerprint}).{NEWLINE}"
+        f"Adresses épinglées : {addresses}. Valable jusqu'au {expires}."
+    )
+
+
+def _obtain_proof(origin: Origin, allow_private: bool) -> OwnershipProof:
+    """Vérifie la propriété (seules requêtes permises avant la reconnaissance) ou quitte.
+
+    Code 2 sans preuve valide (défi absent ou expiré, jeton non publié ou faux, HTTP sur un hôte
+    public, adresse non publique sans ``--allow-private``) ; code 3 si la cible est injoignable.
+    """
     store = ChallengeStore(CHALLENGE_PATH)
     try:
         proof = asyncio.run(verify_ownership(store, origin, allow_private=allow_private))
@@ -166,19 +195,7 @@ def _check_ownership(origin: Origin, *, i_am_authorized: bool, allow_private: bo
         raise typer.Exit(code=ExitCode.EXECUTION_ERROR) from None
     for warning in store.warnings:
         typer.secho(f"Avertissement : {warning}.", err=True, fg=typer.colors.YELLOW)
-    addresses = ", ".join(proof.pinned_addresses)
-    expires = proof.expires_at.strftime("%Y-%m-%dT%H:%M:%SZ")
-    if proof.status == "loopback_exempt":
-        typer.echo(
-            f"loopback_exempt : la preuve de propriété est levée pour {origin} (adresses : "
-            f"{addresses}). Aucune requête n'a été envoyée."
-        )
-        return
-    typer.echo(
-        f"Propriété vérifiée pour {origin} (méthode : {proof.method.value}, "
-        f"empreinte du défi : {proof.fingerprint}).\n"
-        f"Adresses épinglées : {addresses}. Valable jusqu'au {expires}."
-    )
+    return proof
 
 
 def _challenge_instructions(issued: IssuedChallenge) -> str:
@@ -201,9 +218,18 @@ def _challenge_instructions(issued: IssuedChallenge) -> str:
         f'  2. Balise : <meta name="patchwork-verify" content="{issued.token}"> dans le <head> de '
         f"{origin}/.",
         "",
-        "Cette version ne vérifie pas encore la publication du jeton et n'envoie aucune requête.",
+        "Cette commande n'envoie aucune requête. Une fois le jeton publié, le vérifier avec "
+        "« patchwork verify <url> --check --i-am-authorized » ; « patchwork scan --mode "
+        "active-safe » le revérifie à chaque scan.",
     ]
     return "\n".join(lines)
+
+
+class ScanMode(StrEnum):
+    """Mode de scan : ``passive`` (défaut) ou ``active-safe`` (preuve de propriété, puis sondes)."""
+
+    PASSIVE = "passive"
+    ACTIVE_SAFE = "active-safe"
 
 
 class FailOn(StrEnum):
@@ -287,6 +313,27 @@ def scan(
         bool,
         typer.Option("--force", help="Replace existing report files instead of refusing."),
     ] = False,
+    mode: Annotated[
+        ScanMode,
+        typer.Option(
+            "--mode",
+            help=(
+                "passive (default): ordinary GET and HEAD requests only. active-safe: first prove "
+                "ownership (see `patchwork verify`), then run three fixed, read-only probes "
+                "(/.git/HEAD, /server-status, directory listing of /)."
+            ),
+        ),
+    ] = ScanMode.PASSIVE,
+    fail_on_exposure: Annotated[
+        bool,
+        typer.Option(
+            "--fail-on-exposure",
+            help=(
+                "With --mode active-safe: exit with code 1 if at least one exposure is confirmed. "
+                "Incomplete probes (code 3) take priority."
+            ),
+        ),
+    ] = False,
     fail_on: Annotated[
         FailOn | None,
         typer.Option(
@@ -312,14 +359,32 @@ def scan(
             "--fail-on n'a de sens qu'avec --check-cve : sans corrélation CVE, aucun seuil ne "
             "pourrait être atteint."
         )
+    if fail_on_exposure and mode is not ScanMode.ACTIVE_SAFE:
+        raise _usage_error("--fail-on-exposure n'a de sens qu'avec --mode active-safe.")
     if (output is not None or force) and not report_formats:
         raise _usage_error("--output et --force n'ont de sens qu'avec --format.")
+    origin = _origin_of(target) if mode is ScanMode.ACTIVE_SAFE else None
     plan, engine = _prepare_reports(report_formats, output, force)
 
     typer.echo(f"Autorisation confirmée pour {target}.", err=True)
+    # Mode actif : la preuve de propriété précède la reconnaissance et toute sonde. Sans preuve
+    # valide, la commande s'arrête ici (code 2) : aucune reconnaissance, aucune sonde.
+    proof: OwnershipProof | None = None
+    if origin is not None:
+        typer.echo(f"Mode active-safe : vérification de la propriété de {origin}.", err=True)
+        proof = _obtain_proof(origin, allow_private)
+        typer.echo(f"Preuve de propriété : {proof.status} ({proof.method.value}).", err=True)
+    # Mode actif : la reconnaissance ne se connecte qu'aux adresses épinglées par la preuve.
+    pinned = {"resolver": PinnedResolver(proof.pinned_addresses)} if proof is not None else {}
     try:
         crawl = asyncio.run(
-            _collect(target, allow_private=allow_private, max_pages=max_pages, max_depth=max_depth)
+            _collect(
+                target,
+                allow_private=allow_private,
+                max_pages=max_pages,
+                max_depth=max_depth,
+                **pinned,
+            )
         )
     except (TargetSafetyError, httpx.HTTPError, TimeoutError) as error:
         typer.secho(f"Échec de la reconnaissance : {error}", err=True, fg=typer.colors.RED)
@@ -342,6 +407,13 @@ def scan(
         )
     # Une exploration interrompue par une erreur de scan est incomplète : code 3.
     exit_code = ExitCode.EXECUTION_ERROR if crawl.interrupted else ExitCode.SUCCESS
+
+    probe_run: ProbeRun | None = None
+    if proof is not None:
+        probe_run = asyncio.run(run_probes(proof, allow_private=allow_private))
+        _report_probes(probe_run)
+        if probe_run.incomplete:
+            exit_code = ExitCode.EXECUTION_ERROR  # résultats partiels : code 3
 
     assessment: CVEAssessment | None = None
     if not components:
@@ -381,15 +453,17 @@ def scan(
             components=components,
             assessment=assessment,
             correlation_requested=check_cve,
+            ownership=proof,
+            probe_results=probe_run.results if probe_run is not None else None,
         )
         if not written:
             exit_code = ExitCode.EXECUTION_ERROR
 
-    # Priorité des codes : 3 (erreur d'exécution ou résultats partiels) avant 1 (seuil atteint).
-    if (
-        exit_code is ExitCode.SUCCESS
-        and fail_on is not None
-        and _threshold_reached(assessment, fail_on)
+    # Priorité des codes : 3 (erreur d'exécution ou résultats partiels) avant 1 (seuil atteint ou
+    # exposition confirmée avec --fail-on-exposure) ; une exposition seule ne change jamais le code.
+    if exit_code is ExitCode.SUCCESS and (
+        (fail_on is not None and _threshold_reached(assessment, fail_on))
+        or (fail_on_exposure and probe_run is not None and bool(probe_run.exposed))
     ):
         exit_code = ExitCode.FINDINGS
     if exit_code is not ExitCode.SUCCESS:
@@ -425,6 +499,8 @@ def _write_reports(
     components: tuple[Component, ...],
     assessment: CVEAssessment | None,
     correlation_requested: bool,
+    ownership: OwnershipProof | None = None,
+    probe_results: Sequence[ProbeResult] | None = None,
 ) -> bool:
     report = build_report(
         target=target,
@@ -435,6 +511,8 @@ def _write_reports(
         assessment=assessment,
         engine=engine,
         correlation_requested=correlation_requested,
+        ownership=ownership,
+        probe_results=probe_results,
     )
     try:
         paths = write_reports(report, plan)
@@ -448,6 +526,54 @@ def _write_reports(
     for path in paths:
         typer.echo(f"Rapport écrit : {path}", err=True)
     return True
+
+
+def _origin_of(target: str) -> Origin:
+    """Origine (schéma, hôte, port) de la cible : c'est elle que la preuve et les sondes visent."""
+    try:
+        url = httpx.URL(target)
+        host = url.host
+        if url.scheme not in {"http", "https"} or not host or url.userinfo:
+            raise ValueError(target)
+        if ":" in host:
+            host = f"[{host}]"
+        port = f":{url.port}" if url.port is not None else ""
+        return Origin.parse(f"{url.scheme}://{host}{port}")
+    except (httpx.InvalidURL, ValueError):
+        raise _usage_error(
+            "L'URL de la cible est invalide pour le mode active-safe : schéma http(s), hôte, port "
+            "optionnel, sans identifiants."
+        ) from None
+
+
+def _report_probes(run: ProbeRun) -> None:
+    """Journal des sondes : identifiants, résultats et signatures, jamais de contenu de réponse."""
+    for result in run.results:
+        details = [result.outcome.value]
+        if result.status_code is not None:
+            details.append(f"HTTP {result.status_code}")
+        if result.signature is not None:
+            details.append(f"signature {result.signature.value}")
+        details.append(result.reason.value)
+        typer.echo(f"Sonde {result.probe_id.value} — " + " — ".join(details))
+    if run.exposed:
+        typer.secho(
+            f"Avertissement : {len(run.exposed)} exposition(s) de configuration confirmée(s) ; "
+            "voir le rapport. Une exposition observée ne prouve pas qu'elle a été exploitée.",
+            err=True,
+            fg=typer.colors.YELLOW,
+        )
+    for problem in dict.fromkeys(run.problems):
+        typer.secho(
+            f"Avertissement : sondes interrompues : {problem}.", err=True, fg=typer.colors.YELLOW
+        )
+    if run.incomplete:
+        typer.secho(
+            "Avertissement : au moins une sonde n'a pas de conclusion ; les résultats sont "
+            "partiels (une sonde non exécutée n'est jamais « non exposée »).",
+            err=True,
+            fg=typer.colors.YELLOW,
+        )
 
 
 def _threshold_reached(assessment: CVEAssessment | None, threshold: FailOn) -> bool:
@@ -551,9 +677,12 @@ async def _collect(
     allow_private: bool,
     max_pages: int,
     max_depth: int,
+    resolver: HostResolver | None = None,
 ) -> CrawlResult:
     limits = ScanLimits(max_pages=max_pages, max_depth=max_depth)
-    async with TargetClient(limits=limits, allow_private=allow_private) as client:
+    async with TargetClient(
+        limits=limits, allow_private=allow_private, resolver=resolver
+    ) as client:
         return await BoundedCrawler(client).crawl(target)
 
 
