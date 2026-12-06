@@ -73,16 +73,22 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1` ; la CI utilise de
 - `tests/fixtures/report/` : fichiers de référence (golden) du rapport JSON v2 passif (minimal, complet, dégradé) et
   actif (`active_verified`, `active_loopback`, `active_partial`, `active_degraded`), construits avec une horloge fixe
   et une base de remédiation synthétique ; ils sont aussi validés contre le schéma publié. `tests/fixtures/report/v1/`
-  conserve les anciens rapports v1, validés contre `report-v1.schema.json` d'origine (dont l'empreinte est vérifiée).
+  conserve les anciens rapports v1, validés contre `report-v1.schema.json` d'origine (dont l'empreinte est vérifiée) ;
+  `tests/fixtures/report/v2/` conserve les rapports v2 d'origine (schéma v2 : empreinte vérifiée, relecture et réécriture
+  octet pour octet) ; `ai_adapted`, `ai_mixed`, `ai_fallback` et `ai_no_eligible` sont les rapports v3 avec IA.
   Les rendus actifs ont leurs propres fichiers `active_*.md` et `active_*.html` ;
   `tests/unit/test_report_render_active.py` vérifie les états de sondes, l'absence de jeton, la cohérence avec le JSON et
   un scénario hostile (remédiations de sondes piégées, origine piégée).
   `tests/unit/test_report_v2.py` vérifie les blocs v2, l'absence de jeton, de hachage complet et de contenu de réponse
   dans tous les artefacts, et que le modèle et le schéma refusent les mêmes mutations incohérentes.
+  `tests/unit/test_report_v3.py` (v3 : v1 et v2 gelés, v3 égal à v2 plus les seuls nouveaux champs, rapports sans IA, avec
+  IA validée, avec repli, mixtes et sans remédiation éligible, aucune fuite de texte rejeté ou de message de serveur,
+  résultats falsifiés refusés, mutations du modèle et du schéma, isolation du CLI et des rendus). Aucun réseau ni Ollama ;
+  les garde-fous ont aussi été vérifiés par mutation (voir la PR).
   Les rendus Markdown et HTML y figurent aussi (`*.md`, `*.html`) ; les tests analysent le HTML (éléments et
   attributs autorisés, CSP, liens) et le Markdown (analyse CommonMark : ni HTML, ni image, ni lien non validé, titres
   attendus) avec un scénario hostile. Les régénérer volontairement : `PATCHWORK_UPDATE_GOLDEN=1 uv run pytest tests/unit/test_report.py`, puis relire
-  le diff. Le schéma v2 se régénère avec `uv run python -m patchwork.report.export > src/patchwork/report/schemas/report-v2.schema.json` (le v1 ne se régénère jamais).
+  le diff. Le schéma courant (v3) se régénère avec `uv run python -m patchwork.report.export > src/patchwork/report/schemas/report-v3.schema.json` (les v1 et v2 ne se régénèrent jamais).
 - Scan actif : `tests/integration/test_scan_active_local.py` (laboratoire local réel : défaut passif sans sonde, actif
   sans autorisation ni preuve, jeton faux, défi expiré, preuves well-known et meta, loopback exempté, privé non loopback
   refusé, trois expositions, redirection vers une seconde cible jamais contactée, 429/503, erreur 500, priorité des

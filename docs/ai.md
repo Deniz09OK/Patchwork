@@ -245,3 +245,57 @@ programmation, annulation, erreur de stockage du cache) **se propage** : elle n'
 - Le texte adapté reste une donnée à vérifier (limites connues de la section 8) : aucune règle ne détecte un contresens
   exprimé en prose sans élément technique.
 
+## 11. Rapport schéma v3 (M6, étape 4)
+
+Le rapport JSON courant est en `schema_version: 3` (`report-v3.schema.json`) ; les schémas et modèles v1 et v2 sont gelés
+(voir `docs/architecture.md`). Cette étape n'ajoute **aucune option de CLI et aucun rendu** : `build_report` accepte un
+`AIReportContext` (fournisseur, modèle, et une fonction qui renvoie le résultat du service pour une remédiation et son
+composant), mais le CLI ne le fournit pas. Tous les rapports produits aujourd'hui ont donc `ai: not_requested`. Les rendus
+Markdown et HTML ne lisent pas ces blocs. L'appelant adapte d'abord (le service est asynchrone), puis fournit les résultats ;
+aucun appel au fournisseur n'a lieu pendant la construction du rapport.
+
+### Bloc `ai`
+
+| Champ | Contenu |
+|---|---|
+| `status` | `not_requested` (aucune IA), `completed` (aucun repli) ou `partial` (au moins un repli) |
+| `provider`, `model` | nom du fournisseur et du modèle (formats contrôlés) ; `null` sans IA, `model` peut être `null` |
+| `eligible`, `adapted`, `fallback` | remédiations de CVE ou de composant disponibles, adaptées, en repli ; `eligible = adapted + fallback` ; `null` sans IA |
+| `warnings` | avertissements de repli distincts et triés, **textes fixes** seulement ; vide sans IA |
+
+Les compteurs et avertissements sont **calculés** à partir des remédiations (chaque composant et chaque résultat compte
+une fois), jamais saisis : le modèle refuse un bloc `ai` incohérent. Un repli n'est pas une donnée manquante : il
+n'entre pas dans `data_quality`.
+
+### Bloc `adaptation` (dans chaque remédiation)
+
+| `status` | Sens | Champs |
+|---|---|---|
+| `not_requested` | l'IA n'est pas utilisée dans ce rapport (tous les rapports actuels) | tous `null` |
+| `not_eligible` | l'IA est utilisée, mais la remédiation n'est ni de CVE ni de composant, ou n'existe pas (`none`, `config`) : rien n'a été envoyé | tous `null` |
+| `adapted` | texte généré et validé | `text` (`summary`, `steps`, `notes`), `from_cache` (booléen), `fallback_reason` et `warning` `null` |
+| `fallback` | le texte de la base est conservé | `fallback_reason` (`disabled`, `unsafe_input`, `unavailable`, `rejected`, `error`) et `warning` (texte fixe de cette raison), `text` et `from_cache` `null` |
+
+`source` vaut `kb+ai` si et seulement si `adaptation.status` est `adapted`, sinon `kb`. Les bornes de `text` reprennent
+celles du validateur de sortie (section 8) : résumé de 1 à 600 caractères, 1 à 8 étapes de 1 à 400, 0 à 3 notes de 1 à 300.
+
+### Garanties
+
+- Les champs de la remédiation (`summary`, `steps`, `snippets`, `fixed_in`, `references`...) sont **ceux de la base,
+  inchangés**, avec ou sans IA : le texte généré n'existe que dans `adaptation.text`. Un test compare un rapport avec IA au
+  même rapport sans IA, hors `adaptation`, `source` et `ai`.
+- Seuls les remédiations de CVE et de composant disponibles peuvent être `adapted` ou `fallback` (règle du service, reprise
+  par le modèle et par le schéma) ; une remédiation de configuration n'est jamais adaptée.
+- **Rien d'un texte rejeté ou d'un serveur n'entre dans le rapport** : un repli ne publie qu'un code fermé et un texte fixe,
+  et le modèle refuse tout autre avertissement. Le constructeur refuse aussi un résultat qui ne porte pas la remédiation de
+  la base, qui est à la fois adapté et en repli, ou qui est « non éligible » pour une remédiation éligible.
+
+### Limites
+
+- Le rapport ne peut pas revalider la prose générée (il n'a pas la requête d'origine) : il fait confiance à un
+  `AdaptationOutcome` produit par `AdaptationService`, qui a déjà validé le texte. Les bornes de taille sont refusées par le
+  modèle, pas le contenu.
+- Les contrôles qui croisent plusieurs parties du rapport (compteurs du bloc `ai`, accord entre `ai` et chaque remédiation,
+  avertissements triés) sont faits par le modèle ; le schéma JSON publié vérifie la structure, les états et les textes fixes
+  mais pas ces calculs (comme pour `data_quality`).
+

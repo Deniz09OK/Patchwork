@@ -4,7 +4,7 @@ Sortie déterministe : clés triées, indentation de 2 espaces, UTF-8 sans BOM, 
 (LF, jamais CRLF, y compris sous Windows).
 
 Un lecteur choisit le schéma d'après ``schema_version`` (``schemas/report-v<N>.schema.json``) et
-refuse toute version inconnue : ``load_report`` le fait pour les versions 1 et 2.
+refuse toute version inconnue : ``load_report`` le fait pour les versions 1, 2 et 3.
 """
 
 import json
@@ -15,14 +15,14 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from patchwork.report import model, model_v1
+from patchwork.report import model, model_v1, model_v2
 from patchwork.safety.catalog import MAX_PROBE_REQUESTS
 
 SCHEMA_DIALECT = "https://json-schema.org/draft/2020-12/schema"
 SCHEMA_DIRECTORY = Path(__file__).parent / "schemas"
-CURRENT_VERSION = 2
+CURRENT_VERSION = 3
 # Modèle de lecture de chaque version publiée ; toute autre valeur est refusée.
-MODELS: dict[int, type[BaseModel]] = {1: model_v1.Report, 2: model.Report}
+MODELS: dict[int, type[BaseModel]] = {1: model_v1.Report, 2: model_v2.Report, 3: model.Report}
 
 
 class UnsupportedSchemaVersionError(ValueError):
@@ -122,8 +122,8 @@ def _probes_rules() -> list[dict[str, Any]]:
 
 
 def _probe_rules() -> list[dict[str, Any]]:
-    reasons = model.REASONS_BY_OUTCOME
-    no_response = sorted(model.NO_RESPONSE_REASONS)
+    reasons = model_v2.REASONS_BY_OUTCOME
+    no_response = sorted(model_v2.NO_RESPONSE_REASONS)
     available = {
         "properties": {
             "remediation": {
@@ -220,15 +220,109 @@ def _mode_rule(mode: str, ownership: tuple[str, ...], probes: tuple[str, ...]) -
     }
 
 
-def json_schema(version: int = CURRENT_VERSION) -> dict[str, Any]:
-    if version == 1:
-        schema = model_v1.Report.model_json_schema()
-        schema["$schema"] = SCHEMA_DIALECT
-        schema["title"] = "Rapport Patchwork (schema_version 1)"
-        return schema
-    schema = model.Report.model_json_schema()
+_ADAPTATION_NULLS = {
+    "text": _NULL,
+    "from_cache": _NULL,
+    "fallback_reason": _NULL,
+    "warning": _NULL,
+}
+
+
+def _adaptation_rules() -> list[dict[str, Any]]:
+    fixed_warnings = [
+        _when("fallback_reason", reason, then={"properties": {"warning": {"const": warning}}})
+        for reason, warning in model.FALLBACK_WARNINGS.items()
+    ]
+    return [
+        _when("status", "not_requested", "not_eligible", then={"properties": _ADAPTATION_NULLS}),
+        _when(
+            "status",
+            "adapted",
+            then={
+                "properties": {
+                    "text": _OBJECT,
+                    "from_cache": {"type": "boolean"},
+                    "fallback_reason": _NULL,
+                    "warning": _NULL,
+                }
+            },
+        ),
+        _when(
+            "status",
+            "fallback",
+            then={
+                "properties": {
+                    "text": _NULL,
+                    "from_cache": _NULL,
+                    "fallback_reason": _TEXT,
+                    "warning": _TEXT,
+                },
+                "allOf": fixed_warnings,
+            },
+        ),
+    ]
+
+
+def _remediation_rules() -> list[dict[str, Any]]:
+    """Source et état d'adaptation d'accord avec la nature de la remédiation."""
+
+    def adaptation(*values: str) -> dict[str, Any]:
+        state = {"properties": _equals("status", *values), "required": ["status"]}
+        return {"properties": {"adaptation": state}, "required": ["adaptation"]}
+
+    eligible = {
+        "properties": {**_equals("status", "available"), **_equals("match", "cve", "component")},
+        "required": ["status", "match"],
+    }
+    return [
+        {"if": adaptation("adapted"), "then": {"properties": _equals("source", "kb+ai")}},
+        {"if": {"not": adaptation("adapted")}, "then": {"properties": _equals("source", "kb")}},
+        {"if": adaptation("adapted", "fallback"), "then": eligible},
+        {"if": adaptation("not_eligible"), "then": {"not": eligible}},
+    ]
+
+
+def _ai_rules() -> list[dict[str, Any]]:
+    counts = {"eligible": _INTEGER, "adapted": _INTEGER, "fallback": _INTEGER}
+    return [
+        _when(
+            "status",
+            "not_requested",
+            then={
+                "properties": {
+                    "provider": _NULL,
+                    "model": _NULL,
+                    "eligible": _NULL,
+                    "adapted": _NULL,
+                    "fallback": _NULL,
+                    "warnings": {"maxItems": 0},
+                }
+            },
+        ),
+        _when(
+            "status",
+            "completed",
+            then={
+                "properties": {**counts, "provider": _TEXT, "fallback": {"const": 0}},
+                "required": ["provider"],
+            },
+        ),
+        _when(
+            "status",
+            "partial",
+            then={
+                "properties": {**counts, "provider": _TEXT, "fallback": {"minimum": 1}},
+                "required": ["provider"],
+            },
+        ),
+    ]
+
+
+def _protocol_schema(report: type[BaseModel], version: int) -> dict[str, Any]:
+    """Schéma des versions 2 et suivantes, avec les règles conditionnelles du mode et des sondes."""
+    schema = report.model_json_schema()
     schema["$schema"] = SCHEMA_DIALECT
-    schema["title"] = "Rapport Patchwork (schema_version 2)"
+    schema["title"] = f"Rapport Patchwork (schema_version {version})"
     definitions = schema["$defs"]
     definitions["OwnershipInfo"]["allOf"] = _ownership_rules()
     definitions["ProbesInfo"]["allOf"] = _probes_rules()
@@ -237,6 +331,26 @@ def json_schema(version: int = CURRENT_VERSION) -> dict[str, Any]:
         _mode_rule("passive", ("not_requested",), ("not_requested",)),
         _mode_rule("active-safe", ("verified", "loopback_exempt"), ("completed", "partial")),
     ]
+    return schema
+
+
+def json_schema(version: int = CURRENT_VERSION) -> dict[str, Any]:
+    if version == 1:
+        schema = model_v1.Report.model_json_schema()
+        schema["$schema"] = SCHEMA_DIALECT
+        schema["title"] = "Rapport Patchwork (schema_version 1)"
+        return schema
+    if version == 2:
+        return _protocol_schema(model_v2.Report, 2)
+    schema = _protocol_schema(model.Report, 3)
+    definitions = schema["$defs"]
+    definitions["AdaptationInfo"]["allOf"] = _adaptation_rules()
+    definitions["RemediationInfo"]["allOf"] = _remediation_rules()
+    definitions["AiInfo"]["allOf"] = _ai_rules()
+    # Seuls les textes fixes de repli, sans doublon : rien d'autre ne peut y figurer.
+    warnings = definitions["AiInfo"]["properties"]["warnings"]
+    warnings["items"] = {"enum": list(model.FALLBACK_WARNINGS.values())}
+    warnings["uniqueItems"] = True
     return schema
 
 
@@ -249,7 +363,7 @@ def schema_path(version: int = CURRENT_VERSION) -> Path:
 
 
 def main(arguments: Sequence[str] = ()) -> int:
-    """Affiche le schéma publié (version 2 par défaut ; ``1`` pour l'ancien) sur la sortie."""
+    """Affiche le schéma publié (version 3 par défaut ; ``1`` ou ``2`` pour un ancien)."""
     version = int(arguments[0]) if arguments else CURRENT_VERSION
     sys.stdout.buffer.write(render_schema(version).encode("utf-8"))
     return 0
