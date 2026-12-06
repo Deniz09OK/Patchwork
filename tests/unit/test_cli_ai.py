@@ -40,6 +40,7 @@ GOOD = raw(
     }
 )
 ADAPTED_HEADING = "Texte adapté par l'IA : généré, à vérifier avant application"
+ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")  # séquences de couleur de rich
 
 
 @pytest.fixture
@@ -182,7 +183,8 @@ def test_only_the_local_provider_exists(scan) -> None:
 
 def test_the_help_lists_the_ai_options_and_says_the_ai_is_off_by_default() -> None:
     output = runner.invoke(app, ["scan", "--help"]).output
-    flat = " ".join(re.sub(r"[│╭╮╰╯─]", " ", output).split())  # cadre et retours à la ligne ôtés
+    plain = re.sub(ANSI, "", output)  # couleurs forcées (FORCE_COLOR) : séquences ANSI ôtées
+    flat = " ".join(re.sub(r"[│╭╮╰╯─]", " ", plain).split())  # cadre et retours à la ligne ôtés
 
     for option in ("--ai", "--ai-model", "--no-ai-cache"):
         assert option in flat
