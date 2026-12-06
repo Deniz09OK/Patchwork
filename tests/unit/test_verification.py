@@ -692,7 +692,7 @@ async def test_the_host_is_resolved_once_and_requests_use_the_pinned_address(tmp
     store = setup_store(tmp_path)
 
     proof = await verify_ownership(
-        store, Origin.parse(HOME), resolver=resolver, transport=transport
+        store, Origin.parse(HOME), resolver=resolver, transport=transport, clock=Clock()
     )
 
     assert resolver.calls == [("example.com", 443)]
