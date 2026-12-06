@@ -21,12 +21,20 @@ version.
   `localhost`, jamais résolu), HTTP seulement, `POST /api/chat` uniquement, aucune redirection suivie, variables de proxy
   ignorées, réponse plafonnée et délai borné, erreurs à message fixe. Aucun téléchargement de modèle, aucune option de
   CLI, aucun cache ni schéma de rapport v3 : le fournisseur n'est pas encore branché.
+- Rapport JSON `schema_version: 3` (schéma `report-v3.schema.json`) : bloc `ai` (`not_requested` sans IA) et, dans chaque
+  remédiation, bloc `adaptation` (`not_requested`, `not_eligible`, `adapted`, `fallback`) et source `kb` ou `kb+ai`. Le
+  texte de la base reste inchangé et séparé du texte généré ; aucun texte rejeté ni message de serveur n'y figure. Le CLI
+  ne demande pas encore l'IA : tous les rapports produits ont `ai: not_requested`.
 - Service d'adaptation des remédiations (`patchwork.ai.service`) : adapte seulement les remédiations de CVE et de
   composant, avec repli sur le texte de la base (IA désactivée, fournisseur indisponible, réponse rejetée) et
   avertissement, cache local de 30 jours (contournable) et validation stricte de chaque sortie. Il n'est pas encore
   branché : aucune option de CLI, aucun schéma de rapport v3, aucun rendu.
 
 ### Modifié
+
+- Le rapport courant passe de la version 2 à la version 3 ; les schémas et modèles v1 et v2 sont gelés (modèle v2 dans
+  `report/model_v2.py`) et leurs rapports restent lisibles et valides. Les rendus Markdown et HTML sont inchangés, sauf le
+  numéro de version affiché.
 
 - Workflow de release : contrôle du réglage de création de PR avant de pousser (quand l'API le permet) et reprise
   d'une exécution interrompue sans jamais écraser ni supprimer une branche.

@@ -1,21 +1,26 @@
-"""Modèle commun de rapport (schema_version 2).
+"""Modèle commun de rapport (schema_version 3), version courante.
 
 Politique de version : toute modification de la structure (ajout, retrait, renommage, changement
 de type ou de sémantique d'un champ) incrémente ``schema_version`` et publie un nouveau fichier
 ``schemas/report-vN.schema.json``. Les anciens schémas restent publiés et inchangés : un rapport de
-version N reste valide contre ``report-vN.schema.json`` (le modèle v1 est gelé dans ``model_v1``).
-Un lecteur choisit le schéma d'après ``schema_version`` et doit refuser une version inconnue (voir
-``export.load_report``).
+version N reste valide contre ``report-vN.schema.json`` (les modèles v1 et v2 sont gelés dans
+``model_v1`` et ``model_v2``). Un lecteur choisit le schéma d'après ``schema_version`` et doit
+refuser une version inconnue (voir ``export.load_report``).
 
-Nouveautés de la version 2 : ``scan.mode`` peut valoir ``active-safe`` ; blocs ``ownership``
-(preuve de propriété), ``probes`` (sondes actives) et ``data_quality`` ; remédiations de type
-``config``. Un rapport passif contient aussi ces blocs, dans l'état explicite ``not_requested`` :
-l'absence d'une sonde n'est jamais présentée comme « non exposé ».
+Nouveautés de la version 3 (par rapport à la version 2) :
 
-Conventions : horodatages en UTC au format ``AAAA-MM-JJThh:mm:ssZ`` ; dates au format
-``AAAA-MM-JJ`` ; ``null`` signifie « information inconnue, indisponible ou sans objet », jamais
-``false`` ni ``0`` par défaut. La sévérité éditoriale des sondes (``editorial_severity``) est un
-classement de la base de remédiation, jamais un score CVSS : elle n'a aucune priorité numérique.
+- bloc ``ai`` : ``not_requested`` quand l'IA n'est pas utilisée (tous les rapports sans IA), sinon
+  ``completed`` ou ``partial`` avec le fournisseur, le modèle, les compteurs et les avertissements ;
+- chaque remédiation porte un bloc ``adaptation`` (``not_requested``, ``not_eligible``, ``adapted``
+  ou ``fallback``) et son ``source`` vaut ``kb`` ou ``kb+ai``.
+
+Le texte de la base (``summary``, ``steps``, ``snippets``...) n'est **jamais modifié** par
+l'adaptation : le texte généré vit uniquement dans ``adaptation.text``, signalé comme à vérifier.
+Un texte rejeté, une erreur du fournisseur ou un message du serveur n'apparaissent jamais dans le
+rapport : seuls un code de repli fermé et un avertissement à texte fixe sont publiés.
+
+Les blocs, énumérations et validations de la version 2 sont repris de ``model_v2`` quand ils sont
+inchangés ; les classes qui contiennent une remédiation sont redéfinies ici.
 """
 
 from typing import Annotated, Literal, Self
@@ -39,9 +44,28 @@ from patchwork.report.model_v1 import (
     ToolInfo,
     _Model,
 )
+from patchwork.report.model_v2 import (
+    NO_RESPONSE_REASONS,
+    PROBE_ORDER,
+    REASONS_BY_OUTCOME,
+    SIGNATURES_BY_PROBE,
+    DataQuality,
+    EditorialSeverity,
+    OutcomeName,
+    OwnershipInfo,
+    ProbeName,
+    ProbePath,
+    ProbeQuality,
+    ReasonName,
+    ScanInfo,
+    SignatureName,
+)
 from patchwork.safety.catalog import MAX_PROBE_REQUESTS, PROBE_PATHS, ProbeId
 
 __all__ = [
+    "AdaptationInfo",
+    "AdaptedTextInfo",
+    "AiInfo",
     "ComponentInfo",
     "ComponentRef",
     "CrawlErrorInfo",
@@ -65,104 +89,119 @@ __all__ = [
     "SnippetInfo",
     "SourceStatus",
     "ToolInfo",
+    "ai_info",
+    "probe_quality",
+    "remediations_of",
 ]
 
-ProbeName = Literal["git-head", "server-status", "directory-listing"]
-ProbePath = Literal["/.git/HEAD", "/server-status", "/"]
-OutcomeName = Literal["exposed", "not_exposed", "inconclusive", "error"]
-SignatureName = Literal[
-    "git-head-ref",
-    "git-head-detached",
-    "apache-server-status",
-    "directory-listing-nginx",
-    "directory-listing-apache",
-    "directory-listing-python",
-    "directory-listing-iis",
-]
-ReasonName = Literal[
-    "signature_observed",
-    "access_refused",
-    "not_found",
-    "signature_absent",
-    "not_html",
-    "redirect_not_followed",
-    "unexpected_status",
-    "server_error",
-    "truncated",
-    "binary_content",
-    "undecodable",
-    "unsupported_charset",
-    "unexpected_layout",
-    "probe_failed",
-    "budget_exhausted",
-    "probes_halted",
-    "not_run",
-]
-Origin = Annotated[str, Field(pattern=r"^https?://[^/?#\s@]+$")]
-Fingerprint = Annotated[str, Field(pattern=r"^[0-9a-f]{12}$")]
+FallbackReason = Literal["disabled", "unsafe_input", "unavailable", "rejected", "error"]
+AdaptationStatus = Literal["not_requested", "not_eligible", "adapted", "fallback"]
+Provider = Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]{0,39}$")]
+ModelName = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}$")]
 
-# Raisons permises pour chaque résultat : aucune combinaison ambiguë.
-REASONS_BY_OUTCOME: dict[str, frozenset[str]] = {
-    "exposed": frozenset({"signature_observed"}),
-    "not_exposed": frozenset({"access_refused", "not_found", "signature_absent", "not_html"}),
-    "inconclusive": frozenset(
-        {
-            "redirect_not_followed",
-            "unexpected_status",
-            "truncated",
-            "binary_content",
-            "undecodable",
-            "unsupported_charset",
-            "unexpected_layout",
-        }
-    ),
-    "error": frozenset(
-        {"server_error", "probe_failed", "budget_exhausted", "probes_halted", "not_run"}
-    ),
+# Avertissements de repli : textes fixes, identiques à ceux du service d'adaptation (un test le
+# vérifie). Le rapport n'accepte aucun autre texte : rien de ce que renvoie un serveur ou un modèle
+# ne peut y entrer.
+_FALLBACK_CAUSES: dict[str, str] = {
+    "disabled": "l'IA est désactivée",
+    "unsafe_input": "une donnée de l'entrée ne peut pas être envoyée au modèle",
+    "unavailable": "le fournisseur d'IA est indisponible ou a répondu de façon invalide",
+    "rejected": "la réponse du modèle a été rejetée par les contrôles",
+    "error": "la couche IA a signalé une erreur",
 }
-# Sans réponse HTTP : le statut est alors null.
-NO_RESPONSE_REASONS = frozenset({"probe_failed", "budget_exhausted", "probes_halted", "not_run"})
-SIGNATURES_BY_PROBE: dict[str, frozenset[str]] = {
-    "git-head": frozenset({"git-head-ref", "git-head-detached"}),
-    "server-status": frozenset({"apache-server-status"}),
-    "directory-listing": frozenset(
-        {
-            "directory-listing-nginx",
-            "directory-listing-apache",
-            "directory-listing-python",
-            "directory-listing-iis",
-        }
-    ),
+FALLBACK_WARNINGS: dict[str, str] = {
+    reason: f"Adaptation par IA ignorée : {cause} ; le texte de la base est conservé."
+    for reason, cause in _FALLBACK_CAUSES.items()
 }
-PROBE_ORDER: tuple[str, ...] = tuple(probe.value for probe in ProbeId)
+
+# Mêmes bornes que le validateur de sortie du modèle (docs/ai.md, section 8).
+MAX_ADAPTED_SUMMARY = 600
+MAX_ADAPTED_STEP = 400
+MAX_ADAPTED_NOTE = 300
+MAX_ADAPTED_STEPS = 8
+MAX_ADAPTED_NOTES = 3
 
 
-class ScanInfo(_Model):
-    # URL de la cible sans paramètres de requête, fragment ni identifiants.
-    target: str
-    # passive : requêtes GET/HEAD ordinaires ; active-safe : ajoute les trois sondes du catalogue,
-    # après preuve de propriété.
-    mode: Literal["passive", "active-safe"]
-    allow_private: bool
-    limits: LimitsInfo
-    pages_explored: int
-    pages_not_explored: list[CrawlErrorInfo]
-    crawl_interrupted: bool
+class AdaptedTextInfo(_Model):
+    """Texte généré par l'IA et validé, **à vérifier avant application**.
+
+    Prose seulement : jamais de code, d'extrait, de lien ni de version absente de l'entrée de la
+    base. Il ne remplace ni ne complète le texte de la base, qui reste dans la remédiation.
+    """
+
+    summary: Annotated[str, Field(min_length=1, max_length=MAX_ADAPTED_SUMMARY)]
+    steps: Annotated[
+        list[Annotated[str, Field(min_length=1, max_length=MAX_ADAPTED_STEP)]],
+        Field(min_length=1, max_length=MAX_ADAPTED_STEPS),
+    ]
+    notes: Annotated[
+        list[Annotated[str, Field(min_length=1, max_length=MAX_ADAPTED_NOTE)]],
+        Field(max_length=MAX_ADAPTED_NOTES),
+    ]
+
+
+class AdaptationInfo(_Model):
+    """Résultat de l'adaptation par IA d'une remédiation.
+
+    - ``not_requested`` : l'IA n'est pas utilisée dans ce rapport ;
+    - ``not_eligible`` : l'IA est utilisée, mais cette remédiation n'est pas une remédiation de CVE
+      ou de composant disponible (aucune remédiation, ou exposition de configuration) ;
+    - ``adapted`` : texte généré et validé dans ``text`` ; ``from_cache`` indique s'il vient du
+      cache local ;
+    - ``fallback`` : le texte de la base est conservé ; ``fallback_reason`` est un code fermé et
+      ``warning`` un texte fixe. Aucun message du fournisseur ni texte rejeté n'est publié.
+    """
+
+    status: AdaptationStatus
+    text: AdaptedTextInfo | None
+    # null sauf pour un texte adapté.
+    from_cache: bool | None
+    fallback_reason: FallbackReason | None
+    warning: str | None
+
+    @model_validator(mode="after")
+    def _coherent(self) -> Self:
+        if self.status == "adapted":
+            if self.text is None or self.from_cache is None:
+                raise ValueError("adaptation adapted : texte et origine (cache) requis")
+            if self.fallback_reason is not None or self.warning is not None:
+                raise ValueError("adaptation adapted : ni raison de repli ni avertissement")
+        elif self.status == "fallback":
+            if self.fallback_reason is None or self.warning is None:
+                raise ValueError("adaptation fallback : raison et avertissement requis")
+            if self.text is not None or self.from_cache is not None:
+                raise ValueError("adaptation fallback : aucun texte généré")
+            if self.warning != FALLBACK_WARNINGS[self.fallback_reason]:
+                raise ValueError("adaptation fallback : avertissement différent du texte fixe")
+        elif any(
+            item is not None
+            for item in (self.text, self.from_cache, self.fallback_reason, self.warning)
+        ):
+            raise ValueError(f"adaptation {self.status} : tous les champs doivent être null")
+        return self
+
+
+NOT_REQUESTED = AdaptationInfo(
+    status="not_requested", text=None, from_cache=None, fallback_reason=None, warning=None
+)
 
 
 class RemediationInfo(_Model):
-    """Remédiation issue de la base validée.
+    """Remédiation issue de la base validée, éventuellement accompagnée d'un texte adapté.
 
     ``match`` : ``cve``, ``component``, ``config`` (exposition observée par une sonde) ou ``none``.
     ``relation`` : ``direct`` (entrée de la CVE, règle qui cite cette CVE, ou entrée de la sonde),
     ``indirect`` (règle de composant qui ne cite pas cette CVE : à vérifier), ``component``
     (remédiation d'un composant, sans CVE) ou ``none`` (pas encore de remédiation validée).
+    ``source`` : ``kb`` (texte de la base seul) ou ``kb+ai`` (la base, plus un texte adapté dans
+    ``adaptation.text``). Les champs de texte, d'extraits, de versions et de références sont **ceux
+    de la base, inchangés**, quel que soit l'état de l'adaptation.
     """
 
     status: Literal["available", "none"]
     match: Literal["cve", "component", "config", "none"]
     relation: Literal["direct", "indirect", "component", "none"]
-    source: Literal["kb"]
+    source: Literal["kb", "kb+ai"]
     entry_id: str | None
     title: str | None
     summary: str
@@ -174,6 +213,23 @@ class RemediationInfo(_Model):
     confidence: Confidence
     manual_verification_required: bool
     caveats: list[str]
+    adaptation: AdaptationInfo
+
+    @property
+    def eligible(self) -> bool:
+        """Seules les remédiations de CVE et de composant disponibles peuvent être adaptées."""
+        return self.status == "available" and self.match in {"cve", "component"}
+
+    @model_validator(mode="after")
+    def _coherent_adaptation(self) -> Self:
+        status = self.adaptation.status
+        if (self.source == "kb+ai") != (status == "adapted"):
+            raise ValueError("remédiation : source « kb+ai » si et seulement si texte adapté")
+        if status in {"adapted", "fallback"} and not self.eligible:
+            raise ValueError("remédiation : seule une remédiation de CVE ou de composant s'adapte")
+        if status == "not_eligible" and self.eligible:
+            raise ValueError("remédiation : une remédiation éligible n'est jamais « not_eligible »")
+        return self
 
 
 class ComponentInfo(_Model):
@@ -199,54 +255,6 @@ class FindingInfo(_Model):
     kev: bool | None
     epss: float | None
     remediation: RemediationInfo
-
-
-class OwnershipInfo(_Model):
-    """Preuve de propriété de la cible, exigée avant toute sonde active.
-
-    ``not_requested`` : mode passif, aucune preuve demandée. ``verified`` : jeton publié (fichier
-    ``well-known`` ou balise ``meta``). ``loopback_exempt`` : cible de loopback, preuve levée sans
-    défi. Ni le jeton, ni son hachage, ni le contenu publié ne figurent dans le rapport ;
-    ``challenge_fingerprint`` (12 caractères) identifie seulement le défi.
-    """
-
-    status: Literal["not_requested", "verified", "loopback_exempt"]
-    method: Literal["well-known", "meta", "loopback"] | None
-    origin: Origin | None
-    verified_at: Timestamp | None
-    expires_at: Timestamp | None
-    challenge_fingerprint: Fingerprint | None
-
-    @model_validator(mode="after")
-    def _coherent(self) -> Self:
-        values = (self.method, self.origin, self.verified_at, self.expires_at)
-        if self.status == "not_requested":
-            if any(item is not None for item in (*values, self.challenge_fingerprint)):
-                raise ValueError("ownership not_requested : tous les champs doivent être null")
-            return self
-        if any(item is None for item in values):
-            raise ValueError("ownership : méthode, origine et dates sont requises")
-        if self.status == "verified" and (
-            self.method not in {"well-known", "meta"} or self.challenge_fingerprint is None
-        ):
-            raise ValueError(
-                "ownership verified : méthode well-known ou meta et empreinte requises"
-            )
-        if self.status == "loopback_exempt" and (
-            self.method != "loopback" or self.challenge_fingerprint is not None
-        ):
-            raise ValueError("ownership loopback_exempt : méthode loopback, sans empreinte")
-        if self.verified_at and self.expires_at and self.expires_at < self.verified_at:
-            raise ValueError("ownership : expiration antérieure à la vérification")
-        return self
-
-
-class EditorialSeverity(_Model):
-    """Classement éditorial repris de l'entrée de la base : ce n'est pas un score CVSS."""
-
-    level: Literal["info", "low", "medium", "high", "critical"]
-    basis: Literal["knowledge-base"]
-    entry_id: str
 
 
 class ProbeInfo(_Model):
@@ -335,30 +343,6 @@ class ProbesInfo(_Model):
         return self
 
 
-class ProbeQuality(_Model):
-    """Qualité des sondes ; tout est null (ou vide) si elles n'ont pas été demandées."""
-
-    requested: bool
-    # Vrai si les trois sondes ont une conclusion (exposed ou not_exposed).
-    complete: bool | None
-    # Vrai si le budget global de requêtes a été épuisé.
-    budget_exhausted: bool | None
-    # Vrai si une limitation de débit, des erreurs répétées ou la durée ont arrêté les sondes.
-    halted: bool | None
-    not_run: list[ProbeName]
-    errors: list[ProbeName]
-    inconclusive: list[ProbeName]
-
-
-class DataQuality(_Model):
-    """Ce qui manque ou est partiel dans ce rapport, par source de données."""
-
-    crawl_complete: bool
-    # null si la corrélation CVE n'a pas été demandée.
-    cve_complete: bool | None
-    probes: ProbeQuality
-
-
 def probe_quality(probes: ProbesInfo) -> ProbeQuality:
     """Calcule la qualité des sondes à partir de leurs résultats (jamais saisie à la main)."""
     if probes.status == "not_requested":
@@ -387,8 +371,90 @@ def probe_quality(probes: ProbesInfo) -> ProbeQuality:
     )
 
 
+class AiInfo(_Model):
+    """Utilisation de l'IA dans ce rapport ; tout est null (ou vide) si elle n'est pas demandée.
+
+    ``not_requested`` : aucune IA, toutes les remédiations sont celles de la base. Sinon
+    ``completed`` (chaque remédiation éligible a un texte adapté) ou ``partial`` (au moins un repli
+    sur le texte de la base). Les compteurs et les avertissements sont **calculés** à partir des
+    remédiations du rapport, jamais saisis à la main. Un repli n'est ni une erreur du scan ni une
+    donnée manquante : le texte de la base est complet et reste la source de vérité.
+    """
+
+    status: Literal["not_requested", "completed", "partial"]
+    provider: Provider | None
+    # null si le modèle n'est pas connu.
+    model: ModelName | None
+    # Remédiations de CVE ou de composant disponibles, comptées une fois par composant ou résultat.
+    eligible: Annotated[int, Field(ge=0)] | None
+    adapted: Annotated[int, Field(ge=0)] | None
+    fallback: Annotated[int, Field(ge=0)] | None
+    # Avertissements de repli distincts, triés ; textes fixes seulement.
+    warnings: list[str]
+
+    @model_validator(mode="after")
+    def _coherent(self) -> Self:
+        counts = (self.eligible, self.adapted, self.fallback)
+        if self.status == "not_requested":
+            if any(item is not None for item in (self.provider, self.model, *counts)):
+                raise ValueError("ai not_requested : tous les champs doivent être null")
+            if self.warnings:
+                raise ValueError("ai not_requested : aucun avertissement")
+            return self
+        if self.provider is None or any(item is None for item in counts):
+            raise ValueError("ai : fournisseur et compteurs requis")
+        if self.eligible != (self.adapted or 0) + (self.fallback or 0):
+            raise ValueError("ai : éligibles différents de adaptées plus replis")
+        if (self.status == "partial") != bool(self.fallback):
+            raise ValueError("ai : statut incohérent avec les replis")
+        if self.warnings != sorted(set(self.warnings)):
+            raise ValueError("ai : avertissements distincts et triés requis")
+        if not set(self.warnings) <= set(FALLBACK_WARNINGS.values()):
+            raise ValueError("ai : avertissement hors des textes fixes")
+        return self
+
+
+def remediations_of(
+    components: list[ComponentInfo], findings: list[FindingInfo], probes: ProbesInfo
+) -> list[RemediationInfo]:
+    found = [item.remediation for item in components] + [item.remediation for item in findings]
+    return found + [item.remediation for item in probes.results if item.remediation is not None]
+
+
+def ai_info(
+    remediations: list[RemediationInfo], *, provider: str | None, model: str | None
+) -> AiInfo:
+    """Calcule le bloc ``ai`` à partir des remédiations (jamais saisi à la main).
+
+    ``provider`` vaut ``None`` quand l'IA n'est pas demandée.
+    """
+    if provider is None:
+        return AiInfo(
+            status="not_requested",
+            provider=None,
+            model=None,
+            eligible=None,
+            adapted=None,
+            fallback=None,
+            warnings=[],
+        )
+    adapted = sum(1 for item in remediations if item.adaptation.status == "adapted")
+    fallback = sum(1 for item in remediations if item.adaptation.status == "fallback")
+    return AiInfo(
+        status="partial" if fallback else "completed",
+        provider=provider,
+        model=model,
+        eligible=adapted + fallback,
+        adapted=adapted,
+        fallback=fallback,
+        warnings=sorted(
+            {item.adaptation.warning for item in remediations if item.adaptation.warning}
+        ),
+    )
+
+
 class Report(_Model):
-    schema_version: Literal[2]
+    schema_version: Literal[3]
     generated_at: Timestamp
     tool: ToolInfo
     scan: ScanInfo
@@ -398,6 +464,7 @@ class Report(_Model):
     findings: list[FindingInfo]
     probes: ProbesInfo
     data_quality: DataQuality
+    ai: AiInfo
 
     @model_validator(mode="after")
     def _coherent(self) -> Self:
@@ -413,4 +480,12 @@ class Report(_Model):
         )
         if self.data_quality != expected:
             raise ValueError("rapport : data_quality incohérent avec le contenu du rapport")
+        remediations = remediations_of(self.components, self.findings, self.probes)
+        requested = self.ai.status != "not_requested"
+        # Chaque remédiation est cohérente seule (éligible si et seulement si adaptée ou en repli) :
+        # ici, seul l'accord avec le bloc ai reste à vérifier.
+        if any((item.adaptation.status != "not_requested") != requested for item in remediations):
+            raise ValueError("rapport : état d'adaptation incohérent avec le bloc ai")
+        if self.ai != ai_info(remediations, provider=self.ai.provider, model=self.ai.model):
+            raise ValueError("rapport : ai incohérent avec les remédiations du rapport")
         return self
