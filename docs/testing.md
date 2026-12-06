@@ -87,7 +87,11 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1` ; la CI utilise de
   les garde-fous ont aussi été vérifiés par mutation (voir la PR).
   Les rendus Markdown et HTML y figurent aussi (`*.md`, `*.html`) ; les tests analysent le HTML (éléments et
   attributs autorisés, CSP, liens) et le Markdown (analyse CommonMark : ni HTML, ni image, ni lien non validé, titres
-  attendus) avec un scénario hostile. Les régénérer volontairement : `PATCHWORK_UPDATE_GOLDEN=1 uv run pytest tests/unit/test_report.py`, puis relire
+  attendus) avec un scénario hostile. `tests/unit/test_report_render_ai.py` couvre les rendus avec IA (fichiers de
+  référence `ai_*.md` et `ai_*.html`, dont `ai_hostile` : sans IA rien n'est ajouté, texte de la base inchangé et affiché
+  avant le texte adapté, étiquette « généré, à vérifier », repli, rapport mixte, remédiations non adaptables, aucun texte
+  rejeté ni message de serveur, texte adapté hostile échappé dans les deux formats, cohérence avec le JSON, mêmes
+  garde-fous HTML) ; les garde-fous ont été vérifiés par mutation. Les régénérer volontairement : `PATCHWORK_UPDATE_GOLDEN=1 uv run pytest tests/unit/test_report.py`, puis relire
   le diff. Le schéma courant (v3) se régénère avec `uv run python -m patchwork.report.export > src/patchwork/report/schemas/report-v3.schema.json` (les v1 et v2 ne se régénèrent jamais).
 - Scan actif : `tests/integration/test_scan_active_local.py` (laboratoire local réel : défaut passif sans sonde, actif
   sans autorisation ni preuve, jeton faux, défi expiré, preuves well-known et meta, loopback exempté, privé non loopback

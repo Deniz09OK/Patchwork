@@ -1,0 +1,482 @@
+"""Rendus Markdown et HTML du texte adapté par IA : séparation, étiquetage, sécurité.
+
+Aucun vrai Ollama ni réseau : résultats d'adaptation construits à la main, ou produits par le vrai
+``AdaptationService`` avec un fournisseur factice.
+"""
+
+import ast
+import dataclasses
+import json
+import os
+import re
+from collections.abc import Callable, Sequence
+from pathlib import Path
+
+import pytest
+from markupsafe import escape
+
+from patchwork.ai.service import AdaptationOutcome, AdaptationService, Fallback
+from patchwork.ai.types import AdaptedText
+from patchwork.report.build import build_report
+from patchwork.report.export import render_json
+from patchwork.report.html import render_html
+from patchwork.report.markdown import render_markdown
+from patchwork.report.model import FALLBACK_WARNINGS, Report
+from patchwork.report.view import (
+    ADAPTED_HEADING,
+    FALLBACK_HEADING,
+    FALLBACK_LABELS,
+    AdaptationView,
+    build_view,
+)
+from tests.unit import report_cases as cases
+from tests.unit.test_report_render import (
+    ALLOWED_ATTRIBUTES,
+    ALLOWED_TAGS,
+    flatten,
+    inspect,
+    parse,
+    plain,
+)
+from tests.unit.test_report_v3 import (
+    ADAPTED,
+    AI_CASES,
+    HOSTILE_PROVIDERS,
+    SECRET,
+    adapted_outcome,
+    build,
+    context,
+    fallback_outcome,
+    through_service,
+)
+
+GOLDEN = Path(__file__).parent.parent / "fixtures" / "report"
+UPDATE = os.environ.get("PATCHWORK_UPDATE_GOLDEN") == "1"
+NO_AI = [*cases.CASES, *cases.ACTIVE_CASES]
+
+HOSTILE_TEXT = AdaptedText(
+    summary=(
+        "<script>alert(1)</script> <img src=x onerror=alert(1)> [clic](javascript:alert(1)) "
+        "![i](https://evil.example/p.png) <https://evil.example/auto> https://evil.example/bare "
+        "www.evil.example\n# Faux titre\n---\n- faux item"
+    ),
+    steps=(
+        "`` ``` ```` `fence` <b>gras</b>",
+        "| a | b |\n|---|---|\n| x | y |",
+        "1. faux item\n2. autre </li></ol><h1>Titre</h1>",
+        "---",
+        "- liste imbriquée",
+        "+ autre liste",
+        "2) encore",
+    ),
+    notes=("> citation ***\n===", "&amp; &lt;b&gt; \u202e inversé \u200b caché"),
+)
+
+
+def render_pair(report: Report) -> tuple[str, str]:
+    return render_markdown(report), render_html(report)
+
+
+def hostile_report() -> Report:
+    arguments = cases.hostile()
+    return build_report(
+        engine=cases.hostile_engine(),
+        clock=cases.clock,
+        tool_version="0.1.0",
+        ai=context(lambda r, c: AdaptationOutcome(r, HOSTILE_TEXT, None, None, from_cache=False)),
+        **arguments,
+    )
+
+
+REPORTS: dict[str, Callable[[], Report]] = {**AI_CASES, "ai_hostile": hostile_report}
+
+
+def text(path: Path) -> str:
+    return path.read_bytes().decode("utf-8").replace("\r\n", "\n")
+
+
+def esc(value: str) -> str:
+    """Le même échappement HTML que Jinja (l'apostrophe devient « &#39; »)."""
+    return str(escape(value))
+
+
+def collapsed(value: str) -> str:
+    return " ".join(value.split())
+
+
+def is_subsequence(small: Sequence[str], big: Sequence[str]) -> bool:
+    iterator = iter(big)
+    return all(line in iterator for line in small)
+
+
+def visible_html(rendered: str) -> str:
+    return collapsed(" ".join(inspect(rendered).text))
+
+
+def visible_markdown(rendered: str) -> str:
+    return collapsed(" ".join(plain(token) for token in parse(rendered) if token.type == "inline"))
+
+
+def displayed(value: str) -> str:
+    """Ce qu'un lecteur voit d'un texte généré : une ligne, sans caractère invisible."""
+    return collapsed(re.sub(r"[\u202e\u200b\u2028\u2029]", " ", value))
+
+
+def headings_of(rendered: str) -> list[str]:
+    tokens = parse(rendered)
+    return [
+        plain(tokens[index + 1])
+        for index, token in enumerate(tokens)
+        if token.type == "heading_open"
+    ]
+
+
+def adapted_texts(report: Report) -> list[AdaptedText]:
+    found = []
+    for item in (*report.components, *report.findings):
+        text_info = item.remediation.adaptation.text
+        if text_info is not None:
+            found.append(
+                AdaptedText(text_info.summary, tuple(text_info.steps), tuple(text_info.notes))
+            )
+    return found
+
+
+# --- Fichiers de référence ---
+
+
+@pytest.mark.parametrize("name", list(REPORTS))
+@pytest.mark.parametrize(("extension", "render"), [("md", render_markdown), ("html", render_html)])
+def test_ai_rendering_matches_the_golden_file(name: str, extension: str, render) -> None:
+    rendered = render(REPORTS[name]())
+    golden = GOLDEN / f"{name}.{extension}"
+    if UPDATE:
+        golden.write_bytes(rendered.encode("utf-8"))
+
+    assert rendered == text(golden)
+
+
+@pytest.mark.parametrize("name", list(REPORTS))
+def test_ai_rendering_is_deterministic_with_one_final_newline(name: str) -> None:
+    for first, second in zip(
+        render_pair(REPORTS[name]()), render_pair(REPORTS[name]()), strict=True
+    ):
+        assert first == second and first.endswith("\n") and not first.endswith("\n\n")
+        assert "\r" not in first
+
+
+# --- Sans IA : rien ne change ---
+
+
+@pytest.mark.parametrize("name", NO_AI)
+def test_without_ai_nothing_about_ai_is_displayed(name: str) -> None:
+    arguments = {**cases.CASES, **cases.ACTIVE_CASES}[name]()
+    report = build_report(
+        engine=cases.engine(), clock=cases.clock, tool_version="0.1.0", **arguments
+    )
+    view = build_view(report)
+
+    assert view.ai is None
+    for rendered in render_pair(report):
+        for forbidden in ("par IA", "Texte adapté", "adaptation", "Adaptation", "généré par"):
+            assert forbidden not in rendered, forbidden
+    for item in (*view.components, *view.findings):
+        assert item.remediation.adaptation is None
+    assert not any("texte adapté par IA" in note for note in view.general_limits)
+
+
+# --- Texte de la base inchangé et séparé du texte adapté ---
+
+
+SAME_REPORT_WITHOUT_AI: dict[str, Callable[[], Report]] = {
+    "ai_adapted": lambda: build("full"),
+    "ai_mixed": lambda: build("full"),
+    "ai_fallback": lambda: build("full"),
+    "ai_no_eligible": lambda: build("minimal", components=[cases.WORDPRESS]),
+}
+
+
+@pytest.mark.parametrize("name", list(SAME_REPORT_WITHOUT_AI))
+def test_the_rendering_without_ai_is_a_subsequence_of_the_rendering_with_ai(name: str) -> None:
+    plain_report, with_ai = SAME_REPORT_WITHOUT_AI[name](), REPORTS[name]()
+    for without, with_text in zip(render_pair(plain_report), render_pair(with_ai), strict=True):
+        before = without.splitlines()
+        after = with_text.splitlines()
+        assert is_subsequence(before, after), name  # chaque ligne de la base reste, dans l'ordre
+        assert len(after) > len(before)
+
+
+def test_the_kb_remediation_is_identical_in_the_model_and_the_view_with_or_without_ai() -> None:
+    plain_report, ai_report = build("full"), AI_CASES["ai_adapted"]()
+
+    for before, after in zip(
+        [*plain_report.components, *plain_report.findings],
+        [*ai_report.components, *ai_report.findings],
+        strict=True,
+    ):
+        for field in ("title", "summary", "steps", "snippets", "fixed_in", "references", "caveats"):
+            assert getattr(before.remediation, field) == getattr(after.remediation, field), field
+    plain_view, ai_view = build_view(plain_report), build_view(ai_report)
+    for before, after in zip(
+        [*plain_view.components, *plain_view.findings],
+        [*ai_view.components, *ai_view.findings],
+        strict=True,
+    ):
+        for field in ("title", "summary", "steps", "snippets", "fixed_in", "references", "caveats"):
+            assert getattr(before.remediation, field) == getattr(after.remediation, field), field
+
+
+def test_each_adapted_text_comes_after_the_kb_text_of_its_own_remediation() -> None:
+    report = AI_CASES["ai_adapted"]()
+    markdown, html = render_pair(report)
+
+    assert markdown.count(f"**{ADAPTED_HEADING}**") == 5
+    assert html.count(f'<span class="etiquette verifier">{esc(ADAPTED_HEADING)}</span>') == 5
+    for rendered, escaped in ((markdown, str), (html, esc)):
+        heading = escaped(ADAPTED_HEADING)
+        for item in (*report.components, *report.findings):
+            if item.remediation.adaptation.status != "adapted":
+                continue
+            summary = escaped(item.remediation.summary)
+            assert summary in rendered
+            # le texte de la base de cette remédiation précède un texte adapté
+            assert heading in rendered[rendered.index(summary) :]
+        first_marker = rendered.index(heading)
+        assert ADAPTED.summary not in rendered[:first_marker]  # jamais avant le texte de la base
+        assert "Résumé" in rendered[:first_marker]  # le texte de la base est déjà affiché
+
+
+# --- Étiquetage : généré par IA et à vérifier ---
+
+
+def test_adapted_text_is_labelled_as_generated_and_to_verify_in_both_formats() -> None:
+    for rendered in render_pair(AI_CASES["ai_adapted"]()):
+        assert "généré, à vérifier avant application" in rendered
+        assert "ne remplace pas le texte de la base" in rendered
+        assert "seule source de vérité" in rendered
+        assert esc(ADAPTED_HEADING) in rendered or ADAPTED_HEADING in rendered
+    markdown = render_markdown(AI_CASES["ai_adapted"]())
+    assert "## Adaptation par IA" in markdown
+    assert "Origine : généré lors de ce scan" in markdown
+    assert re.search(r"Fournisseur : `ollama`", markdown)
+    assert "Modèle : `qwen3.5:4b-q4_K_M`" in markdown
+    assert "5 remédiation(s) adaptable(s) : 5 adaptée(s) par l'IA, 0 restée(s)" in markdown
+
+
+def test_the_origin_distinguishes_the_cache_from_a_fresh_generation() -> None:
+    markdown = render_markdown(AI_CASES["ai_mixed"]())
+
+    assert "Origine : relu depuis le cache local" in markdown
+    assert "Origine : généré lors de ce scan" not in markdown  # le seul texte adapté vient du cache
+
+
+def test_the_limits_section_says_that_adapted_text_is_not_from_the_validated_base() -> None:
+    markdown, html = render_pair(AI_CASES["ai_adapted"]())
+
+    assert "n'est pas issu de la base validée" in markdown
+    assert esc("n'est pas issu de la base validée") in html
+
+
+# --- Repli, avertissements, statuts ---
+
+
+@pytest.mark.parametrize("reason", sorted(FALLBACK_LABELS))
+def test_a_fallback_shows_only_a_closed_label_and_the_kb_text_stays(reason: str) -> None:
+    report = build("full", context(lambda r, c: fallback_outcome(r, Fallback(reason))))
+    markdown, html = render_pair(report)
+
+    for rendered, escaped in ((markdown, str), (html, esc)):
+        assert (
+            escaped(FALLBACK_HEADING) in rendered and escaped(FALLBACK_LABELS[reason]) in rendered
+        )
+        assert escaped(ADAPTED_HEADING) not in rendered and "Origine" not in rendered
+        assert escaped(FALLBACK_WARNINGS[reason]) in rendered
+        assert rendered.count(escaped(FALLBACK_HEADING)) == 5
+    assert "partielle" in markdown
+
+
+def test_a_mixed_report_shows_both_states_and_every_distinct_warning_once() -> None:
+    markdown, html = render_pair(AI_CASES["ai_mixed"]())
+
+    assert markdown.count(ADAPTED_HEADING) == 1 and html.count(esc(ADAPTED_HEADING)) == 1
+    assert markdown.count(FALLBACK_HEADING) == 4 and html.count(esc(FALLBACK_HEADING)) == 4
+    for warning in (FALLBACK_WARNINGS["rejected"], FALLBACK_WARNINGS["unavailable"]):
+        assert markdown.count(warning) == 1
+        assert html.count(esc(warning)) == 1
+    assert "1 adaptée(s) par l'IA, 4 restée(s) sur le texte de la base" in markdown
+
+
+def test_not_eligible_remediations_show_no_block_and_are_counted() -> None:
+    report = AI_CASES["ai_adapted"]()
+    view = build_view(report)
+    missing = [
+        item.remediation
+        for item in (*view.components, *view.findings)
+        if not item.remediation.available
+    ]
+
+    assert missing and all(item.adaptation is None for item in missing)
+    assert view.ai is not None and "4 non adaptable(s)" in view.ai.counts
+    active = build("active_verified", context(lambda r, c: adapted_outcome(r)))
+    probes = build_view(active).probes.items
+    assert all(item.remediation is None or item.remediation.adaptation is None for item in probes)
+    assert render_markdown(active).count(ADAPTED_HEADING) == 5  # jamais pour une sonde
+
+
+def test_with_no_eligible_remediation_the_section_says_so_and_no_block_appears() -> None:
+    markdown, html = render_pair(AI_CASES["ai_no_eligible"]())
+
+    for rendered, escaped in ((markdown, str), (html, esc)):
+        assert (
+            escaped("0 remédiation(s) adaptable(s) : 0 adaptée(s) par l'IA, 0 restée(s)")
+            in rendered
+        )
+        assert escaped(ADAPTED_HEADING) not in rendered
+        assert escaped(FALLBACK_HEADING) not in rendered
+    assert "terminée : aucun repli" in markdown
+
+
+# --- Aucun contenu rejeté ni message de serveur ---
+
+
+@pytest.mark.parametrize("label", list(HOSTILE_PROVIDERS))
+def test_rejected_text_and_server_errors_never_reach_either_rendering(label: str) -> None:
+    report = build("full", through_service(AdaptationService(HOSTILE_PROVIDERS[label]())))
+
+    for rendered, escaped in zip(render_pair(report), (str, esc), strict=True):
+        assert SECRET not in rendered and "9.9.9" not in rendered and "curl" not in rendered
+        assert escaped(ADAPTED_HEADING) not in rendered
+        assert escaped(FALLBACK_HEADING) in rendered
+    assert SECRET not in render_json(report)
+
+
+# --- Contenus hostiles dans le texte adapté ---
+
+
+def test_hostile_adapted_text_is_escaped_in_html_and_cannot_add_elements_or_attributes() -> None:
+    rendered = render_html(hostile_report())
+    inspector = inspect(rendered)
+
+    assert set(inspector.tags) <= ALLOWED_TAGS
+    for tag, attribute, _ in inspector.attributes:
+        assert attribute in ALLOWED_ATTRIBUTES.get(tag, set()), (tag, attribute)
+        assert not attribute.startswith("on")
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in rendered
+    for forbidden in ("<script", "<img", "<svg", "<b>", "<h1>Titre</h1>", "</ol><h1>"):
+        assert forbidden not in rendered, forbidden
+    visible = collapsed(" ".join(inspector.text))
+    assert "onerror=alert(1)" in visible  # du texte, pas un attribut
+    assert collapsed(HOSTILE_TEXT.summary) in visible  # présent en entier, comme texte
+    assert not any(href.startswith("javascript") or "evil" in href for href, _ in inspector.links)
+    assert [text for tag, text in inspector.headings if tag == "h2"].count("Adaptation par IA") == 1
+    assert not any("Faux titre" in text for _, text in inspector.headings)
+
+
+def test_hostile_adapted_text_cannot_change_the_markdown_structure() -> None:
+    rendered = render_markdown(hostile_report())
+    baseline = headings_of(render_markdown(hostile_report_without_ai()))
+    headings = headings_of(rendered)
+    kinds = {token.type for token in flatten(parse(rendered))}
+
+    assert not kinds & {"html_block", "html_inline", "image", "hr", "table_open", "blockquote_open"}
+    assert headings.count("Adaptation par IA") == 1
+    assert [item for item in headings if item != "Adaptation par IA"] == baseline
+    assert "Faux titre" not in " ".join(headings) and "Titre" not in headings
+    for token in flatten(parse(rendered)):
+        if token.type == "link_open":
+            assert token.attrs["href"].startswith(
+                ("https://nvd.nist.gov/vuln/detail/CVE-", "https://example.com/")
+            )
+    assert not any(token.type == "fence" and "gras" in token.content for token in parse(rendered))
+
+
+def hostile_report_without_ai() -> Report:
+    return build_report(
+        engine=cases.hostile_engine(), clock=cases.clock, tool_version="0.1.0", **cases.hostile()
+    )
+
+
+def test_hostile_adapted_text_stays_plain_text_in_both_formats() -> None:
+    markdown, html = render_pair(hostile_report())
+
+    for rendered, visible in ((markdown, visible_markdown(markdown)), (html, visible_html(html))):
+        assert "javascript:alert(1)" in visible
+        assert "<script>alert(1)</script>" in visible
+        for invisible in ("\u202e", "\u200b"):  # bidi et largeur nulle
+            assert invisible not in rendered
+
+
+@pytest.mark.parametrize("name", ["ai_adapted", "ai_mixed", "ai_hostile"])
+def test_both_formats_show_exactly_the_same_adapted_text(name: str) -> None:
+    report = REPORTS[name]()
+    markdown, html = render_pair(report)
+    texts = adapted_texts(report)
+
+    assert texts
+    for visible in (visible_markdown(markdown), visible_html(html)):
+        for item in texts:
+            for value in (item.summary, *item.steps, *item.notes):
+                assert displayed(value) in visible
+
+
+# --- Cohérence avec le JSON et sécurité générale du HTML ---
+
+
+@pytest.mark.parametrize("name", list(REPORTS))
+def test_the_rendered_counts_match_the_json_report(name: str) -> None:
+    report = REPORTS[name]()
+    document = json.loads(render_json(report))
+    markdown, html = render_pair(report)
+
+    assert markdown.count(ADAPTED_HEADING) == document["ai"]["adapted"]
+    assert html.count(esc(ADAPTED_HEADING)) == document["ai"]["adapted"]
+    assert markdown.count(FALLBACK_HEADING) == document["ai"]["fallback"]
+    assert html.count(esc(FALLBACK_HEADING)) == document["ai"]["fallback"]
+    assert f"{document['ai']['eligible']} remédiation(s) adaptable(s)" in markdown
+
+
+@pytest.mark.parametrize("name", list(REPORTS))
+def test_ai_html_is_still_a_passive_page_with_the_same_strict_csp(name: str) -> None:
+    rendered = render_html(REPORTS[name]())
+    inspector = inspect(rendered)
+    policy = next(
+        meta["content"]
+        for meta in inspector.meta
+        if (meta.get("http-equiv") or "").lower() == "content-security-policy"
+    )
+
+    assert set(inspector.tags) <= ALLOWED_TAGS
+    assert "script-src 'none'" in policy and "default-src 'none'" in policy
+    assert "unsafe-inline" not in policy
+    assert "<script" not in rendered.lower()
+    assert policy == next(
+        m["content"]
+        for m in inspect(render_html(build("full"))).meta
+        if (m.get("http-equiv") or "").lower() == "content-security-policy"
+    )  # la feuille de style, donc l'empreinte, n'a pas changé
+
+
+def test_the_renderers_use_only_the_report_model_never_the_ai_package() -> None:
+    root = Path(build_view.__code__.co_filename).parent
+    for name in ("view.py", "markdown.py", "html.py", "links.py", "sanitize.py"):
+        tree = ast.parse((root / name).read_text(encoding="utf-8"))
+        modules = [
+            node.module
+            for node in ast.walk(tree)
+            if isinstance(node, ast.ImportFrom) and node.module
+        ] + [
+            alias.name
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Import)
+            for alias in node.names
+        ]
+        assert not any(module.startswith("patchwork.ai") for module in modules), name
+    for template in (root / "templates").iterdir():
+        source = template.read_text(encoding="utf-8")
+        assert "|safe" not in source and "autoescape" not in source and "Markup" not in source
+
+
+def test_the_adaptation_view_exposes_no_raw_error_or_warning_field() -> None:
+    names = {field.name for field in dataclasses.fields(AdaptationView)}
+
+    assert names == {"heading", "text", "origin_label", "fallback_label", "notice"}

@@ -25,10 +25,15 @@ version.
   remédiation, bloc `adaptation` (`not_requested`, `not_eligible`, `adapted`, `fallback`) et source `kb` ou `kb+ai`. Le
   texte de la base reste inchangé et séparé du texte généré ; aucun texte rejeté ni message de serveur n'y figure. Le CLI
   ne demande pas encore l'IA : tous les rapports produits ont `ai: not_requested`.
+- Rendus Markdown et HTML de l'adaptation par IA : section « Adaptation par IA » (état, fournisseur, modèle, compteurs,
+  avertissements) et, sous le texte de la base de chaque remédiation, un bloc « Texte adapté par l'IA : généré, à vérifier
+  avant application » ou, en repli, un libellé fermé de la cause. Le texte de la base reste inchangé et affiché en premier ;
+  aucun texte rejeté ni message de serveur n'est affiché ; sans IA, les rendus sont identiques. Le Markdown échappe aussi
+  un texte qui commence par un marqueur de liste ou de séparateur. Aucune option de CLI.
 - Service d'adaptation des remédiations (`patchwork.ai.service`) : adapte seulement les remédiations de CVE et de
   composant, avec repli sur le texte de la base (IA désactivée, fournisseur indisponible, réponse rejetée) et
   avertissement, cache local de 30 jours (contournable) et validation stricte de chaque sortie. Il n'est pas encore
-  branché : aucune option de CLI, aucun schéma de rapport v3, aucun rendu.
+  branché au CLI : aucune option.
 
 ### Modifié
 

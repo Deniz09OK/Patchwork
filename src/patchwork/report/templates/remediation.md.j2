@@ -34,3 +34,26 @@
   - {{ caveat }}
 {% endfor %}
 {% endif %}
+{% if remediation.adaptation %}
+{% set adaptation = remediation.adaptation %}
+
+{% if adaptation.text %}
+**{{ adaptation.heading }}**
+
+- Origine : {{ adaptation.origin_label }}
+- Résumé : {{ adaptation.text.summary }}
+- Étapes :
+{% for step in adaptation.text.steps %}
+  {{ loop.index }}. {{ step }}
+{% endfor %}
+{% if adaptation.text.notes %}
+- Notes :
+{% for note in adaptation.text.notes %}
+  - {{ note }}
+{% endfor %}
+{% endif %}
+- {{ adaptation.notice }}
+{% else %}
+**{{ adaptation.heading }}** ({{ adaptation.fallback_label }}).
+{% endif %}
+{% endif %}
