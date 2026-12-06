@@ -415,7 +415,9 @@ def _generated(value: str) -> str:
     formats. L'échappement du Markdown et du HTML s'applique ensuite, comme pour tout texte externe.
     """
     cleaned = (
-        " " if unicodedata.category(character)[0] == "C" or character in "  " else character
+        " "
+        if unicodedata.category(character)[0] == "C" or character in "\u2028\u2029"
+        else character
         for character in value
     )
     return " ".join("".join(cleaned).split())
