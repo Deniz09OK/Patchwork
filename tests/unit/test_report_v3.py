@@ -829,11 +829,3 @@ def test_only_the_report_builder_imports_the_ai_package_and_never_a_provider() -
     assert (
         "AIReportContext" not in cli and "patchwork.ai" not in cli
     )  # aucune option, aucun parcours
-
-
-def test_the_renderers_do_not_know_about_the_ai_blocks() -> None:
-    for name in ("view.py", "markdown.py", "html.py"):
-        source = (ROOT / name).read_text(encoding="utf-8")
-        assert "adaptation" not in source and ".ai" not in source, name
-    for template in (ROOT / "templates").iterdir():
-        assert "adaptation" not in template.read_text(encoding="utf-8"), template.name

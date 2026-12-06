@@ -248,10 +248,10 @@ programmation, annulation, erreur de stockage du cache) **se propage** : elle n'
 ## 11. Rapport schéma v3 (M6, étape 4)
 
 Le rapport JSON courant est en `schema_version: 3` (`report-v3.schema.json`) ; les schémas et modèles v1 et v2 sont gelés
-(voir `docs/architecture.md`). Cette étape n'ajoute **aucune option de CLI et aucun rendu** : `build_report` accepte un
+(voir `docs/architecture.md`). Cette étape n'ajoute **aucune option de CLI** : `build_report` accepte un
 `AIReportContext` (fournisseur, modèle, et une fonction qui renvoie le résultat du service pour une remédiation et son
 composant), mais le CLI ne le fournit pas. Tous les rapports produits aujourd'hui ont donc `ai: not_requested`. Les rendus
-Markdown et HTML ne lisent pas ces blocs. L'appelant adapte d'abord (le service est asynchrone), puis fournit les résultats ;
+Markdown et HTML lisent ces blocs depuis l'étape 5 (section 12). L'appelant adapte d'abord (le service est asynchrone), puis fournit les résultats ;
 aucun appel au fournisseur n'a lieu pendant la construction du rapport.
 
 ### Bloc `ai`
@@ -298,4 +298,34 @@ celles du validateur de sortie (section 8) : résumé de 1 à 600 caractères, 1
 - Les contrôles qui croisent plusieurs parties du rapport (compteurs du bloc `ai`, accord entre `ai` et chaque remédiation,
   avertissements triés) sont faits par le modèle ; le schéma JSON publié vérifie la structure, les états et les textes fixes
   mais pas ces calculs (comme pour `data_quality`).
+
+## 12. Rendus Markdown et HTML (M6, étape 5)
+
+Les rendus lisent les blocs `ai` et `adaptation` du rapport v3. Aucune option de CLI n'est ajoutée : tant que le CLI ne
+fournit pas de résultats d'adaptation, tous les rapports sont sans IA. **Sans IA, les rendus sont identiques à ceux
+d'avant** (aucune ligne, section ni mention n'est ajoutée ; des tests comparent aux fichiers de référence existants).
+
+Avec IA, le rendu ajoute, et seulement alors :
+
+| Élément | Contenu |
+|---|---|
+| Section « Adaptation par IA » (après « Sources de données ») | état (`terminée` ou `partielle`), fournisseur, modèle, compteurs (adaptables, adaptées, restées sur la base, non adaptables), **avertissements de repli** (les textes fixes du rapport) et rappel que la base reste la seule source de vérité |
+| Sous le texte de chaque remédiation adaptée | le texte de la base, **inchangé et affiché en premier**, puis un bloc « Texte adapté par l'IA : généré, à vérifier avant application » avec l'origine (`généré lors de ce scan` ou `relu depuis le cache local`), le résumé, les étapes, les notes et le rappel que ce texte ne remplace pas celui de la base |
+| Sous le texte de chaque remédiation en repli | « Texte de la base conservé : adaptation par IA non appliquée » et un **libellé fermé** de la cause (IA désactivée, donnée non envoyable, fournisseur indisponible ou réponse invalide, réponse rejetée, erreur de la couche IA) |
+| Remédiations non adaptables (aucune remédiation validée, exposition de configuration) | rien par remédiation ; elles sont comptées dans la section de synthèse |
+| « Limites de ce rapport » | une note : le texte adapté n'est pas issu de la base validée et reste à vérifier |
+
+Le rendu n'affiche **jamais** un texte rejeté, un message de serveur ou une erreur brute : le rapport ne les contient pas,
+et la vue n'utilise que des codes fermés et des libellés fixes. Les rendus n'importent pas le paquet `ai`.
+
+### Protections contre l'injection
+
+Le texte adapté est traité comme une donnée externe, même s'il a été validé (le rapport peut être relu depuis un fichier) :
+
+- **nettoyage commun** : mis sur une seule ligne, sans caractère de contrôle, de format (marques de direction) ni invisible ;
+- **HTML** : échappement automatique, aucune balise ni attribut hors de la liste autorisée, aucune balise `script`, image ou
+  lien produit par ce texte, même CSP et même feuille de style que les autres rapports (aucune règle CSS ajoutée) ;
+- **Markdown** : tout est échappé, les URL et adresses sont affichées en code, et un texte qui commence par un marqueur de
+  liste (`-`, `+`, `1.`, `1)`) ou de séparateur (`---`) est échappé pour ne pas créer de liste imbriquée ni de trait
+  horizontal (ce durcissement vaut pour tout texte externe du Markdown, pas seulement l'IA).
 

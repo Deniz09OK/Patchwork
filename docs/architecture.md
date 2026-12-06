@@ -319,9 +319,9 @@ confiance `confirmed` et la raison `signature_observed` ; `remediation` non null
 **Version 3** (courante). Tous les rapports produits aujourd'hui sont en v3. Elle ajoute à la v2, sans modifier aucun
 champ existant, un bloc `ai` et, dans chaque remédiation, un bloc `adaptation` et une `source` `kb` ou `kb+ai`. Les
 statuts et champs sont décrits dans [`docs/ai.md`](ai.md), section 11. Sans IA, `ai.status` vaut `not_requested` et toute
-remédiation a `adaptation.status: not_requested` : le CLI actuel ne demande jamais l'IA. Les rendus Markdown et HTML ne
-lisent pas ces blocs (leur seule différence est le numéro de version qu'ils affichent) ; ils relèvent d'une étape
-ultérieure.
+remédiation a `adaptation.status: not_requested` : le CLI actuel ne demande jamais l'IA. Les rendus Markdown et HTML
+lisent ces blocs (section « Adaptation par IA » et bloc sous la remédiation, décrits dans `docs/ai.md`, section 12) ; sans
+IA, leur sortie ne change pas.
 
 **Choisir le schéma.** Un lecteur lit d'abord `schema_version` : `1` -> `report-v1.schema.json`, `2` ->
 `report-v2.schema.json`, `3` -> `report-v3.schema.json`. Toute autre valeur (absente, `0`, `4`, chaîne, booléen,
@@ -364,7 +364,10 @@ sécurité : toute donnée issue de la cible, des CVE ou de la base est une donn
 - Markdown : tout texte est échappé par défaut (`finalize` de Jinja) ; il est ramené à une ligne (aucun titre, liste,
   tableau ou séparateur injecté), les URL et adresses sont affichées en code (pas de lien automatique), les
   caractères de contrôle et de direction sont retirés, et les clôtures de code sont plus longues que toute suite
-  d'accents graves du contenu.
+  d'accents graves du contenu. Un texte qui commence par un marqueur de liste (`-`, `+`, `1.`, `1)`) ou de séparateur
+  (`---`) est échappé : il ne crée ni liste imbriquée ni trait horizontal.
+- Texte adapté par IA : affiché sous le texte de la base (inchangé), étiqueté comme généré et à vérifier ; mis sur une
+  seule ligne et sans caractère invisible ou de direction avant l'échappement ; un repli n'affiche qu'un libellé fermé.
 
 Garanties :
 
