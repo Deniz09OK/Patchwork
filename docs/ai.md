@@ -21,8 +21,9 @@ l'implémentation (M6), et le README de chaque adaptateur de fournisseur doit re
 
 1. **La base de connaissances est la source de vérité.** L'IA peut reformuler et adapter une entrée de la base ; elle
    ne peut pas inventer un correctif, un numéro de version, une CVE ou une clé de configuration.
-2. **Génération ancrée uniquement.** Le prompt contient toujours l'entrée validée de la base et la description NVD ;
-   on demande au modèle d'adapter, pas de se souvenir.
+2. **Génération ancrée uniquement.** Le prompt contient toujours l'entrée validée de la base, et elle seule : la
+   description NVD en est **exclue** (donnée non fiable, inutile pour adapter une entrée validée). On demande au modèle
+   d'adapter, pas de se souvenir.
 3. **Provenance visible.** Chaque remédiation est étiquetée `source: kb` ou `source: kb+ai` dans les rapports. Le
    texte produit par l'IA est signalé comme tel, avec un avis de vérification avant application.
 4. **Aucun résultat sans entrée dans la base n'est « complété » par l'IA.** Si aucune remédiation validée n'existe,
@@ -93,3 +94,61 @@ ollama pull qwen3.5:4b-q4_K_M
 - Quelle longueur de contexte et quels paramètres de génération offrent un résultat stable sur une machine à mémoire
   limitée.
 - Faut-il permettre le choix de la langue de sortie (EN/FR) pour le texte adapté.
+
+## 8. Fondations livrées (M6, étape 1)
+
+Cette étape n'ajoute **aucun appel réseau, cache, rapport ni option de CLI** : seulement les briques sûres, dans
+`src/patchwork/ai/`, que rien d'autre n'importe encore.
+
+| Module | Rôle |
+|---|---|
+| `types.py` | `AdaptationRequest` (champs typés et validés), `Prompt`, `AdaptedText`, erreurs et motifs de rejet |
+| `prompt.py` | construction déterministe du prompt, empreinte du prompt |
+| `redact.py` | masquage des secrets et filtre de journalisation |
+| `validate.py` | validation stricte de la sortie du modèle |
+| `provider.py` | interface `AIProvider` et `DisabledProvider` (défaut, aucun appel) |
+
+### Champs autorisés dans le prompt
+
+Uniquement : langue (`fr` ou `en`), indice de plateforme (énumération fixe : `debian`, `ubuntu`, `rhel`, `alpine`,
+`docker`, `windows`, ou aucun), nom du composant (`[a-z][a-z0-9-]*`, 40 caractères au plus), version détectée (format de
+version, 40 caractères au plus, ou aucune), identifiant de l'entrée, titre, résumé et étapes de l'entrée validée de la
+base, versions corrigées. **Jamais** : hôte, URL (cible, preuve, référence), adresse IP, cookie, jeton, paramètre de
+requête, description NVD, extrait de configuration, mise en garde, texte libre de l'utilisateur. Une valeur hors format
+est refusée (`UnsafeInputError`), jamais corrigée ; un texte que le masquage modifierait (secret supposé) ou qui imite un
+délimiteur est refusé aussi. Seules les remédiations de CVE et de composant peuvent être adaptées, jamais « aucune
+remédiation » ni une exposition de configuration.
+
+Même le contenu de la base est une **donnée** : il est placé dans un seul document JSON sur une ligne (tout caractère non
+ASCII, guillemet ou saut de ligne est échappé), entre deux marqueurs présents une fois chacun. Les consignes sont fixes
+et ne contiennent jamais de donnée.
+
+### Contrat JSON de la sortie
+
+```json
+{"summary": "<prose>", "steps": ["<prose>", "..."], "notes": ["<prose>"]}
+```
+
+Exactement ces trois clés, sans doublon ni clé en plus ; `summary` : 1 à 600 caractères ; `steps` : 1 à 8 textes de 1 à
+400 caractères ; `notes` : 0 à 3 textes de 1 à 300 caractères ; au plus 3 000 caractères en tout et 8 Kio bruts. Aucun
+texte avant ou après le JSON, aucune clôture de code, aucun `NaN`.
+
+Chaque texte est de la **prose** : une ligne, sans espace en bord, au moins trois lettres latines, chiffres ASCII, sans
+aucun des caractères ``\ ` < > { } [ ] | $ ^ ~ @ = # * _ / & +``, sans caractère de contrôle, de format (bidi, largeur
+nulle), de marque (pas de normalisation : un accent décomposé est refusé), de symbole ou de lettre non latine
+(homoglyphes, pleine largeur, lettres mathématiques). Tout **élément technique** de la sortie doit figurer dans les
+données autorisées : identifiant CVE, nombre ou version (les chiffres d'un identifiant CVE ne comptent pas comme des
+nombres), URL ou nom de domaine, adresse IPv6, option de commande, nom de commande usuel. Un blob encodé (base64,
+hexadécimal, mot de plus de 40 caractères) ou la reprise des consignes est refusé.
+
+La sortie est **rejetée en entier** au premier problème : aucune réparation, aucun extrait conservé. Les extraits de
+configuration restent ceux de la base, mot pour mot ; l'IA n'en produit jamais.
+
+### Limites connues
+
+- Aucune règle déterministe ne détecte un contresens exprimé en prose sans élément technique. C'est pourquoi le texte
+  adapté sera toujours présenté comme généré, à vérifier, séparément du texte de la base, et pourquoi les seules
+  données non fiables du prompt (composant, version) sont contraintes à un format strict.
+- Les règles sont volontairement strictes (par exemple tout nombre absent des données est refusé, « étape 1 » compris) :
+  elles produiront des rejets, donc un repli sur le texte de la base. Leur réglage fera partie de l'évaluation, sur
+  accord.

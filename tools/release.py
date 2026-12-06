@@ -9,6 +9,7 @@ aucun accès réseau, ne crée ni tag ni release, et ne touche à Git que par ce
     python tools/release.py check-lock --version 0.2.0
     python tools/release.py decide --version 0.2.0 --refs refs.txt --prs prs.json
     python tools/release.py assess --version 0.2.0 --branch origin/release/v0.2.0
+    python tools/release.py check-tag --version 0.2.0 --refs refs.txt
     < réponse de actions/permissions/workflow > | python tools/release.py check-pr-capability
 
 ``decide`` choisit entre créer la branche et la PR, rouvrir seulement la PR d'une branche déjà
@@ -310,6 +311,36 @@ def pr_capability(payload: str) -> tuple[str, str]:
     )
 
 
+# --- Tags des versions publiées ---
+
+
+def tag_name(version: str) -> str:
+    parse_version(version)
+    return f"v{version}"
+
+
+def check_tag(version: str, pyproject: str, changelog: str, refs: Iterable[str]) -> str:
+    """Autorise un tag ``vX.Y.Z`` seulement si la version publiée correspond exactement.
+
+    Conditions : version valide ; ``pyproject.toml`` (celui de ``main``, lu par l'appelant) porte
+    exactement cette version ; ``CHANGELOG.md`` a la section ``## [X.Y.Z]`` ; aucun tag de ce nom
+    n'existe. Un tag n'est jamais déplacé, remplacé ni supprimé : s'il existe, c'est un refus.
+    """
+    name = tag_name(version)
+    project = read_project_version(pyproject)
+    if project != version:
+        raise ReleaseError(
+            f"pyproject.toml indique {project} et non {version} : le tag doit correspondre "
+            "exactement à la version de main."
+        )
+    if version not in changelog_versions(changelog):
+        raise ReleaseError(f"CHANGELOG.md n'a pas de section pour la version {version}.")
+    existing = [line.split()[-1].removesuffix("^{}") for line in refs if line.split()]
+    if f"refs/tags/{name}" in existing:
+        raise ReleaseError(f"Le tag {name} existe déjà : il n'est jamais déplacé ni remplacé.")
+    return name
+
+
 def _read(path: Path) -> str:
     return path.read_bytes().decode("utf-8")
 
@@ -322,7 +353,7 @@ def run(arguments: Sequence[str], *, stdin: Iterable[str] = ()) -> str:
     parser = argparse.ArgumentParser(prog="release.py", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("check-pr-capability")
-    for name in ("next", "check-new", "apply", "check-lock", "decide", "assess"):
+    for name in ("next", "check-new", "apply", "check-lock", "decide", "assess", "check-tag"):
         command = commands.add_parser(name)
         command.add_argument("--pyproject", type=Path, default=Path("pyproject.toml"))
         command.add_argument("--changelog", type=Path, default=Path("CHANGELOG.md"))
@@ -333,8 +364,9 @@ def run(arguments: Sequence[str], *, stdin: Iterable[str] = ()) -> str:
             command.add_argument("--version", required=True)
         if name == "apply":
             command.add_argument("--date", default=datetime.now(UTC).date().isoformat())
-        if name == "decide":
+        if name in {"decide", "check-tag"}:
             command.add_argument("--refs", type=Path, required=True)
+        if name == "decide":
             command.add_argument("--prs", type=Path, required=True)
         if name == "assess":
             command.add_argument("--branch", required=True)
@@ -353,6 +385,14 @@ def run(arguments: Sequence[str], *, stdin: Iterable[str] = ()) -> str:
     if options.command == "check-new":
         ensure_new(version, stdin, _read(options.changelog))
         return f"La version {version} est disponible."
+    if options.command == "check-tag":
+        name = check_tag(
+            version,
+            _read(options.pyproject),
+            _read(options.changelog),
+            _read(options.refs).splitlines(),
+        )
+        return name
     if options.command == "assess":
         assess_branch(version, branch=options.branch, base=options.base)
         return f"La branche {options.branch} est conforme à la release {version}."
