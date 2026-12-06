@@ -811,7 +811,7 @@ def imported(path: Path) -> set[str]:
     return found
 
 
-def test_only_the_report_builder_imports_the_ai_package_and_never_a_provider() -> None:
+def test_only_the_report_builder_and_the_cli_adapter_import_the_ai_package() -> None:
     package = ROOT.parent
     importers: dict[str, set[str]] = {}
     for path in sorted(package.rglob("*.py")):
@@ -821,11 +821,17 @@ def test_only_the_report_builder_imports_the_ai_package_and_never_a_provider() -
         if names:
             importers[path.relative_to(package).as_posix()] = names
 
-    assert importers == {"report/build.py": {"patchwork.ai.service"}}
-    assert not any(
-        name.startswith("patchwork.ai.ollama") for names in importers.values() for name in names
-    )
+    # Le rapport ne connaît que le résultat du service ; adapt.py (côté CLI) crée le fournisseur
+    # local et exécute le service. Aucun autre module, ni cli.py lui-même, n'importe patchwork.ai.
+    assert importers == {
+        "adapt.py": {
+            "patchwork.ai.ollama",
+            "patchwork.ai.provider",
+            "patchwork.ai.service",
+            "patchwork.ai.types",
+            "patchwork.ai.validate",
+        },
+        "report/build.py": {"patchwork.ai.service"},
+    }
     cli = (package / "cli.py").read_text(encoding="utf-8")
-    assert (
-        "AIReportContext" not in cli and "patchwork.ai" not in cli
-    )  # aucune option, aucun parcours
+    assert "patchwork.ai" not in cli and "OllamaProvider" not in cli

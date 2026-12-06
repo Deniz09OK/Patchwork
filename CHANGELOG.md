@@ -25,6 +25,11 @@ version.
   remédiation, bloc `adaptation` (`not_requested`, `not_eligible`, `adapted`, `fallback`) et source `kb` ou `kb+ai`. Le
   texte de la base reste inchangé et séparé du texte généré ; aucun texte rejeté ni message de serveur n'y figure. Le CLI
   ne demande pas encore l'IA : tous les rapports produits ont `ai: not_requested`.
+- Intégration CLI de l'IA locale : options `scan --ai local`, `--ai-model` et `--no-ai-cache` (exigent `--format`, IA
+  toujours désactivée par défaut) et commande `patchwork ai status` (aucune requête). L'adaptation est exécutée avant la
+  construction du rapport ; IA indisponible, lente ou rejetée, ou cache en panne : avertissement fixe, texte de la base
+  conservé et code de sortie inchangé. Les erreurs imprévues et l'annulation se propagent. Aucun fournisseur distant,
+  aucun téléchargement de modèle.
 - Rendus Markdown et HTML de l'adaptation par IA : section « Adaptation par IA » (état, fournisseur, modèle, compteurs,
   avertissements) et, sous le texte de la base de chaque remédiation, un bloc « Texte adapté par l'IA : généré, à vérifier
   avant application » ou, en repli, un libellé fermé de la cause. Le texte de la base reste inchangé et affiché en premier ;

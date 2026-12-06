@@ -211,7 +211,7 @@ def test_only_the_loopback_provider_module_may_reach_the_network() -> None:
     assert with_network == [NETWORK_MODULE]
 
 
-def test_only_the_report_builder_imports_the_ai_package() -> None:
+def test_only_the_report_builder_and_the_cli_adapter_import_the_ai_package() -> None:
     package = ROOT.parent
     importers = []
     for path in sorted(package.rglob("*.py")):
@@ -220,9 +220,10 @@ def test_only_the_report_builder_imports_the_ai_package() -> None:
         if any(name.startswith("patchwork.ai") for name in imports(path)):
             importers.append(path.relative_to(package).as_posix())
 
-    # Seule la construction du rapport (schéma v3) lit des résultats du service d'adaptation ;
-    # aucun CLI, aucun cache ni aucun fournisseur n'est branché (voir test_report_v3.py).
-    assert importers == ["report/build.py"]
+    # La construction du rapport (schéma v3) lit des résultats du service d'adaptation, et
+    # adapt.py (orchestration côté CLI) les produit ; cli.py n'importe jamais le paquet lui-même
+    # (voir test_report_v3.py et test_cli_ai.py).
+    assert importers == ["adapt.py", "report/build.py"]
 
 
 # --- Base réelle : aucune entrée n'est refusée à tort ---

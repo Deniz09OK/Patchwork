@@ -400,6 +400,14 @@ toute requête** ; (2) vérification de propriété (`safety/verification`, au p
   adresse refusée -> `not_run` / `probes_halted`. Aucun texte d'erreur de la cible n'est conservé.
 - Une sonde sans conclusion (`inconclusive`, `error`) rend le scan partiel : code `3`, rapport tout de même écrit.
 
+## 6 quater. Adaptation par IA locale dans le CLI
+
+`scan --ai local` (avec `--format`) ajoute une étape entre la corrélation CVE et l'écriture des rapports : `adapt.py`
+(seul module, avec `report/build.py`, qui importe `patchwork.ai` ; `cli.py` ne l'importe pas) adapte chaque remédiation
+de CVE et de composant avec le service d'adaptation, l'une après l'autre, puis fournit les résultats à `build_report`
+(`AIReportContext`). Les réglages (modèle, `--no-ai-cache`) sont validés **avant le scan** (code `2` si le nom du modèle
+est invalide). Détails, dégradation et limites : [`docs/ai.md`](ai.md), section 13.
+
 ## 7. Gestion des erreurs et journalisation
 
 - Les erreurs réseau sont des résultats sur le scan, pas des plantages : le rapport liste ce qui n'a pas pu être

@@ -93,6 +93,12 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1` ; la CI utilise de
   rejeté ni message de serveur, texte adapté hostile échappé dans les deux formats, cohérence avec le JSON, mêmes
   garde-fous HTML) ; les garde-fous ont été vérifiés par mutation. Les régénérer volontairement : `PATCHWORK_UPDATE_GOLDEN=1 uv run pytest tests/unit/test_report.py`, puis relire
   le diff. Le schéma courant (v3) se régénère avec `uv run python -m patchwork.report.export > src/patchwork/report/schemas/report-v3.schema.json` (les v1 et v2 ne se régénèrent jamais).
+- IA locale dans le CLI (M6, étape 6) : `tests/unit/test_cli_ai.py` (options et validation avant scan, sans option IA rien
+  ne change, IA réussie, repli pour indisponible, délai, connexion refusée, erreur de serveur, réponse rejetée ou hostile,
+  arrêt après deux erreurs, cache utilisé, contourné ou en panne à l'ouverture, à la lecture et à l'écriture, erreurs
+  imprévues et annulation qui se propagent, codes de sortie 0, 1, 2 et 3 identiques avec et sans IA, `ai status`) et
+  `tests/unit/test_adapt.py` (cache protégé, comptes, réglages). Le fournisseur est remplacé par un double ou par le vrai
+  `OllamaProvider` sur transport factice : aucun vrai Ollama, aucun réseau ; les garde-fous ont été vérifiés par mutation.
 - Scan actif : `tests/integration/test_scan_active_local.py` (laboratoire local réel : défaut passif sans sonde, actif
   sans autorisation ni preuve, jeton faux, défi expiré, preuves well-known et meta, loopback exempté, privé non loopback
   refusé, trois expositions, redirection vers une seconde cible jamais contactée, 429/503, erreur 500, priorité des

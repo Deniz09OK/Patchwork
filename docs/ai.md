@@ -50,9 +50,13 @@ affiche un avis listant exactement ce qui est envoyé.
 
 ```
 patchwork scan https://example.com --i-am-authorized              # sans IA (par défaut)
-patchwork scan https://example.com --i-am-authorized --ai local    # Ollama sur localhost
-patchwork scan https://example.com --i-am-authorized --ai gemini   # clé lue dans l'environnement
+patchwork scan https://example.com --i-am-authorized --format html --ai local   # Ollama sur localhost
+patchwork ai status                                                              # état, sans requête
 ```
+
+`--ai gemini` (fournisseur distant, clé lue dans l'environnement) n'existe **pas encore** : seul `--ai local` est
+accepté ; un fournisseur distant ne sera ajouté qu'après validation explicite. Voir la section 13 pour les options
+réellement disponibles.
 
 - Les fournisseurs implémentent une petite interface unique (`adapt(entry: KBEntry, context: AdaptContext) -> str`).
 - Le fournisseur local parle à l'API HTTP d'Ollama sur `localhost` uniquement.
@@ -161,9 +165,9 @@ configuration restent ceux de la base, mot pour mot ; l'IA n'en produit jamais.
 
 ## 9. Fournisseur Ollama local (M6, étape 2)
 
-`src/patchwork/ai/ollama.py` ajoute `OllamaProvider`, qui implémente `AIProvider` (`name="ollama"`, `kind="local"`). Il
-reste **non branché** : aucune option de CLI, aucun cache, aucun service d'adaptation, aucun schéma de rapport v3 (étapes
-suivantes). Il ne télécharge rien (jamais de `pull`) et n'appelle que `POST /api/chat`.
+`src/patchwork/ai/ollama.py` ajoute `OllamaProvider`, qui implémente `AIProvider` (`name="ollama"`, `kind="local"`). Le
+CLI l'utilise depuis l'étape 6 (section 13) ; cette étape n'ajoutait ni option de CLI, ni cache, ni service d'adaptation,
+ni schéma de rapport v3. Il ne télécharge rien (jamais de `pull`) et n'appelle que `POST /api/chat`.
 
 Seul module de `patchwork.ai` qui utilise le réseau ; il n'importe ni `patchwork.safety`, ni `recon`, ni `cve`. Son
 origine est déclarée et fixe : le loopback.
@@ -188,9 +192,8 @@ fait confiance qu'à l'adresse, pas à l'identité du serveur, et ne lui envoie 
 
 ## 10. Service d'adaptation (M6, étape 3)
 
-`src/patchwork/ai/service.py` ajoute `AdaptationService`. Il reste **non branché** : aucune option de CLI (donc pas encore
-de `--no-ai-cache`), aucun schéma de rapport v3, aucun rendu Markdown ou HTML, aucun fournisseur distant (étapes
-suivantes). Il ne dépend d'aucun fournisseur précis (ni `ollama`, ni réseau) et ne connaît le cache que par une interface
+`src/patchwork/ai/service.py` ajoute `AdaptationService`. Le CLI l'utilise depuis l'étape 6 (section 13) ; cette étape
+n'ajoutait ni option de CLI, ni schéma de rapport v3, ni rendu Markdown ou HTML, ni fournisseur distant. Il ne dépend d'aucun fournisseur précis (ni `ollama`, ni réseau) et ne connaît le cache que par une interface
 (`get`/`set`) : `patchwork.cve.cache.SQLiteCache` convient tel quel, avec la source `ai`.
 
 `await service.adapt(remediation, component, language=..., platform=...)` renvoie un `AdaptationOutcome` :
@@ -248,10 +251,10 @@ programmation, annulation, erreur de stockage du cache) **se propage** : elle n'
 ## 11. Rapport schéma v3 (M6, étape 4)
 
 Le rapport JSON courant est en `schema_version: 3` (`report-v3.schema.json`) ; les schémas et modèles v1 et v2 sont gelés
-(voir `docs/architecture.md`). Cette étape n'ajoute **aucune option de CLI** : `build_report` accepte un
-`AIReportContext` (fournisseur, modèle, et une fonction qui renvoie le résultat du service pour une remédiation et son
-composant), mais le CLI ne le fournit pas. Tous les rapports produits aujourd'hui ont donc `ai: not_requested`. Les rendus
-Markdown et HTML lisent ces blocs depuis l'étape 5 (section 12). L'appelant adapte d'abord (le service est asynchrone), puis fournit les résultats ;
+(voir `docs/architecture.md`). `build_report` accepte un `AIReportContext` (fournisseur, modèle, et une fonction qui
+renvoie le résultat du service pour une remédiation et son composant) ; le CLI le fournit depuis l'étape 6 (section 13)
+quand `--ai local` est demandé, sinon `ai: not_requested`. Les rendus Markdown et HTML lisent ces blocs depuis l'étape 5
+(section 12). L'appelant adapte d'abord (le service est asynchrone), puis fournit les résultats ;
 aucun appel au fournisseur n'a lieu pendant la construction du rapport.
 
 ### Bloc `ai`
@@ -328,4 +331,54 @@ Le texte adapté est traité comme une donnée externe, même s'il a été valid
 - **Markdown** : tout est échappé, les URL et adresses sont affichées en code, et un texte qui commence par un marqueur de
   liste (`-`, `+`, `1.`, `1)`) ou de séparateur (`---`) est échappé pour ne pas créer de liste imbriquée ni de trait
   horizontal (ce durcissement vaut pour tout texte externe du Markdown, pas seulement l'IA).
+
+## 13. Intégration CLI (M6, étape 6)
+
+L'IA reste **désactivée par défaut** : sans option, le comportement, les sorties, les rapports (`ai: not_requested`) et les
+codes de sortie ne changent pas, et aucun fournisseur n'est créé.
+
+### Options de `scan`
+
+| Option | Effet |
+|---|---|
+| `--ai local` | active l'adaptation avec Ollama sur le loopback (seul fournisseur existant) ; **exige `--format`** (le texte adapté n'apparaît que dans les rapports) |
+| `--ai-model NOM` | nom du modèle Ollama (défaut `qwen3.5:4b-q4_K_M`) ; même format que `docs/ai.md` section 5 ; exige `--ai` |
+| `--no-ai-cache` | contourne le cache de 30 jours : ni lecture, ni écriture, et le fichier de cache n'est pas ouvert ; exige `--ai` |
+
+Les réglages sont validés **avant tout scan** (code `2` : option sans `--ai`, `--ai` sans `--format`, nom de modèle
+invalide). Aucune option d'URL : l'adresse d'Ollama est `http://127.0.0.1:11434`, imposée par le fournisseur (loopback
+seulement). Patchwork ne télécharge et n'installe jamais de modèle. L'adaptation a lieu après la corrélation CVE et avant
+l'écriture des rapports, l'une remédiation après l'autre (`adapt.py`) ; le texte de la base reste inchangé.
+
+Affichage (sortie d'erreur) : une ligne annonçant la demande, une ligne de bilan (`N remédiation(s) adaptée(s), M restée(s)
+sur le texte de la base`) et un avertissement par cause de repli distincte, avec **les textes fixes du rapport** : jamais le
+prompt, la réponse du modèle ni un message du serveur. La sortie standard n'est pas modifiée.
+
+### `patchwork ai status`
+
+Décrit la couche IA : désactivée par défaut, fournisseur local (adresse de bouclage), modèle par défaut, chemin et présence
+du fichier de cache, validité de 30 jours, limites (délai, taille, arrêt après deux erreurs), repli, fournisseur distant
+non disponible. **Aucune requête n'est envoyée** : il ne vérifie ni qu'Ollama tourne, ni que le modèle est installé (une
+indisponibilité ne se constate qu'au scan, sous forme de repli).
+
+### Comportement dégradé (aucun code de sortie ne change)
+
+| Situation | Effet |
+|---|---|
+| IA indisponible, lente (délai de 60 s par appel), réponse invalide ou rejetée par le validateur, donnée non envoyable | repli sur le texte de la base, avertissement fixe, rapport `ai.status: partial` |
+| deux erreurs consécutives du fournisseur | il n'est plus appelé pour le reste du scan (règle du service) ; les entrées en cache restent servies |
+| cache en panne (`sqlite3.Error` ou `OSError` : fichier verrouillé, disque, fichier illisible ou impossible à ouvrir) | un avertissement fixe, le cache n'est plus touché pour la suite du scan, le scan continue |
+| erreur imprévue (programmation) ou annulation | **se propage** : traceback et code d'erreur habituel, jamais un repli silencieux |
+
+Un repli n'est pas une erreur du scan : les codes `0` (complet), `1` (seuil ou exposition), `2` (usage) et `3`
+(exécution ou résultat partiel) sont exactement ceux qu'aurait le même scan sans IA. L'IA n'influence jamais le code.
+
+### Limites
+
+- Aucun fournisseur distant (étape 7, sur validation explicite) ; pas d'option pour changer l'adresse d'Ollama, le délai,
+  la taille de sortie ni les seuils (étape 8, évaluation).
+- Les remédiations sont adaptées l'une après l'autre : sur une machine lente, un scan avec beaucoup de remédiations peut
+  durer longtemps (jusqu'à 60 s par appel avant repli).
+- Le cache partage le fichier `~/.patchwork/cache.sqlite3` des sources CVE (source `ai`).
+- Le texte adapté reste une aide à vérifier (limites de la section 8).
 
