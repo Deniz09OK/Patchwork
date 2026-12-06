@@ -97,6 +97,12 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1` ; la CI utilise de
   `tests/fixtures/ai/`, injections dans chaque champ, délimiteurs imités, secrets), `test_ai_redact_provider.py`
   (masquage, journaux, erreurs, fournisseur désactivé sans réseau, isolation, toutes les entrées de la base). Aucun
   fournisseur réel.
+- Fournisseur Ollama (M6, étape 2) : `tests/unit/test_ai_ollama.py` (URL de base refusées hors loopback, noms de modèle,
+  requête envoyée, pannes réseau, délais, statuts, redirections, enveloppes invalides, réponses trop volumineuses,
+  verrou du transport, isolation statique). Transport factice, plus quelques essais avec un faux serveur HTTP lancé sur
+  `127.0.0.1` par le test (proxy ignoré, aucune résolution DNS, redirection vers un second serveur jamais suivie, port
+  fermé). Aucun vrai Ollama n'est contacté et aucun modèle n'est téléchargé ; `ai/` reste à 100 % des lignes et
+  branches.
 - Versions et release : `tests/unit/test_release.py` (calcul major, minor et patch, versions invalides, doublons,
   édition de `pyproject.toml` et du journal), `test_release_workflow.py` (analyse statique du workflow) et
   `test_version_consistency.py` (une seule source de version) ; la wheel installée affiche la bonne version. Le

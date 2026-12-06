@@ -183,13 +183,32 @@ def imports(path: Path) -> set[str]:
     return found
 
 
-@pytest.mark.parametrize("path", sorted(ROOT.glob("*.py")), ids=lambda path: path.name)
+# ollama.py est le seul module du paquet qui touche au réseau (loopback) ; ses propres garde-fous
+# sont testés dans test_ai_ollama.py. Tous les autres modules restent sans capacité réseau.
+NETWORK_MODULE = "ollama.py"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [path for path in sorted(ROOT.glob("*.py")) if path.name != NETWORK_MODULE],
+    ids=lambda path: path.name,
+)
 def test_the_ai_foundations_import_no_network_file_or_cache_module(path: Path) -> None:
     modules = imports(path)
 
     assert {name.split(".")[0] for name in modules} & NETWORK == set()
     internal = {name for name in modules if name.startswith("patchwork")}
     assert all(name.startswith(("patchwork.ai", "patchwork.models")) for name in internal)
+
+
+def test_only_the_loopback_provider_module_may_reach_the_network() -> None:
+    with_network = [
+        path.name
+        for path in sorted(ROOT.glob("*.py"))
+        if {"httpx", "socket"} & {name.split(".")[0] for name in imports(path)}
+    ]
+
+    assert with_network == [NETWORK_MODULE]
 
 
 def test_nothing_else_in_the_code_base_imports_the_ai_package_yet() -> None:
