@@ -173,6 +173,30 @@ Robustesse de `--check-cve` :
 - Un fichier de cache corrompu produit un message clair et le code de sortie `3` ; supprimez `~/.patchwork/cache.sqlite3`
   pour le recréer.
 
+### Adaptation par IA locale (optionnelle)
+
+L'IA est **désactivée par défaut** : sans option, le comportement et les sorties ne changent pas (`ai: not_requested` dans
+le JSON). Pour faire adapter le texte des remédiations de CVE et de composant par un modèle local (Ollama sur une adresse
+de bouclage, jamais de fournisseur distant) :
+
+```
+patchwork scan https://lab.example --i-am-authorized --check-cve --format markdown --format html --ai local
+patchwork scan https://lab.example --i-am-authorized --format json --ai local --ai-model qwen3.5:2b-q4_K_M --no-ai-cache
+patchwork ai status
+```
+
+- `--ai local` exige `--format` (le texte adapté n'apparaît que dans les rapports). `--ai-model` (défaut
+  `qwen3.5:4b-q4_K_M`) et `--no-ai-cache` (ni lecture ni écriture du cache de 30 jours) n'ont de sens qu'avec `--ai`.
+  Patchwork ne télécharge ni n'installe jamais de modèle : l'installer soi-même (`ollama pull`).
+- Le texte de la base reste inchangé et affiché en premier ; le texte adapté est séparé, signalé comme **généré et à
+  vérifier avant application**.
+- **Dégradation sans effet sur le code de sortie** : IA indisponible, lente ou réponse rejetée -> le texte de la base est
+  conservé, avec un avertissement fixe (jamais le prompt, la réponse ni un message du serveur) ; cache en panne (fichier
+  verrouillé, disque) -> avertissement, le cache n'est plus utilisé et le scan continue. Les codes `0`, `1`, `2` et `3`
+  gardent leur sens.
+- `patchwork ai status` décrit la configuration (fournisseur, modèle par défaut, cache, limites) **sans envoyer de
+  requête** : il ne vérifie ni qu'Ollama tourne ni que le modèle est installé.
+
 ## Règles de livraison et de test
 
 1. **Promotion d'un jalon.** Quand un jalon M est terminé et que sa PR de travail est acceptée dans `develop`, ouvrir

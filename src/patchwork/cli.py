@@ -12,6 +12,15 @@ import typer
 
 from patchwork import __version__
 from patchwork.active import ProbeRun, run_probes
+from patchwork.adapt import (
+    CACHE_WARNING,
+    AIConfigError,
+    AIPlan,
+    AIRun,
+    adapt_remediations,
+    prepare_ai,
+    status_lines,
+)
 from patchwork.config import ScanLimits
 from patchwork.cve.cache import SQLiteCache
 from patchwork.cve.enrichment import EPSSClient, KEVClient
@@ -85,6 +94,22 @@ def main(
     ] = False,
 ) -> None:
     pass
+
+
+ai_app = typer.Typer(
+    name="ai",
+    help="Optional local AI layer (off by default).",
+    no_args_is_help=True,
+    context_settings={"help_option_names": ["-h", "--help"]},
+)
+app.add_typer(ai_app, name="ai")
+
+
+@ai_app.command("status")
+def ai_status() -> None:
+    """Show the state of the optional local AI layer. Sends no request."""
+    for line in status_lines(CACHE_PATH):
+        typer.echo(line)
 
 
 @app.command()
@@ -232,6 +257,12 @@ class ScanMode(StrEnum):
     ACTIVE_SAFE = "active-safe"
 
 
+class AIChoice(StrEnum):
+    """Fournisseur d'IA de ``--ai`` : seul le local (Ollama, loopback) existe pour l'instant."""
+
+    LOCAL = "local"
+
+
 class FailOn(StrEnum):
     """Seuils de --fail-on, sur le niveau qualitatif du score CVSS de base."""
 
@@ -345,6 +376,33 @@ def scan(
             ),
         ),
     ] = None,
+    ai: Annotated[
+        AIChoice | None,
+        typer.Option(
+            "--ai",
+            help=(
+                "Optional, off by default. `local`: adapt the validated remediation text with a "
+                "local Ollama model (loopback only, nothing downloaded). Needs --format. The "
+                "generated text is shown separately, flagged as to be verified; if the AI is "
+                "unavailable or rejected, the knowledge-base text is kept with a warning and the "
+                "exit code is unchanged."
+            ),
+        ),
+    ] = None,
+    ai_model: Annotated[
+        str | None,
+        typer.Option(
+            "--ai-model",
+            help="With --ai local: Ollama model name (default: qwen3.5:4b-q4_K_M).",
+        ),
+    ] = None,
+    no_ai_cache: Annotated[
+        bool,
+        typer.Option(
+            "--no-ai-cache",
+            help="With --ai local: do not read or write the 30-day cache of adapted texts.",
+        ),
+    ] = False,
 ) -> None:
     try:
         require_authorization(i_am_authorized)
@@ -363,6 +421,13 @@ def scan(
         raise _usage_error("--fail-on-exposure n'a de sens qu'avec --mode active-safe.")
     if (output is not None or force) and not report_formats:
         raise _usage_error("--output et --force n'ont de sens qu'avec --format.")
+    if ai is None and (ai_model is not None or no_ai_cache):
+        raise _usage_error("--ai-model et --no-ai-cache n'ont de sens qu'avec --ai.")
+    if ai is not None and not report_formats:
+        raise _usage_error(
+            "--ai n'a de sens qu'avec --format : le texte adapté n'apparaît que dans les rapports."
+        )
+    ai_plan = _prepare_ai(ai, ai_model, no_ai_cache)
     origin = _origin_of(target) if mode is ScanMode.ACTIVE_SAFE else None
     plan, engine = _prepare_reports(report_formats, output, force)
 
@@ -440,6 +505,12 @@ def scan(
             if verdict is not ExitCode.SUCCESS:
                 exit_code = ExitCode.EXECUTION_ERROR
 
+    # L'adaptation par IA n'a lieu qu'à la demande et n'influence jamais le code de sortie : un
+    # repli (IA indisponible, lente, rejetée, cache en panne) n'est qu'un avertissement.
+    ai_run: AIRun | None = None
+    if plan is not None and engine is not None and ai_plan is not None:
+        ai_run = _adapt(ai_plan, engine, components, assessment)
+
     # Les rapports sont écrits même si le scan est partiel ou si un seuil est atteint : ils
     # documentent justement l'état dégradé.
     if plan is not None and engine is not None:
@@ -455,6 +526,7 @@ def scan(
             correlation_requested=check_cve,
             ownership=proof,
             probe_results=probe_run.results if probe_run is not None else None,
+            ai=ai_run,
         )
         if not written:
             exit_code = ExitCode.EXECUTION_ERROR
@@ -501,6 +573,7 @@ def _write_reports(
     correlation_requested: bool,
     ownership: OwnershipProof | None = None,
     probe_results: Sequence[ProbeResult] | None = None,
+    ai: AIRun | None = None,
 ) -> bool:
     report = build_report(
         target=target,
@@ -513,6 +586,7 @@ def _write_reports(
         correlation_requested=correlation_requested,
         ownership=ownership,
         probe_results=probe_results,
+        ai=ai.context if ai is not None else None,
     )
     try:
         paths = write_reports(report, plan)
@@ -526,6 +600,52 @@ def _write_reports(
     for path in paths:
         typer.echo(f"Rapport écrit : {path}", err=True)
     return True
+
+
+def _prepare_ai(choice: AIChoice | None, model: str | None, no_cache: bool) -> AIPlan | None:
+    """Valide l'IA locale AVANT le scan : aucune requête n'est envoyée ici."""
+    if choice is None:
+        return None
+    try:
+        return prepare_ai(model, no_cache=no_cache)
+    except AIConfigError as error:
+        raise _usage_error(f"Réglage de l'IA refusé : {error}") from None
+
+
+def _adapt(
+    plan: AIPlan,
+    engine: RemediationEngine,
+    components: tuple[Component, ...],
+    assessment: CVEAssessment | None,
+) -> AIRun:
+    """Adapte les remédiations avec l'IA locale, puis affiche le bilan et les avertissements fixes.
+
+    Les erreurs prévues de l'IA et du stockage du cache sont déjà converties en replis ; toute autre
+    exception (erreur de programmation, annulation) se propage volontairement.
+    """
+    typer.echo(
+        f"Adaptation par IA locale demandée (Ollama sur le loopback, modèle {plan.model}).",
+        err=True,
+    )
+    run = asyncio.run(
+        adapt_remediations(
+            engine,
+            components,
+            assessment,
+            plan=plan,
+            open_cache=lambda: SQLiteCache(CACHE_PATH),
+        )
+    )
+    typer.echo(
+        f"Adaptation par IA : {run.adapted} remédiation(s) adaptée(s), {run.fallback} restée(s) "
+        "sur le texte de la base.",
+        err=True,
+    )
+    for warning in run.warnings:
+        typer.secho(f"Avertissement : {warning}", err=True, fg=typer.colors.YELLOW)
+    if run.cache_failed:
+        typer.secho(f"Avertissement : {CACHE_WARNING}", err=True, fg=typer.colors.YELLOW)
+    return run
 
 
 def _origin_of(target: str) -> Origin:
