@@ -258,7 +258,8 @@ class OllamaProvider:
                 object_pairs_hook=_reject_duplicates,
                 parse_constant=_reject_constant,
             )
-        except ValueError:  # JSON, UTF-8, clé en double ou nombre non fini
+        # JSON, UTF-8, clé en double, nombre non fini ou imbrication excessive (RecursionError)
+        except (ValueError, RecursionError):
             raise invalid from None
         message = envelope.get("message") if isinstance(envelope, dict) else None
         if (

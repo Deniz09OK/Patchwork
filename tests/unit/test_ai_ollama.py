@@ -494,6 +494,24 @@ async def test_an_invalid_envelope_is_one_fixed_error(body: bytes) -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "body",
+    [
+        pytest.param(b"[" * 20_000 + b"]" * 20_000, id="array"),
+        pytest.param(b'{"a":' * 8_000 + b"1" + b"}" * 8_000, id="object"),
+    ],
+)
+async def test_a_deeply_nested_json_body_is_a_provider_error_not_a_crash(body: bytes) -> None:
+    # Sous le plafond de lecture, mais bien au-delà de la limite de récursion de l'analyseur JSON.
+    assert len(body) < 6 * 8192 + ENVELOPE_ALLOWANCE
+
+    caught = await failure(json_response(body))
+
+    assert str(caught) == "Ollama a renvoyé une réponse invalide."
+    assert isinstance(caught, AIError)
+
+
+@pytest.mark.asyncio
 async def test_an_error_object_with_status_200_is_not_accepted() -> None:
     caught = await failure(json_response(json.dumps({"error": SECRET}).encode()))
 
