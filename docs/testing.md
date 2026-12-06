@@ -103,6 +103,12 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1` ; la CI utilise de
   `127.0.0.1` par le test (proxy ignoré, aucune résolution DNS, redirection vers un second serveur jamais suivie, port
   fermé). Aucun vrai Ollama n'est contacté et aucun modèle n'est téléchargé ; `ai/` reste à 100 % des lignes et
   branches.
+- Service d'adaptation (M6, étape 3) : `tests/unit/test_ai_service.py` (adaptation nominale, remédiations non
+  éligibles, IA désactivée, fournisseur en erreur, sorties hostiles ou invalides rejetées, vrai `OllamaProvider` sur
+  transport factice, erreurs imprévues qui se propagent, cache : écriture, lecture, clé, contournement, entrées
+  corrompues ou falsifiées, expiration à 30 jours avec le vrai `SQLiteCache` et une horloge contrôlée, arrêt après des
+  échecs consécutifs, isolation statique du module). Aucun réseau ni Ollama ; les garde-fous ont aussi été vérifiés par
+  mutation (voir la PR). `ai/` reste à 100 % des lignes et branches.
 - Versions et release : `tests/unit/test_release.py` (calcul major, minor et patch, versions invalides, doublons,
   édition de `pyproject.toml` et du journal), `test_release_workflow.py` (analyse statique du workflow) et
   `test_version_consistency.py` (une seule source de version) ; la wheel installée affiche la bonne version. Le

@@ -21,6 +21,10 @@ version.
   `localhost`, jamais résolu), HTTP seulement, `POST /api/chat` uniquement, aucune redirection suivie, variables de proxy
   ignorées, réponse plafonnée et délai borné, erreurs à message fixe. Aucun téléchargement de modèle, aucune option de
   CLI, aucun cache ni schéma de rapport v3 : le fournisseur n'est pas encore branché.
+- Service d'adaptation des remédiations (`patchwork.ai.service`) : adapte seulement les remédiations de CVE et de
+  composant, avec repli sur le texte de la base (IA désactivée, fournisseur indisponible, réponse rejetée) et
+  avertissement, cache local de 30 jours (contournable) et validation stricte de chaque sortie. Il n'est pas encore
+  branché : aucune option de CLI, aucun schéma de rapport v3, aucun rendu.
 
 ### Modifié
 

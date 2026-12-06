@@ -186,3 +186,62 @@ sur le texte de la base.
 Ces contrôles ne protègent pas d'un processus local malveillant qui écouterait sur le port d'Ollama : le fournisseur ne
 fait confiance qu'à l'adresse, pas à l'identité du serveur, et ne lui envoie que le prompt déjà filtré (section 3).
 
+## 10. Service d'adaptation (M6, étape 3)
+
+`src/patchwork/ai/service.py` ajoute `AdaptationService`. Il reste **non branché** : aucune option de CLI (donc pas encore
+de `--no-ai-cache`), aucun schéma de rapport v3, aucun rendu Markdown ou HTML, aucun fournisseur distant (étapes
+suivantes). Il ne dépend d'aucun fournisseur précis (ni `ollama`, ni réseau) et ne connaît le cache que par une interface
+(`get`/`set`) : `patchwork.cve.cache.SQLiteCache` convient tel quel, avec la source `ai`.
+
+`await service.adapt(remediation, component, language=..., platform=...)` renvoie un `AdaptationOutcome` :
+
+| Champ | Contenu |
+|---|---|
+| `remediation` | la remédiation de la base, **toujours le même objet, inchangé** |
+| `adapted` | le texte adapté et validé (`summary`, `steps`, `notes`), séparé de la remédiation ; `None` en cas de repli |
+| `source` | `kb+ai` si `adapted` existe, sinon `kb` |
+| `fallback` | `None` ou la raison du repli (voir ci-dessous) |
+| `warning` | `None` ou un avertissement à message fixe (jamais de texte du serveur, du prompt ou de la réponse) |
+| `from_cache` | vrai si le texte vient du cache |
+
+Le texte adapté n'est jamais fusionné dans la remédiation : aucun code, extrait, version ou fait généré n'est ajouté au
+résultat validé. Le texte et les extraits de la base restent la source de vérité.
+
+### Repli sur le texte de la base
+
+| `fallback` | Cas | Avertissement |
+|---|---|---|
+| `not_eligible` | aucune remédiation, ou exposition de configuration : rien n'est envoyé ni lu en cache | non (ce n'est pas une panne) |
+| `disabled` | fournisseur désactivé | oui |
+| `unsafe_input` | une donnée de l'entrée est refusée avant tout appel (format invalide, secret supposé, délimiteur imité) | oui |
+| `unavailable` | `ProviderError` : injoignable, délai, statut HTTP, réponse invalide ou trop volumineuse | oui |
+| `rejected` | sortie refusée en entier par `validate_output` | oui |
+| `error` | autre erreur prévue de la couche IA (`AIError`) | oui |
+
+Un repli ne change aucun code de sortie : le service n'en produit pas, il renvoie seulement l'avertissement.
+
+Seules les erreurs prévues (`AIError` et ses sous-classes) déclenchent un repli. Toute autre exception (erreur de
+programmation, annulation, erreur de stockage du cache) **se propage** : elle n'est jamais transformée en repli silencieux.
+
+### Cache local de 30 jours
+
+- Clé : empreinte SHA-256 de la version de clé, de l'empreinte du prompt, du nom du fournisseur et de l'identifiant du
+  modèle (`model_id`). Un autre prompt, fournisseur ou modèle ne partage jamais une entrée.
+- Seule une sortie **validée** est écrite. Une sortie rejetée, une erreur ou un repli n'écrivent rien.
+- Une entrée lue est **revalidée** contre la requête : une entrée corrompue ou falsifiée est traitée comme absente, puis
+  remplacée par la prochaine sortie validée. Une entrée de 30 jours ou plus est périmée.
+- `use_cache=False` contourne le cache : ni lecture, ni écriture (préparation de `--no-ai-cache`). Sans cache fourni, le
+  fournisseur est appelé à chaque fois.
+- Le stockage du cache n'est pas protégé : une erreur du fichier se propage à l'appelant, qui devra la traiter à
+  l'intégration dans le CLI.
+
+### Limites
+
+- Sortie : au plus 8 Kio bruts (`max_output_bytes`) et les bornes de la section 8 ; délai de 60 s par appel
+  (`timeout_seconds`) ; ces valeurs sont transmises au fournisseur.
+- Après **deux** erreurs consécutives du fournisseur (`unavailable`), il n'est plus appelé pour la durée de vie du
+  service : un serveur absent ou lent ne coûte pas un délai par résultat. Un appel réussi, ou une sortie rejetée (le
+  fournisseur a répondu), remet le compteur à zéro. Les résultats déjà en cache restent servis.
+- Le texte adapté reste une donnée à vérifier (limites connues de la section 8) : aucune règle ne détecte un contresens
+  exprimé en prose sans élément technique.
+
