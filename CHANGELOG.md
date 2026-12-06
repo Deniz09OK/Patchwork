@@ -17,6 +17,10 @@ version.
 - Fondations de la couche IA optionnelle (`patchwork.ai`) : requête d'adaptation à champs autorisés, constructeur de
   prompt, masquage des secrets, validateur strict de sortie et fournisseur désactivé. Aucun appel réseau, aucune option
   de CLI : l'IA reste désactivée et non branchée.
+- Fournisseur Ollama local (`patchwork.ai.ollama`), limité au loopback : adresse littérale `127.0.0.0/8` ou `::1` (ou
+  `localhost`, jamais résolu), HTTP seulement, `POST /api/chat` uniquement, aucune redirection suivie, variables de proxy
+  ignorées, réponse plafonnée et délai borné, erreurs à message fixe. Aucun téléchargement de modèle, aucune option de
+  CLI, aucun cache ni schéma de rapport v3 : le fournisseur n'est pas encore branché.
 
 ### Modifié
 

@@ -52,6 +52,18 @@ class AIDisabledError(AIError):
     """L'IA n'est pas activée : aucun fournisseur n'est appelé."""
 
 
+class ProviderConfigError(AIError):
+    """Réglage de fournisseur refusé (URL non loopback, modèle invalide...) : rien n'est appelé."""
+
+
+class ProviderError(AIError):
+    """Le fournisseur n'a pas pu répondre correctement (injoignable, délai, réponse invalide).
+
+    Le message est fixe : il ne reprend jamais le texte du serveur, du prompt ni de la réponse.
+    L'appelant se replie sur le texte de la base.
+    """
+
+
 class Rejection(StrEnum):
     """Pourquoi une sortie est rejetée en entier. Codes fermés, sans contenu."""
 

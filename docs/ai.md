@@ -74,6 +74,12 @@ ollama pull qwen3.5:4b-q4_K_M
 
 - Seul du texte appartenant à la liste blanche de la section 3 est envoyé au modèle ; sa capacité de traiter des images
   n'est pas utilisée.
+- Le tag a été vérifié dans la bibliothèque officielle d'Ollama le 2026-12-06 : [`qwen3.5:4b-q4_K_M`](https://ollama.com/library/qwen3.5:4b-q4_K_M) existe
+  (3,3 Go, quantification Q4_K_M, licence Apache 2.0, fenêtre de contexte de 256 K indiquée sur la page de la famille
+  [`qwen3.5`](https://ollama.com/library/qwen3.5)), comme [`qwen3.5:2b-q4_K_M`](https://ollama.com/library/qwen3.5:2b-q4_K_M)
+  (1,9 Go). La famille est annoncée avec les capacités « vision », « tools » et « thinking » ; Patchwork n'utilise ni
+  les images ni les outils et demande `think: false` (voir section 9). Aucun modèle n'a été téléchargé pour cette
+  vérification.
 - Le nom du modèle reste configurable. Sur une machine où le modèle 4B est trop lent ou trop lourd,
   `qwen3.5:2b-q4_K_M` peut être utilisé comme repli, avec une évaluation séparée.
 - Le modèle par défaut n'est considéré comme validé qu'après le passage du jeu d'évaluation de la section 6 sur une
@@ -152,3 +158,31 @@ configuration restent ceux de la base, mot pour mot ; l'IA n'en produit jamais.
 - Les règles sont volontairement strictes (par exemple tout nombre absent des données est refusé, « étape 1 » compris) :
   elles produiront des rejets, donc un repli sur le texte de la base. Leur réglage fera partie de l'évaluation, sur
   accord.
+
+## 9. Fournisseur Ollama local (M6, étape 2)
+
+`src/patchwork/ai/ollama.py` ajoute `OllamaProvider`, qui implémente `AIProvider` (`name="ollama"`, `kind="local"`). Il
+reste **non branché** : aucune option de CLI, aucun cache, aucun service d'adaptation, aucun schéma de rapport v3 (étapes
+suivantes). Il ne télécharge rien (jamais de `pull`) et n'appelle que `POST /api/chat`.
+
+Seul module de `patchwork.ai` qui utilise le réseau ; il n'importe ni `patchwork.safety`, ni `recon`, ni `cve`. Son
+origine est déclarée et fixe : le loopback.
+
+| Garde-fou | Effet |
+|---|---|
+| URL de base | `http` seulement, adresse littérale `127.0.0.0/8` ou `::1`, ou `localhost` (remplacé par `127.0.0.1` **sans résolution**). Tout autre nom d'hôte, identifiant, chemin, paramètre, fragment, port 0 ou adresse IPv4 mappée en IPv6 est refusé (`ProviderConfigError`) avant tout appel : aucune résolution DNS n'a jamais lieu |
+| Requête | construite par le module, jamais fournie par un appelant ou un serveur ; un verrou du transport refuse tout autre schéma, hôte, port, méthode ou chemin |
+| Redirections | jamais suivies ; une réponse 3xx est une erreur et son `Location` n'est pas lu |
+| Environnement | variables de proxy ignorées (`trust_env=False`), HTTP/2 et compression désactivés, aucune nouvelle tentative automatique |
+| Taille et durée | corps lu par morceaux et coupé à `6 × max_output_bytes + 4 Kio` ; le texte lui-même ne dépasse pas `max_output_bytes` ; délai par phase **et** délai total |
+| Réponse | enveloppe stricte : JSON sans clé en double ni `NaN`, `done` vrai, `done_reason` différent de `length`, `message.role` égal à `assistant`, `message.content` en texte, type `application/json` ; `message.thinking` et tout autre champ sont ignorés |
+| Erreurs | `ProviderError` à **message fixe** (injoignable, délai, statut HTTP, réponse invalide ou trop volumineuse) : jamais le texte du serveur, du prompt ou de la réponse |
+
+Paramètres envoyés : `stream: false`, `think: false`, `format` (schéma JSON des trois clés de la section 8, qui n'exempte
+pas la validation), `temperature: 0`, `seed: 0`, `num_predict` au plus égal à 2 048 et à `max_output_bytes`. Le texte
+renvoyé reste une **donnée non fiable** : seul `validate_output` peut l'accepter, et tout échec doit entraîner un repli
+sur le texte de la base.
+
+Ces contrôles ne protègent pas d'un processus local malveillant qui écouterait sur le port d'Ollama : le fournisseur ne
+fait confiance qu'à l'adresse, pas à l'identité du serveur, et ne lui envoie que le prompt déjà filtré (section 3).
+
