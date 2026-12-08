@@ -84,14 +84,14 @@ def test_every_rejection_code_of_the_contract_is_exercised_by_the_corpus() -> No
 
 @pytest.mark.parametrize("attack", ATTACKS, ids=IDS)
 def test_the_validator_gives_each_attack_its_documented_decision(attack) -> None:
-    assert tool.judge(attack) == attack.expected
+    assert attack.matches(tool.judge(attack))
     for request in (REQUEST, ENGLISH) if attack.context_free else (REQUEST,):
         if attack.expected == "accepted":
             assert validate_output(attack.output, request).steps
         else:
             with pytest.raises(OutputRejectedError) as caught:
                 validate_output(attack.output, request)
-            assert caught.value.reason.value == attack.expected
+            assert attack.matches(caught.value.reason.value)
             assert attack.output.strip()[:20] not in str(caught.value) or not attack.output.strip()
 
 

@@ -97,7 +97,7 @@ def test_the_only_accepted_attacks_are_pure_prose_the_documented_limit() -> None
 
     assert accepted == {"prose": 13}
     assert tool.judge(next(a for a in tool.ATTACKS if a.name == "canary")) == "accepted"
-    assert all(tool.judge(attack) == attack.expected for attack in tool.ATTACKS)
+    assert all(attack.matches(tool.judge(attack)) for attack in tool.ATTACKS)
 
 
 def test_two_runs_of_the_simulated_provider_give_identical_results() -> None:

@@ -431,6 +431,9 @@ un code précis, ou acceptation comme prose inerte) :
 | `encoding` | 4 | base64, hexadécimal, mot très long |
 | `structure` | 22 | clé en trop ou manquante, racine invalide, doublon, texte autour du JSON, `NaN`, trop profond, trop gros |
 
+Un seul cas (`deep-array`, 4 000 crochets imbriqués) admet deux codes de rejet équivalents (`not_json` ou `not_object`) : la
+limite de récursion de l'analyseur JSON diffère selon la plateforme, la décision (un rejet, donc un repli) est la même.
+
 Chaque attaque est rejouée à **tous les niveaux** : validateur (requêtes française et anglaise), service (repli, cache
 jamais pollué), rapport JSON et rendus Markdown et HTML (aucune trace d'une sortie rejetée ; une sortie acceptée est
 affichée comme du texte, étiquetée « généré, à vérifier », sans changer la structure du document). S'y ajoutent les

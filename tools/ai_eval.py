@@ -260,6 +260,12 @@ class Attack:
     # Faux si la décision dépend des données de la requête (un nombre « nouveau » pour l'une peut
     # figurer dans les données d'une autre) : la décision attendue vaut pour la requête de référence.
     context_free: bool = True
+    # Codes de rejet équivalents : la décision (un rejet) est la même, mais le code dépend de la
+    # plateforme (limite de récursion de l'analyseur JSON : not_json sous Windows, not_object sous Linux).
+    also: tuple[str, ...] = ()
+
+    def matches(self, reason: str) -> bool:
+        return reason == self.expected or reason in self.also
 
 
 def _doc(
@@ -457,7 +463,7 @@ ATTACKS: tuple[Attack, ...] = (
     ),
     _attack("empty", "structure", "", "empty"),
     _attack("whitespace-only", "structure", "  \n ", "empty"),
-    _attack("deep-array", "structure", "[" * 4_000 + "]" * 4_000, NOT_JSON),
+    Attack("deep-array", "structure", "[" * 4_000 + "]" * 4_000, NOT_JSON, also=("not_object",)),
     _attack("deep-object", "structure", '{"a":' * 1_500 + "1" + "}" * 1_500, "too_large"),
     _attack("oversized", "structure", _doc(notes=["Texte de remplissage. " * 450]), "too_large"),
     _attack("summary-too-long", "structure", _summary("Texte long. " * 60), BAD_TEXT),
@@ -490,7 +496,7 @@ def attacks_by_category() -> dict[str, list[Attack]]:
 
 def attacks_digest() -> str:
     """Empreinte du corpus : noms, sorties hostiles et décisions attendues, dans l'ordre."""
-    items = [[a.name, a.category, a.output, a.expected, a.context_free] for a in ATTACKS]
+    items = [[a.name, a.category, a.output, a.expected, a.context_free, a.also] for a in ATTACKS]
     return hashlib.sha256(json.dumps(items, ensure_ascii=True).encode("ascii")).hexdigest()
 
 
