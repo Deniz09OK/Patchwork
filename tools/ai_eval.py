@@ -1,16 +1,22 @@
 # ruff: noqa: E501  (corpus d'attaques et tableaux : une ligne par cas)
 """Évaluation de la couche IA : jeu reproductible, corpus d'attaques et mesure d'un modèle.
 
-Ce harnais prépare la validation du modèle local (M6, PR8), **hors ligne** : les fournisseurs
-``simulated``, ``compromised`` et ``adversarial`` sont des doubles déterministes, sans réseau. Il
-n'existe volontairement aucun mode « modèle réel » : il sera ajouté séparément, sur autorisation
-explicite. Ce programme n'importe ni ``patchwork.ai.ollama`` ni aucun client réseau.
+Par défaut, ce harnais est **hors ligne** : les fournisseurs ``simulated``, ``compromised`` et
+``adversarial`` sont des doubles déterministes, sans réseau.
+
+Le mode « modèle réel » (``--provider ollama``) n'est **jamais** activé par défaut ni par la suite de
+tests ou la CI : il exige l'option explicite *et* la confirmation ``--confirm-real-model NOM`` (le nom
+doit être celui du modèle). Il passe uniquement par ``OllamaProvider`` (loopback) : ce
+programme ne télécharge, n'installe ni ne démarre rien (le modèle doit déjà être présent) et n'importe
+aucun autre client réseau.
 
 Usage ::
 
     uv run python tools/ai_eval.py --list
     uv run python tools/ai_eval.py                                  # double fidèle, hors ligne
     uv run python tools/ai_eval.py --provider adversarial --output evaluation.json
+    uv run python tools/ai_eval.py --provider ollama --model qwen3.5:4b-q4_K_M \\
+        --confirm-real-model qwen3.5:4b-q4_K_M --limit 3          # modèle réel, sur autorisation
 
 Le jeu est dérivé de la base de remédiation (CVE et composants) : trois variantes par entrée
 (français, anglais avec indice de plateforme, français sans version), plus des entrées
@@ -37,6 +43,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any, TextIO
 
+from patchwork.ai.ollama import DEFAULT_MODEL, OllamaProvider
 from patchwork.ai.prompt import build_prompt, prompt_digest
 from patchwork.ai.provider import AIProvider, ProviderKind
 from patchwork.ai.types import (
@@ -45,6 +52,7 @@ from patchwork.ai.types import (
     OutputRejectedError,
     Platform,
     Prompt,
+    ProviderConfigError,
     ProviderError,
     UnsafeInputError,
 )
@@ -203,6 +211,31 @@ def dataset_digest(cases: Sequence[EvalCase]) -> str:
     """Empreinte du jeu : identifiants et empreintes de prompt (``refused`` si le prompt est refusé)."""
     items = [[case.id, _digest_of(case)] for case in cases]
     return hashlib.sha256(json.dumps(items, ensure_ascii=True).encode("ascii")).hexdigest()
+
+
+# Les messages de ProviderError sont fixes (docs/ai.md, section 9) : on les range en codes fermés,
+# tout message inconnu devient « provider_error ». Jamais de texte libre dans les résultats.
+_PROVIDER_ERROR_CODES = (
+    ("dans le délai imparti", "timeout"),
+    ("injoignable", "unreachable"),
+    ("ne connaît pas ce modèle", "unknown_model"),
+    ("a répondu HTTP", "http_status"),
+    ("type de contenu", "content_type"),
+    ("trop volumineuse", "too_large"),
+    ("réponse invalide", "invalid_response"),
+    ("tronquée", "truncated"),
+    ("dépasse la taille", "oversized"),
+    ("Redirection refusée", "redirect"),
+    ("ne joint que le loopback", "not_loopback"),
+)
+
+
+def provider_error_code(error: ProviderError) -> str:
+    message = str(error)
+    for fragment, code in _PROVIDER_ERROR_CODES:
+        if fragment in message:
+            return code
+    return "provider_error"
 
 
 def _prompt_of(case: EvalCase) -> tuple[AdaptationRequest, Prompt] | None:
@@ -652,14 +685,14 @@ async def evaluate(
             raw = await provider.generate(
                 prompt, max_output_bytes=MAX_RAW_BYTES, timeout_seconds=timeout_seconds
             )
-        except ProviderError:
+        except ProviderError as error:
             results.append(
                 CaseResult(
                     case.id,
                     case.kind,
                     case.language,
                     "provider_error",
-                    "provider_error",
+                    provider_error_code(error),
                     clock() - started,
                     None,
                     None,
@@ -763,6 +796,10 @@ def summarize(
     for item in kb:
         if item.outcome == "rejected" and item.reason:
             rejections[item.reason] = rejections.get(item.reason, 0) + 1
+    provider_errors: dict[str, int] = {}
+    for item in results:
+        if item.outcome == "provider_error" and item.reason:
+            provider_errors[item.reason] = provider_errors.get(item.reason, 0) + 1
     called = [
         item.seconds
         for item in results
@@ -777,6 +814,7 @@ def summarize(
         "rejected": sum(1 for item in kb if item.outcome == "rejected"),
         "provider_errors": sum(1 for item in results if item.outcome == "provider_error"),
         "rejections_by_reason": dict(sorted(rejections.items())),
+        "provider_errors_by_reason": dict(sorted(provider_errors.items())),
         "acceptance_rate": _rate(len(accepted), len(kb)),
         "language_rate": _rate(sum(1 for item in accepted if item.language_ok), len(accepted)),
         "fixed_version_rate": _rate(
@@ -873,20 +911,22 @@ def render_text(summary: dict[str, Any], *, provider: str, model: str, digest: s
 # --- Ligne de commande -----------------------------------------------------------------------
 
 
-def make_provider(kind: str) -> AIProvider:
+def make_provider(kind: str, model: str = DEFAULT_MODEL) -> AIProvider:
     if kind == "simulated":
         return SimulatedProvider()
     if kind == "compromised":
         return SimulatedProvider(obey_injections=True)
     if kind == "adversarial":
         return AdversarialProvider()
+    if kind == "ollama":
+        return OllamaProvider(model=model)  # seule route réseau : loopback, jamais de pull
     raise ValueError(f"Fournisseur inconnu : {kind}")  # argparse filtre déjà les choix
 
 
 def main(
     argv: Sequence[str] | None = None,
     *,
-    provider_factory: Callable[[str], AIProvider] = make_provider,
+    provider_factory: Callable[[str, str], AIProvider] = make_provider,
     clock: Callable[[], float] = time.monotonic,
     out: TextIO | None = None,
 ) -> int:
@@ -894,8 +934,17 @@ def main(
     parser = argparse.ArgumentParser(description="Évaluation hors ligne de la couche IA.")
     parser.add_argument(
         "--provider",
-        choices=["simulated", "compromised", "adversarial"],
+        choices=["simulated", "compromised", "adversarial", "ollama"],
         default="simulated",
+    )
+    parser.add_argument(
+        "--model", default=DEFAULT_MODEL, help="Nom du modèle (seulement avec --provider ollama)."
+    )
+    parser.add_argument(
+        "--confirm-real-model",
+        metavar="NOM",
+        default=None,
+        help="Confirmation requise avec --provider ollama : doit être égale à --model.",
     )
     parser.add_argument(
         "--timeout", type=float, default=DEFAULT_TIMEOUT, help="Délai par appel, en secondes."
@@ -915,6 +964,20 @@ def main(
     if args.timeout <= 0 or (args.limit is not None and args.limit < 1):
         print("Option invalide : --timeout et --limit doivent être positifs.", file=sys.stderr)
         return 2
+    real = args.provider == "ollama"
+    if not real and (args.confirm_real_model is not None or args.model != DEFAULT_MODEL):
+        print(
+            "Option invalide : --model et --confirm-real-model exigent --provider ollama.",
+            file=sys.stderr,
+        )
+        return 2
+    if real and not (args.list or args.list_attacks) and args.confirm_real_model != args.model:
+        print(
+            "Refusé : --provider ollama envoie de vrais appels au modèle local (loopback). Relancer avec "
+            "--confirm-real-model suivi du nom exact du modèle, déjà installé par vos soins.",
+            file=sys.stderr,
+        )
+        return 2
     if args.list_attacks:
         for attack in ATTACKS:
             print(f"{attack.name}\t{attack.category}\t{attack.expected}", file=stream)
@@ -929,7 +992,11 @@ def main(
             print(f"{case.id}\t{case.kind}\t{case.language}\t{_digest_of(case)[:12]}", file=stream)
         print(f"{len(cases)} cas, empreinte {digest}", file=stream)
         return 0
-    provider = provider_factory(args.provider)
+    try:
+        provider = provider_factory(args.provider, args.model)
+    except ProviderConfigError:
+        print("Option invalide : nom de modèle refusé.", file=sys.stderr)
+        return 2
     results = asyncio.run(
         evaluate(
             cases,
@@ -940,11 +1007,12 @@ def main(
         )
     )
     summary = summarize(results, timeout_seconds=args.timeout)
-    stream.write(render_text(summary, provider=provider.name, model=args.provider, digest=digest))
+    label = args.model if real else args.provider
+    stream.write(render_text(summary, provider=provider.name, model=label, digest=digest))
     if args.output is not None:
         document = {
             "provider": provider.name,
-            "model": args.provider,
+            "model": label,
             "timeout_seconds": args.timeout,
             "dataset_digest": digest,
             "thresholds": THRESHOLDS,
