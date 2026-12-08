@@ -12,6 +12,11 @@ version.
 
 ### Ajouté
 
+- Évaluation hors ligne de la couche IA (`docs/ai.md`, section 14) : harnais `tools/ai_eval.py` à fournisseurs simulés
+  (aucun réseau, aucun vrai Ollama, aucun mode « modèle réel »), jeu de 29 cas figé par des fichiers de référence,
+  corpus de 101 attaques (prose, balisage, code, faux messages système, multilingue dont le turc, données du rapport)
+  rejoué à chaque niveau (validateur, service, rapport, rendus Markdown et HTML) et critères d'acceptation écrits. Aucun
+  changement de comportement de l'outil, des seuils ni du validateur.
 - Workflow `Tag release` : tag annoté `vX.Y.Z` créé uniquement depuis `main`, simulation par défaut, version égale à
   `pyproject.toml`, section du journal exigée, tag existant refusé, jamais déplacé ni supprimé, aucune release GitHub.
 - Fondations de la couche IA optionnelle (`patchwork.ai`) : requête d'adaptation à champs autorisés, constructeur de
