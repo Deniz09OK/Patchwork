@@ -285,13 +285,13 @@ des faux positifs. Le rapport l'indique pour les composants concernés au lieu d
 
 ## 6 bis. Modèle de rapport et export JSON
 
-Le rapport est un modèle Pydantic (`report/model.py`, `schema_version: 2`) construit par `report/build.py`, seule
+Le rapport est un modèle Pydantic (`report/model.py`, `schema_version: 3`) construit par `report/build.py`, seule
 frontière entre les dataclasses du pipeline et le rapport. `report/export.py` produit le JSON (clés triées,
 indentation de 2 espaces, UTF-8 sans BOM, une seule fin de ligne LF) et les schémas JSON publiés
-`src/patchwork/report/schemas/report-v1.schema.json` (gelé) et `report-v2.schema.json` (embarqués dans le paquet ;
-le v2 se régénère avec `uv run python -m patchwork.report.export`). L'intégration CLI du mode actif viendra ensuite.
+`src/patchwork/report/schemas/report-v1.schema.json` et `report-v2.schema.json` (gelés), et `report-v3.schema.json`
+(embarqués dans le paquet ; le v3 se régénère avec `uv run python -m patchwork.report.export`). L'intégration CLI du mode actif viendra ensuite.
 
-**Version 2.** Tous les nouveaux rapports, passifs compris, sont en v2. Elle ajoute :
+**Version 2** (gelée, modèle `report/model_v2.py`). Les rapports passifs en faisaient déjà partie. Elle ajoute :
 
 - `scan.mode` : `passive` ou `active-safe` ;
 - `ownership` : `status` (`not_requested`, `verified` ou `loopback_exempt`), `method` (`well-known`, `meta` ou
@@ -316,11 +316,20 @@ calculs dérivés, par le schéma) : `exposed` si et seulement si une signature 
 confiance `confirmed` et la raison `signature_observed` ; `remediation` non nulle si et seulement si `exposed` ;
 `confidence` nulle pour `inconclusive` et `error` ; `status_code` nul si et seulement si aucune réponse n'a été obtenue.
 
+**Version 3** (courante). Tous les rapports produits aujourd'hui sont en v3. Elle ajoute à la v2, sans modifier aucun
+champ existant, un bloc `ai` et, dans chaque remédiation, un bloc `adaptation` et une `source` `kb` ou `kb+ai`. Les
+statuts et champs sont décrits dans [`docs/ai.md`](ai.md), section 11. Sans IA, `ai.status` vaut `not_requested` et toute
+remédiation a `adaptation.status: not_requested` : le CLI actuel ne demande jamais l'IA. Les rendus Markdown et HTML
+lisent ces blocs (section « Adaptation par IA » et bloc sous la remédiation, décrits dans `docs/ai.md`, section 12) ; sans
+IA, leur sortie ne change pas.
+
 **Choisir le schéma.** Un lecteur lit d'abord `schema_version` : `1` -> `report-v1.schema.json`, `2` ->
-`report-v2.schema.json`. Toute autre valeur (absente, `0`, `3`, chaîne, booléen, flottant) est refusée ;
-`report.export.load_report` le fait et lève `UnsupportedSchemaVersionError`. Un rapport v1 n'est pas valide contre le
-schéma v2 et inversement. Le schéma v1 et son modèle (`report/model_v1.py`) sont gelés : un test en vérifie l'empreinte
-SHA-256 et les rapports v1 de référence (`tests/fixtures/report/v1/`).
+`report-v2.schema.json`, `3` -> `report-v3.schema.json`. Toute autre valeur (absente, `0`, `4`, chaîne, booléen,
+flottant) est refusée ; `report.export.load_report` le fait et lève `UnsupportedSchemaVersionError`. Un rapport d'une
+version n'est pas valide contre le schéma d'une autre. Les schémas v1 et v2 et leurs modèles (`report/model_v1.py`,
+`report/model_v2.py`) sont **gelés** : des tests vérifient l'empreinte SHA-256 des schémas publiés, la relecture octet
+pour octet des rapports de référence (`tests/fixtures/report/v1/` et `v2/`) et qu'un rapport v3 est un rapport v2 plus
+les seuls champs nouveaux.
 
 **Rendus du mode actif.** Les rendus Markdown et HTML affichent le mode (`passif` ou `active-safe`) et, dans le résumé,
 l'état de la preuve de propriété et des sondes. En mode actif, deux sections s'ajoutent après le résumé :
@@ -355,7 +364,10 @@ sécurité : toute donnée issue de la cible, des CVE ou de la base est une donn
 - Markdown : tout texte est échappé par défaut (`finalize` de Jinja) ; il est ramené à une ligne (aucun titre, liste,
   tableau ou séparateur injecté), les URL et adresses sont affichées en code (pas de lien automatique), les
   caractères de contrôle et de direction sont retirés, et les clôtures de code sont plus longues que toute suite
-  d'accents graves du contenu.
+  d'accents graves du contenu. Un texte qui commence par un marqueur de liste (`-`, `+`, `1.`, `1)`) ou de séparateur
+  (`---`) est échappé : il ne crée ni liste imbriquée ni trait horizontal.
+- Texte adapté par IA : affiché sous le texte de la base (inchangé), étiqueté comme généré et à vérifier ; mis sur une
+  seule ligne et sans caractère invisible ou de direction avant l'échappement ; un repli n'affiche qu'un libellé fermé.
 
 Garanties :
 
@@ -387,6 +399,14 @@ toute requête** ; (2) vérification de propriété (`safety/verification`, au p
   `probe_failed` puis `probes_halted` pour les sondes suivantes ; budget -> `budget_exhausted` ; preuve expirée ou
   adresse refusée -> `not_run` / `probes_halted`. Aucun texte d'erreur de la cible n'est conservé.
 - Une sonde sans conclusion (`inconclusive`, `error`) rend le scan partiel : code `3`, rapport tout de même écrit.
+
+## 6 quater. Adaptation par IA locale dans le CLI
+
+`scan --ai local` (avec `--format`) ajoute une étape entre la corrélation CVE et l'écriture des rapports : `adapt.py`
+(seul module, avec `report/build.py`, qui importe `patchwork.ai` ; `cli.py` ne l'importe pas) adapte chaque remédiation
+de CVE et de composant avec le service d'adaptation, l'une après l'autre, puis fournit les résultats à `build_report`
+(`AIReportContext`). Les réglages (modèle, `--no-ai-cache`) sont validés **avant le scan** (code `2` si le nom du modèle
+est invalide). Détails, dégradation et limites : [`docs/ai.md`](ai.md), section 13.
 
 ## 7. Gestion des erreurs et journalisation
 

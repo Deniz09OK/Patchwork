@@ -42,3 +42,32 @@
 {% endfor %}
 </ul>
 {% endif %}
+{% if remediation.adaptation %}
+{% set adaptation = remediation.adaptation %}
+<article class="carte">
+{% if adaptation.text %}
+<p><span class="etiquette verifier">{{ adaptation.heading }}</span></p>
+<dl>
+<dt>Origine</dt><dd>{{ adaptation.origin_label }}</dd>
+<dt>Résumé</dt><dd>{{ adaptation.text.summary }}</dd>
+</dl>
+<p>Étapes :</p>
+<ol>
+{% for step in adaptation.text.steps %}
+<li>{{ step }}</li>
+{% endfor %}
+</ol>
+{% if adaptation.text.notes %}
+<p>Notes :</p>
+<ul>
+{% for note in adaptation.text.notes %}
+<li>{{ note }}</li>
+{% endfor %}
+</ul>
+{% endif %}
+<p class="discret">{{ adaptation.notice }}</p>
+{% else %}
+<p><span class="etiquette incomplete">{{ adaptation.heading }}</span> ({{ adaptation.fallback_label }}).</p>
+{% endif %}
+</article>
+{% endif %}

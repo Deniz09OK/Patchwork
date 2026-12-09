@@ -10,9 +10,10 @@ accompagnée d'une **remédiation concrète et validée**.
 La plupart des scanners s'arrêtent à « voici une liste de CVE ». L'objectif de Patchwork est l'étape suivante :
 *que dois-je changer, et où ?*
 
-> **Statut : pré-alpha, jalon M5 implémenté.** Reconnaissance passive, corrélation CVE, base de remédiation, rapports
-> JSON, Markdown et HTML, et mode `active-safe` (preuve de propriété et trois sondes en lecture seule) sont
-> disponibles. La conception est dans [`docs/`](docs/).
+> **Statut : pré-alpha, jalon M6 (IA locale optionnelle, expérimentale) implémenté.** Reconnaissance passive,
+> corrélation CVE, base de remédiation, rapports JSON, Markdown et HTML, mode `active-safe` (preuve de propriété et
+> trois sondes en lecture seule) et adaptation optionnelle des remédiations par un modèle Ollama local (désactivée par
+> défaut) sont disponibles. La conception est dans [`docs/`](docs/).
 
 Les versions suivent le versionnage sémantique ; voir [`CHANGELOG.md`](CHANGELOG.md) et
 [`docs/versioning.md`](docs/versioning.md).
@@ -135,7 +136,7 @@ patchwork scan https://lab.example --i-am-authorized --check-cve   --format json
 ```
 
 Les fichiers ont des noms fixes, sans lien avec la cible : `patchwork-report.json`, `patchwork-report.md` et
-`patchwork-report.html`. Le JSON est au format `schema_version: 2` et suit le schéma publié `src/patchwork/report/schemas/report-v2.schema.json` (le schéma v1 reste publié, inchangé, pour les anciens rapports) ; le HTML est
+`patchwork-report.html`. Le JSON est au format `schema_version: 3` et suit le schéma publié `src/patchwork/report/schemas/report-v3.schema.json` (les schémas v1 et v2 restent publiés, inchangés, pour les anciens rapports) ; le HTML est
 une page autonome sans script ni ressource externe. Aucun fichier n'est écrasé sans `--force` (la vérification se fait
 avant le scan, pour l'ensemble des formats demandés). Chaque fichier est écrit de façon atomique : un rapport n'est
 jamais à moitié écrit et aucun fichier temporaire ne subsiste après un échec. Les dossiers du code et de la base de
@@ -172,6 +173,30 @@ Robustesse de `--check-cve` :
   `--allow-stale-cache` ; il est alors signalé par un avertissement et par un marqueur sur chaque résultat.
 - Un fichier de cache corrompu produit un message clair et le code de sortie `3` ; supprimez `~/.patchwork/cache.sqlite3`
   pour le recréer.
+
+### Adaptation par IA locale (optionnelle)
+
+L'IA est **désactivée par défaut** : sans option, le comportement et les sorties ne changent pas (`ai: not_requested` dans
+le JSON). Pour faire adapter le texte des remédiations de CVE et de composant par un modèle local (Ollama sur une adresse
+de bouclage, jamais de fournisseur distant) :
+
+```
+patchwork scan https://lab.example --i-am-authorized --check-cve --format markdown --format html --ai local
+patchwork scan https://lab.example --i-am-authorized --format json --ai local --ai-model qwen3.5:2b-q4_K_M --no-ai-cache
+patchwork ai status
+```
+
+- `--ai local` exige `--format` (le texte adapté n'apparaît que dans les rapports). `--ai-model` (défaut
+  `qwen3.5:4b-q4_K_M`) et `--no-ai-cache` (ni lecture ni écriture du cache de 30 jours) n'ont de sens qu'avec `--ai`.
+  Patchwork ne télécharge ni n'installe jamais de modèle : l'installer soi-même (`ollama pull`).
+- Le texte de la base reste inchangé et affiché en premier ; le texte adapté est séparé, signalé comme **généré et à
+  vérifier avant application**.
+- **Dégradation sans effet sur le code de sortie** : IA indisponible, lente ou réponse rejetée -> le texte de la base est
+  conservé, avec un avertissement fixe (jamais le prompt, la réponse ni un message du serveur) ; cache en panne (fichier
+  verrouillé, disque) -> avertissement, le cache n'est plus utilisé et le scan continue. Les codes `0`, `1`, `2` et `3`
+  gardent leur sens.
+- `patchwork ai status` décrit la configuration (fournisseur, modèle par défaut, cache, limites) **sans envoyer de
+  requête** : il ne vérifie ni qu'Ollama tourne ni que le modèle est installé.
 
 ## Règles de livraison et de test
 

@@ -19,6 +19,9 @@ from patchwork.report.view import build_view
 _SPECIAL = re.compile(r"([\\`*_\[\]<>#|~!&$])")
 # Liens et adresses que certains moteurs Markdown rendent cliquables sans syntaxe de lien.
 _AUTOLINK = re.compile(r"(?i)(?:https?://|www\.)\S+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+# Début de texte qui deviendrait une liste imbriquée ou un trait horizontal une fois placé derrière
+# « - » ou « 1. » : un tiret ou un plus de tête, ou un nombre suivi de « . » ou « ) ».
+_LEADING_MARKER = re.compile(r"^(?:[-+]|(\d{1,9})([.)])(?=\s|$))")
 _BACKTICKS = re.compile(r"`+")
 _INFO_STRING = re.compile(r"^[a-z][a-z0-9_-]*$")
 
@@ -56,6 +59,12 @@ def escape_inline(text: str) -> str:
     """Échappe un texte externe pour une ligne Markdown, en une seule ligne."""
     text = " ".join(_clean(text).split())
     pieces: list[str] = []
+    marker = _LEADING_MARKER.match(text)
+    if marker is not None:
+        # Le délimiteur est échappé (« 1\. », « \- ») : le texte reste du texte, pas une liste.
+        head = marker.group(0)
+        pieces.append(head[:-1] + "\\" + head[-1] if marker.group(1) else "\\" + head)
+        text = text[marker.end() :]
     position = 0
     for match in _AUTOLINK.finditer(text):
         pieces.append(_SPECIAL.sub(r"\\\1", text[position : match.start()]))

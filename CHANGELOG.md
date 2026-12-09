@@ -12,13 +12,49 @@ version.
 
 ### Ajouté
 
+- Évaluation hors ligne de la couche IA (`docs/ai.md`, section 14) : harnais `tools/ai_eval.py` à fournisseurs simulés
+  (aucun réseau, aucun vrai Ollama), jeu de 29 cas figé par des fichiers de référence,
+  corpus de 101 attaques (prose, balisage, code, faux messages système, multilingue dont le turc, données du rapport)
+  rejoué à chaque niveau (validateur, service, rapport, rendus Markdown et HTML) et critères d'acceptation écrits. Aucun
+  changement de comportement de l'outil, des seuils ni du validateur.
+- Mode « modèle réel » du harnais d'évaluation (#46) : `--provider ollama`, jamais par défaut, exige
+  `--confirm-real-model` avec le nom exact du modèle, uniquement via le fournisseur Ollama local (loopback, aucun
+  téléchargement). Campagne mesurée avec `qwen3.5:4b-q4_K_M` sur un poste CPU seul (`docs/ai.md`, section 14.7) : 10
+  cas acceptés sur 21, 0 injection suivie, aucun appel sous 60 s. Seuils et validateur inchangés. Le fournisseur
+  distant (clé personnelle) est reporté après le jalon M6.
 - Workflow `Tag release` : tag annoté `vX.Y.Z` créé uniquement depuis `main`, simulation par défaut, version égale à
   `pyproject.toml`, section du journal exigée, tag existant refusé, jamais déplacé ni supprimé, aucune release GitHub.
 - Fondations de la couche IA optionnelle (`patchwork.ai`) : requête d'adaptation à champs autorisés, constructeur de
   prompt, masquage des secrets, validateur strict de sortie et fournisseur désactivé. Aucun appel réseau, aucune option
   de CLI : l'IA reste désactivée et non branchée.
+- Fournisseur Ollama local (`patchwork.ai.ollama`), limité au loopback : adresse littérale `127.0.0.0/8` ou `::1` (ou
+  `localhost`, jamais résolu), HTTP seulement, `POST /api/chat` uniquement, aucune redirection suivie, variables de proxy
+  ignorées, réponse plafonnée et délai borné, erreurs à message fixe. Aucun téléchargement de modèle, aucune option de
+  CLI, aucun cache ni schéma de rapport v3 : le fournisseur n'est pas encore branché.
+- Rapport JSON `schema_version: 3` (schéma `report-v3.schema.json`) : bloc `ai` (`not_requested` sans IA) et, dans chaque
+  remédiation, bloc `adaptation` (`not_requested`, `not_eligible`, `adapted`, `fallback`) et source `kb` ou `kb+ai`. Le
+  texte de la base reste inchangé et séparé du texte généré ; aucun texte rejeté ni message de serveur n'y figure. Le CLI
+  ne demande pas encore l'IA : tous les rapports produits ont `ai: not_requested`.
+- Intégration CLI de l'IA locale : options `scan --ai local`, `--ai-model` et `--no-ai-cache` (exigent `--format`, IA
+  toujours désactivée par défaut) et commande `patchwork ai status` (aucune requête). L'adaptation est exécutée avant la
+  construction du rapport ; IA indisponible, lente ou rejetée, ou cache en panne : avertissement fixe, texte de la base
+  conservé et code de sortie inchangé. Les erreurs imprévues et l'annulation se propagent. Aucun fournisseur distant,
+  aucun téléchargement de modèle.
+- Rendus Markdown et HTML de l'adaptation par IA : section « Adaptation par IA » (état, fournisseur, modèle, compteurs,
+  avertissements) et, sous le texte de la base de chaque remédiation, un bloc « Texte adapté par l'IA : généré, à vérifier
+  avant application » ou, en repli, un libellé fermé de la cause. Le texte de la base reste inchangé et affiché en premier ;
+  aucun texte rejeté ni message de serveur n'est affiché ; sans IA, les rendus sont identiques. Le Markdown échappe aussi
+  un texte qui commence par un marqueur de liste ou de séparateur. Aucune option de CLI.
+- Service d'adaptation des remédiations (`patchwork.ai.service`) : adapte seulement les remédiations de CVE et de
+  composant, avec repli sur le texte de la base (IA désactivée, fournisseur indisponible, réponse rejetée) et
+  avertissement, cache local de 30 jours (contournable) et validation stricte de chaque sortie. Il n'est pas encore
+  branché au CLI : aucune option.
 
 ### Modifié
+
+- Le rapport courant passe de la version 2 à la version 3 ; les schémas et modèles v1 et v2 sont gelés (modèle v2 dans
+  `report/model_v2.py`) et leurs rapports restent lisibles et valides. Les rendus Markdown et HTML sont inchangés, sauf le
+  numéro de version affiché.
 
 - Workflow de release : contrôle du réglage de création de PR avant de pousser (quand l'API le permet) et reprise
   d'une exécution interrompue sans jamais écraser ni supprimer une branche.

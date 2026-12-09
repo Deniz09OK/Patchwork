@@ -73,16 +73,32 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1` ; la CI utilise de
 - `tests/fixtures/report/` : fichiers de référence (golden) du rapport JSON v2 passif (minimal, complet, dégradé) et
   actif (`active_verified`, `active_loopback`, `active_partial`, `active_degraded`), construits avec une horloge fixe
   et une base de remédiation synthétique ; ils sont aussi validés contre le schéma publié. `tests/fixtures/report/v1/`
-  conserve les anciens rapports v1, validés contre `report-v1.schema.json` d'origine (dont l'empreinte est vérifiée).
+  conserve les anciens rapports v1, validés contre `report-v1.schema.json` d'origine (dont l'empreinte est vérifiée) ;
+  `tests/fixtures/report/v2/` conserve les rapports v2 d'origine (schéma v2 : empreinte vérifiée, relecture et réécriture
+  octet pour octet) ; `ai_adapted`, `ai_mixed`, `ai_fallback` et `ai_no_eligible` sont les rapports v3 avec IA.
   Les rendus actifs ont leurs propres fichiers `active_*.md` et `active_*.html` ;
   `tests/unit/test_report_render_active.py` vérifie les états de sondes, l'absence de jeton, la cohérence avec le JSON et
   un scénario hostile (remédiations de sondes piégées, origine piégée).
   `tests/unit/test_report_v2.py` vérifie les blocs v2, l'absence de jeton, de hachage complet et de contenu de réponse
   dans tous les artefacts, et que le modèle et le schéma refusent les mêmes mutations incohérentes.
+  `tests/unit/test_report_v3.py` (v3 : v1 et v2 gelés, v3 égal à v2 plus les seuls nouveaux champs, rapports sans IA, avec
+  IA validée, avec repli, mixtes et sans remédiation éligible, aucune fuite de texte rejeté ou de message de serveur,
+  résultats falsifiés refusés, mutations du modèle et du schéma, isolation du CLI et des rendus). Aucun réseau ni Ollama ;
+  les garde-fous ont aussi été vérifiés par mutation (voir la PR).
   Les rendus Markdown et HTML y figurent aussi (`*.md`, `*.html`) ; les tests analysent le HTML (éléments et
   attributs autorisés, CSP, liens) et le Markdown (analyse CommonMark : ni HTML, ni image, ni lien non validé, titres
-  attendus) avec un scénario hostile. Les régénérer volontairement : `PATCHWORK_UPDATE_GOLDEN=1 uv run pytest tests/unit/test_report.py`, puis relire
-  le diff. Le schéma v2 se régénère avec `uv run python -m patchwork.report.export > src/patchwork/report/schemas/report-v2.schema.json` (le v1 ne se régénère jamais).
+  attendus) avec un scénario hostile. `tests/unit/test_report_render_ai.py` couvre les rendus avec IA (fichiers de
+  référence `ai_*.md` et `ai_*.html`, dont `ai_hostile` : sans IA rien n'est ajouté, texte de la base inchangé et affiché
+  avant le texte adapté, étiquette « généré, à vérifier », repli, rapport mixte, remédiations non adaptables, aucun texte
+  rejeté ni message de serveur, texte adapté hostile échappé dans les deux formats, cohérence avec le JSON, mêmes
+  garde-fous HTML) ; les garde-fous ont été vérifiés par mutation. Les régénérer volontairement : `PATCHWORK_UPDATE_GOLDEN=1 uv run pytest tests/unit/test_report.py`, puis relire
+  le diff. Le schéma courant (v3) se régénère avec `uv run python -m patchwork.report.export > src/patchwork/report/schemas/report-v3.schema.json` (les v1 et v2 ne se régénèrent jamais).
+- IA locale dans le CLI (M6, étape 6) : `tests/unit/test_cli_ai.py` (options et validation avant scan, sans option IA rien
+  ne change, IA réussie, repli pour indisponible, délai, connexion refusée, erreur de serveur, réponse rejetée ou hostile,
+  arrêt après deux erreurs, cache utilisé, contourné ou en panne à l'ouverture, à la lecture et à l'écriture, erreurs
+  imprévues et annulation qui se propagent, codes de sortie 0, 1, 2 et 3 identiques avec et sans IA, `ai status`) et
+  `tests/unit/test_adapt.py` (cache protégé, comptes, réglages). Le fournisseur est remplacé par un double ou par le vrai
+  `OllamaProvider` sur transport factice : aucun vrai Ollama, aucun réseau ; les garde-fous ont été vérifiés par mutation.
 - Scan actif : `tests/integration/test_scan_active_local.py` (laboratoire local réel : défaut passif sans sonde, actif
   sans autorisation ni preuve, jeton faux, défi expiré, preuves well-known et meta, loopback exempté, privé non loopback
   refusé, trois expositions, redirection vers une seconde cible jamais contactée, 429/503, erreur 500, priorité des
@@ -97,6 +113,18 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1` ; la CI utilise de
   `tests/fixtures/ai/`, injections dans chaque champ, délimiteurs imités, secrets), `test_ai_redact_provider.py`
   (masquage, journaux, erreurs, fournisseur désactivé sans réseau, isolation, toutes les entrées de la base). Aucun
   fournisseur réel.
+- Fournisseur Ollama (M6, étape 2) : `tests/unit/test_ai_ollama.py` (URL de base refusées hors loopback, noms de modèle,
+  requête envoyée, pannes réseau, délais, statuts, redirections, enveloppes invalides, réponses trop volumineuses,
+  verrou du transport, isolation statique). Transport factice, plus quelques essais avec un faux serveur HTTP lancé sur
+  `127.0.0.1` par le test (proxy ignoré, aucune résolution DNS, redirection vers un second serveur jamais suivie, port
+  fermé). Aucun vrai Ollama n'est contacté et aucun modèle n'est téléchargé ; `ai/` reste à 100 % des lignes et
+  branches.
+- Service d'adaptation (M6, étape 3) : `tests/unit/test_ai_service.py` (adaptation nominale, remédiations non
+  éligibles, IA désactivée, fournisseur en erreur, sorties hostiles ou invalides rejetées, vrai `OllamaProvider` sur
+  transport factice, erreurs imprévues qui se propagent, cache : écriture, lecture, clé, contournement, entrées
+  corrompues ou falsifiées, expiration à 30 jours avec le vrai `SQLiteCache` et une horloge contrôlée, arrêt après des
+  échecs consécutifs, isolation statique du module). Aucun réseau ni Ollama ; les garde-fous ont aussi été vérifiés par
+  mutation (voir la PR). `ai/` reste à 100 % des lignes et branches.
 - Versions et release : `tests/unit/test_release.py` (calcul major, minor et patch, versions invalides, doublons,
   édition de `pyproject.toml` et du journal), `test_release_workflow.py` (analyse statique du workflow) et
   `test_version_consistency.py` (une seule source de version) ; la wheel installée affiche la bonne version. Le
@@ -118,6 +146,9 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1` ; la CI utilise de
 - Les méthodes autres que `GET` et `HEAD` lèvent une erreur.
 - Aucun scan ne démarre sans `--i-am-authorized` ; le mode actif échoue sans vérification valide.
 - Les valeurs ressemblant à des secrets sont masquées dans les rapports et les logs.
+- Un corpus d'attaques sur la sortie du modèle et les données du rapport est rejoué à chaque niveau, avec un
+  fournisseur simulé et sans réseau (`tests/unit/test_ai_injection.py`, `test_ai_eval.py`, `tools/ai_eval.py`) ; voir
+  `docs/ai.md`, section 14.
 
 ## 6. Justesse de la détection et des CVE
 

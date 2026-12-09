@@ -1,0 +1,190 @@
+"""Service d'adaptation : adapte une remédiation validée ou conserve le texte de la base.
+
+Le service ne produit jamais de remédiation : il reçoit une ``Remediation`` de la base (CVE ou
+composant seulement) et renvoie un ``AdaptationOutcome`` qui la contient **inchangée** ; le texte
+adapté, quand il existe, est à part (``adapted``) et n'est jamais fusionné dans la remédiation. Il
+n'ajoute donc ni code, ni extrait, ni fait au résultat validé.
+
+Repli sur le texte de la base (``adapted`` vaut ``None``, avec un avertissement, sans effet sur un
+code de sortie) quand l'IA est désactivée, quand le fournisseur est indisponible ou lent, quand sa
+réponse est rejetée par ``validate_output`` ou quand une donnée n'est pas sûre. Seules les erreurs
+prévues, ``AIError`` et ses sous-classes, déclenchent un repli : toute autre exception (erreur de
+programmation, de stockage du cache, annulation) se propage et n'est jamais masquée.
+
+Cache local de 30 jours, clé = empreinte du prompt, du fournisseur et du modèle. Seule une sortie
+**validée** est écrite ; une sortie rejetée, une erreur ou un repli n'écrivent jamais rien. Une
+entrée lue est **revalidée** contre la requête : une entrée corrompue ou falsifiée est un échec de
+lecture, pas un résultat. Le cache est contourné (ni lu, ni écrit) avec ``use_cache=False``.
+
+Après ``FAILURE_LIMIT`` erreurs consécutives du fournisseur, il n'est plus appelé pour le reste de
+la vie du service : un serveur absent ou trop lent ne coûte pas un délai par résultat.
+"""
+
+import hashlib
+import json
+from dataclasses import dataclass
+from enum import StrEnum
+from typing import Literal, Protocol
+
+from patchwork.ai.prompt import build_prompt, prompt_digest
+from patchwork.ai.provider import AIProvider
+from patchwork.ai.types import (
+    AdaptationRequest,
+    AdaptedText,
+    AIDisabledError,
+    AIError,
+    Language,
+    OutputRejectedError,
+    Platform,
+    ProviderError,
+    UnsafeInputError,
+)
+from patchwork.ai.validate import MAX_RAW_BYTES, validate_output
+from patchwork.models import Component, Remediation, RemediationMatch
+
+CACHE_SOURCE = "ai"
+CACHE_TTL_SECONDS = 30 * 24 * 60 * 60  # 30 jours
+CACHE_KEY_VERSION = 1
+DEFAULT_TIMEOUT_SECONDS = 60.0
+FAILURE_LIMIT = 2
+
+
+class TextCache(Protocol):
+    """Cache de texte local (``patchwork.cve.cache.SQLiteCache`` convient tel quel)."""
+
+    def get(self, source: str, key: str, *, ttl_seconds: int) -> str | None:
+        """Texte encore frais, sinon ``None`` (jamais une donnée périmée)."""
+        ...
+
+    def set(self, source: str, key: str, payload: str) -> None: ...
+
+
+class Fallback(StrEnum):
+    """Pourquoi le texte de la base est conservé. Codes fermés, sans contenu."""
+
+    NOT_ELIGIBLE = "not_eligible"  # aucune remédiation de CVE ou de composant : rien à adapter
+    DISABLED = "disabled"
+    UNSAFE_INPUT = "unsafe_input"
+    UNAVAILABLE = "unavailable"  # fournisseur injoignable, lent ou réponse invalide
+    REJECTED = "rejected"  # sortie refusée par le validateur
+    ERROR = "error"  # autre erreur prévue de la couche IA
+
+
+_WARNINGS = {
+    Fallback.DISABLED: "l'IA est désactivée",
+    Fallback.UNSAFE_INPUT: "une donnée de l'entrée ne peut pas être envoyée au modèle",
+    Fallback.UNAVAILABLE: "le fournisseur d'IA est indisponible ou a répondu de façon invalide",
+    Fallback.REJECTED: "la réponse du modèle a été rejetée par les contrôles",
+    Fallback.ERROR: "la couche IA a signalé une erreur",
+}
+
+
+@dataclass(frozen=True, slots=True)
+class AdaptationOutcome:
+    """Résultat d'une adaptation. ``remediation`` est toujours celle de la base, inchangée."""
+
+    remediation: Remediation
+    adapted: AdaptedText | None
+    fallback: Fallback | None
+    warning: str | None
+    from_cache: bool = False
+
+    @property
+    def source(self) -> Literal["kb", "kb+ai"]:
+        return "kb+ai" if self.adapted is not None else "kb"
+
+
+class AdaptationService:
+    """Adapte des remédiations de CVE ou de composant, avec repli et cache de 30 jours."""
+
+    def __init__(
+        self,
+        provider: AIProvider,
+        *,
+        cache: TextCache | None = None,
+        use_cache: bool = True,
+        model_id: str = "",
+        timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+        max_output_bytes: int = MAX_RAW_BYTES,
+    ) -> None:
+        self._provider = provider
+        self._cache = cache if use_cache else None
+        self._model_id = model_id
+        self._timeout_seconds = timeout_seconds
+        self._max_output_bytes = max_output_bytes
+        self._failures = 0
+
+    async def adapt(
+        self,
+        remediation: Remediation,
+        component: Component,
+        *,
+        language: Language = "fr",
+        platform: Platform | None = None,
+    ) -> AdaptationOutcome:
+        if not remediation.available or remediation.match not in {
+            RemediationMatch.CVE,
+            RemediationMatch.COMPONENT,
+        }:
+            return _fallback(remediation, Fallback.NOT_ELIGIBLE)
+        try:
+            request = AdaptationRequest.from_remediation(
+                remediation, component, language=language, platform=platform
+            )
+            prompt = build_prompt(request)
+        except UnsafeInputError:
+            return _fallback(remediation, Fallback.UNSAFE_INPUT)
+
+        key = self._cache_key(prompt_digest(prompt))
+        cached = self._read(key, request)
+        if cached is not None:
+            return AdaptationOutcome(remediation, cached, None, None, from_cache=True)
+        if self._failures >= FAILURE_LIMIT:
+            return _fallback(remediation, Fallback.UNAVAILABLE)
+
+        try:
+            raw = await self._provider.generate(
+                prompt,
+                max_output_bytes=self._max_output_bytes,
+                timeout_seconds=self._timeout_seconds,
+            )
+            adapted = validate_output(raw, request)
+        except AIDisabledError:
+            return _fallback(remediation, Fallback.DISABLED)
+        except OutputRejectedError:
+            self._failures = 0  # le fournisseur a répondu : c'est le texte qui est refusé
+            return _fallback(remediation, Fallback.REJECTED)
+        except ProviderError:
+            self._failures += 1
+            return _fallback(remediation, Fallback.UNAVAILABLE)
+        except AIError:
+            return _fallback(remediation, Fallback.ERROR)
+
+        self._failures = 0
+        if self._cache is not None:
+            self._cache.set(CACHE_SOURCE, key, raw)  # seule une sortie validée est écrite
+        return AdaptationOutcome(remediation, adapted, None, None)
+
+    def _cache_key(self, digest: str) -> str:
+        material = json.dumps(
+            [CACHE_KEY_VERSION, digest, self._provider.name, self._model_id], ensure_ascii=True
+        )
+        return hashlib.sha256(material.encode("ascii")).hexdigest()
+
+    def _read(self, key: str, request: AdaptationRequest) -> AdaptedText | None:
+        if self._cache is None:
+            return None
+        payload = self._cache.get(CACHE_SOURCE, key, ttl_seconds=CACHE_TTL_SECONDS)
+        if payload is None:
+            return None
+        try:
+            return validate_output(payload, request)
+        except OutputRejectedError:
+            return None  # entrée corrompue ou falsifiée : comme absente, jamais utilisée
+
+
+def _fallback(remediation: Remediation, reason: Fallback) -> AdaptationOutcome:
+    if reason is Fallback.NOT_ELIGIBLE:
+        return AdaptationOutcome(remediation, None, reason, None)
+    warning = f"Adaptation par IA ignorée : {_WARNINGS[reason]} ; le texte de la base est conservé."
+    return AdaptationOutcome(remediation, None, reason, warning)

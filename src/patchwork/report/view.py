@@ -5,11 +5,14 @@ fois, à partir du modèle de rapport : les deux formats ne peuvent donc pas div
 issues de la cible, des CVE ou de la base restent brutes : l'échappement est fait au rendu.
 """
 
+import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
 
 from patchwork.report.links import nvd_url, safe_https_url
 from patchwork.report.model import (
+    AdaptationInfo,
+    AiInfo,
     ComponentInfo,
     FindingInfo,
     OwnershipInfo,
@@ -18,6 +21,7 @@ from patchwork.report.model import (
     RemediationInfo,
     Report,
     SourceStatus,
+    remediations_of,
 )
 
 CONFIDENCE_LABELS = {
@@ -122,6 +126,39 @@ ACTIVE_LIMITS = (
     "La sévérité éditoriale d'une exposition vient de la base de remédiation validée ; ce n'est "
     "pas un score CVSS et elle n'a pas de priorité numérique.",
 )
+# Adaptation par IA : libellés fixes. Le rendu n'affiche jamais le texte d'un serveur ni d'un
+# modèle rejeté : seulement ces libellés, choisis d'après un code fermé du rapport.
+AI_STATUS_LABELS = {
+    "completed": "terminée : aucun repli",
+    "partial": "partielle : au moins une remédiation est restée sur le texte de la base",
+}
+ADAPTED_HEADING = "Texte adapté par l'IA : généré, à vérifier avant application"
+ADAPTED_NOTICE = (
+    "Texte généré par IA : il ne remplace pas le texte de la base ci-dessus, qui reste la seule "
+    "source de vérité. Vérifier avant toute application."
+)
+FALLBACK_HEADING = "Texte de la base conservé : adaptation par IA non appliquée"
+FALLBACK_LABELS = {
+    "disabled": "IA désactivée",
+    "unsafe_input": "une donnée de l'entrée ne pouvait pas être envoyée au modèle",
+    "unavailable": "fournisseur d'IA indisponible ou réponse invalide",
+    "rejected": "réponse du modèle rejetée par les contrôles",
+    "error": "erreur de la couche IA",
+}
+ORIGIN_LABELS = {
+    True: "relu depuis le cache local",
+    False: "généré lors de ce scan",
+}
+AI_SECTION_NOTICE = (
+    "Le texte adapté par IA est affiché sous le texte de la base de chaque remédiation concernée, "
+    "signalé comme généré et à vérifier avant application. La base de remédiation reste la seule "
+    "source de vérité."
+)
+AI_LIMITS = (
+    "Le texte adapté par IA n'est pas issu de la base validée : il est généré à partir d'une "
+    "entrée de la base et contrôlé par des règles strictes, mais aucune règle ne détecte un "
+    "contresens exprimé en prose. Il reste à vérifier avant application.",
+)
 SOURCE_NAMES = {"nvd": "NVD", "kev": "CISA KEV", "epss": "FIRST EPSS"}
 CVE_CHECK_LABELS = {
     "assessed": "CVE évaluées",
@@ -155,6 +192,24 @@ class SnippetView:
 
 
 @dataclass(frozen=True, slots=True)
+class AdaptedTextView:
+    summary: str
+    steps: tuple[str, ...]
+    notes: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class AdaptationView:
+    """Texte adapté par IA (``text``) ou repli sur la base (``fallback_label``), jamais les deux."""
+
+    heading: str
+    text: AdaptedTextView | None
+    origin_label: str | None
+    fallback_label: str | None
+    notice: str
+
+
+@dataclass(frozen=True, slots=True)
 class RemediationView:
     available: bool
     relation: str
@@ -168,6 +223,8 @@ class RemediationView:
     references: tuple[LinkView, ...]
     reviewed_on: str | None
     caveats: tuple[str, ...]
+    # None sans IA et pour une remédiation non adaptable : rien n'est alors affiché.
+    adaptation: AdaptationView | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -254,6 +311,16 @@ class ProbesView:
 
 
 @dataclass(frozen=True, slots=True)
+class AiView:
+    status_label: str
+    provider: str
+    model: str | None
+    counts: str
+    warnings: tuple[str, ...]
+    notice: str
+
+
+@dataclass(frozen=True, slots=True)
 class ReportView:
     generated_at: str
     tool: str
@@ -263,6 +330,7 @@ class ReportView:
     active: bool
     ownership: OwnershipView
     probes: ProbesView
+    ai: AiView | None
     pages_explored: int
     limits: tuple[str, ...]
     warnings: tuple[str, ...]
@@ -287,6 +355,7 @@ def build_view(report: Report) -> ReportView:
         active=report.scan.mode == "active-safe",
         ownership=_ownership(report.ownership),
         probes=_probes(report.probes, report),
+        ai=_ai(report),
         pages_explored=report.scan.pages_explored,
         limits=_limits(report),
         warnings=_warnings(report),
@@ -302,10 +371,81 @@ def build_view(report: Report) -> ReportView:
         crawl_interrupted=report.scan.crawl_interrupted,
         components=tuple(_component(component) for component in report.components),
         findings=findings,
-        general_limits=(
-            GENERAL_LIMITS + ACTIVE_LIMITS if report.scan.mode == "active-safe" else GENERAL_LIMITS
-        ),
+        general_limits=_general_limits(report),
     )
+
+
+def _general_limits(report: Report) -> tuple[str, ...]:
+    limits = GENERAL_LIMITS + ACTIVE_LIMITS if report.scan.mode == "active-safe" else GENERAL_LIMITS
+    return limits + AI_LIMITS if report.ai.status != "not_requested" else limits
+
+
+def _ai(report: Report) -> AiView | None:
+    """Résumé de l'adaptation par IA ; ``None`` sans IA (le rendu reste celui d'avant)."""
+    info: AiInfo = report.ai
+    if info.status == "not_requested":
+        return None
+    assert info.provider is not None  # garanti par le modèle
+    not_eligible = sum(
+        1
+        for item in remediations_of(report.components, report.findings, report.probes)
+        if item.adaptation.status == "not_eligible"
+    )
+    counts = (
+        f"{info.eligible} remédiation(s) adaptable(s) : {info.adapted} adaptée(s) par l'IA, "
+        f"{info.fallback} restée(s) sur le texte de la base ; "
+        f"{not_eligible} non adaptable(s) (aucune remédiation validée ou exposition de "
+        "configuration)"
+    )
+    return AiView(
+        status_label=AI_STATUS_LABELS[info.status],
+        provider=info.provider,
+        model=info.model,
+        counts=counts,
+        warnings=tuple(info.warnings),
+        notice=AI_SECTION_NOTICE,
+    )
+
+
+def _generated(value: str) -> str:
+    """Texte généré mis sur une seule ligne, sans caractère de contrôle, de format ni bidi.
+
+    Le contrat du texte adapté est une prose d'une ligne : tout le reste (retours à la ligne,
+    marques de direction, caractères invisibles) est remplacé par une espace, dans les deux
+    formats. L'échappement du Markdown et du HTML s'applique ensuite, comme pour tout texte externe.
+    """
+    cleaned = (
+        " "
+        if unicodedata.category(character)[0] == "C" or character in "\u2028\u2029"
+        else character
+        for character in value
+    )
+    return " ".join("".join(cleaned).split())
+
+
+def _adaptation(info: AdaptationInfo) -> AdaptationView | None:
+    if info.status == "adapted" and info.text is not None and info.from_cache is not None:
+        text = info.text
+        return AdaptationView(
+            heading=ADAPTED_HEADING,
+            text=AdaptedTextView(
+                _generated(text.summary),
+                tuple(_generated(item) for item in text.steps),
+                tuple(_generated(item) for item in text.notes),
+            ),
+            origin_label=ORIGIN_LABELS[info.from_cache],
+            fallback_label=None,
+            notice=ADAPTED_NOTICE,
+        )
+    if info.status == "fallback" and info.fallback_reason is not None:
+        return AdaptationView(
+            heading=FALLBACK_HEADING,
+            text=None,
+            origin_label=None,
+            fallback_label=FALLBACK_LABELS[info.fallback_reason],
+            notice=ADAPTED_NOTICE,
+        )
+    return None  # not_requested et not_eligible : rien à afficher pour cette remédiation
 
 
 def _label(name: str, version: str | None) -> str:
@@ -432,6 +572,7 @@ def _remediation(
         references=tuple(LinkView(url, safe_https_url(url)) for url in info.references),
         reviewed_on=info.reviewed_on,
         caveats=tuple(info.caveats),
+        adaptation=_adaptation(info.adaptation),
     )
 
 

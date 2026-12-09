@@ -1,4 +1,4 @@
-"""Rapport schema_version 2 : blocs ownership, probes et data_quality, compatibilité v1."""
+"""Blocs ownership, probes et data_quality (introduits en v2, repris en v3), compatibilité v1."""
 
 # ruff: noqa: E501  (table de mutations : une ligne par cas)
 
@@ -51,7 +51,7 @@ def text(path: Path) -> str:
     return path.read_bytes().decode("utf-8").replace("\r\n", "\n")
 
 
-def validator(version: int = 2) -> Draft202012Validator:
+def validator(version: int = 3) -> Draft202012Validator:
     schema = json.loads(text(schema_path(version)))
     Draft202012Validator.check_schema(schema)
     return Draft202012Validator(schema)
@@ -71,12 +71,12 @@ def test_active_json_matches_the_golden_file(name: str) -> None:
 
 
 @pytest.mark.parametrize("name", list(ALL_CASES))
-def test_every_report_validates_against_the_published_v2_schema_and_the_model(name: str) -> None:
+def test_every_report_validates_against_the_published_schema_and_the_model(name: str) -> None:
     rendered = json.loads(render_json(build(name)))
 
     validator().validate(rendered)
     assert Report.model_validate(rendered) == build(name)
-    assert rendered["schema_version"] == 2
+    assert rendered["schema_version"] == 3
 
 
 @pytest.mark.parametrize("name", list(cases.ACTIVE_CASES))
@@ -420,8 +420,9 @@ MUTATIONS = {
     "data quality missing": ("active_partial", lambda d: d.pop("data_quality")),
     "remediation with an unknown match": (
         "active_verified", lambda d: probe_of(d, "git-head")["remediation"].update(match="similar")),
-    "unknown schema version": ("active_verified", lambda d: d.update(schema_version=3)),
-    "previous schema version": ("active_verified", lambda d: d.update(schema_version=1)),
+    "unknown schema version": ("active_verified", lambda d: d.update(schema_version=4)),
+    "previous schema version": ("active_verified", lambda d: d.update(schema_version=2)),
+    "oldest schema version": ("active_verified", lambda d: d.update(schema_version=1)),
     "extra top-level field": ("active_verified", lambda d: d.update(debug=True)),
 }  # fmt: skip
 
@@ -549,7 +550,8 @@ def test_a_reader_picks_the_model_from_schema_version() -> None:
     [
         {},
         {"schema_version": 0},
-        {"schema_version": 3},
+        {"schema_version": 4},
+        {"schema_version": 99},
         {"schema_version": "2"},
         {"schema_version": 2.0},
         {"schema_version": True},

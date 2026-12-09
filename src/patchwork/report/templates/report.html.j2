@@ -72,6 +72,27 @@ dd { margin: 0; overflow-wrap: anywhere; }
 </ul>
 </section>
 {% endif %}
+{% if r.ai %}
+<section aria-labelledby="ia">
+<h2 id="ia">Adaptation par IA</h2>
+<dl>
+<dt>État</dt><dd>{{ r.ai.status_label }}</dd>
+<dt>Fournisseur</dt><dd><code>{{ r.ai.provider }}</code></dd>
+{% if r.ai.model %}
+<dt>Modèle</dt><dd><code>{{ r.ai.model }}</code></dd>
+{% endif %}
+<dt>Remédiations</dt><dd>{{ r.ai.counts }}</dd>
+</dl>
+{% if r.ai.warnings %}
+<ul class="alertes">
+{% for warning in r.ai.warnings %}
+<li><strong>Attention</strong> : {{ warning }}</li>
+{% endfor %}
+</ul>
+{% endif %}
+<p class="discret">{{ r.ai.notice }}</p>
+</section>
+{% endif %}
 {% if r.active %}
 <section aria-labelledby="propriete">
 <h2 id="propriete">Preuve de propriété</h2>

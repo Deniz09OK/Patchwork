@@ -183,7 +183,16 @@ def imports(path: Path) -> set[str]:
     return found
 
 
-@pytest.mark.parametrize("path", sorted(ROOT.glob("*.py")), ids=lambda path: path.name)
+# ollama.py est le seul module du paquet qui touche au réseau (loopback) ; ses propres garde-fous
+# sont testés dans test_ai_ollama.py. Tous les autres modules restent sans capacité réseau.
+NETWORK_MODULE = "ollama.py"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [path for path in sorted(ROOT.glob("*.py")) if path.name != NETWORK_MODULE],
+    ids=lambda path: path.name,
+)
 def test_the_ai_foundations_import_no_network_file_or_cache_module(path: Path) -> None:
     modules = imports(path)
 
@@ -192,7 +201,17 @@ def test_the_ai_foundations_import_no_network_file_or_cache_module(path: Path) -
     assert all(name.startswith(("patchwork.ai", "patchwork.models")) for name in internal)
 
 
-def test_nothing_else_in_the_code_base_imports_the_ai_package_yet() -> None:
+def test_only_the_loopback_provider_module_may_reach_the_network() -> None:
+    with_network = [
+        path.name
+        for path in sorted(ROOT.glob("*.py"))
+        if {"httpx", "socket"} & {name.split(".")[0] for name in imports(path)}
+    ]
+
+    assert with_network == [NETWORK_MODULE]
+
+
+def test_only_the_report_builder_and_the_cli_adapter_import_the_ai_package() -> None:
     package = ROOT.parent
     importers = []
     for path in sorted(package.rglob("*.py")):
@@ -201,7 +220,10 @@ def test_nothing_else_in_the_code_base_imports_the_ai_package_yet() -> None:
         if any(name.startswith("patchwork.ai") for name in imports(path)):
             importers.append(path.relative_to(package).as_posix())
 
-    assert importers == []  # aucune intégration (CLI, rapport, cache) dans cette étape
+    # La construction du rapport (schéma v3) lit des résultats du service d'adaptation, et
+    # adapt.py (orchestration côté CLI) les produit ; cli.py n'importe jamais le paquet lui-même
+    # (voir test_report_v3.py et test_cli_ai.py).
+    assert importers == ["adapt.py", "report/build.py"]
 
 
 # --- Base réelle : aucune entrée n'est refusée à tort ---

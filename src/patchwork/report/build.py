@@ -5,10 +5,12 @@ vers les modèles Pydantic du rapport.
 """
 
 from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Literal, cast
 
 from patchwork import __version__
+from patchwork.ai.service import AdaptationOutcome, Fallback
 from patchwork.config import ScanLimits
 from patchwork.cve.service import CVEAssessment
 from patchwork.exposure.interpret import ProbeResult, Reason, failed
@@ -24,6 +26,9 @@ from patchwork.models import (
 from patchwork.recon.crawler import CrawlResult
 from patchwork.remediation.engine import RemediationEngine
 from patchwork.report.model import (
+    NOT_REQUESTED,
+    AdaptationInfo,
+    AdaptedTextInfo,
     ComponentInfo,
     ComponentRef,
     CrawlErrorInfo,
@@ -46,7 +51,9 @@ from patchwork.report.model import (
     SnippetInfo,
     SourceStatus,
     ToolInfo,
+    ai_info,
     probe_quality,
+    remediations_of,
 )
 from patchwork.report.sanitize import sanitize_text, sanitize_url
 from patchwork.safety.catalog import MAX_PROBE_REQUESTS, PROBE_PATHS, ProbeId
@@ -68,6 +75,24 @@ _RATINGS: dict[Severity, Rating] = {
     Severity.HIGH: "high",
     Severity.CRITICAL: "critical",
 }
+
+
+FallbackName = Literal["disabled", "unsafe_input", "unavailable", "rejected", "error"]
+
+
+@dataclass(frozen=True, slots=True)
+class AIReportContext:
+    """Résultats d'adaptation par IA à publier dans le rapport (fournis par l'appelant).
+
+    Le service d'adaptation est asynchrone et la construction du rapport ne l'est pas : l'appelant
+    adapte d'abord, puis fournit ici un accès synchrone aux résultats. ``outcome_for`` reçoit une
+    remédiation de CVE ou de composant disponible et son composant, et renvoie le résultat du
+    service pour cette paire. Aucun appel au fournisseur n'a lieu pendant la construction.
+    """
+
+    provider: str
+    model: str | None
+    outcome_for: Callable[[Remediation, Component], AdaptationOutcome]
 
 
 _MATCH_NAMES: dict[RemediationMatch, MatchName] = {
@@ -96,36 +121,48 @@ def build_report(
     correlation_requested: bool = False,
     ownership: OwnershipProof | None = None,
     probe_results: Sequence[ProbeResult] | None = None,
+    ai: AIReportContext | None = None,
 ) -> Report:
-    """Construit le rapport v2 (``assessment`` vaut None si la corrélation CVE n'est pas demandée).
+    """Construit le rapport v3 (``assessment`` vaut None si la corrélation CVE n'est pas demandée).
 
     Le mode actif exige ``ownership`` (preuve délivrée par la vérification) et ``probe_results`` ;
     sans eux le rapport est passif et ses blocs ``ownership`` et ``probes`` sont ``not_requested``.
     Une sonde absente de ``probe_results`` est notée « non lancée » : jamais « non exposée ».
+
+    Sans ``ai``, le bloc ``ai`` est ``not_requested`` et aucune remédiation n'est adaptée. Avec
+    ``ai``, chaque remédiation de CVE ou de composant disponible est publiée avec son résultat
+    d'adaptation (texte adapté ou repli) ; la remédiation de la base reste inchangée.
     """
     if (ownership is None) != (probe_results is None):
         raise ValueError("Le mode actif exige à la fois la preuve de propriété et les sondes.")
     ordered_components = sorted(components, key=_component_key)
     scan = _scan_info(target, limits, allow_private, crawl, active=ownership is not None)
     correlation = _correlation_info(assessment, correlation_requested)
-    probes = _probes_info(probe_results, engine)
+    probes = _probes_info(probe_results, engine, ai)
+    components_info = [
+        _component_info(component, assessment, engine, correlation_requested, ai)
+        for component in ordered_components
+    ]
+    findings = _findings(assessment, engine, ai)
     return Report(
-        schema_version=2,
+        schema_version=3,
         generated_at=_timestamp(clock()),
         tool=ToolInfo(name="patchwork", version=tool_version),
         scan=scan,
         ownership=_ownership_info(ownership),
-        components=[
-            _component_info(component, assessment, engine, correlation_requested)
-            for component in ordered_components
-        ],
+        components=components_info,
         cve_correlation=correlation,
-        findings=_findings(assessment, engine),
+        findings=findings,
         probes=probes,
         data_quality=DataQuality(
             crawl_complete=not scan.crawl_interrupted,
             cve_complete=correlation.complete,
             probes=probe_quality(probes),
+        ),
+        ai=ai_info(
+            remediations_of(components_info, findings, probes),
+            provider=ai.provider if ai is not None else None,
+            model=ai.model if ai is not None else None,
         ),
     )
 
@@ -169,6 +206,7 @@ def _component_info(
     assessment: CVEAssessment | None,
     engine: RemediationEngine,
     correlation_requested: bool,
+    ai: AIReportContext | None,
 ) -> ComponentInfo:
     # Après nettoyage des URL, deux preuves peuvent devenir identiques : on les fusionne.
     evidence = sorted(
@@ -182,7 +220,11 @@ def _component_info(
         evidence=evidence,
         cve_check=_cve_check(component, assessment, correlation_requested),
         remediation=_remediation_info(
-            engine.remediate_component(component), component.confidence, for_finding=False
+            engine.remediate_component(component),
+            component.confidence,
+            for_finding=False,
+            component=component,
+            ai=ai,
         ),
     )
 
@@ -249,7 +291,9 @@ def _from_epoch(value: float) -> datetime:
     return datetime.fromtimestamp(value, UTC)
 
 
-def _findings(assessment: CVEAssessment | None, engine: RemediationEngine) -> list[FindingInfo]:
+def _findings(
+    assessment: CVEAssessment | None, engine: RemediationEngine, ai: AIReportContext | None
+) -> list[FindingInfo]:
     if assessment is None:
         return []
     ordered = sorted(
@@ -261,11 +305,14 @@ def _findings(assessment: CVEAssessment | None, engine: RemediationEngine) -> li
             finding.component.version or "",
         ),
     )
-    return [_finding_info(finding, assessment, engine) for finding in ordered]
+    return [_finding_info(finding, assessment, engine, ai) for finding in ordered]
 
 
 def _finding_info(
-    finding: CVEFinding, assessment: CVEAssessment, engine: RemediationEngine
+    finding: CVEFinding,
+    assessment: CVEAssessment,
+    engine: RemediationEngine,
+    ai: AIReportContext | None,
 ) -> FindingInfo:
     missing: list[MissingInput] = []
     if not assessment.epss_available:
@@ -287,7 +334,11 @@ def _finding_info(
         kev=finding.kev,
         epss=finding.epss,
         remediation=_remediation_info(
-            engine.remediate(finding), finding.confidence, for_finding=True
+            engine.remediate(finding),
+            finding.confidence,
+            for_finding=True,
+            component=finding.component,
+            ai=ai,
         ),
     )
 
@@ -298,8 +349,62 @@ def _cvss(finding: CVEFinding) -> CvssInfo | None:
     return CvssInfo(base_score=finding.cvss, rating=_RATINGS[finding.severity])
 
 
+def _eligible(remediation: Remediation) -> bool:
+    """Même règle que le service d'adaptation : CVE ou composant, et disponible."""
+    return remediation.available and remediation.match in {
+        RemediationMatch.CVE,
+        RemediationMatch.COMPONENT,
+    }
+
+
+def _adaptation_info(
+    remediation: Remediation, component: Component | None, ai: AIReportContext | None
+) -> AdaptationInfo:
+    """Résultat d'adaptation à publier ; le texte de la base n'est jamais touché."""
+    if ai is None:
+        return NOT_REQUESTED
+    if component is None or not _eligible(remediation):
+        return AdaptationInfo(
+            status="not_eligible", text=None, from_cache=None, fallback_reason=None, warning=None
+        )
+    outcome = ai.outcome_for(remediation, component)
+    if outcome.remediation != remediation:
+        raise ValueError("Le résultat d'adaptation ne porte pas la remédiation de la base.")
+    if outcome.fallback is Fallback.NOT_ELIGIBLE or (outcome.adapted is None) == (
+        outcome.fallback is None
+    ):
+        raise ValueError("Résultat d'adaptation incohérent avec une remédiation éligible.")
+    if outcome.adapted is not None:
+        return AdaptationInfo(
+            status="adapted",
+            text=AdaptedTextInfo(
+                summary=outcome.adapted.summary,
+                steps=list(outcome.adapted.steps),
+                notes=list(outcome.adapted.notes),
+            ),
+            from_cache=outcome.from_cache,
+            fallback_reason=None,
+            warning=None,
+        )
+    # Le code de repli est fermé et l'avertissement doit être le texte fixe correspondant : le
+    # modèle de rapport refuse tout autre texte (rien du serveur ni du modèle n'y entre).
+    assert outcome.fallback is not None
+    return AdaptationInfo(
+        status="fallback",
+        text=None,
+        from_cache=None,
+        fallback_reason=cast(FallbackName, outcome.fallback.value),
+        warning=outcome.warning,
+    )
+
+
 def _remediation_info(
-    remediation: Remediation, confidence: Confidence, *, for_finding: bool
+    remediation: Remediation,
+    confidence: Confidence,
+    *,
+    for_finding: bool,
+    component: Component | None,
+    ai: AIReportContext | None,
 ) -> RemediationInfo:
     relation: Relation
     if not remediation.available:
@@ -312,11 +417,12 @@ def _remediation_info(
         relation = "indirect"
     else:
         relation = "direct"
+    adaptation = _adaptation_info(remediation, component, ai)
     return RemediationInfo(
         status="available" if remediation.available else "none",
         match=_MATCH_NAMES[remediation.match],
         relation=relation,
-        source="kb",
+        source="kb+ai" if adaptation.status == "adapted" else "kb",
         entry_id=remediation.entry_id,
         title=remediation.title,
         summary=remediation.summary,
@@ -332,6 +438,7 @@ def _remediation_info(
         manual_verification_required=remediation.needs_manual_verification
         or (remediation.available and remediation.indirect),
         caveats=list(remediation.caveats),
+        adaptation=adaptation,
     )
 
 
@@ -356,7 +463,9 @@ def _ownership_info(proof: OwnershipProof | None) -> OwnershipInfo:
     )
 
 
-def _probes_info(results: Sequence[ProbeResult] | None, engine: RemediationEngine) -> ProbesInfo:
+def _probes_info(
+    results: Sequence[ProbeResult] | None, engine: RemediationEngine, ai: AIReportContext | None
+) -> ProbesInfo:
     if results is None:
         return ProbesInfo(status="not_requested", max_requests=None, results=[])
     by_probe: dict[ProbeId, ProbeResult] = {}
@@ -366,7 +475,7 @@ def _probes_info(results: Sequence[ProbeResult] | None, engine: RemediationEngin
         by_probe[result.probe_id] = result
     # Une sonde sans résultat n'a pas été lancée : jamais « non exposée ».
     infos = [
-        _probe_info(by_probe.get(probe) or failed(probe, Reason.NOT_RUN), engine)
+        _probe_info(by_probe.get(probe) or failed(probe, Reason.NOT_RUN), engine, ai)
         for probe in ProbeId
     ]
     complete = all(item.outcome in {"exposed", "not_exposed"} for item in infos)
@@ -377,14 +486,18 @@ def _probes_info(results: Sequence[ProbeResult] | None, engine: RemediationEngin
     )
 
 
-def _probe_info(result: ProbeResult, engine: RemediationEngine) -> ProbeInfo:
+def _probe_info(
+    result: ProbeResult, engine: RemediationEngine, ai: AIReportContext | None
+) -> ProbeInfo:
     remediation: RemediationInfo | None = None
     severity: EditorialSeverity | None = None
     if result.outcome.value == "exposed":
         guidance = engine.remediate_config(
             result.probe_id, result.confidence or Confidence.CONFIRMED
         )
-        remediation = _remediation_info(guidance, guidance.confidence, for_finding=True)
+        remediation = _remediation_info(
+            guidance, guidance.confidence, for_finding=True, component=None, ai=ai
+        )
         if guidance.available and guidance.severity is not None and guidance.entry_id:
             severity = EditorialSeverity(
                 level=guidance.severity.value, basis="knowledge-base", entry_id=guidance.entry_id

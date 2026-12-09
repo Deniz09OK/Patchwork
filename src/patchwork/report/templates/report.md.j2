@@ -28,6 +28,21 @@
 - {{ source.label }}
 {% endfor %}
 {% endif %}
+{% if r.ai %}
+
+## Adaptation par IA
+
+- État : {{ r.ai.status_label }}
+- Fournisseur : {{ r.ai.provider|code }}
+{% if r.ai.model %}
+- Modèle : {{ r.ai.model|code }}
+{% endif %}
+- Remédiations : {{ r.ai.counts }}
+{% for warning in r.ai.warnings %}
+- **Attention** : {{ warning }}
+{% endfor %}
+- {{ r.ai.notice }}
+{% endif %}
 {% if r.active %}
 
 ## Preuve de propriété

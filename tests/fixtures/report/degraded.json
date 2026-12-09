@@ -1,4 +1,13 @@
 {
+  "ai": {
+    "adapted": null,
+    "eligible": null,
+    "fallback": null,
+    "model": null,
+    "provider": null,
+    "status": "not_requested",
+    "warnings": []
+  },
   "components": [
     {
       "confidence": "probable",
@@ -12,6 +21,13 @@
       ],
       "name": "nginx",
       "remediation": {
+        "adaptation": {
+          "fallback_reason": null,
+          "from_cache": null,
+          "status": "not_requested",
+          "text": null,
+          "warning": null
+        },
         "caveats": [
           "La version indiquée corrige les avis cités ; elle ne garantit pas l'absence d'autres vulnérabilités.",
           "Patchwork ne vérifie pas les correctifs installés : le numéro de version annoncé ne prouve pas l'état des correctifs.",
@@ -52,6 +68,13 @@
       ],
       "name": "wordpress",
       "remediation": {
+        "adaptation": {
+          "fallback_reason": null,
+          "from_cache": null,
+          "status": "not_requested",
+          "text": null,
+          "warning": null
+        },
         "caveats": [
           "À vérifier manuellement avant application : la détection ou la corrélation n'est que « possible »."
         ],
@@ -135,6 +158,13 @@
         "value": 98
       },
       "remediation": {
+        "adaptation": {
+          "fallback_reason": null,
+          "from_cache": null,
+          "status": "not_requested",
+          "text": null,
+          "warning": null
+        },
         "caveats": [
           "La version indiquée corrige les avis cités ; elle ne garantit pas l'absence d'autres vulnérabilités.",
           "Patchwork ne vérifie pas les correctifs installés : le numéro de version annoncé ne prouve pas l'état des correctifs."
@@ -199,7 +229,7 @@
     ],
     "target": "http://127.0.0.1:8080"
   },
-  "schema_version": 2,
+  "schema_version": 3,
   "tool": {
     "name": "patchwork",
     "version": "0.1.0"
