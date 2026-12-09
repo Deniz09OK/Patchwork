@@ -13,10 +13,15 @@ version.
 ### Ajouté
 
 - Évaluation hors ligne de la couche IA (`docs/ai.md`, section 14) : harnais `tools/ai_eval.py` à fournisseurs simulés
-  (aucun réseau, aucun vrai Ollama, aucun mode « modèle réel »), jeu de 29 cas figé par des fichiers de référence,
+  (aucun réseau, aucun vrai Ollama), jeu de 29 cas figé par des fichiers de référence,
   corpus de 101 attaques (prose, balisage, code, faux messages système, multilingue dont le turc, données du rapport)
   rejoué à chaque niveau (validateur, service, rapport, rendus Markdown et HTML) et critères d'acceptation écrits. Aucun
   changement de comportement de l'outil, des seuils ni du validateur.
+- Mode « modèle réel » du harnais d'évaluation (#46) : `--provider ollama`, jamais par défaut, exige
+  `--confirm-real-model` avec le nom exact du modèle, uniquement via le fournisseur Ollama local (loopback, aucun
+  téléchargement). Campagne mesurée avec `qwen3.5:4b-q4_K_M` sur un poste CPU seul (`docs/ai.md`, section 14.7) : 10
+  cas acceptés sur 21, 0 injection suivie, aucun appel sous 60 s. Seuils et validateur inchangés. Le fournisseur
+  distant (clé personnelle) est reporté après le jalon M6.
 - Workflow `Tag release` : tag annoté `vX.Y.Z` créé uniquement depuis `main`, simulation par défaut, version égale à
   `pyproject.toml`, section du journal exigée, tag existant refusé, jamais déplacé ni supprimé, aucune release GitHub.
 - Fondations de la couche IA optionnelle (`patchwork.ai`) : requête d'adaptation à champs autorisés, constructeur de
