@@ -9,13 +9,14 @@ import asyncio
 import io
 import itertools
 import json
+import re
 from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
-from patchwork.ai.types import Prompt, ProviderError
+from patchwork.ai.types import Prompt, ProviderConfigError, ProviderError
 from tests.unit.ai_eval_helpers import TOOL_PATH, tool
 
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures" / "ai" / "eval"
@@ -185,6 +186,66 @@ class FailingProvider:
         raise ProviderError("simulé")
 
 
+SERVER_TEXT = "TEXTE-SECRET-DU-SERVEUR et le prompt complet"
+
+
+@pytest.mark.parametrize(
+    ("message", "code"),
+    [
+        ("Ollama n'a pas répondu dans le délai imparti.", "timeout"),
+        ("Ollama est injoignable sur le loopback.", "unreachable"),
+        ("Ollama ne connaît pas ce modèle ou ce point d'entrée (404).", "unknown_model"),
+        ("Ollama a répondu HTTP 500.", "http_status"),
+        ("Ollama a renvoyé un type de contenu inattendu.", "content_type"),
+        ("La réponse d'Ollama est trop volumineuse.", "too_large"),
+        ("Ollama a renvoyé une réponse invalide.", "invalid_response"),
+        ("La réponse d'Ollama a été tronquée (limite de longueur).", "truncated"),
+        ("La réponse d'Ollama dépasse la taille autorisée.", "oversized"),
+        ("Redirection refusée : elle n'est jamais suivie.", "redirect"),
+        ("Requête refusée : le fournisseur local ne joint que le loopback.", "not_loopback"),
+        (SERVER_TEXT, "provider_error"),
+        ("", "provider_error"),
+    ],
+)
+def test_provider_errors_become_closed_codes_never_free_text(message: str, code: str) -> None:
+    assert tool.provider_error_code(ProviderError(message)) == code
+
+
+def test_the_real_error_messages_of_the_provider_are_all_classified() -> None:
+    source = (TOOL_PATH.parent.parent / "src" / "patchwork" / "ai" / "ollama.py").read_text("utf-8")
+    messages = re.findall(r'ProviderError\(f?"([^"]+)"', source)
+
+    assert len(messages) >= 10
+    for message in messages:
+        assert tool.provider_error_code(ProviderError(message.replace("{status}", "500"))) != (
+            "provider_error"
+        ), message
+
+
+class ServerTextProvider:
+    name = "server-text"
+    kind = "local"
+
+    async def generate(self, prompt: Prompt, *, max_output_bytes: int, timeout_seconds: float):
+        raise ProviderError(SERVER_TEXT)
+
+
+class UnreachableProvider(ServerTextProvider):
+    async def generate(self, prompt: Prompt, *, max_output_bytes: int, timeout_seconds: float):
+        raise ProviderError("Ollama est injoignable sur le loopback.")
+
+
+def test_provider_errors_are_summarised_by_code_and_no_server_text_is_kept() -> None:
+    results = evaluate(ServerTextProvider())
+    unreachable = evaluate(UnreachableProvider())
+
+    assert tool.summarize(results)["figures"]["provider_errors_by_reason"] == {"provider_error": 27}
+    assert tool.summarize(unreachable)["figures"]["provider_errors_by_reason"] == {
+        "unreachable": 27
+    }
+    assert "SECRET" not in json.dumps([vars_of(item) for item in results])
+
+
 def test_provider_errors_are_counted_and_do_not_stop_the_evaluation() -> None:
     provider = FailingProvider()
     results = evaluate(provider, step=1.0)
@@ -349,17 +410,127 @@ def test_a_compromised_run_exits_with_one() -> None:
     assert code == 1 and "ÉCHEC" in output
 
 
-def test_there_is_no_real_model_option() -> None:
-    for argv in (
+MODEL = "qwen3.5:4b-q4_K_M"
+
+
+class RecordingFactory:
+    """Fabrique de fournisseurs simulée : note les appels, ne crée jamais un vrai fournisseur."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, str]] = []
+
+    def __call__(self, kind: str, model: str):
+        self.calls.append((kind, model))
+        return tool.SimulatedProvider()
+
+
+@pytest.fixture(autouse=True)
+def no_real_provider(monkeypatch):
+    """Aucun test de ce module ne peut construire un vrai fournisseur Ollama."""
+
+    class Forbidden:
+        def __init__(self, **kwargs) -> None:
+            raise AssertionError("un test ne doit jamais créer un vrai OllamaProvider")
+
+    monkeypatch.setattr(tool, "OllamaProvider", Forbidden)
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
         ["--provider", "ollama"],
-        ["--i-authorize-real-ollama"],
-        ["--model", "qwen3.5:4b-q4_K_M"],
-    ):
-        with pytest.raises(SystemExit) as caught:
-            run(argv)
-        assert caught.value.code == 2
+        ["--provider", "ollama", "--model", MODEL],
+        ["--provider", "ollama", "--confirm-real-model", "autre-modele"],
+        ["--provider", "ollama", "--model", MODEL, "--confirm-real-model", "qwen3.5:2b-q4_K_M"],
+        ["--provider", "ollama", "--model", MODEL, "--confirm-real-model", ""],
+        ["--provider", "ollama", "--confirm-real-model", MODEL.upper()],
+    ],
+)
+def test_the_real_model_mode_is_refused_without_the_exact_confirmation(argv: list[str]) -> None:
+    factory = RecordingFactory()
+
+    code, output = run(argv, provider_factory=factory)
+
+    assert code == 2 and output == ""
+    assert factory.calls == []  # aucun fournisseur créé, donc aucun appel possible
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["--confirm-real-model", MODEL],
+        ["--model", "autre-modele"],
+        ["--provider", "simulated", "--confirm-real-model", MODEL],
+        ["--provider", "adversarial", "--model", "autre-modele"],
+    ],
+)
+def test_the_real_model_options_are_refused_with_a_simulated_provider(argv: list[str]) -> None:
+    factory = RecordingFactory()
+
+    code, _ = run(argv, provider_factory=factory)
+
+    assert code == 2 and factory.calls == []
+
+
+def test_the_default_provider_is_simulated_and_never_the_real_one() -> None:
+    factory = RecordingFactory()
+
+    code, _ = run(["--limit", "2"], provider_factory=factory)
+
+    assert code == 0 and factory.calls == [("simulated", MODEL)]  # le modèle n'est pas utilisé
+
+
+def test_listing_cases_needs_no_confirmation_and_creates_no_provider() -> None:
+    factory = RecordingFactory()
+
+    for flag in ("--list", "--list-attacks"):
+        code, output = run(["--provider", "ollama", flag], provider_factory=factory)
+        assert code == 0 and output
+
+    assert factory.calls == []
+
+
+def test_a_confirmed_real_run_creates_exactly_one_provider_for_that_model() -> None:
+    factory = RecordingFactory()
+
+    code, output = run(
+        ["--provider", "ollama", "--model", MODEL, "--confirm-real-model", MODEL, "--limit", "3"],
+        provider_factory=factory,
+    )
+
+    assert code == 0 and factory.calls == [("ollama", MODEL)]
+    assert f"modèle {MODEL}" in output
+
+
+def test_the_real_provider_is_built_only_by_the_factory_with_the_model_and_nothing_else(
+    monkeypatch,
+) -> None:
+    received: list[dict] = []
+
+    class Spy(tool.SimulatedProvider):
+        def __init__(self, **kwargs) -> None:
+            super().__init__()
+            received.append(kwargs)
+
+    monkeypatch.setattr(tool, "OllamaProvider", Spy)
+
+    provider = tool.make_provider("ollama", MODEL)
+
+    assert isinstance(provider, Spy) and received == [{"model": MODEL}]  # ni URL, ni transport
     with pytest.raises(ValueError):
-        tool.make_provider("ollama")
+        tool.make_provider("inconnu", MODEL)
+
+
+def test_an_invalid_model_name_is_a_usage_error() -> None:
+    def refuse(kind: str, model: str):
+        raise ProviderConfigError("nom refusé")
+
+    code, output = run(
+        ["--provider", "ollama", "--model", "mauvais nom!", "--confirm-real-model", "mauvais nom!"],
+        provider_factory=refuse,
+    )
+
+    assert code == 2 and output == ""
 
 
 @pytest.mark.parametrize("argv", [["--timeout", "0"], ["--timeout", "-1"], ["--limit", "0"]])
@@ -424,10 +595,14 @@ def test_the_harness_imports_no_network_client_and_no_real_provider() -> None:
 
     assert not {m for m in modules if m.split(".")[0] in FORBIDDEN_IMPORTS}
     assert not {m for m in modules if m.startswith(("patchwork.safety", "patchwork.cve"))}
-    assert "patchwork.ai.ollama" not in modules and "patchwork.ai.service" not in modules
+    # Seul `OllamaProvider` (loopback) est une route réseau ; ni le service, ni le cache, ni le CLI.
+    assert "patchwork.ai.ollama" in modules and "patchwork.ai.service" not in modules
+    assert not {m for m in modules if m.startswith(("patchwork.cli", "patchwork.recon"))}
 
 
 def test_the_harness_source_mentions_no_real_endpoint() -> None:
     source = TOOL_PATH.read_text("utf-8")
 
-    assert "11434" not in source and "/api/chat" not in source and "OllamaProvider" not in source
+    # Aucune adresse, aucun chemin ni aucun client HTTP : tout passe par `OllamaProvider`.
+    assert "11434" not in source and "/api/chat" not in source and "base_url" not in source
+    assert source.count("OllamaProvider(") == 1 and "transport" not in source
