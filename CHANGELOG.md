@@ -10,6 +10,8 @@ version.
 
 ## [Non publié]
 
+## [0.3.0] - 2026-12-09
+
 ### Ajouté
 
 - Évaluation hors ligne de la couche IA (`docs/ai.md`, section 14) : harnais `tools/ai_eval.py` à fournisseurs simulés
