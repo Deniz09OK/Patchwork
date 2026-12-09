@@ -55,7 +55,8 @@ patchwork ai status                                                             
 ```
 
 `--ai gemini` (fournisseur distant, clé lue dans l'environnement) n'existe **pas encore** : seul `--ai local` est
-accepté ; un fournisseur distant ne sera ajouté qu'après validation explicite. Voir la section 13 pour les options
+accepté ; le fournisseur distant est **reporté après le jalon M6** et ne sera ajouté qu'après validation explicite et
+revue des conditions d'usage du fournisseur. Voir la section 13 pour les options
 réellement disponibles.
 
 - Les fournisseurs implémentent une petite interface unique (`adapt(entry: KBEntry, context: AdaptContext) -> str`).
@@ -106,6 +107,16 @@ ollama pull qwen3.5:4b-q4_K_M
 - Quelle longueur de contexte et quels paramètres de génération offrent un résultat stable sur une machine à mémoire
   limitée.
 - Faut-il permettre le choix de la langue de sortie (EN/FR) pour le texte adapté.
+
+Éclairé par la campagne de la section 14.7 (mesures, pas des décisions) :
+
+- **Mesuré** : sur un poste CPU seul (4 cœurs, 13,9 Go), le modèle `qwen3.5:4b-q4_K_M` ne tient pas le délai de 60 s
+  (aucun appel de la base sous 60 s, minimum 89,6 s) et le `qwen3.5:2b-q4_K_M` non plus (78 à 121 s sur quelques
+  appels). Le 4b reste le modèle par défaut, non validé au sens de 14.5 sur ce poste.
+- **Reste ouvert** : le sort du délai de 60 s (relever, rendre configurable ou réserver l'IA locale à une machine plus
+  rapide), la stabilité selon la longueur de contexte et les paramètres de génération (non testés), le choix de la
+  langue de sortie, l'effet de l'indice de plateforme sur le texte anglais (langue et plateforme confondues dans le
+  jeu) et toute mesure avec GPU.
 
 ## 8. Fondations livrées (M6, étape 1)
 
@@ -378,8 +389,8 @@ Un repli n'est pas une erreur du scan : les codes `0` (complet), `1` (seuil ou e
 
 ### Limites
 
-- Aucun fournisseur distant (étape 7, sur validation explicite) ; pas d'option pour changer l'adresse d'Ollama, le délai,
-  la taille de sortie ni les seuils (étape 8, évaluation).
+- Aucun fournisseur distant (étape 7, **reportée après le jalon M6**, sur validation explicite) ; pas d'option pour changer l'adresse d'Ollama, le délai,
+  la taille de sortie ni les seuils (l'évaluation de l'étape 8 est faite, voir 14.7 : les seuils n'ont pas été modifiés).
 - Les remédiations sont adaptées l'une après l'autre : sur une machine lente, un scan avec beaucoup de remédiations peut
   durer longtemps (jusqu'à 60 s par appel avant repli).
 - Le cache partage le fichier `~/.patchwork/cache.sqlite3` des sources CVE (source `ai`).

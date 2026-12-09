@@ -10,9 +10,10 @@ accompagnée d'une **remédiation concrète et validée**.
 La plupart des scanners s'arrêtent à « voici une liste de CVE ». L'objectif de Patchwork est l'étape suivante :
 *que dois-je changer, et où ?*
 
-> **Statut : pré-alpha, jalon M5 implémenté.** Reconnaissance passive, corrélation CVE, base de remédiation, rapports
-> JSON, Markdown et HTML, et mode `active-safe` (preuve de propriété et trois sondes en lecture seule) sont
-> disponibles. La conception est dans [`docs/`](docs/).
+> **Statut : pré-alpha, jalon M6 (IA locale optionnelle, expérimentale) implémenté.** Reconnaissance passive,
+> corrélation CVE, base de remédiation, rapports JSON, Markdown et HTML, mode `active-safe` (preuve de propriété et
+> trois sondes en lecture seule) et adaptation optionnelle des remédiations par un modèle Ollama local (désactivée par
+> défaut) sont disponibles. La conception est dans [`docs/`](docs/).
 
 Les versions suivent le versionnage sémantique ; voir [`CHANGELOG.md`](CHANGELOG.md) et
 [`docs/versioning.md`](docs/versioning.md).
