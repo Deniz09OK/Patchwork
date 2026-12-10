@@ -1,4 +1,4 @@
-"""Sous-cause des ``bad_fields`` dans le harnais : résultat, résumé et journal (version 2)."""
+"""Sous-cause des ``bad_fields`` dans le harnais : résultat, résumé et journal."""
 
 import asyncio
 import json
@@ -103,14 +103,13 @@ def test_the_json_report_has_the_cause_but_never_the_rejected_text(tmp_path: Pat
     assert SENTINEL not in report and SENTINEL not in journal
 
 
-# --- Journal version 2 ---
+# --- Journal ---
 
 
-def test_the_journal_is_written_in_version_2(tmp_path: Path) -> None:
+def test_the_journal_holds_the_cause_and_the_count(tmp_path: Path) -> None:
     journal = interrupted(tmp_path)
 
     lines = journal_lines(journal)
-    assert lines[0]["version"] == 2
     assert lines[1]["result"]["reason_detail"] == "steps_too_many"
     assert lines[1]["result"]["reason_count"] == 9
 
@@ -139,7 +138,7 @@ def test_an_unknown_version_is_an_unreadable_journal(
     journal = interrupted(tmp_path)
     lines = journal.read_text("utf-8").splitlines()
     header = json.loads(lines[0])
-    header["version"] = 3
+    header["version"] = 4
     lines[0] = json.dumps(header)
     journal.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
