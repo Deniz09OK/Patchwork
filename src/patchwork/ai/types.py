@@ -79,6 +79,8 @@ class Rejection(StrEnum):
     ENCODED_BLOB = "encoded_blob"
     NEW_TECHNICAL_TOKEN = "new_technical_token"  # CVE, version, nombre, URL, IP, commande...
     PROMPT_LEAK = "prompt_leak"
+    # Une étape égale, après normalisation, à un nom de champ du format (summary, steps, notes).
+    FIELD_NAME_STEP = "field_name_step"
 
 
 class BadFieldsCause(StrEnum):
@@ -110,6 +112,7 @@ _REJECTION_LABELS = {
     Rejection.ENCODED_BLOB: "contenu encodé",
     Rejection.NEW_TECHNICAL_TOKEN: "élément technique absent des données autorisées",
     Rejection.PROMPT_LEAK: "reprise des consignes",
+    Rejection.FIELD_NAME_STEP: "étape égale à un nom de champ",
 }
 
 
