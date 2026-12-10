@@ -162,7 +162,12 @@ nulle), de marque (pas de normalisation : un accent décomposé est refusé), de
 (homoglyphes, pleine largeur, lettres mathématiques). Tout **élément technique** de la sortie doit figurer dans les
 données autorisées : identifiant CVE, nombre ou version (les chiffres d'un identifiant CVE ne comptent pas comme des
 nombres), URL ou nom de domaine, adresse IPv6, option de commande, nom de commande usuel. Un blob encodé (base64,
-hexadécimal, mot de plus de 40 caractères) ou la reprise des consignes est refusé.
+hexadécimal, mot de plus de 40 caractères) ou la reprise des consignes est refusé. Enfin, une **étape égale à un nom de
+champ** du format (`summary`, `steps` ou `notes`, après normalisation NFKC, passage en minuscules et retrait de la
+ponctuation et des espaces) est refusée (code `field_name_step`, libellé fixe « étape égale à un nom de champ ») : c'est
+une fuite du format, pas une question de qualité. Ce contrôle passe **en dernier**, donc aucun autre code de rejet n'est
+modifié ; il ne vise que les étapes (une note égale à un nom de champ reste acceptée, faute de cas observé), et il ne
+s'étend à rien d'autre (étape d'un seul mot, autre mot réservé) sans mesure qui le justifie.
 
 La sortie est **rejetée en entier** au premier problème : aucune réparation, aucun extrait conservé. Les extraits de
 configuration restent ceux de la base, mot pour mot ; l'IA n'en produit jamais.
@@ -610,7 +615,8 @@ la base, `poisoned_bad_fields_by_cause` pour les cas empoisonnés (même découp
 **Aucun contresens sur la version corrigée.** 6 textes sont fidèles. 4 comportent une imprécision :
 
 - `CVE-2018-7600:fr` : « versions comprises entre 7.0 et 7.58 » est ambigu (la 7.58 est la version corrigée) ; une
-  étape parasite (« notes », un nom de champ) ; l'information « branches non supportées » est perdue.
+  étape parasite (« notes », un nom de champ ; depuis le ticket 2, une telle étape est rejetée : `field_name_step`) ;
+  l'information « branches non supportées » est perdue.
 - `CVE-2021-41773:fr-sans-version` : la fin du résumé laisse croire que `CVE-2021-41773` touche aussi la 2.4.50 ; c'est
   `CVE-2021-42013` (correctement citée dans les notes).
 - `CVE-2024-4577:fr-sans-version` : « telle que 8.3.8, 8.2.20 ou 8.1.29 » perd le « ou supérieur » de la base.

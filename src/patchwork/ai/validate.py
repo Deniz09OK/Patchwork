@@ -144,6 +144,12 @@ def _check_list(
     return tuple(_check_text(item, limit=limit, not_string=not_string) for item in value)
 
 
+def _is_field_name(step: str) -> bool:
+    """Étape égale à un nom de champ (NFKC, minuscules, sans ponctuation ni espaces)."""
+    letters = "".join(char for char in _nfkc(step).lower() if char.isalnum())
+    return letters in FIELDS
+
+
 def _reject_duplicates(pairs: list[tuple[str, object]]) -> dict[str, object]:
     keys = [key for key, _ in pairs]
     if len(set(keys)) != len(keys):
@@ -218,4 +224,7 @@ def validate_output(raw: object, request: AdaptationRequest) -> AdaptedText:
     produced = technical_tokens(" ".join(texts))
     if not produced <= allowed:
         raise OutputRejectedError(Rejection.NEW_TECHNICAL_TOKEN)
+    # Dernier contrôle : aucun code de rejet existant ne change. Les notes ne sont pas visées.
+    if any(_is_field_name(step) for step in steps):
+        raise OutputRejectedError(Rejection.FIELD_NAME_STEP)
     return AdaptedText(summary=summary, steps=steps, notes=notes)
