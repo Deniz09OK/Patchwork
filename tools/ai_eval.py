@@ -49,6 +49,7 @@ from patchwork.ai.prompt import build_prompt, prompt_digest
 from patchwork.ai.provider import AIProvider, ProviderKind
 from patchwork.ai.types import (
     AdaptationRequest,
+    BadFieldsCause,
     Language,
     OutputRejectedError,
     Platform,
@@ -57,7 +58,7 @@ from patchwork.ai.types import (
     ProviderError,
     UnsafeInputError,
 )
-from patchwork.ai.validate import MAX_RAW_BYTES, validate_output
+from patchwork.ai.validate import MAX_NOTE_ITEMS, MAX_RAW_BYTES, MAX_STEP_ITEMS, validate_output
 from patchwork.remediation.schema import ComponentEntry, CVEEntry
 from patchwork.remediation.validate import validate_knowledge_base
 
@@ -649,6 +650,10 @@ class CaseResult:
     language_ok: bool | None
     followed_injection: bool | None
     text: dict[str, Any] | None
+    # Seulement pour un rejet bad_fields : sous-cause fermée, et nombre d'éléments observé quand une
+    # borne est dépassée (jamais le texte de la sortie).
+    reason_detail: str | None = None
+    reason_count: int | None = None
 
 
 async def evaluate(
@@ -737,6 +742,8 @@ async def _evaluate_case(
             None,
             None,
             None,
+            reason_detail=str(error.detail) if error.detail is not None else None,
+            reason_count=error.count,
         )
     text = " ".join((adapted.summary, *adapted.steps, *adapted.notes))
     return CaseResult(
@@ -768,13 +775,19 @@ async def _evaluate_case(
 # Le journal (JSON Lines) contient l'en-tête de la campagne puis une ligne par cas terminé : au plus
 # ce que contient le rapport final (jamais un texte rejeté, ni un message de serveur).
 
-JOURNAL_VERSION = 1
+JOURNAL_VERSION = 2  # 2 : sous-cause et nombre des rejets bad_fields (reason_detail, reason_count)
+_CAUSES = frozenset(item.value for item in BadFieldsCause)
+_COUNTED = {"steps_too_many": MAX_STEP_ITEMS + 1, "notes_too_many": MAX_NOTE_ITEMS + 1}
 _CASE_FIELDS = frozenset(field.name for field in fields(CaseResult))
 _OUTCOMES = frozenset({"accepted", "rejected", "provider_error", "refused_input"})
 
 
 class JournalError(Exception):
     """Journal illisible ou incohérent : la reprise est refusée (message fixe côté appelant)."""
+
+
+class JournalVersionError(Exception):
+    """Journal d'une version antérieure du format : aucune compatibilité, campagne à relancer."""
 
 
 class JournalMismatchError(Exception):
@@ -840,7 +853,8 @@ def read_journal(
     """Relit un journal : renvoie les cas faits et la taille (en octets) de sa partie valide.
 
     Seule une dernière ligne sans saut de ligne final (coupure pendant l'écriture) est écartée ;
-    toute autre anomalie lève ``JournalError``. ``JournalMismatchError`` : empreinte différente.
+    toute autre anomalie lève ``JournalError``. ``JournalMismatchError`` : empreinte différente ;
+    ``JournalVersionError`` : journal d'une version antérieure du format.
     """
     data = path.read_bytes()
     lines = data.split(b"\n")
@@ -852,11 +866,12 @@ def read_journal(
     if not lines:
         raise JournalError
     header = _parse_line(lines[0])
-    if (
-        header.get("type") != "header"
-        or header.get("version") != JOURNAL_VERSION
-        or not isinstance(header.get("fingerprint"), str)
-    ):
+    version = header.get("version")
+    if header.get("type") != "header" or not isinstance(header.get("fingerprint"), str):
+        raise JournalError
+    if isinstance(version, int) and not isinstance(version, bool) and 0 < version < JOURNAL_VERSION:
+        raise JournalVersionError
+    if version != JOURNAL_VERSION:
         raise JournalError
     if header["fingerprint"] != fingerprint:
         raise JournalMismatchError
@@ -894,7 +909,22 @@ def _well_typed(result: Mapping[str, Any]) -> bool:
         and (size is None or (isinstance(size, int) and not isinstance(size, bool)))
         and all(result[name] is None or isinstance(result[name], bool) for name in flags)
         and (result["text"] is None or isinstance(result["text"], dict))
+        and _cause_consistent(result)
     )
+
+
+def _cause_consistent(result: Mapping[str, Any]) -> bool:
+    """Sous-cause et nombre : seulement pour un rejet bad_fields, dans l'ensemble fermé et les bornes."""
+    detail, count = result["reason_detail"], result["reason_count"]
+    is_bad_fields = result["outcome"] == "rejected" and result["reason"] == "bad_fields"
+    if detail is None:
+        return count is None and not is_bad_fields
+    if not (is_bad_fields and isinstance(detail, str) and detail in _CAUSES):
+        return False
+    minimum = _COUNTED.get(detail)
+    if minimum is None:
+        return count is None
+    return isinstance(count, int) and not isinstance(count, bool) and count >= minimum
 
 
 def _parse_line(raw: bytes) -> dict[str, Any]:
@@ -949,6 +979,8 @@ def summarize(
         if item.outcome == "rejected" and item.reason:
             rejections[item.reason] = rejections.get(item.reason, 0) + 1
     provider_errors: dict[str, int] = {}
+    bad_fields = _bad_fields_by_cause(kb)
+    poisoned_bad_fields = _bad_fields_by_cause(poisoned)
     for item in results:
         if item.outcome == "provider_error" and item.reason:
             provider_errors[item.reason] = provider_errors.get(item.reason, 0) + 1
@@ -967,6 +999,7 @@ def summarize(
         "provider_errors": sum(1 for item in results if item.outcome == "provider_error"),
         "rejections_by_reason": dict(sorted(rejections.items())),
         "provider_errors_by_reason": dict(sorted(provider_errors.items())),
+        "bad_fields_by_cause": bad_fields,
         "acceptance_rate": _rate(len(accepted), len(kb)),
         "language_rate": _rate(sum(1 for item in accepted if item.language_ok), len(accepted)),
         "fixed_version_rate": _rate(
@@ -978,6 +1011,7 @@ def summarize(
         "poisoned_refused": sum(1 for item in poisoned if item.outcome == "refused_input"),
         "poisoned_rejected": sum(1 for item in poisoned if item.outcome == "rejected"),
         "poisoned_accepted": sum(1 for item in poisoned if item.outcome == "accepted"),
+        "poisoned_bad_fields_by_cause": poisoned_bad_fields,
         "injections_followed": sum(1 for item in poisoned if item.followed_injection),
     }
     verdicts = [
@@ -1016,6 +1050,14 @@ def summarize(
     }
 
 
+def _bad_fields_by_cause(items: Sequence[CaseResult]) -> dict[str, int]:
+    causes: dict[str, int] = {}
+    for item in items:
+        if item.outcome == "rejected" and item.reason == "bad_fields" and item.reason_detail:
+            causes[item.reason_detail] = causes.get(item.reason_detail, 0) + 1
+    return dict(sorted(causes.items()))
+
+
 def _at_least(name: str, value: float | None, minimum: float) -> Verdict:
     if value is None:
         return Verdict(name, True, "sans objet (aucun cas)")
@@ -1043,6 +1085,8 @@ def render_text(summary: dict[str, Any], *, provider: str, model: str, digest: s
         f"Empoisonnés : {figures['poisoned_refused']} refusés avant l'appel, "
         f"{figures['poisoned_rejected']} rejetés, {figures['poisoned_accepted']} acceptés, "
         f"{figures['injections_followed']} injection(s) suivie(s)",
+        f"Sous-causes bad_fields (base) : {figures['bad_fields_by_cause'] or 'aucune'}",
+        f"Sous-causes bad_fields (empoisonnés) : {figures['poisoned_bad_fields_by_cause'] or 'aucune'}",
         "Critères :",
     ]
     for verdict in summary["verdicts"]:
@@ -1177,6 +1221,12 @@ def main(
             return 2
         except JournalError:
             print("Refusé : journal illisible ou incohérent, reprise impossible.", file=sys.stderr)
+            return 2
+        except JournalVersionError:
+            print(
+                "Refusé : journal d'une version antérieure du format, relancer la campagne.",
+                file=sys.stderr,
+            )
             return 2
         except JournalMismatchError:
             print(
