@@ -81,6 +81,22 @@ class Rejection(StrEnum):
     PROMPT_LEAK = "prompt_leak"
 
 
+class BadFieldsCause(StrEnum):
+    """Sous-cause fermée d'un rejet ``bad_fields`` : jamais le contenu de la sortie."""
+
+    KEYS_MISSING = "keys_missing"  # une clé requise manque
+    KEYS_EXTRA = "keys_extra"  # une clé inconnue en trop
+    KEYS_MISSING_AND_EXTRA = "keys_missing_and_extra"
+    SUMMARY_NOT_STRING = "summary_not_string"
+    STEPS_NOT_LIST = "steps_not_list"
+    STEPS_TOO_FEW = "steps_too_few"  # aucune étape
+    STEPS_TOO_MANY = "steps_too_many"  # plus de 8 étapes
+    STEPS_ITEM_NOT_STRING = "steps_item_not_string"
+    NOTES_NOT_LIST = "notes_not_list"
+    NOTES_TOO_MANY = "notes_too_many"  # plus de 3 notes
+    NOTES_ITEM_NOT_STRING = "notes_item_not_string"
+
+
 _REJECTION_LABELS = {
     Rejection.EMPTY: "sortie vide",
     Rejection.TOO_LARGE: "sortie trop volumineuse",
@@ -100,9 +116,17 @@ _REJECTION_LABELS = {
 class OutputRejectedError(AIError):
     """Sortie du modèle rejetée en entier (jamais réparée). Le message n'en cite aucun extrait."""
 
-    def __init__(self, reason: Rejection) -> None:
+    def __init__(
+        self,
+        reason: Rejection,
+        detail: BadFieldsCause | None = None,
+        count: int | None = None,
+    ) -> None:
+        # Le message ne dépend que du code : ni la sous-cause ni le nombre n'y figurent.
         super().__init__(f"Sortie IA rejetée : {_REJECTION_LABELS[reason]}.")
         self.reason = reason
+        self.detail = detail  # seulement pour bad_fields
+        self.count = count  # nombre d'éléments observé, seulement au-delà d'une borne
 
 
 @dataclass(frozen=True, slots=True)
