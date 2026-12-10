@@ -138,7 +138,7 @@ def test_an_unknown_version_is_an_unreadable_journal(
     journal = interrupted(tmp_path)
     lines = journal.read_text("utf-8").splitlines()
     header = json.loads(lines[0])
-    header["version"] = 4
+    header["version"] = 5
     lines[0] = json.dumps(header)
     journal.write_text("\n".join(lines) + "\n", encoding="utf-8")
 

@@ -152,20 +152,20 @@ def test_the_numbers_stay_in_the_report_without_the_texts(tmp_path: Path) -> Non
     assert case["steps_count"] == 3 and case["one_word_steps"] == 1 and case["text"] is None
 
 
-# --- Journal en version 3 ---
+# --- Journal (version 3 : nombres d'étapes) ---
 
 
-def test_the_journal_is_written_in_version_3_with_the_counts(tmp_path: Path) -> None:
+def test_the_journal_holds_the_counts(tmp_path: Path) -> None:
     journal = interrupted(tmp_path)
 
     lines = journal_lines(journal)
-    assert lines[0]["version"] == 3
+    assert lines[0]["version"] == 4
     assert lines[1]["result"]["steps_count"] == 5
     assert lines[1]["result"]["base_steps_count"] == base_counts()[lines[1]["result"]["id"]]
     assert lines[1]["result"]["one_word_steps"] == 0
 
 
-@pytest.mark.parametrize("version", [1, 2])
+@pytest.mark.parametrize("version", [1, 2, 3])
 def test_an_older_journal_is_refused_with_a_fixed_message_and_left_intact(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], version: int
 ) -> None:
