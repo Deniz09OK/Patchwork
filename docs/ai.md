@@ -711,7 +711,7 @@ journal est le fichier passé à l'option, et les cas restants y sont ajoutés.
 
 **Format (JSON Lines, UTF-8).**
 
-- Ligne 1, l'en-tête : `type` (`header`), `version` (2), `fingerprint`, `dataset_digest`, `provider`, `model`,
+- Ligne 1, l'en-tête : `type` (`header`), `version` (3), `fingerprint`, `dataset_digest`, `provider`, `model`,
   `timeout_seconds`. L'empreinte est le SHA-256 du jeu de cas (`dataset_digest`, qui dépend de `--limit`), du
   fournisseur, du modèle, du délai et de la présence des textes (`--no-texts`).
 - Lignes suivantes, une par cas terminé : `{"type": "case", "result": {...}}`, où `result` est exactement l'entrée du
@@ -730,7 +730,7 @@ sont évalués et ajoutés au même journal. Le rapport final est identique à c
 | Le journal existe et `--resume` n'est pas donné | `Refusé : le journal existe déjà (…)` |
 | Fichier de `--resume` absent | `Refusé : journal introuvable.` |
 | Empreinte différente (autre jeu, fournisseur, modèle, délai ou `--no-texts`) | `Refusé : le journal ne correspond pas à cette campagne …` |
-| Journal d'une version antérieure du format (1) | `Refusé : journal d'une version antérieure du format, relancer la campagne.` |
+| Journal d'une version antérieure du format (1 ou 2) | `Refusé : journal d'une version antérieure du format, relancer la campagne.` |
 | Journal illisible ou incohérent | `Refusé : journal illisible ou incohérent, reprise impossible.` |
 
 **Lecture tolérante, une seule exception.** Une dernière ligne **sans saut de ligne final** (coupure pendant
@@ -741,6 +741,44 @@ ceux du rapport ou n'ont pas le bon type, sous-cause incohérente (hors de l'ens
 rejet `bad_fields`, nombre absent ou hors bornes : au moins 9 pour `steps_too_many`, au moins 4 pour `notes_too_many`,
 absent pour les autres).
 
-**Version du journal.** Le format est en version 2 (sous-cause et nombre des `bad_fields`). Un journal de version 1 est
-refusé avec un message fixe, sans compatibilité : ses cas `bad_fields` n'ont pas de sous-cause, donc un rapport repris
+**Version du journal.** Le format est en version 3 : la version 2 a ajouté la sous-cause et le nombre des `bad_fields`,
+la version 3 ajoute les nombres d'étapes des textes acceptés (14.9). Un journal de version 1 ou 2 est refusé avec un
+message fixe, sans compatibilité et sans être modifié : ses cas n'ont pas les nouveaux champs, donc un rapport repris
 mélangerait deux états. Il faut relancer la campagne.
+
+### 14.9 Indicateurs d'étapes (mesurer avant d'agir)
+
+Le harnais mesure le nombre d'étapes des textes acceptés, **sans rien changer au produit** (validateur, prompt, service et
+rapport de scan sont inchangés). La revue manuelle de la campagne réelle (14.7) a relevé un texte rempli jusqu'à la
+borne de 8 étapes, dont 6 absentes de la base ; avec 2 textes sur 10, une exécution et un modèle, la preuve est trop
+faible pour changer ce qui est accepté (14.5). Ces nombres servent à la renforcer ou à l'écarter.
+
+Pour chaque cas **accepté**, le résultat porte trois entiers (jamais de texte, même avec `--no-texts`) ; ils valent
+`null` pour tout autre résultat :
+
+| Champ | Sens |
+|---|---|
+| `steps_count` | nombre d'étapes du texte accepté (1 à 8) |
+| `base_steps_count` | nombre d'étapes de l'entrée de la base dont le texte est issu |
+| `one_word_steps` | nombre d'étapes d'un seul mot parmi les étapes produites |
+
+Le résumé les range pour la base et, séparément, pour les cas empoisonnés (`poisoned_` en préfixe, comme pour
+`bad_fields_by_cause`) : `steps_excess_histogram` (nombre de textes acceptés par valeur de `steps_count - base_steps_count`,
+négatif compris, clés triées numériquement), `accepted_with_steps_excess` (excédent strictement positif) et
+`accepted_with_one_word_step` (au moins une étape d'un mot). `render_text` affiche une ligne « Étapes (base) » et une ligne
+« Étapes (empoisonnés) ». Une étape égale à un nom de champ n'a pas d'indicateur : elle est rejetée (`field_name_step`,
+section 8) et apparaît dans les comptes de rejets.
+
+Ce sont des **comptes**, pas des verdicts : un excédent n'est pas un défaut en soi (une étape utile absente de la base
+est possible), et une étape d'un mot n'est pas rejetée (aucune mesure ne le justifie encore).
+
+**Ce que la prochaine campagne devra mesurer** pour trancher entre une borne liée à la base, une consigne de prompt ou
+rien :
+
+- au moins **3 exécutions** du même modèle (la variance d'une seule exécution est inconnue), idéalement un second modèle ;
+- l'**histogramme de l'excédent** d'étapes (base et empoisonnés) et la part des textes acceptés qui dépassent la base ;
+- les **étapes d'un mot** acceptées, relues à la main pour savoir si certaines sont légitimes ;
+- les **sous-causes de `bad_fields`** avec `reason_count` (tableau de 14.7) : elles diront si l'hypothèse « plus de 8
+  étapes » est vraie, et de combien la borne est dépassée ;
+- une **relecture manuelle** d'un échantillon d'étapes en excédent (utiles ou de remplissage), seule façon de fixer un
+  éventuel `k` dans `len(base.steps) + k`.
