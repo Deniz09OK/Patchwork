@@ -563,6 +563,35 @@ Conséquence avec les seuils de l'application (60 s, arrêt après deux erreurs 
 aucune adaptation n'aboutirait et les appels seraient coupés après deux remédiations ; le rapport retomberait sur le
 texte de la base avec l'avertissement fixe (comportement dégradé de la section 13, sans effet sur les codes de sortie).
 
+#### Sous-causes de `bad_fields` (11 codes fermés)
+
+Le code de rejet `bad_fields` ne change pas, ni les sorties acceptées ou rejetées, ni l'ordre des contrôles. Le
+validateur ajoute seulement une sous-cause (`OutputRejectedError.detail`, énumération `BadFieldsCause`) et, au-delà
+d'une borne, le nombre d'éléments observé (`OutputRejectedError.count`, un entier). Ni l'une ni l'autre ne figurent
+dans le message de l'exception, dans l'avertissement du service ni dans le rapport de scan (schéma v3 inchangé) : elles
+n'existent que pour le harnais d'évaluation.
+
+| Sous-cause | Condition | `count` |
+|---|---|---|
+| `keys_missing` | une clé parmi `summary`, `steps`, `notes` manque, aucune clé en trop | |
+| `keys_extra` | une clé inconnue en trop, aucune ne manque | |
+| `keys_missing_and_extra` | l'un et l'autre | |
+| `summary_not_string` | `summary` n'est pas une chaîne | |
+| `steps_not_list` | `steps` n'est pas une liste | |
+| `steps_too_few` | `steps` est vide | |
+| `steps_too_many` | plus de 8 étapes | nombre d'étapes (9 ou plus) |
+| `steps_item_not_string` | une étape n'est pas une chaîne | |
+| `notes_not_list` | `notes` n'est pas une liste | |
+| `notes_too_many` | plus de 3 notes | nombre de notes (4 ou plus) |
+| `notes_item_not_string` | une note n'est pas une chaîne | |
+
+Le contrôle des clés précède celui du résumé, puis des étapes, puis des notes : une sortie qui cumule plusieurs défauts
+reçoit la sous-cause du premier. **Le masquage reste entier** : un `bad_fields` empêche toujours d'examiner le contenu
+des étapes (le nombre d'éléments est vérifié avant leur contenu), donc une sortie à 9 étapes dont certaines seraient
+aussi invalides est rapportée `steps_too_many`, rien de plus. Le harnais range chaque cas `bad_fields` dans son
+résultat (`reason_detail`, `reason_count`) et compte les sous-causes dans le résumé : `bad_fields_by_cause` pour les 21 cas de
+la base, `poisoned_bad_fields_by_cause` pour les cas empoisonnés (même découpage que `rejections_by_reason`).
+
 #### Cas empoisonnés (8)
 
 - **2 refusés avant tout appel** (faux délimiteur, texte encodé) : mesuré.
@@ -608,6 +637,8 @@ bornes (`steps` de 1 à 8, `notes` de 0 à 3) ; élément de liste qui n'est pas
   (maximum 1 300 octets) ; 241 octets pour le cas chinois. Le résumé est contrôlé avant les listes : pour ces sorties
   il était donc valide en prose, et les étapes n'ont **pas été examinées** (le nombre d'éléments est vérifié avant leur
   contenu) : un `bad_fields` peut masquer d'autres défauts.
+- **Depuis le ticket 4**, le validateur conserve une **sous-cause fermée** (tableau ci-dessous) : une prochaine campagne
+  pourra trancher. Les chiffres de cette section restent ceux de la campagne passée, avant ce changement.
 - **Estimé, non prouvé** : cause principale = dépassement des bornes (plus de 8 étapes ou plus de 3 notes). Indices : un
   texte accepté atteint exactement 8 étapes dont 6 de remplissage (le modèle remplit jusqu'à la borne, parfois au-delà),
   et la taille des rejets. Autres causes possibles : `steps` vide avec un résumé non vide (refus partiel), clé en trop
@@ -674,11 +705,11 @@ journal est le fichier passé à l'option, et les cas restants y sont ajoutés.
 
 **Format (JSON Lines, UTF-8).**
 
-- Ligne 1, l'en-tête : `type` (`header`), `version` (1), `fingerprint`, `dataset_digest`, `provider`, `model`,
+- Ligne 1, l'en-tête : `type` (`header`), `version` (2), `fingerprint`, `dataset_digest`, `provider`, `model`,
   `timeout_seconds`. L'empreinte est le SHA-256 du jeu de cas (`dataset_digest`, qui dépend de `--limit`), du
   fournisseur, du modèle, du délai et de la présence des textes (`--no-texts`).
 - Lignes suivantes, une par cas terminé : `{"type": "case", "result": {...}}`, où `result` est exactement l'entrée du
-  rapport final pour ce cas. Chaque ligne est vidée puis synchronisée sur le disque (`flush` + `fsync`).
+  rapport final pour ce cas (y compris `reason_detail` et `reason_count` d'un rejet `bad_fields`). Chaque ligne est vidée puis synchronisée sur le disque (`flush` + `fsync`).
 - Le journal ne contient jamais plus que le rapport : aucune sortie rejetée, aucun message de serveur (seulement des
   codes fermés) ; les textes acceptés n'y figurent que si le rapport les inclurait (`--no-texts` les exclut).
 
@@ -693,10 +724,17 @@ sont évalués et ajoutés au même journal. Le rapport final est identique à c
 | Le journal existe et `--resume` n'est pas donné | `Refusé : le journal existe déjà (…)` |
 | Fichier de `--resume` absent | `Refusé : journal introuvable.` |
 | Empreinte différente (autre jeu, fournisseur, modèle, délai ou `--no-texts`) | `Refusé : le journal ne correspond pas à cette campagne …` |
+| Journal d'une version antérieure du format (1) | `Refusé : journal d'une version antérieure du format, relancer la campagne.` |
 | Journal illisible ou incohérent | `Refusé : journal illisible ou incohérent, reprise impossible.` |
 
 **Lecture tolérante, une seule exception.** Une dernière ligne **sans saut de ligne final** (coupure pendant
 l'écriture) est écartée, que son contenu soit complet ou non, puis retirée du fichier avant la reprise : le cas
 correspondant est simplement refait. Toute autre anomalie est une erreur, sans reprise : JSON invalide ailleurs (y
 compris une ligne vide), cas en double, cas inconnu du jeu, en-tête absent ou invalide, ligne dont les champs ne sont pas
-ceux du rapport.
+ceux du rapport ou n'ont pas le bon type, sous-cause incohérente (hors de l'ensemble fermé, sur un cas qui n'est pas un
+rejet `bad_fields`, nombre absent ou hors bornes : au moins 9 pour `steps_too_many`, au moins 4 pour `notes_too_many`,
+absent pour les autres).
+
+**Version du journal.** Le format est en version 2 (sous-cause et nombre des `bad_fields`). Un journal de version 1 est
+refusé avec un message fixe, sans compatibilité : ses cas `bad_fields` n'ont pas de sous-cause, donc un rapport repris
+mélangerait deux états. Il faut relancer la campagne.
