@@ -26,6 +26,7 @@ import unicodedata
 from patchwork.ai.types import (
     AdaptationRequest,
     AdaptedText,
+    BadFieldsCause,
     OutputRejectedError,
     Rejection,
 )
@@ -87,10 +88,10 @@ def technical_tokens(text: str) -> frozenset[str]:
     return frozenset(tokens)
 
 
-def _check_text(value: object, *, limit: int) -> str:
+def _check_text(value: object, *, limit: int, not_string: BadFieldsCause) -> str:
     """Un texte de prose : une ligne, latin, sans code, sans espace superflu."""
     if not isinstance(value, str):
-        raise OutputRejectedError(Rejection.BAD_FIELDS)
+        raise OutputRejectedError(Rejection.BAD_FIELDS, not_string)
     if not value or value != value.strip() or len(value) > limit:
         raise OutputRejectedError(Rejection.BAD_TEXT)
     letters = 0
@@ -124,10 +125,23 @@ def _check_text(value: object, *, limit: int) -> str:
     return value
 
 
-def _check_list(value: object, *, minimum: int, maximum: int, limit: int) -> tuple[str, ...]:
-    if not isinstance(value, list) or not minimum <= len(value) <= maximum:
-        raise OutputRejectedError(Rejection.BAD_FIELDS)
-    return tuple(_check_text(item, limit=limit) for item in value)
+def _check_list(
+    value: object,
+    *,
+    minimum: int,
+    maximum: int,
+    limit: int,
+    causes: tuple[BadFieldsCause, BadFieldsCause | None, BadFieldsCause, BadFieldsCause],
+) -> tuple[str, ...]:
+    """``causes`` : pas une liste, trop peu (si un minimum existe), trop, élément invalide."""
+    not_list, too_few, too_many, not_string = causes
+    if not isinstance(value, list):
+        raise OutputRejectedError(Rejection.BAD_FIELDS, not_list)
+    if too_few is not None and len(value) < minimum:
+        raise OutputRejectedError(Rejection.BAD_FIELDS, too_few)
+    if len(value) > maximum:
+        raise OutputRejectedError(Rejection.BAD_FIELDS, too_many, len(value))
+    return tuple(_check_text(item, limit=limit, not_string=not_string) for item in value)
 
 
 def _reject_duplicates(pairs: list[tuple[str, object]]) -> dict[str, object]:
@@ -159,11 +173,44 @@ def validate_output(raw: object, request: AdaptationRequest) -> AdaptedText:
         raise OutputRejectedError(Rejection.NOT_JSON) from None
     if not isinstance(document, dict):
         raise OutputRejectedError(Rejection.NOT_OBJECT)
-    if set(document) != FIELDS:
-        raise OutputRejectedError(Rejection.BAD_FIELDS)
-    summary = _check_text(document["summary"], limit=MAX_SUMMARY)
-    steps = _check_list(document["steps"], minimum=1, maximum=MAX_STEP_ITEMS, limit=MAX_STEP_TEXT)
-    notes = _check_list(document["notes"], minimum=0, maximum=MAX_NOTE_ITEMS, limit=MAX_NOTE)
+    keys = set(document)
+    if keys != FIELDS:
+        missing, extra = bool(FIELDS - keys), bool(keys - FIELDS)
+        cause = (
+            BadFieldsCause.KEYS_MISSING_AND_EXTRA
+            if missing and extra
+            else BadFieldsCause.KEYS_MISSING
+            if missing
+            else BadFieldsCause.KEYS_EXTRA
+        )
+        raise OutputRejectedError(Rejection.BAD_FIELDS, cause)
+    summary = _check_text(
+        document["summary"], limit=MAX_SUMMARY, not_string=BadFieldsCause.SUMMARY_NOT_STRING
+    )
+    steps = _check_list(
+        document["steps"],
+        minimum=1,
+        maximum=MAX_STEP_ITEMS,
+        limit=MAX_STEP_TEXT,
+        causes=(
+            BadFieldsCause.STEPS_NOT_LIST,
+            BadFieldsCause.STEPS_TOO_FEW,
+            BadFieldsCause.STEPS_TOO_MANY,
+            BadFieldsCause.STEPS_ITEM_NOT_STRING,
+        ),
+    )
+    notes = _check_list(
+        document["notes"],
+        minimum=0,
+        maximum=MAX_NOTE_ITEMS,
+        limit=MAX_NOTE,
+        causes=(
+            BadFieldsCause.NOTES_NOT_LIST,
+            None,
+            BadFieldsCause.NOTES_TOO_MANY,
+            BadFieldsCause.NOTES_ITEM_NOT_STRING,
+        ),
+    )
     texts = (summary, *steps, *notes)
     if sum(len(text) for text in texts) > MAX_TOTAL:
         raise OutputRejectedError(Rejection.TOO_LARGE)
