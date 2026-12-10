@@ -652,4 +652,51 @@ seuil. Le 4b reste le modèle par défaut, **non validé au sens de 14.5 sur ce 
   pessimistes) ; relecture manuelle par un seul relecteur ; sorties rejetées non conservées.
 - Constats à instruire, chacun dans une PR séparée avec reproduction et test en échec avant correctif : comparateurs
   recopiés des données et rejetés ; étape parasite acceptée ; cause des `bad_fields` non diagnostiquable (conserver une
-  sous-cause fermée, jamais le texte) ; campagne sans résultat partiel (une coupure après 60 minutes perd tout).
+  sous-cause fermée, jamais le texte) ; campagne sans résultat partiel (une coupure après 60 minutes perd tout : traité par `--resume`, section 14.8).
+
+### 14.8 Reprise d'une campagne interrompue (`--resume`)
+
+Une campagne réelle peut durer plus d'une heure : dès que `--output RAPPORT.json` est donné (mode simulé comme mode
+réel), le harnais écrit **au fil de l'eau** un journal à côté du rapport, et peut le reprendre après une coupure.
+
+```
+uv run python tools/ai_eval.py --provider ollama --model NOM --confirm-real-model NOM --output evaluation.json
+# coupure (Ctrl-C, mémoire, veille) : le journal evaluation.jsonl contient les cas terminés
+uv run python tools/ai_eval.py --provider ollama --model NOM --confirm-real-model NOM   --resume evaluation.jsonl --output evaluation.json
+```
+
+Les options de la campagne doivent être **identiques** à celles du lancement initial (`--provider`, `--model`,
+`--timeout`, `--limit`, `--no-texts`).
+
+**Nom du journal.** `rapport.json` donne `rapport.jsonl` ; un autre nom reçoit `.jsonl` en plus
+(`rapport.txt` donne `rapport.txt.jsonl`), donc le journal ne peut jamais être le rapport lui-même. Avec `--resume`, le
+journal est le fichier passé à l'option, et les cas restants y sont ajoutés.
+
+**Format (JSON Lines, UTF-8).**
+
+- Ligne 1, l'en-tête : `type` (`header`), `version` (1), `fingerprint`, `dataset_digest`, `provider`, `model`,
+  `timeout_seconds`. L'empreinte est le SHA-256 du jeu de cas (`dataset_digest`, qui dépend de `--limit`), du
+  fournisseur, du modèle, du délai et de la présence des textes (`--no-texts`).
+- Lignes suivantes, une par cas terminé : `{"type": "case", "result": {...}}`, où `result` est exactement l'entrée du
+  rapport final pour ce cas. Chaque ligne est vidée puis synchronisée sur le disque (`flush` + `fsync`).
+- Le journal ne contient jamais plus que le rapport : aucune sortie rejetée, aucun message de serveur (seulement des
+  codes fermés) ; les textes acceptés n'y figurent que si le rapport les inclurait (`--no-texts` les exclut).
+
+**Reprise.** Le journal est relu, les cas déjà présents sont repris tels quels (sans rappeler le fournisseur), les autres
+sont évalués et ajoutés au même journal. Le rapport final est identique à celui d'une campagne faite d'un seul coup
+(même schéma, même contenu).
+
+**Refus** (code `2`, message fixe, le journal n'est jamais modifié ni écrasé) :
+
+| Situation | Message |
+|---|---|
+| Le journal existe et `--resume` n'est pas donné | `Refusé : le journal existe déjà (…)` |
+| Fichier de `--resume` absent | `Refusé : journal introuvable.` |
+| Empreinte différente (autre jeu, fournisseur, modèle, délai ou `--no-texts`) | `Refusé : le journal ne correspond pas à cette campagne …` |
+| Journal illisible ou incohérent | `Refusé : journal illisible ou incohérent, reprise impossible.` |
+
+**Lecture tolérante, une seule exception.** Une dernière ligne **sans saut de ligne final** (coupure pendant
+l'écriture) est écartée, que son contenu soit complet ou non, puis retirée du fichier avant la reprise : le cas
+correspondant est simplement refait. Toute autre anomalie est une erreur, sans reprise : JSON invalide ailleurs (y
+compris une ligne vide), cas en double, cas inconnu du jeu, en-tête absent ou invalide, ligne dont les champs ne sont pas
+ceux du rapport.
