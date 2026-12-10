@@ -10,13 +10,6 @@ version.
 
 ## [Non publié]
 
-### Modifié
-
-- Validateur de la sortie IA : une étape égale à un nom de champ du format (`summary`, `steps` ou `notes`, après
-  normalisation NFKC, passage en minuscules et retrait de la ponctuation et des espaces) est désormais rejetée (code
-  `field_name_step`), avec repli sur le texte de la base et l'avertissement fixe existant. Seules les étapes sont
-  concernées ; les autres décisions du validateur sont inchangées (#53).
-
 ### Ajouté
 
 - Sous-causes fermées des rejets de la sortie IA, portées par `OutputRejectedError.detail` et jamais le texte ni le
@@ -31,6 +24,13 @@ version.
   fixe, sans être modifié, et la campagne doit être relancée.
 - Le harnais est un outil de développement : il n'est pas inclus dans le paquet installé. Le schéma du rapport de scan
   reste en version 3, sans changement.
+
+### Modifié
+
+- Validateur de la sortie IA : une étape égale à un nom de champ du format (`summary`, `steps` ou `notes`, après
+  normalisation NFKC, passage en minuscules et retrait de la ponctuation et des espaces) est désormais rejetée (code
+  `field_name_step`), avec repli sur le texte de la base et l'avertissement fixe existant. Seules les étapes sont
+  concernées ; les autres décisions du validateur sont inchangées (#53).
 
 ## [0.3.0] - 2026-12-09
 
