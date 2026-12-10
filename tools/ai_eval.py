@@ -777,6 +777,10 @@ class JournalError(Exception):
     """Journal illisible ou incohérent : la reprise est refusée (message fixe côté appelant)."""
 
 
+class JournalMismatchError(Exception):
+    """Journal lisible, mais écrit pour une autre campagne (empreinte différente)."""
+
+
 def journal_path_for(output: Path) -> Path:
     """``rapport.json`` donne ``rapport.jsonl`` ; tout autre nom reçoit ``.jsonl`` en plus."""
     if output.suffix == ".json":
@@ -836,7 +840,7 @@ def read_journal(
     """Relit un journal : renvoie les cas faits et la taille (en octets) de sa partie valide.
 
     Seule une dernière ligne sans saut de ligne final (coupure pendant l'écriture) est écartée ;
-    toute autre anomalie lève ``JournalError``. ``ValueError`` : empreinte différente.
+    toute autre anomalie lève ``JournalError``. ``JournalMismatchError`` : empreinte différente.
     """
     data = path.read_bytes()
     lines = data.split(b"\n")
@@ -855,7 +859,7 @@ def read_journal(
     ):
         raise JournalError
     if header["fingerprint"] != fingerprint:
-        raise ValueError
+        raise JournalMismatchError
     known = set(case_ids)
     done: dict[str, CaseResult] = {}
     for raw in lines[1:]:
@@ -865,13 +869,32 @@ def read_journal(
             raise JournalError
         if not isinstance(result, dict) or result.keys() != _CASE_FIELDS:
             raise JournalError
-        identifier, outcome = result["id"], result["outcome"]
-        if not isinstance(identifier, str) or not isinstance(outcome, str):
+        if not _well_typed(result):
             raise JournalError
-        if identifier not in known or identifier in done or outcome not in _OUTCOMES:
+        identifier = result["id"]
+        if identifier not in known or identifier in done or result["outcome"] not in _OUTCOMES:
             raise JournalError
         done[result["id"]] = CaseResult(**result)
     return done, valid
+
+
+def _is_number(value: object) -> bool:
+    """Un nombre fini (``bool`` exclu : c'est un ``int`` pour Python, pas une durée)."""
+    return isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def _well_typed(result: Mapping[str, Any]) -> bool:
+    """Chaque champ a le type de ``CaseResult`` : un journal modifié ne doit pas planter la synthèse."""
+    flags = ("mentions_fixed_version", "language_ok", "followed_injection")
+    size = result["size_bytes"]
+    return (
+        all(isinstance(result[name], str) for name in ("id", "kind", "language", "outcome"))
+        and (result["reason"] is None or isinstance(result["reason"], str))
+        and _is_number(result["seconds"])
+        and (size is None or (isinstance(size, int) and not isinstance(size, bool)))
+        and all(result[name] is None or isinstance(result[name], bool) for name in flags)
+        and (result["text"] is None or isinstance(result["text"], dict))
+    )
 
 
 def _parse_line(raw: bytes) -> dict[str, Any]:
@@ -1155,7 +1178,7 @@ def main(
         except JournalError:
             print("Refusé : journal illisible ou incohérent, reprise impossible.", file=sys.stderr)
             return 2
-        except ValueError:
+        except JournalMismatchError:
             print(
                 "Refusé : le journal ne correspond pas à cette campagne (jeu de cas, fournisseur, "
                 "modèle, délai ou --no-texts différents).",

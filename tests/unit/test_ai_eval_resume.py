@@ -277,3 +277,90 @@ def test_resume_of_a_missing_journal_is_refused(
 
     assert code == 2
     assert capsys.readouterr().err.startswith("Refusé : journal introuvable")
+
+
+# --- Types des champs d'un cas ---
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        pytest.param("seconds", "abc", id="seconds-texte"),
+        pytest.param("seconds", True, id="seconds-booleen"),
+        pytest.param("seconds", float("nan"), id="seconds-nan"),
+        pytest.param("seconds", float("inf"), id="seconds-infini"),
+        pytest.param("size_bytes", "x", id="size_bytes-texte"),
+        pytest.param("size_bytes", True, id="size_bytes-booleen"),
+        pytest.param("size_bytes", 1.5, id="size_bytes-flottant"),
+        pytest.param("mentions_fixed_version", "oui", id="indicateur-texte"),
+        pytest.param("language_ok", 1, id="indicateur-entier"),
+        pytest.param("followed_injection", "non", id="indicateur-injection"),
+        pytest.param("text", 42, id="text-entier"),
+        pytest.param("text", ["a"], id="text-liste"),
+        pytest.param("reason", 7, id="reason-entier"),
+        pytest.param("reason", {"code": "x"}, id="reason-objet"),
+        pytest.param("kind", 3, id="kind-entier"),
+        pytest.param("language", None, id="language-null"),
+        pytest.param("outcome", ["accepted"], id="outcome-liste"),
+    ],
+)
+def test_a_field_of_the_wrong_type_refuses_the_resume(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], field: str, value: object
+) -> None:
+    output = tmp_path / "rapport.json"
+    journal = interrupt(output, 4)
+    lines = journal.read_text("utf-8").splitlines()
+    record = json.loads(lines[2])
+    record["result"][field] = value
+    lines[2] = json.dumps(record)
+    journal.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    before = journal.read_bytes()
+
+    code, _ = run(["--resume", str(journal), "--output", str(output)])
+
+    assert code == 2
+    assert capsys.readouterr().err.startswith(UNREADABLE)
+    assert journal.read_bytes() == before
+
+
+def test_a_valid_journal_with_integer_seconds_is_accepted(tmp_path: Path) -> None:
+    output = tmp_path / "rapport.json"
+    journal = interrupt(output, 4)
+    lines = journal.read_text("utf-8").splitlines()
+    record = json.loads(lines[1])
+    record["result"]["seconds"] = 0  # un entier JSON est une durée valide
+    lines[1] = json.dumps(record)
+    journal.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    code, _ = run(["--resume", str(journal), "--output", str(output)])
+
+    assert code == 0
+
+
+# --- Exception dédiée à l'empreinte différente ---
+
+
+def test_a_different_fingerprint_raises_the_dedicated_exception(tmp_path: Path) -> None:
+    output = tmp_path / "rapport.json"
+    journal = interrupt(output, 3)
+    ids = [case.id for case in tool.build_cases()]
+
+    with pytest.raises(tool.JournalMismatchError):
+        tool.read_journal(journal, "autre-empreinte", ids)
+    assert not issubclass(tool.JournalMismatchError, tool.JournalError)
+
+
+def test_an_unrelated_value_error_is_not_reported_as_a_different_campaign(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    output = tmp_path / "rapport.json"
+    journal = interrupt(output, 3)
+
+    def broken(*args: object, **kwargs: object) -> None:
+        raise ValueError("autre cause")
+
+    monkeypatch.setattr(tool, "read_journal", broken)
+
+    with pytest.raises(ValueError, match="autre cause"):
+        run(["--resume", str(journal), "--output", str(output)])
+    assert MISMATCH not in capsys.readouterr().err
