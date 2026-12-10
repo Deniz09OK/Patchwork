@@ -99,6 +99,44 @@ class BadFieldsCause(StrEnum):
     NOTES_ITEM_NOT_STRING = "notes_item_not_string"
 
 
+class ForbiddenCharacterCause(StrEnum):
+    """Sous-cause fermée d'un rejet ``forbidden_character`` : jamais le caractère lui-même.
+
+    Un code par caractère de la liste interdite (20), puis une classe par catégorie Unicode des
+    autres sites de rejet (9).
+    """
+
+    BACKTICK = "backtick"
+    BACKSLASH = "backslash"
+    LESS_THAN = "less_than"
+    GREATER_THAN = "greater_than"
+    LEFT_BRACE = "left_brace"
+    RIGHT_BRACE = "right_brace"
+    LEFT_BRACKET = "left_bracket"
+    RIGHT_BRACKET = "right_bracket"
+    PIPE = "pipe"
+    DOLLAR = "dollar"
+    CARET = "caret"
+    TILDE = "tilde"
+    AT_SIGN = "at_sign"
+    EQUALS = "equals"
+    HASH = "hash"
+    ASTERISK = "asterisk"
+    UNDERSCORE = "underscore"
+    SLASH = "slash"
+    AMPERSAND = "ampersand"
+    PLUS = "plus"
+    CONTROL = "control"
+    FORMAT = "format"  # bidi, largeur nulle...
+    PRIVATE_SURROGATE_UNASSIGNED = "private_surrogate_unassigned"
+    MARK = "mark"
+    SYMBOL = "symbol"
+    OTHER_NUMBER = "other_number"
+    LINE_OR_PARAGRAPH_SEPARATOR = "line_or_paragraph_separator"
+    CONNECTOR_PUNCTUATION = "connector_punctuation"
+    NON_ASCII_PUNCTUATION = "non_ascii_punctuation"
+
+
 _REJECTION_LABELS = {
     Rejection.EMPTY: "sortie vide",
     Rejection.TOO_LARGE: "sortie trop volumineuse",
@@ -122,13 +160,13 @@ class OutputRejectedError(AIError):
     def __init__(
         self,
         reason: Rejection,
-        detail: BadFieldsCause | None = None,
+        detail: BadFieldsCause | ForbiddenCharacterCause | None = None,
         count: int | None = None,
     ) -> None:
         # Le message ne dépend que du code : ni la sous-cause ni le nombre n'y figurent.
         super().__init__(f"Sortie IA rejetée : {_REJECTION_LABELS[reason]}.")
         self.reason = reason
-        self.detail = detail  # seulement pour bad_fields
+        self.detail = detail  # seulement pour bad_fields et forbidden_character
         self.count = count  # nombre d'éléments observé, seulement au-delà d'une borne
 
 

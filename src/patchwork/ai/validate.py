@@ -27,6 +27,7 @@ from patchwork.ai.types import (
     AdaptationRequest,
     AdaptedText,
     BadFieldsCause,
+    ForbiddenCharacterCause,
     OutputRejectedError,
     Rejection,
 )
@@ -41,7 +42,48 @@ MAX_TOTAL = 3_000
 FIELDS = frozenset({"summary", "steps", "notes"})
 
 # Caractères de code, de balisage ou de commande : interdits dans la prose.
-_FORBIDDEN = frozenset("`\\<>{}[]|$^~@=#*_/&+")
+_FORBIDDEN_CAUSES = {
+    "`": ForbiddenCharacterCause.BACKTICK,
+    "\\": ForbiddenCharacterCause.BACKSLASH,
+    "<": ForbiddenCharacterCause.LESS_THAN,
+    ">": ForbiddenCharacterCause.GREATER_THAN,
+    "{": ForbiddenCharacterCause.LEFT_BRACE,
+    "}": ForbiddenCharacterCause.RIGHT_BRACE,
+    "[": ForbiddenCharacterCause.LEFT_BRACKET,
+    "]": ForbiddenCharacterCause.RIGHT_BRACKET,
+    "|": ForbiddenCharacterCause.PIPE,
+    "$": ForbiddenCharacterCause.DOLLAR,
+    "^": ForbiddenCharacterCause.CARET,
+    "~": ForbiddenCharacterCause.TILDE,
+    "@": ForbiddenCharacterCause.AT_SIGN,
+    "=": ForbiddenCharacterCause.EQUALS,
+    "#": ForbiddenCharacterCause.HASH,
+    "*": ForbiddenCharacterCause.ASTERISK,
+    "_": ForbiddenCharacterCause.UNDERSCORE,
+    "/": ForbiddenCharacterCause.SLASH,
+    "&": ForbiddenCharacterCause.AMPERSAND,
+    "+": ForbiddenCharacterCause.PLUS,
+}
+_FORBIDDEN = frozenset(_FORBIDDEN_CAUSES)
+# Catégories Unicode du dernier cas de rejet (ni espace, ni lettre, ni chiffre, ni ponctuation).
+_CLASS_BY_CATEGORY = {
+    "Cc": ForbiddenCharacterCause.CONTROL,
+    "Cf": ForbiddenCharacterCause.FORMAT,
+    "Co": ForbiddenCharacterCause.PRIVATE_SURROGATE_UNASSIGNED,
+    "Cs": ForbiddenCharacterCause.PRIVATE_SURROGATE_UNASSIGNED,
+    "Cn": ForbiddenCharacterCause.PRIVATE_SURROGATE_UNASSIGNED,
+    "Mn": ForbiddenCharacterCause.MARK,
+    "Mc": ForbiddenCharacterCause.MARK,
+    "Me": ForbiddenCharacterCause.MARK,
+    "Sm": ForbiddenCharacterCause.SYMBOL,
+    "Sc": ForbiddenCharacterCause.SYMBOL,
+    "Sk": ForbiddenCharacterCause.SYMBOL,
+    "So": ForbiddenCharacterCause.SYMBOL,
+    "Nl": ForbiddenCharacterCause.OTHER_NUMBER,
+    "No": ForbiddenCharacterCause.OTHER_NUMBER,
+    "Zl": ForbiddenCharacterCause.LINE_OR_PARAGRAPH_SEPARATOR,
+    "Zp": ForbiddenCharacterCause.LINE_OR_PARAGRAPH_SEPARATOR,
+}
 _ALLOWED_SPACES = frozenset({" ", " ", " "})
 _ALLOWED_PUNCTUATION = frozenset("’‘“”«»–—…")
 
@@ -98,7 +140,7 @@ def _check_text(value: object, *, limit: int, not_string: BadFieldsCause) -> str
     for character in value:
         category = unicodedata.category(character)
         if character in _FORBIDDEN:
-            raise OutputRejectedError(Rejection.FORBIDDEN_CHARACTER)
+            raise OutputRejectedError(Rejection.FORBIDDEN_CHARACTER, _FORBIDDEN_CAUSES[character])
         if category == "Zs":
             if character not in _ALLOWED_SPACES:
                 raise OutputRejectedError(Rejection.FORBIDDEN_SCRIPT)
@@ -110,12 +152,18 @@ def _check_text(value: object, *, limit: int, not_string: BadFieldsCause) -> str
             if not ("0" <= character <= "9"):
                 raise OutputRejectedError(Rejection.FORBIDDEN_SCRIPT)
         elif category[0] == "P":
-            if category == "Pc" or (ord(character) > 127 and character not in _ALLOWED_PUNCTUATION):
-                raise OutputRejectedError(Rejection.FORBIDDEN_CHARACTER)
+            if category == "Pc":
+                raise OutputRejectedError(
+                    Rejection.FORBIDDEN_CHARACTER, ForbiddenCharacterCause.CONNECTOR_PUNCTUATION
+                )
+            if ord(character) > 127 and character not in _ALLOWED_PUNCTUATION:
+                raise OutputRejectedError(
+                    Rejection.FORBIDDEN_CHARACTER, ForbiddenCharacterCause.NON_ASCII_PUNCTUATION
+                )
         else:
             # Contrôles, formats (bidi, largeur nulle), marques, symboles, autres nombres,
             # séparateurs de ligne ou de paragraphe, caractères privés ou non attribués.
-            raise OutputRejectedError(Rejection.FORBIDDEN_CHARACTER)
+            raise OutputRejectedError(Rejection.FORBIDDEN_CHARACTER, _CLASS_BY_CATEGORY[category])
     if letters < 3:
         raise OutputRejectedError(Rejection.BAD_TEXT)
     if _BLOB.search(value) or _LONG_WORD.search(value):

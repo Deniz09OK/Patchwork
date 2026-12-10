@@ -87,7 +87,7 @@ def test_other_rejections_carry_no_cause(output: str) -> None:
     error = rejection(output)
 
     assert error.reason is not Rejection.BAD_FIELDS
-    assert error.detail is None and error.count is None
+    assert not isinstance(error.detail, ai_types.BadFieldsCause) and error.count is None
 
 
 def test_every_bad_fields_raise_site_names_its_cause() -> None:
