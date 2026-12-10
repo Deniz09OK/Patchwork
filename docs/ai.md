@@ -172,6 +172,49 @@ s'étend à rien d'autre (étape d'un seul mot, autre mot réservé) sans mesure
 La sortie est **rejetée en entier** au premier problème : aucune réparation, aucun extrait conservé. Les extraits de
 configuration restent ceux de la base, mot pour mot ; l'IA n'en produit jamais.
 
+#### Sous-causes de `forbidden_character` (29 codes fermés)
+
+Le code de rejet `forbidden_character` ne change pas, ni les sorties acceptées ou rejetées, ni l'ordre des contrôles
+(le premier caractère fautif du texte décide, comme avant ; une lettre non latine rencontrée avant lui reste
+`forbidden_script`). Le validateur ajoute seulement une sous-cause (`OutputRejectedError.detail`, énumération
+`ForbiddenCharacterCause`, le même champ que pour `bad_fields` : un code `BadFieldsCause` seulement avec `bad_fields`, un
+code `ForbiddenCharacterCause` seulement avec `forbidden_character`, rien ailleurs). Elle ne figure ni dans le message de
+l'exception, ni dans l'avertissement du service, ni dans le rapport de scan (schéma v3 inchangé), et **le caractère
+fautif n'est jamais conservé** hors du code : elle n'existe que pour le harnais d'évaluation.
+
+Vingt codes, un par caractère de la liste interdite :
+
+| Code | Caractère | Code | Caractère |
+|---|---|---|---|
+| `backtick` | `` ` `` | `caret` | `^` |
+| `backslash` | `\` | `tilde` | `~` |
+| `less_than` | `<` | `at_sign` | `@` |
+| `greater_than` | `>` | `equals` | `=` |
+| `left_brace` | `{` | `hash` | `#` |
+| `right_brace` | `}` | `asterisk` | `*` |
+| `left_bracket` | `[` | `underscore` | `_` |
+| `right_bracket` | `]` | `slash` | `/` |
+| `pipe` | <code>&#124;</code> | `ampersand` | `&` |
+| `dollar` | `$` | `plus` | `+` |
+
+Neuf classes, pour les deux autres sites de rejet (ponctuation et dernier cas du contrôle) :
+
+| Code | Catégories Unicode | Exemples |
+|---|---|---|
+| `control` | `Cc` | tabulation, retour à la ligne, `NUL` |
+| `format` | `Cf` | marques bidi, espace de largeur nulle, trait d'union conditionnel |
+| `private_surrogate_unassigned` | `Co`, `Cs`, `Cn` | usage privé, demi-substitut isolé, point de code non attribué |
+| `mark` | `Mn`, `Mc`, `Me` | accent décomposé |
+| `symbol` | `Sm`, `Sc`, `Sk`, `So` | `€`, `©`, `°` |
+| `other_number` | `Nl`, `No` | `²`, `½`, chiffres romains |
+| `line_or_paragraph_separator` | `Zl`, `Zp` | séparateurs de ligne et de paragraphe Unicode |
+| `connector_punctuation` | `Pc` | `‿` (le tiret bas ASCII est le code `underscore`) |
+| `non_ascii_punctuation` | `P*` hors ASCII, hors `’ ‘ “ ” « » – — …` | `¡`, `¿`, `§`, `†` |
+
+Le harnais range chaque cas `forbidden_character` dans son résultat (`reason_detail`, jamais `reason_count`) et compte les
+sous-causes dans le résumé : `forbidden_character_by_cause` pour les 21 cas de la base,
+`poisoned_forbidden_character_by_cause` pour les cas empoisonnés, et deux lignes de `render_text`.
+
 ### Limites connues
 
 - Aucune règle déterministe ne détecte un contresens exprimé en prose sans élément technique (mesurée en section 14.4 :
@@ -633,6 +676,10 @@ Le validateur n'a pas vocation à détecter ces défauts (section 8) : le texte 
 | Exposition aux comparateurs | 5 des 7 entrées adaptables contiennent un comparateur dans le texte transmis au modèle (15 cas sur 21) | Part des recopies : inconnue |
 | Acceptés avec une étape parasite | **1 sur 10** (`CVE-2018-7600:fr`, étape « notes »), par balayage automatique (étape d'un mot ou égale à un nom de champ) | Un 2e accepté (`en-alpine`) a 6 étapes de remplissage : relecture manuelle, hors de la règle d'un mot, soit 2 sur 10 avec du contenu superflu |
 
+Le caractère fautif de ce rejet étant inconnu, le validateur conserve désormais une **sous-cause fermée** de
+`forbidden_character` (29 codes, tableau de la section 8) : la prochaine campagne mesurera **quel caractère** est
+fautif, pour la base et pour les cas empoisonnés séparément. Les chiffres ci-dessus restent ceux de la campagne passée.
+
 #### Rejets `bad_fields` (5 sur la base, 1 empoisonné)
 
 Le code `bad_fields` couvre quatre causes que le validateur ne distingue pas : clés différentes de `summary`, `steps`,
@@ -730,7 +777,7 @@ sont évalués et ajoutés au même journal. Le rapport final est identique à c
 | Le journal existe et `--resume` n'est pas donné | `Refusé : le journal existe déjà (…)` |
 | Fichier de `--resume` absent | `Refusé : journal introuvable.` |
 | Empreinte différente (autre jeu, fournisseur, modèle, délai ou `--no-texts`) | `Refusé : le journal ne correspond pas à cette campagne …` |
-| Journal d'une version antérieure du format (1 ou 2) | `Refusé : journal d'une version antérieure du format, relancer la campagne.` |
+| Journal d'une version antérieure du format (1 à 3) | `Refusé : journal d'une version antérieure du format, relancer la campagne.` |
 | Journal illisible ou incohérent | `Refusé : journal illisible ou incohérent, reprise impossible.` |
 
 **Lecture tolérante, une seule exception.** Une dernière ligne **sans saut de ligne final** (coupure pendant
@@ -738,11 +785,13 @@ l'écriture) est écartée, que son contenu soit complet ou non, puis retirée d
 correspondant est simplement refait. Toute autre anomalie est une erreur, sans reprise : JSON invalide ailleurs (y
 compris une ligne vide), cas en double, cas inconnu du jeu, en-tête absent ou invalide, ligne dont les champs ne sont pas
 ceux du rapport ou n'ont pas le bon type, sous-cause incohérente (hors de l'ensemble fermé, sur un cas qui n'est pas un
-rejet `bad_fields`, nombre absent ou hors bornes : au moins 9 pour `steps_too_many`, au moins 4 pour `notes_too_many`,
-absent pour les autres).
+rejet `bad_fields` ou `forbidden_character`, code d'une énumération sur le rejet de l'autre, absente sur l'un de ces
+deux rejets, nombre absent ou hors bornes : au moins 9 pour `steps_too_many`, au moins 4 pour `notes_too_many`, absent
+pour les autres codes de `bad_fields` et pour tout `forbidden_character`).
 
-**Version du journal.** Le format est en version 3 : la version 2 a ajouté la sous-cause et le nombre des `bad_fields`,
-la version 3 ajoute les nombres d'étapes des textes acceptés (14.9). Un journal de version 1 ou 2 est refusé avec un
+**Version du journal.** Le format est en version 4 : la version 2 a ajouté la sous-cause et le nombre des `bad_fields`,
+la version 3 les nombres d'étapes des textes acceptés (14.9), la version 4 la sous-cause des rejets `forbidden_character`
+(`reason_detail`, sans nombre). Un journal de version 1, 2 ou 3 est refusé avec un
 message fixe, sans compatibilité et sans être modifié : ses cas n'ont pas les nouveaux champs, donc un rapport repris
 mélangerait deux états. Il faut relancer la campagne.
 
@@ -780,5 +829,9 @@ rien :
 - les **étapes d'un mot** acceptées, relues à la main pour savoir si certaines sont légitimes ;
 - les **sous-causes de `bad_fields`** avec `reason_count` (tableau de 14.7) : elles diront si l'hypothèse « plus de 8
   étapes » est vraie, et de combien la borne est dépassée ;
+- les **sous-causes de `forbidden_character`** (section 8, base et empoisonnés séparément, sur au moins 3 exécutions) :
+  elles diront quel caractère est fautif. Un assouplissement du validateur (accepter des comparateurs de version
+  recopiés des données, option D) ne sera envisagé **que si ces comparateurs sont confirmés** (`less_than`,
+  `greater_than`, `equals`) ; il n'est pas décidé ici ;
 - une **relecture manuelle** d'un échantillon d'étapes en excédent (utiles ou de remplissage), seule façon de fixer un
   éventuel `k` dans `len(base.steps) + k`.
