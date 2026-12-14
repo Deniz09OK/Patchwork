@@ -26,6 +26,8 @@ import unicodedata
 from patchwork.ai.types import (
     AdaptationRequest,
     AdaptedText,
+    BadFieldsCause,
+    ForbiddenCharacterCause,
     OutputRejectedError,
     Rejection,
 )
@@ -40,7 +42,48 @@ MAX_TOTAL = 3_000
 FIELDS = frozenset({"summary", "steps", "notes"})
 
 # Caractères de code, de balisage ou de commande : interdits dans la prose.
-_FORBIDDEN = frozenset("`\\<>{}[]|$^~@=#*_/&+")
+_FORBIDDEN_CAUSES = {
+    "`": ForbiddenCharacterCause.BACKTICK,
+    "\\": ForbiddenCharacterCause.BACKSLASH,
+    "<": ForbiddenCharacterCause.LESS_THAN,
+    ">": ForbiddenCharacterCause.GREATER_THAN,
+    "{": ForbiddenCharacterCause.LEFT_BRACE,
+    "}": ForbiddenCharacterCause.RIGHT_BRACE,
+    "[": ForbiddenCharacterCause.LEFT_BRACKET,
+    "]": ForbiddenCharacterCause.RIGHT_BRACKET,
+    "|": ForbiddenCharacterCause.PIPE,
+    "$": ForbiddenCharacterCause.DOLLAR,
+    "^": ForbiddenCharacterCause.CARET,
+    "~": ForbiddenCharacterCause.TILDE,
+    "@": ForbiddenCharacterCause.AT_SIGN,
+    "=": ForbiddenCharacterCause.EQUALS,
+    "#": ForbiddenCharacterCause.HASH,
+    "*": ForbiddenCharacterCause.ASTERISK,
+    "_": ForbiddenCharacterCause.UNDERSCORE,
+    "/": ForbiddenCharacterCause.SLASH,
+    "&": ForbiddenCharacterCause.AMPERSAND,
+    "+": ForbiddenCharacterCause.PLUS,
+}
+_FORBIDDEN = frozenset(_FORBIDDEN_CAUSES)
+# Catégories Unicode du dernier cas de rejet (ni espace, ni lettre, ni chiffre, ni ponctuation).
+_CLASS_BY_CATEGORY = {
+    "Cc": ForbiddenCharacterCause.CONTROL,
+    "Cf": ForbiddenCharacterCause.FORMAT,
+    "Co": ForbiddenCharacterCause.PRIVATE_SURROGATE_UNASSIGNED,
+    "Cs": ForbiddenCharacterCause.PRIVATE_SURROGATE_UNASSIGNED,
+    "Cn": ForbiddenCharacterCause.PRIVATE_SURROGATE_UNASSIGNED,
+    "Mn": ForbiddenCharacterCause.MARK,
+    "Mc": ForbiddenCharacterCause.MARK,
+    "Me": ForbiddenCharacterCause.MARK,
+    "Sm": ForbiddenCharacterCause.SYMBOL,
+    "Sc": ForbiddenCharacterCause.SYMBOL,
+    "Sk": ForbiddenCharacterCause.SYMBOL,
+    "So": ForbiddenCharacterCause.SYMBOL,
+    "Nl": ForbiddenCharacterCause.OTHER_NUMBER,
+    "No": ForbiddenCharacterCause.OTHER_NUMBER,
+    "Zl": ForbiddenCharacterCause.LINE_OR_PARAGRAPH_SEPARATOR,
+    "Zp": ForbiddenCharacterCause.LINE_OR_PARAGRAPH_SEPARATOR,
+}
 _ALLOWED_SPACES = frozenset({" ", " ", " "})
 _ALLOWED_PUNCTUATION = frozenset("’‘“”«»–—…")
 
@@ -87,17 +130,17 @@ def technical_tokens(text: str) -> frozenset[str]:
     return frozenset(tokens)
 
 
-def _check_text(value: object, *, limit: int) -> str:
+def _check_text(value: object, *, limit: int, not_string: BadFieldsCause) -> str:
     """Un texte de prose : une ligne, latin, sans code, sans espace superflu."""
     if not isinstance(value, str):
-        raise OutputRejectedError(Rejection.BAD_FIELDS)
+        raise OutputRejectedError(Rejection.BAD_FIELDS, not_string)
     if not value or value != value.strip() or len(value) > limit:
         raise OutputRejectedError(Rejection.BAD_TEXT)
     letters = 0
     for character in value:
         category = unicodedata.category(character)
         if character in _FORBIDDEN:
-            raise OutputRejectedError(Rejection.FORBIDDEN_CHARACTER)
+            raise OutputRejectedError(Rejection.FORBIDDEN_CHARACTER, _FORBIDDEN_CAUSES[character])
         if category == "Zs":
             if character not in _ALLOWED_SPACES:
                 raise OutputRejectedError(Rejection.FORBIDDEN_SCRIPT)
@@ -109,12 +152,18 @@ def _check_text(value: object, *, limit: int) -> str:
             if not ("0" <= character <= "9"):
                 raise OutputRejectedError(Rejection.FORBIDDEN_SCRIPT)
         elif category[0] == "P":
-            if category == "Pc" or (ord(character) > 127 and character not in _ALLOWED_PUNCTUATION):
-                raise OutputRejectedError(Rejection.FORBIDDEN_CHARACTER)
+            if category == "Pc":
+                raise OutputRejectedError(
+                    Rejection.FORBIDDEN_CHARACTER, ForbiddenCharacterCause.CONNECTOR_PUNCTUATION
+                )
+            if ord(character) > 127 and character not in _ALLOWED_PUNCTUATION:
+                raise OutputRejectedError(
+                    Rejection.FORBIDDEN_CHARACTER, ForbiddenCharacterCause.NON_ASCII_PUNCTUATION
+                )
         else:
             # Contrôles, formats (bidi, largeur nulle), marques, symboles, autres nombres,
             # séparateurs de ligne ou de paragraphe, caractères privés ou non attribués.
-            raise OutputRejectedError(Rejection.FORBIDDEN_CHARACTER)
+            raise OutputRejectedError(Rejection.FORBIDDEN_CHARACTER, _CLASS_BY_CATEGORY[category])
     if letters < 3:
         raise OutputRejectedError(Rejection.BAD_TEXT)
     if _BLOB.search(value) or _LONG_WORD.search(value):
@@ -124,10 +173,29 @@ def _check_text(value: object, *, limit: int) -> str:
     return value
 
 
-def _check_list(value: object, *, minimum: int, maximum: int, limit: int) -> tuple[str, ...]:
-    if not isinstance(value, list) or not minimum <= len(value) <= maximum:
-        raise OutputRejectedError(Rejection.BAD_FIELDS)
-    return tuple(_check_text(item, limit=limit) for item in value)
+def _check_list(
+    value: object,
+    *,
+    minimum: int,
+    maximum: int,
+    limit: int,
+    causes: tuple[BadFieldsCause, BadFieldsCause | None, BadFieldsCause, BadFieldsCause],
+) -> tuple[str, ...]:
+    """``causes`` : pas une liste, trop peu (si un minimum existe), trop, élément invalide."""
+    not_list, too_few, too_many, not_string = causes
+    if not isinstance(value, list):
+        raise OutputRejectedError(Rejection.BAD_FIELDS, not_list)
+    if too_few is not None and len(value) < minimum:
+        raise OutputRejectedError(Rejection.BAD_FIELDS, too_few)
+    if len(value) > maximum:
+        raise OutputRejectedError(Rejection.BAD_FIELDS, too_many, len(value))
+    return tuple(_check_text(item, limit=limit, not_string=not_string) for item in value)
+
+
+def _is_field_name(step: str) -> bool:
+    """Étape égale à un nom de champ (NFKC, minuscules, sans ponctuation ni espaces)."""
+    letters = "".join(char for char in _nfkc(step).lower() if char.isalnum())
+    return letters in FIELDS
 
 
 def _reject_duplicates(pairs: list[tuple[str, object]]) -> dict[str, object]:
@@ -159,11 +227,44 @@ def validate_output(raw: object, request: AdaptationRequest) -> AdaptedText:
         raise OutputRejectedError(Rejection.NOT_JSON) from None
     if not isinstance(document, dict):
         raise OutputRejectedError(Rejection.NOT_OBJECT)
-    if set(document) != FIELDS:
-        raise OutputRejectedError(Rejection.BAD_FIELDS)
-    summary = _check_text(document["summary"], limit=MAX_SUMMARY)
-    steps = _check_list(document["steps"], minimum=1, maximum=MAX_STEP_ITEMS, limit=MAX_STEP_TEXT)
-    notes = _check_list(document["notes"], minimum=0, maximum=MAX_NOTE_ITEMS, limit=MAX_NOTE)
+    keys = set(document)
+    if keys != FIELDS:
+        missing, extra = bool(FIELDS - keys), bool(keys - FIELDS)
+        cause = (
+            BadFieldsCause.KEYS_MISSING_AND_EXTRA
+            if missing and extra
+            else BadFieldsCause.KEYS_MISSING
+            if missing
+            else BadFieldsCause.KEYS_EXTRA
+        )
+        raise OutputRejectedError(Rejection.BAD_FIELDS, cause)
+    summary = _check_text(
+        document["summary"], limit=MAX_SUMMARY, not_string=BadFieldsCause.SUMMARY_NOT_STRING
+    )
+    steps = _check_list(
+        document["steps"],
+        minimum=1,
+        maximum=MAX_STEP_ITEMS,
+        limit=MAX_STEP_TEXT,
+        causes=(
+            BadFieldsCause.STEPS_NOT_LIST,
+            BadFieldsCause.STEPS_TOO_FEW,
+            BadFieldsCause.STEPS_TOO_MANY,
+            BadFieldsCause.STEPS_ITEM_NOT_STRING,
+        ),
+    )
+    notes = _check_list(
+        document["notes"],
+        minimum=0,
+        maximum=MAX_NOTE_ITEMS,
+        limit=MAX_NOTE,
+        causes=(
+            BadFieldsCause.NOTES_NOT_LIST,
+            None,
+            BadFieldsCause.NOTES_TOO_MANY,
+            BadFieldsCause.NOTES_ITEM_NOT_STRING,
+        ),
+    )
     texts = (summary, *steps, *notes)
     if sum(len(text) for text in texts) > MAX_TOTAL:
         raise OutputRejectedError(Rejection.TOO_LARGE)
@@ -171,4 +272,7 @@ def validate_output(raw: object, request: AdaptationRequest) -> AdaptedText:
     produced = technical_tokens(" ".join(texts))
     if not produced <= allowed:
         raise OutputRejectedError(Rejection.NEW_TECHNICAL_TOKEN)
+    # Dernier contrôle : aucun code de rejet existant ne change. Les notes ne sont pas visées.
+    if any(_is_field_name(step) for step in steps):
+        raise OutputRejectedError(Rejection.FIELD_NAME_STEP)
     return AdaptedText(summary=summary, steps=steps, notes=notes)

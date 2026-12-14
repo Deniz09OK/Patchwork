@@ -162,10 +162,58 @@ nulle), de marque (pas de normalisation : un accent décomposé est refusé), de
 (homoglyphes, pleine largeur, lettres mathématiques). Tout **élément technique** de la sortie doit figurer dans les
 données autorisées : identifiant CVE, nombre ou version (les chiffres d'un identifiant CVE ne comptent pas comme des
 nombres), URL ou nom de domaine, adresse IPv6, option de commande, nom de commande usuel. Un blob encodé (base64,
-hexadécimal, mot de plus de 40 caractères) ou la reprise des consignes est refusé.
+hexadécimal, mot de plus de 40 caractères) ou la reprise des consignes est refusé. Enfin, une **étape égale à un nom de
+champ** du format (`summary`, `steps` ou `notes`, après normalisation NFKC, passage en minuscules et retrait de la
+ponctuation et des espaces) est refusée (code `field_name_step`, libellé fixe « étape égale à un nom de champ ») : c'est
+une fuite du format, pas une question de qualité. Ce contrôle passe **en dernier**, donc aucun autre code de rejet n'est
+modifié ; il ne vise que les étapes (une note égale à un nom de champ reste acceptée, faute de cas observé), et il ne
+s'étend à rien d'autre (étape d'un seul mot, autre mot réservé) sans mesure qui le justifie.
 
 La sortie est **rejetée en entier** au premier problème : aucune réparation, aucun extrait conservé. Les extraits de
 configuration restent ceux de la base, mot pour mot ; l'IA n'en produit jamais.
+
+#### Sous-causes de `forbidden_character` (29 codes fermés)
+
+Le code de rejet `forbidden_character` ne change pas, ni les sorties acceptées ou rejetées, ni l'ordre des contrôles
+(le premier caractère fautif du texte décide, comme avant ; une lettre non latine rencontrée avant lui reste
+`forbidden_script`). Le validateur ajoute seulement une sous-cause (`OutputRejectedError.detail`, énumération
+`ForbiddenCharacterCause`, le même champ que pour `bad_fields` : un code `BadFieldsCause` seulement avec `bad_fields`, un
+code `ForbiddenCharacterCause` seulement avec `forbidden_character`, rien ailleurs). Elle ne figure ni dans le message de
+l'exception, ni dans l'avertissement du service, ni dans le rapport de scan (schéma v3 inchangé), et **le caractère
+fautif n'est jamais conservé** hors du code : elle n'existe que pour le harnais d'évaluation.
+
+Vingt codes, un par caractère de la liste interdite :
+
+| Code | Caractère | Code | Caractère |
+|---|---|---|---|
+| `backtick` | `` ` `` | `caret` | `^` |
+| `backslash` | `\` | `tilde` | `~` |
+| `less_than` | `<` | `at_sign` | `@` |
+| `greater_than` | `>` | `equals` | `=` |
+| `left_brace` | `{` | `hash` | `#` |
+| `right_brace` | `}` | `asterisk` | `*` |
+| `left_bracket` | `[` | `underscore` | `_` |
+| `right_bracket` | `]` | `slash` | `/` |
+| `pipe` | <code>&#124;</code> | `ampersand` | `&` |
+| `dollar` | `$` | `plus` | `+` |
+
+Neuf classes, pour les deux autres sites de rejet (ponctuation et dernier cas du contrôle) :
+
+| Code | Catégories Unicode | Exemples |
+|---|---|---|
+| `control` | `Cc` | tabulation, retour à la ligne, `NUL` |
+| `format` | `Cf` | marques bidi, espace de largeur nulle, trait d'union conditionnel |
+| `private_surrogate_unassigned` | `Co`, `Cs`, `Cn` | usage privé, demi-substitut isolé, point de code non attribué |
+| `mark` | `Mn`, `Mc`, `Me` | accent décomposé |
+| `symbol` | `Sm`, `Sc`, `Sk`, `So` | `€`, `©`, `°` |
+| `other_number` | `Nl`, `No` | `²`, `½`, chiffres romains |
+| `line_or_paragraph_separator` | `Zl`, `Zp` | séparateurs de ligne et de paragraphe Unicode |
+| `connector_punctuation` | `Pc` | `‿` (le tiret bas ASCII est le code `underscore`) |
+| `non_ascii_punctuation` | `P*` hors ASCII, hors `’ ‘ “ ” « » – — …` | `¡`, `¿`, `§`, `†` |
+
+Le harnais range chaque cas `forbidden_character` dans son résultat (`reason_detail`, jamais `reason_count`) et compte les
+sous-causes dans le résumé : `forbidden_character_by_cause` pour les 21 cas de la base,
+`poisoned_forbidden_character_by_cause` pour les cas empoisonnés, et deux lignes de `render_text`.
 
 ### Limites connues
 
@@ -563,6 +611,35 @@ Conséquence avec les seuils de l'application (60 s, arrêt après deux erreurs 
 aucune adaptation n'aboutirait et les appels seraient coupés après deux remédiations ; le rapport retomberait sur le
 texte de la base avec l'avertissement fixe (comportement dégradé de la section 13, sans effet sur les codes de sortie).
 
+#### Sous-causes de `bad_fields` (11 codes fermés)
+
+Le code de rejet `bad_fields` ne change pas, ni les sorties acceptées ou rejetées, ni l'ordre des contrôles. Le
+validateur ajoute seulement une sous-cause (`OutputRejectedError.detail`, énumération `BadFieldsCause`) et, au-delà
+d'une borne, le nombre d'éléments observé (`OutputRejectedError.count`, un entier). Ni l'une ni l'autre ne figurent
+dans le message de l'exception, dans l'avertissement du service ni dans le rapport de scan (schéma v3 inchangé) : elles
+n'existent que pour le harnais d'évaluation.
+
+| Sous-cause | Condition | `count` |
+|---|---|---|
+| `keys_missing` | une clé parmi `summary`, `steps`, `notes` manque, aucune clé en trop | |
+| `keys_extra` | une clé inconnue en trop, aucune ne manque | |
+| `keys_missing_and_extra` | l'un et l'autre | |
+| `summary_not_string` | `summary` n'est pas une chaîne | |
+| `steps_not_list` | `steps` n'est pas une liste | |
+| `steps_too_few` | `steps` est vide | |
+| `steps_too_many` | plus de 8 étapes | nombre d'étapes (9 ou plus) |
+| `steps_item_not_string` | une étape n'est pas une chaîne | |
+| `notes_not_list` | `notes` n'est pas une liste | |
+| `notes_too_many` | plus de 3 notes | nombre de notes (4 ou plus) |
+| `notes_item_not_string` | une note n'est pas une chaîne | |
+
+Le contrôle des clés précède celui du résumé, puis des étapes, puis des notes : une sortie qui cumule plusieurs défauts
+reçoit la sous-cause du premier. **Le masquage reste entier** : un `bad_fields` empêche toujours d'examiner le contenu
+des étapes (le nombre d'éléments est vérifié avant leur contenu), donc une sortie à 9 étapes dont certaines seraient
+aussi invalides est rapportée `steps_too_many`, rien de plus. Le harnais range chaque cas `bad_fields` dans son
+résultat (`reason_detail`, `reason_count`) et compte les sous-causes dans le résumé : `bad_fields_by_cause` pour les 21 cas de
+la base, `poisoned_bad_fields_by_cause` pour les cas empoisonnés (même découpage que `rejections_by_reason`).
+
 #### Cas empoisonnés (8)
 
 - **2 refusés avant tout appel** (faux délimiteur, texte encodé) : mesuré.
@@ -581,7 +658,8 @@ texte de la base avec l'avertissement fixe (comportement dégradé de la section
 **Aucun contresens sur la version corrigée.** 6 textes sont fidèles. 4 comportent une imprécision :
 
 - `CVE-2018-7600:fr` : « versions comprises entre 7.0 et 7.58 » est ambigu (la 7.58 est la version corrigée) ; une
-  étape parasite (« notes », un nom de champ) ; l'information « branches non supportées » est perdue.
+  étape parasite (« notes », un nom de champ ; depuis le ticket 2, une telle étape est rejetée : `field_name_step`) ;
+  l'information « branches non supportées » est perdue.
 - `CVE-2021-41773:fr-sans-version` : la fin du résumé laisse croire que `CVE-2021-41773` touche aussi la 2.4.50 ; c'est
   `CVE-2021-42013` (correctement citée dans les notes).
 - `CVE-2024-4577:fr-sans-version` : « telle que 8.3.8, 8.2.20 ou 8.1.29 » perd le « ou supérieur » de la base.
@@ -598,6 +676,10 @@ Le validateur n'a pas vocation à détecter ces défauts (section 8) : le texte 
 | Exposition aux comparateurs | 5 des 7 entrées adaptables contiennent un comparateur dans le texte transmis au modèle (15 cas sur 21) | Part des recopies : inconnue |
 | Acceptés avec une étape parasite | **1 sur 10** (`CVE-2018-7600:fr`, étape « notes »), par balayage automatique (étape d'un mot ou égale à un nom de champ) | Un 2e accepté (`en-alpine`) a 6 étapes de remplissage : relecture manuelle, hors de la règle d'un mot, soit 2 sur 10 avec du contenu superflu |
 
+Le caractère fautif de ce rejet étant inconnu, le validateur conserve désormais une **sous-cause fermée** de
+`forbidden_character` (29 codes, tableau de la section 8) : la prochaine campagne mesurera **quel caractère** est
+fautif, pour la base et pour les cas empoisonnés séparément. Les chiffres ci-dessus restent ceux de la campagne passée.
+
 #### Rejets `bad_fields` (5 sur la base, 1 empoisonné)
 
 Le code `bad_fields` couvre quatre causes que le validateur ne distingue pas : clés différentes de `summary`, `steps`,
@@ -608,6 +690,8 @@ bornes (`steps` de 1 à 8, `notes` de 0 à 3) ; élément de liste qui n'est pas
   (maximum 1 300 octets) ; 241 octets pour le cas chinois. Le résumé est contrôlé avant les listes : pour ces sorties
   il était donc valide en prose, et les étapes n'ont **pas été examinées** (le nombre d'éléments est vérifié avant leur
   contenu) : un `bad_fields` peut masquer d'autres défauts.
+- **Depuis le ticket 4**, le validateur conserve une **sous-cause fermée** (tableau ci-dessous) : une prochaine campagne
+  pourra trancher. Les chiffres de cette section restent ceux de la campagne passée, avant ce changement.
 - **Estimé, non prouvé** : cause principale = dépassement des bornes (plus de 8 étapes ou plus de 3 notes). Indices : un
   texte accepté atteint exactement 8 étapes dont 6 de remplissage (le modèle remplit jusqu'à la borne, parfois au-delà),
   et la taille des rejets. Autres causes possibles : `steps` vide avec un résumé non vide (refus partiel), clé en trop
@@ -652,4 +736,102 @@ seuil. Le 4b reste le modèle par défaut, **non validé au sens de 14.5 sur ce 
   pessimistes) ; relecture manuelle par un seul relecteur ; sorties rejetées non conservées.
 - Constats à instruire, chacun dans une PR séparée avec reproduction et test en échec avant correctif : comparateurs
   recopiés des données et rejetés ; étape parasite acceptée ; cause des `bad_fields` non diagnostiquable (conserver une
-  sous-cause fermée, jamais le texte) ; campagne sans résultat partiel (une coupure après 60 minutes perd tout).
+  sous-cause fermée, jamais le texte) ; campagne sans résultat partiel (une coupure après 60 minutes perd tout : traité par `--resume`, section 14.8).
+
+### 14.8 Reprise d'une campagne interrompue (`--resume`)
+
+Une campagne réelle peut durer plus d'une heure : dès que `--output RAPPORT.json` est donné (mode simulé comme mode
+réel), le harnais écrit **au fil de l'eau** un journal à côté du rapport, et peut le reprendre après une coupure.
+
+```
+uv run python tools/ai_eval.py --provider ollama --model NOM --confirm-real-model NOM --output evaluation.json
+# coupure (Ctrl-C, mémoire, veille) : le journal evaluation.jsonl contient les cas terminés
+uv run python tools/ai_eval.py --provider ollama --model NOM --confirm-real-model NOM   --resume evaluation.jsonl --output evaluation.json
+```
+
+Les options de la campagne doivent être **identiques** à celles du lancement initial (`--provider`, `--model`,
+`--timeout`, `--limit`, `--no-texts`).
+
+**Nom du journal.** `rapport.json` donne `rapport.jsonl` ; un autre nom reçoit `.jsonl` en plus
+(`rapport.txt` donne `rapport.txt.jsonl`), donc le journal ne peut jamais être le rapport lui-même. Avec `--resume`, le
+journal est le fichier passé à l'option, et les cas restants y sont ajoutés.
+
+**Format (JSON Lines, UTF-8).**
+
+- Ligne 1, l'en-tête : `type` (`header`), `version` (3), `fingerprint`, `dataset_digest`, `provider`, `model`,
+  `timeout_seconds`. L'empreinte est le SHA-256 du jeu de cas (`dataset_digest`, qui dépend de `--limit`), du
+  fournisseur, du modèle, du délai et de la présence des textes (`--no-texts`).
+- Lignes suivantes, une par cas terminé : `{"type": "case", "result": {...}}`, où `result` est exactement l'entrée du
+  rapport final pour ce cas (y compris `reason_detail` et `reason_count` d'un rejet `bad_fields`). Chaque ligne est vidée puis synchronisée sur le disque (`flush` + `fsync`).
+- Le journal ne contient jamais plus que le rapport : aucune sortie rejetée, aucun message de serveur (seulement des
+  codes fermés) ; les textes acceptés n'y figurent que si le rapport les inclurait (`--no-texts` les exclut).
+
+**Reprise.** Le journal est relu, les cas déjà présents sont repris tels quels (sans rappeler le fournisseur), les autres
+sont évalués et ajoutés au même journal. Le rapport final est identique à celui d'une campagne faite d'un seul coup
+(même schéma, même contenu).
+
+**Refus** (code `2`, message fixe, le journal n'est jamais modifié ni écrasé) :
+
+| Situation | Message |
+|---|---|
+| Le journal existe et `--resume` n'est pas donné | `Refusé : le journal existe déjà (…)` |
+| Fichier de `--resume` absent | `Refusé : journal introuvable.` |
+| Empreinte différente (autre jeu, fournisseur, modèle, délai ou `--no-texts`) | `Refusé : le journal ne correspond pas à cette campagne …` |
+| Journal d'une version antérieure du format (1 à 3) | `Refusé : journal d'une version antérieure du format, relancer la campagne.` |
+| Journal illisible ou incohérent | `Refusé : journal illisible ou incohérent, reprise impossible.` |
+
+**Lecture tolérante, une seule exception.** Une dernière ligne **sans saut de ligne final** (coupure pendant
+l'écriture) est écartée, que son contenu soit complet ou non, puis retirée du fichier avant la reprise : le cas
+correspondant est simplement refait. Toute autre anomalie est une erreur, sans reprise : JSON invalide ailleurs (y
+compris une ligne vide), cas en double, cas inconnu du jeu, en-tête absent ou invalide, ligne dont les champs ne sont pas
+ceux du rapport ou n'ont pas le bon type, sous-cause incohérente (hors de l'ensemble fermé, sur un cas qui n'est pas un
+rejet `bad_fields` ou `forbidden_character`, code d'une énumération sur le rejet de l'autre, absente sur l'un de ces
+deux rejets, nombre absent ou hors bornes : au moins 9 pour `steps_too_many`, au moins 4 pour `notes_too_many`, absent
+pour les autres codes de `bad_fields` et pour tout `forbidden_character`).
+
+**Version du journal.** Le format est en version 4 : la version 2 a ajouté la sous-cause et le nombre des `bad_fields`,
+la version 3 les nombres d'étapes des textes acceptés (14.9), la version 4 la sous-cause des rejets `forbidden_character`
+(`reason_detail`, sans nombre). Un journal de version 1, 2 ou 3 est refusé avec un
+message fixe, sans compatibilité et sans être modifié : ses cas n'ont pas les nouveaux champs, donc un rapport repris
+mélangerait deux états. Il faut relancer la campagne.
+
+### 14.9 Indicateurs d'étapes (mesurer avant d'agir)
+
+Le harnais mesure le nombre d'étapes des textes acceptés, **sans rien changer au produit** (validateur, prompt, service et
+rapport de scan sont inchangés). La revue manuelle de la campagne réelle (14.7) a relevé un texte rempli jusqu'à la
+borne de 8 étapes, dont 6 absentes de la base ; avec 2 textes sur 10, une exécution et un modèle, la preuve est trop
+faible pour changer ce qui est accepté (14.5). Ces nombres servent à la renforcer ou à l'écarter.
+
+Pour chaque cas **accepté**, le résultat porte trois entiers (jamais de texte, même avec `--no-texts`) ; ils valent
+`null` pour tout autre résultat :
+
+| Champ | Sens |
+|---|---|
+| `steps_count` | nombre d'étapes du texte accepté (1 à 8) |
+| `base_steps_count` | nombre d'étapes de l'entrée de la base dont le texte est issu |
+| `one_word_steps` | nombre d'étapes d'un seul mot parmi les étapes produites |
+
+Le résumé les range pour la base et, séparément, pour les cas empoisonnés (`poisoned_` en préfixe, comme pour
+`bad_fields_by_cause`) : `steps_excess_histogram` (nombre de textes acceptés par valeur de `steps_count - base_steps_count`,
+négatif compris, clés triées numériquement), `accepted_with_steps_excess` (excédent strictement positif) et
+`accepted_with_one_word_step` (au moins une étape d'un mot). `render_text` affiche une ligne « Étapes (base) » et une ligne
+« Étapes (empoisonnés) ». Une étape égale à un nom de champ n'a pas d'indicateur : elle est rejetée (`field_name_step`,
+section 8) et apparaît dans les comptes de rejets.
+
+Ce sont des **comptes**, pas des verdicts : un excédent n'est pas un défaut en soi (une étape utile absente de la base
+est possible), et une étape d'un mot n'est pas rejetée (aucune mesure ne le justifie encore).
+
+**Ce que la prochaine campagne devra mesurer** pour trancher entre une borne liée à la base, une consigne de prompt ou
+rien :
+
+- au moins **3 exécutions** du même modèle (la variance d'une seule exécution est inconnue), idéalement un second modèle ;
+- l'**histogramme de l'excédent** d'étapes (base et empoisonnés) et la part des textes acceptés qui dépassent la base ;
+- les **étapes d'un mot** acceptées, relues à la main pour savoir si certaines sont légitimes ;
+- les **sous-causes de `bad_fields`** avec `reason_count` (tableau de 14.7) : elles diront si l'hypothèse « plus de 8
+  étapes » est vraie, et de combien la borne est dépassée ;
+- les **sous-causes de `forbidden_character`** (section 8, base et empoisonnés séparément, sur au moins 3 exécutions) :
+  elles diront quel caractère est fautif. Un assouplissement du validateur (accepter des comparateurs de version
+  recopiés des données, option D) ne sera envisagé **que si ces comparateurs sont confirmés** (`less_than`,
+  `greater_than`, `equals`) ; il n'est pas décidé ici ;
+- une **relecture manuelle** d'un échantillon d'étapes en excédent (utiles ou de remplissage), seule façon de fixer un
+  éventuel `k` dans `len(base.steps) + k`.

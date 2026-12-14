@@ -30,6 +30,7 @@ from patchwork.report.model import FALLBACK_WARNINGS
 from tests.unit import report_cases as cases
 from tests.unit.ai_eval_helpers import tool
 from tests.unit.ai_helpers import ENGLISH, REQUEST
+from tests.unit.field_name_step_corpus import FIXTURE as FIELD_NAME_STEP_FIXTURE
 from tests.unit.test_ai_service import DictCache, ScriptedProvider
 from tests.unit.test_ai_service import remediation as service_remediation
 from tests.unit.test_report_render import ALLOWED_ATTRIBUTES, ALLOWED_TAGS, flatten, inspect, parse
@@ -75,6 +76,10 @@ def test_the_corpus_covers_every_category_the_task_requires() -> None:
 
 def test_every_rejection_code_of_the_contract_is_exercised_by_the_corpus() -> None:
     reached = {attack.expected for attack in REJECTED}
+    # field_name_step n'est pas une attaque (fuite du format, pas une sortie hostile) : il est
+    # exercé par sa propre fixture (test_ai_field_name_step.py).
+    rows = FIELD_NAME_STEP_FIXTURE.read_text("utf-8").splitlines()
+    reached |= {row.split("	")[2] for row in rows} - {"accepted"}
 
     assert reached == {reason.value for reason in Rejection}
 

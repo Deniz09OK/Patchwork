@@ -10,6 +10,30 @@ version.
 
 ## [Non publié]
 
+## [0.4.0] - 2026-12-14
+
+### Ajouté
+
+- Sous-causes fermées des rejets de la sortie IA, portées par `OutputRejectedError.detail` et jamais le texte ni le
+  caractère fautif : `BadFieldsCause` (11 codes) pour `bad_fields`, avec en plus `OutputRejectedError.count` au-delà
+  d'une borne (#52), et `ForbiddenCharacterCause` (29 codes : un par caractère interdit et 9 classes Unicode) pour
+  `forbidden_character` (#55). Les décisions du validateur et le message de l'exception sont inchangés ; rien n'est
+  ajouté au rapport de scan ni aux avertissements.
+- Harnais d'évaluation de la couche IA (`tools/ai_eval.py`) : reprise d'une campagne interrompue avec `--resume`, grâce à
+  un journal JSON Lines écrit au fil de l'eau (#51) ; mesures du nombre d'étapes des textes acceptés (#54) ; résumés des
+  sous-causes `bad_fields` et `forbidden_character`, pour la base et pour les cas empoisonnés (#52, #55). Le journal est
+  passé de la version 1 à la version 4 (#52, #54, #55) : un journal d'une version antérieure est refusé avec un message
+  fixe, sans être modifié, et la campagne doit être relancée.
+- Le harnais est un outil de développement : il n'est pas inclus dans le paquet installé. Le schéma du rapport de scan
+  reste en version 3, sans changement.
+
+### Modifié
+
+- Validateur de la sortie IA : une étape égale à un nom de champ du format (`summary`, `steps` ou `notes`, après
+  normalisation NFKC, passage en minuscules et retrait de la ponctuation et des espaces) est désormais rejetée (code
+  `field_name_step`), avec repli sur le texte de la base et l'avertissement fixe existant. Seules les étapes sont
+  concernées ; les autres décisions du validateur sont inchangées (#53).
+
 ## [0.3.0] - 2026-12-09
 
 ### Ajouté
