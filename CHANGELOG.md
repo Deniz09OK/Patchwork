@@ -15,7 +15,7 @@ version.
 - Workflow `Changelog develop` : après chaque fusion dans `develop`, une entrée est ajoutée sous « Non publié » à
   partir du titre de la PR (Conventional Commits : `feat` en Ajouté, `fix` en Corrigé, `refactor` et `perf` en
   Modifié, rupture préfixée), sauf si la PR a déjà écrit ses entrées ; contrôles bloquants avant le commit, aucun tag
-  ni force-push, simulation (`dry_run`) disponible (`docs/versioning.md`).
+  ni force-push, simulation (`dry_run`) disponible (`docs/versioning.md`) (#59).
 
 ## [0.4.0] - 2026-12-14
 

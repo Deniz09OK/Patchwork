@@ -123,9 +123,11 @@ jobs:
           message="$(uv run --no-project python tools/changelog.py commit-message --sha "$short")"
 
           cp CHANGELOG.md "$RUNNER_TEMP/old.md"
-          uv run --no-project python tools/changelog.py apply \n            --message "$RUNNER_TEMP/message.txt" --changelog CHANGELOG.md
+          uv run --no-project python tools/changelog.py apply \
+            --message "$RUNNER_TEMP/message.txt" --changelog CHANGELOG.md
           git diff --name-only > "$RUNNER_TEMP/names.txt"
-          uv run --no-project python tools/changelog.py verify \n            --old "$RUNNER_TEMP/old.md" --new CHANGELOG.md --names "$RUNNER_TEMP/names.txt"
+          uv run --no-project python tools/changelog.py verify \
+            --old "$RUNNER_TEMP/old.md" --new CHANGELOG.md --names "$RUNNER_TEMP/names.txt"
 
           git config user.name "$AUTHOR_NAME"
           git config user.email "$AUTHOR_EMAIL"
@@ -147,7 +149,8 @@ jobs:
             fi
             git diff --name-only HEAD~1 HEAD > "$RUNNER_TEMP/names.txt"
             git show HEAD~1:CHANGELOG.md > "$RUNNER_TEMP/old.md"
-            uv run --no-project python tools/changelog.py verify \n            --old "$RUNNER_TEMP/old.md" --new CHANGELOG.md --names "$RUNNER_TEMP/names.txt"
+            uv run --no-project python tools/changelog.py verify \
+              --old "$RUNNER_TEMP/old.md" --new CHANGELOG.md --names "$RUNNER_TEMP/names.txt"
             attempt=$((attempt + 1))
           done
           echo "Entrée poussée sur develop ($message)."
