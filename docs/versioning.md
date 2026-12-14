@@ -31,8 +31,68 @@ métadonnées locales.
 
 ## Journal des modifications
 
-`CHANGELOG.md` suit Keep a Changelog. Chaque PR ajoute ses entrées sous `## [Non publié]`. Le workflow déplace cette
-section sous `## [X.Y.Z] - AAAA-MM-JJ` et en rouvre une vide ; il refuse de publier si « Non publié » est vide.
+`CHANGELOG.md` suit Keep a Changelog. Les entrées vont sous `## [Non publié]`, dans les sous-sections `### Ajouté`,
+`### Modifié` et `### Corrigé` (dans cet ordre). Deux voies, qui se combinent :
+
+- **à la main**, dans la PR : une PR qui modifie déjà « Non publié » écrit ses entrées elle-même (texte détaillé,
+  plusieurs lignes possibles) ;
+- **automatiquement**, après la fusion dans `develop` : une PR qui n'a pas touché « Non publié » reçoit UNE entrée
+  tirée de son titre (voir « Journal automatique sur develop »).
+
+Le workflow de release déplace la section « Non publié » sous `## [X.Y.Z] - AAAA-MM-JJ` et en rouvre une vide ; il
+refuse de publier si « Non publié » est vide.
+
+## Journal automatique sur develop
+
+Le workflow **Changelog develop** (`.github/workflows/changelog.yml`) tourne à chaque push sur `develop` (donc à chaque
+PR fusionnée en squash) et peut être lancé à la main avec `dry_run` (coché par défaut : calcule, contrôle et affiche
+l'entrée dans le résumé, sans commit). Il ne s'exécute que sur `develop` et que dans le dépôt `Deniz09OK/Patchwork`.
+La logique est dans `tools/changelog.py` (bibliothèque standard seule, testée hors ligne) ; le YAML reste mince.
+
+Il analyse le **titre du commit de tête** (Conventional Commits) :
+
+| Titre | Résultat |
+|---|---|
+| `feat(scope): texte (#12)` | entrée dans **Ajouté** |
+| `fix(scope): texte (#12)` | entrée dans **Corrigé** (sous-section créée si absente) |
+| `refactor` ou `perf` | entrée dans **Modifié** |
+| `type!:` ou pied de message `BREAKING CHANGE:` | entrée dans **Modifié**, préfixée `**Rupture** : ` |
+| `docs`, `test`, `ci`, `chore`, `style`, `build` | rien |
+| `docs(changelog): ...`, `chore(release): ...`, commit de fusion | rien (jamais de boucle, jamais de release dans le journal) |
+| titre non conforme | rien, avertissement `::warning::`, le workflow réussit |
+
+Le texte de l'entrée est la description du titre sans le type ni le scope, avec la première lettre en majuscule et le
+numéro de PR conservé : `feat(ai): reprise d'une campagne (#51)` donne `- Reprise d'une campagne (#51)`. Seule la
+première ligne du titre compte ; les caractères de contrôle sont retirés, l'entrée tient sur une seule ligne.
+
+**Mode mixte** : si la PR a déjà modifié « Non publié » (le commit de tête change cette section par rapport à son
+parent), rien n'est ajouté. Écrire ses propres entrées reste donc la voie à privilégier pour un changement qui
+mérite plus qu'une ligne.
+
+**Garde-fous**, tous bloquants, contrôlés avant le commit puis de nouveau après un éventuel rebase :
+
+1. seul `CHANGELOG.md` est modifié (`git diff --name-only`) ;
+2. tout ce qui est hors de `## [Non publié]` est identique à l'octet ;
+3. aucune ligne n'est supprimée ni modifiée ;
+4. une seule entrée est ajoutée, plus éventuellement l'en-tête de sous-section.
+
+Le commit s'intitule `docs(changelog): consigne <sha court>`, avec l'identité de l'auteur du commit de tête, sans
+trailer. Il est poussé sans force sur `develop` ; si le push est refusé (develop a avancé), le workflow fait
+`git fetch` puis `git rebase` de son seul commit et retente, 3 tentatives au plus, puis échoue clairement (un conflit
+de rebase est abandonné, rien n'est poussé). Aucun tag, aucune release, aucune écriture sur `main`.
+
+Droits : `contents: read` pour le workflow et pour le job d'analyse, `contents: write` pour le seul job qui pousse.
+Aucun secret : seul le jeton éphémère du dépôt est utilisé. Le message du commit n'est jamais interpolé dans un script :
+il est lu depuis Git dans un fichier. Une exécution à la fois (`concurrency`), sans annulation de celle en cours.
+
+Limites à connaître :
+
+- **Un commit poussé avec le jeton du dépôt ne relance pas la CI** (limite de GitHub). Le commit du journal n'est donc
+  pas testé seul ; le commit suivant relance la CI. Il ne modifie que `CHANGELOG.md`, contrôlé avant le push.
+- GitHub ne garde qu'**une exécution en attente** par groupe de concurrence : si trois PR sont fusionnées en quelques
+  secondes, celle du milieu peut ne pas recevoir d'entrée. Relancer le workflow à la main sur `develop` ne rattrape
+  que le commit de tête ; écrire l'entrée à la main dans la PR reste sûr dans tous les cas.
+- Seul le titre sert : un titre trop vague donne une entrée vague.
 
 ## Procédure de release
 
