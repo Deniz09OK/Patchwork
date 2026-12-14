@@ -98,7 +98,7 @@ Limites à connaître :
 
 1. Vérifier que `develop` est à jour, que sa CI est verte et que `CHANGELOG.md` décrit les changements.
 2. GitHub, onglet **Actions**, workflow **Release PR**, **Run workflow** : choisir la branche **develop**, le niveau
-   (`major`, `minor` ou `patch`) et laisser **dry_run** coché. La simulation calcule la version, vérifie qu'elle n'existe
+   (`auto`, `patch`, `minor` ou `major` : voir « Niveau « auto » ») et laisser **dry_run** coché. La simulation calcule la version, vérifie qu'elle n'existe
    pas et affiche le résultat dans le résumé ; elle ne crée rien.
 3. Relancer le workflow en décochant **dry_run**. Il contrôle le réglage de création de PR (voir plus bas), crée la
    branche `release/vX.Y.Z` depuis `develop`, met à jour `pyproject.toml`, `uv.lock` et `CHANGELOG.md` (rien d'autre),
@@ -112,6 +112,56 @@ Limites à connaître :
 
 Le workflow de release ne crée ni **tag** ni **release GitHub**. Le tag d'une version publiée se crée séparément, avec
 le workflow `Tag release` (voir « Tags des versions publiées »). Aucune release GitHub n'est créée automatiquement.
+
+### Niveau « auto »
+
+Le niveau de **Release PR** a quatre choix : `auto` (premier), `patch`, `minor` et `major`. Les trois derniers
+sont inchangés. Avec `auto`, le workflow calcule le niveau depuis les commits de `develop` **postérieurs au tag de la
+version actuelle** (`v` + version de `pyproject.toml`, par exemple `v0.4.0` ; `git log vX.Y.Z..develop`). Si ce tag
+n'existe pas, `auto` refuse et demande de choisir le niveau à la main.
+
+Seule la **première ligne** de chaque commit compte (le titre d'une PR fusionnée en squash), plus un pied
+`BREAKING CHANGE:` ou `BREAKING-CHANGE:` **en début de ligne** dans le corps. Un `feat` ou un `BREAKING CHANGE` au
+milieu d'une phrase du corps ne compte pas.
+
+| Commit | Classement |
+|---|---|
+| `type!:` ou `type(scope)!:`, ou pied `BREAKING CHANGE:` | **rupture** : `minor` tant que la version majeure est 0 ; à partir de 1.x, `auto` **refuse** (jamais de `major` automatique : choisir `major` explicitement) |
+| `feat` | `minor` |
+| `fix`, `perf`, `refactor` | `patch` |
+| `docs`, `test`, `ci`, `chore`, `style`, `build`, `revert` | ignoré |
+| `docs(changelog): ...` (workflow Changelog develop), `chore(release): ...`, commit de fusion | ignoré |
+| titre non conforme à Conventional Commits | ignoré (listé comme tel) |
+
+Le niveau final est le plus haut trouvé. Sans aucun commit qui donne un niveau, `auto` refuse (« rien à publier »).
+Une rupture compte quel que soit son type (`chore!:` aussi) : mieux vaut un niveau trop haut avant 1.0 qu'une
+incompatibilité non annoncée.
+
+Le résumé de l'exécution, y compris en simulation, affiche le tag de départ, le niveau calculé, la nouvelle version et
+un tableau de tous les commits avec leur classement, même quand `auto` refuse :
+
+```
+## Niveau « auto »
+
+- Tag de départ : `v0.4.0`
+- Niveau calculé : minor
+- Nouvelle version : 0.5.0
+
+| Commit | Titre | Classement |
+|---|---|---|
+| 1a2b3c4 | feat\(ai\)\: ajoute une option \(\#61\) | minor |
+| 5d6e7f8 | fix\: corrige un cas limite \(\#60\) | patch |
+| 9a0b1c2 | ci\(changelog\)\: ajoute le journal automatique \(\#59\) | ignoré |
+```
+
+Les titres de commit sont des données non fiables : l'outil (`tools/release.py resolve-level`) les lit dans Git, ils ne
+passent jamais dans un script du workflow, et le résumé les tronque (100 caractères), en retire les caractères de
+contrôle et neutralise toute la ponctuation (aucune injection de ligne de tableau, de lien, de balise ni de commande
+`::`).
+
+Le niveau est calculé une première fois par le plan, puis **recalculé dans le job qui crée la branche** : si le niveau
+ou la version diffère de ceux du plan (un commit est arrivé entre-temps, une version a été publiée), le job s'arrête
+avant toute branche ou PR et demande de relancer la simulation.
 
 ### Prérequis du dépôt
 

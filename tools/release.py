@@ -10,7 +10,13 @@ aucun accès réseau, ne crée ni tag ni release, et ne touche à Git que par ce
     python tools/release.py decide --version 0.2.0 --refs refs.txt --prs prs.json
     python tools/release.py assess --version 0.2.0 --branch origin/release/v0.2.0
     python tools/release.py check-tag --version 0.2.0 --refs refs.txt
+    python tools/release.py resolve-level --bump auto --ref HEAD [--summary FICHIER]
     < réponse de actions/permissions/workflow > | python tools/release.py check-pr-capability
+
+``resolve-level`` renvoie le niveau à appliquer : ``patch``, ``minor`` et ``major`` tels quels, ou
+``auto``, calculé depuis les commits postérieurs au tag de la version actuelle (voir
+``docs/versioning.md``). Il écrit un résumé Markdown dans ``--summary`` et, avec ``--expect-level``
+et ``--expect-version``, refuse tout écart avec le plan.
 
 ``decide`` choisit entre créer la branche et la PR, rouvrir seulement la PR d'une branche déjà
 poussée et conforme, ou ne rien faire ; il ne modifie jamais une branche existante. Il lit Git (les
@@ -20,12 +26,16 @@ références ``origin/...`` doivent exister) mais ne contacte aucun serveur.
 import argparse
 import json
 import re
+import string
 import subprocess
 import sys
 import tomllib
+import unicodedata
 from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
+from typing import NamedTuple
 
 LEVELS = ("major", "minor", "patch")
 # MAJEUR.MINEUR.CORRECTIF uniquement : pas de préfixe « v », de pré-version, de métadonnées
@@ -341,6 +351,169 @@ def check_tag(version: str, pyproject: str, changelog: str, refs: Iterable[str])
     return name
 
 
+# --- Niveau « auto » : classement des commits depuis le tag de la version actuelle ---
+
+AUTO = "auto"
+LEVEL_TYPES = {"feat": "minor", "fix": "patch", "perf": "patch", "refactor": "patch"}
+_COMMIT_TITLE = re.compile(
+    r"(?P<type>[a-z]+)(?:\((?P<scope>[^()\s][^()]*)\))?(?P<bang>!)?: (?P<description>\S.*)"
+)
+_BREAKING_FOOTER = re.compile(r"^BREAKING[ -]CHANGE: \S", re.MULTILINE)
+_WORKFLOW_COMMIT = re.compile(r"(docs\(changelog\)|chore\(release\))!?:")
+_FULL_SHA = re.compile(r"[0-9a-f]{40}", re.ASCII)
+_MAX_TITLE = 100
+_LABELS = {"breaking": "rupture", "minor": "minor", "patch": "patch", "ignored": "ignoré"}
+_REFUSE_BREAKING = (
+    "Une rupture est présente et la version majeure est 1 ou plus : « auto » ne choisit jamais "
+    "major, choisir major explicitement."
+)
+_REFUSE_EMPTY = (
+    "Rien à publier : aucun commit feat, fix, perf, refactor ou rupture depuis le tag de départ."
+)
+
+
+class CommitInfo(NamedTuple):
+    sha: str
+    parents: int
+    message: str
+
+
+class Row(NamedTuple):
+    sha: str
+    title: str
+    kind: str  # breaking, minor, patch ou ignored
+    reason: str
+
+
+@dataclass(frozen=True)
+class AutoReport:
+    level: str | None
+    version: str | None
+    refusal: str | None
+    rows: list[Row]
+
+
+class LevelRefused(ReleaseError):
+    """« auto » refuse de choisir un niveau ; ``summary`` garde le tableau des commits."""
+
+    def __init__(self, message: str, summary: str) -> None:
+        super().__init__(message)
+        self.summary = summary
+
+
+def classify(message: str, parents: int = 1) -> tuple[str, str]:
+    """Classe un commit d'après sa première ligne et ses pieds ``BREAKING CHANGE:``.
+
+    Retourne ``(genre, raison)`` : ``breaking``, ``minor``, ``patch`` ou ``ignored``. Un ``feat``
+    ou un ``BREAKING CHANGE`` au milieu d'une phrase du corps ne compte pas.
+    """
+    lines = message.splitlines()
+    subject = lines[0] if lines else ""
+    if parents > 1 or subject.startswith("Merge "):
+        return "ignored", "commit de fusion"
+    if _WORKFLOW_COMMIT.match(subject):
+        return "ignored", "commit du journal ou d'une release"
+    match = _COMMIT_TITLE.fullmatch(subject)
+    if match is None:
+        return "ignored", "titre non conforme à Conventional Commits"
+    if match["bang"] is not None or _BREAKING_FOOTER.search("\n".join(lines[1:])):
+        return "breaking", "rupture"
+    if match["type"] in LEVEL_TYPES:
+        return LEVEL_TYPES[match["type"]], ""
+    return "ignored", "type sans niveau"
+
+
+def auto_report(commits: Sequence[CommitInfo], current: str) -> AutoReport:
+    """Niveau le plus haut ; refus si rien n'est publiable ou si une rupture suit la version 1.0."""
+    major = parse_version(current)[0]
+    rows = []
+    for item in commits:
+        kind, reason = classify(item.message, item.parents)
+        lines = item.message.splitlines()
+        rows.append(Row(item.sha, lines[0] if lines else "", kind, reason))
+    kinds = {row.kind for row in rows}
+    refusal = None
+    level = None
+    if "breaking" in kinds and major >= 1:
+        refusal = _REFUSE_BREAKING
+    elif "breaking" in kinds or "minor" in kinds:
+        level = "minor"
+    elif "patch" in kinds:
+        level = "patch"
+    else:
+        refusal = _REFUSE_EMPTY
+    version = bump(current, level) if level is not None else None
+    return AutoReport(level, version, refusal, rows)
+
+
+def parse_git_log(output: str) -> list[CommitInfo]:
+    """Lit ``git log -z --format='%H %P%n%B'`` : un enregistrement par commit, séparés par NUL."""
+    commits = []
+    for record in output.split("\0"):
+        head, _, body = record.lstrip("\n").partition("\n")
+        parts = head.split()
+        if parts:
+            commits.append(CommitInfo(parts[0], len(parts) - 1, body))
+    return commits
+
+
+def read_commits(tag: str, ref: str, cwd: Path | None = None) -> list[CommitInfo]:
+    """Commits de ``ref`` absents du tag (``git log tag..ref``), du plus récent au plus ancien."""
+    if ref.startswith("-"):
+        raise ReleaseError(f"Référence invalide : {ref!r}.")
+    try:
+        _git(["rev-parse", "--verify", "--quiet", f"refs/tags/{tag}^{{commit}}"], cwd)
+    except ReleaseError as error:
+        raise ReleaseError(
+            f"Le tag {tag} n'existe pas : choisir le niveau à la main (patch, minor ou major)."
+        ) from error
+    return parse_git_log(_git(["log", "-z", "--format=%H %P%n%B", f"refs/tags/{tag}..{ref}"], cwd))
+
+
+def _escape(text: str) -> str:
+    """Texte non fiable pour une cellule de tableau : une ligne, sans ponctuation active."""
+    clean = "".join(char for char in text if unicodedata.category(char) != "Cc").strip()
+    if len(clean) > _MAX_TITLE:
+        clean = clean[:_MAX_TITLE] + "…"
+    return "".join("\\" + char if char in string.punctuation else char for char in clean)
+
+
+def render_summary(report: AutoReport, tag: str) -> str:
+    """Résumé Markdown : tag de départ, niveau, version et un classement par commit."""
+    lines = [
+        "## Niveau « auto »",
+        "",
+        f"- Tag de départ : `{tag_name(tag.removeprefix('v'))}`",
+        f"- Niveau calculé : {report.level or 'refusé'}",
+    ]
+    if report.version is not None:
+        lines.append(f"- Nouvelle version : {report.version}")
+    if report.refusal is not None:
+        lines.append(f"- Refus : {report.refusal}")
+    lines += ["", "| Commit | Titre | Classement |", "|---|---|---|"]
+    for row in report.rows:
+        sha = row.sha[:7] if _FULL_SHA.fullmatch(row.sha) else "0000000"
+        lines.append(f"| {sha} | {_escape(row.title) or '(vide)'} | {_LABELS[row.kind]} |")
+    return "\n".join(lines) + "\n"
+
+
+def resolve_level(
+    level: str, ref: str, pyproject: str, cwd: Path | None = None
+) -> tuple[str, str | None]:
+    """Niveau à appliquer : un niveau manuel tel quel, ou « auto » calculé depuis le tag."""
+    if level in LEVELS:
+        return level, None
+    if level != AUTO:
+        raise ReleaseError(f"Niveau invalide : {level!r} (attendu : auto, {', '.join(LEVELS)}).")
+    current = read_project_version(pyproject)
+    tag = tag_name(current)
+    report = auto_report(read_commits(tag, ref, cwd), current)
+    summary = render_summary(report, tag)
+    if report.level is None:
+        raise LevelRefused(str(report.refusal), summary)
+    return report.level, summary
+
+
 def _read(path: Path) -> str:
     return path.read_bytes().decode("utf-8")
 
@@ -349,10 +522,38 @@ def _write(path: Path, text: str) -> None:
     path.write_bytes(text.encode("utf-8"))  # sans conversion de fin de ligne
 
 
+def _resolve_command(options: argparse.Namespace) -> str:
+    pyproject = _read(options.pyproject)
+    try:
+        level, summary = resolve_level(options.bump, options.ref, pyproject)
+    except LevelRefused as refusal:
+        if options.summary is not None:
+            _write(options.summary, refusal.summary)
+        raise
+    if summary is not None and options.summary is not None:
+        _write(options.summary, summary)
+    version = bump(read_project_version(pyproject), level)
+    if (options.expect_level, options.expect_version) != (None, None) and (
+        level != options.expect_level or version != options.expect_version
+    ):
+        raise ReleaseError(
+            f"Le niveau ou la version a changé depuis le plan (plan : {options.expect_level} "
+            f"{options.expect_version}, maintenant : {level} {version}) : relancer la simulation."
+        )
+    return level
+
+
 def run(arguments: Sequence[str], *, stdin: Iterable[str] = ()) -> str:
     parser = argparse.ArgumentParser(prog="release.py", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("check-pr-capability")
+    resolve = commands.add_parser("resolve-level")
+    resolve.add_argument("--bump", required=True)
+    resolve.add_argument("--ref", required=True)
+    resolve.add_argument("--summary", type=Path)
+    resolve.add_argument("--pyproject", type=Path, default=Path("pyproject.toml"))
+    resolve.add_argument("--expect-level")
+    resolve.add_argument("--expect-version")
     for name in ("next", "check-new", "apply", "check-lock", "decide", "assess", "check-tag"):
         command = commands.add_parser(name)
         command.add_argument("--pyproject", type=Path, default=Path("pyproject.toml"))
@@ -378,6 +579,8 @@ def run(arguments: Sequence[str], *, stdin: Iterable[str] = ()) -> str:
         if verdict == "denied":
             raise ReleaseError(message)
         return f"{verdict} : {message}"
+    if options.command == "resolve-level":
+        return _resolve_command(options)
     if options.command == "next":
         return bump(read_project_version(_read(options.pyproject)), options.bump)
     version = options.version

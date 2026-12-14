@@ -36,13 +36,15 @@ CHANGELOG = "# Journal\n\n## [Non publié]\n\n## [0.4.0] - 2026-12-14\n\n### Ajo
 
 
 def run_blocks() -> list[tuple[str, str]]:
-    data: dict[str, Any] = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
-    return [
-        (f"{job}/{step['name']}", step["run"])
-        for job, content in data["jobs"].items()
-        for step in content["steps"]
-        if "run" in step
-    ]
+    """Tous les blocs ``run`` des workflows d'écriture (journal et release)."""
+    blocks = []
+    for path in (WORKFLOW, ROOT / ".github" / "workflows" / "release.yml"):
+        data: dict[str, Any] = yaml.safe_load(path.read_text(encoding="utf-8"))
+        for job, content in data["jobs"].items():
+            for step in content["steps"]:
+                if "run" in step:
+                    blocks.append((f"{path.name}:{job}/{step['name']}", step["run"]))
+    return blocks
 
 
 def commit_script() -> str:
@@ -53,7 +55,10 @@ def commit_script() -> str:
 # --- Test statique des blocs run ---
 
 
-@pytest.mark.parametrize(("name", "script"), run_blocks())
+CHANGELOG_BLOCKS = [block for block in run_blocks() if block[0].startswith("changelog.yml:")]
+
+
+@pytest.mark.parametrize(("name", "script"), CHANGELOG_BLOCKS)  # release.yml : tr '\n' voulu
 def test_no_run_block_has_a_literal_backslash_n(name: str, script: str) -> None:
     assert "\\n" not in script, name
 
