@@ -11,12 +11,16 @@ aucun accès réseau, ne crée ni tag ni release, et ne touche à Git que par ce
     python tools/release.py assess --version 0.2.0 --branch origin/release/v0.2.0
     python tools/release.py check-tag --version 0.2.0 --refs refs.txt
     python tools/release.py resolve-level --bump auto --ref HEAD [--summary FICHIER]
+    python tools/release.py auto-tag --sha SHA --refs refs.txt
     < réponse de actions/permissions/workflow > | python tools/release.py check-pr-capability
 
 ``resolve-level`` renvoie le niveau à appliquer : ``patch``, ``minor`` et ``major`` tels quels, ou
 ``auto``, calculé depuis les commits postérieurs au tag de la version actuelle (voir
 ``docs/versioning.md``). Il écrit un résumé Markdown dans ``--summary`` et, avec ``--expect-level``
 et ``--expect-version``, refuse tout écart avec le plan.
+
+``auto-tag`` décide du tag d'un commit poussé sur main (``skip`` si le tag existe, ``create`` pour
+une promotion valide, erreur sinon) ; la version vient de ``pyproject.toml`` de ce commit.
 
 ``decide`` choisit entre créer la branche et la PR, rouvrir seulement la PR d'une branche déjà
 poussée et conforme, ou ne rien faire ; il ne modifie jamais une branche existante. Il lit Git (les
@@ -514,6 +518,67 @@ def resolve_level(
     return report.level, summary
 
 
+def _is_ancestor(ancestor: str, descendant: str, cwd: Path | None) -> bool:
+    """``git merge-base --is-ancestor`` : vrai, faux, ou erreur si une référence est inconnue."""
+    try:
+        completed = subprocess.run(  # noqa: S603
+            ["git", "merge-base", "--is-ancestor", ancestor, descendant],  # noqa: S607
+            cwd=cwd,
+            capture_output=True,
+            check=False,
+        )
+    except OSError as error:
+        raise ReleaseError("Git est introuvable.") from error
+    if completed.returncode not in (0, 1):
+        raise ReleaseError(f"Référence Git inconnue : {ancestor} ou {descendant}.")
+    return completed.returncode == 0
+
+
+def auto_tag(
+    sha: str,
+    refs: Iterable[str],
+    cwd: Path | None = None,
+    *,
+    main: str = "origin/main",
+    develop: str = "origin/develop",
+) -> tuple[str, str]:
+    """Décide du tag d'un commit poussé sur main : ``("skip", tag)`` ou ``("create", tag)``.
+
+    La version est lue dans ``pyproject.toml`` du commit ``sha`` lui-même. Si le tag existe déjà,
+    il n'y a rien à faire. Sinon : mêmes garde-fous que ``check_tag``, et le commit doit être une
+    promotion (merge commit à deux parents dont le second est contenu dans ``develop``) encore
+    contenue dans ``main``. Toute autre situation est une erreur : aucun tag n'est créé.
+    """
+    if _FULL_SHA.fullmatch(sha) is None:
+        raise ReleaseError("Commit invalide : l'identifiant doit avoir 40 caractères hexadécimaux.")
+    refs = list(refs)
+    pyproject = _git(["show", f"{sha}:pyproject.toml"], cwd)
+    version = read_project_version(pyproject)
+    name = tag_name(version)
+    if f"refs/tags/{name}" in [
+        line.split()[-1].removesuffix("^{}") for line in refs if line.split()
+    ]:
+        return "skip", name
+    check_tag(version, pyproject, _git(["show", f"{sha}:CHANGELOG.md"], cwd), refs)
+    parents = _git(["rev-list", "--parents", "-n", "1", sha], cwd).split()[1:]
+    if len(parents) != 2:
+        raise ReleaseError(
+            "Le commit poussé n'est pas une promotion : 2 parents attendus, "
+            f"{len(parents)} trouvé(s). "
+            f"Aucun tag {name} n'est créé."
+        )
+    if not _is_ancestor(parents[1], develop, cwd):
+        raise ReleaseError(
+            f"Le second parent du commit poussé n'est pas contenu dans {develop} : ce n'est pas "
+            f"une promotion depuis develop. Aucun tag {name} n'est créé."
+        )
+    if not _is_ancestor(sha, main, cwd):
+        raise ReleaseError(
+            f"Le commit poussé n'est plus contenu dans {main} : aucun tag {name} n'est créé."
+        )
+    return "create", name
+
+
 def _read(path: Path) -> str:
     return path.read_bytes().decode("utf-8")
 
@@ -547,6 +612,11 @@ def run(arguments: Sequence[str], *, stdin: Iterable[str] = ()) -> str:
     parser = argparse.ArgumentParser(prog="release.py", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("check-pr-capability")
+    auto = commands.add_parser("auto-tag")
+    auto.add_argument("--sha", required=True)
+    auto.add_argument("--refs", type=Path, required=True)
+    auto.add_argument("--main", default="origin/main")
+    auto.add_argument("--develop", default="origin/develop")
     resolve = commands.add_parser("resolve-level")
     resolve.add_argument("--bump", required=True)
     resolve.add_argument("--ref", required=True)
@@ -581,6 +651,14 @@ def run(arguments: Sequence[str], *, stdin: Iterable[str] = ()) -> str:
         return f"{verdict} : {message}"
     if options.command == "resolve-level":
         return _resolve_command(options)
+    if options.command == "auto-tag":
+        action, name = auto_tag(
+            options.sha,
+            _read(options.refs).splitlines(),
+            main=options.main,
+            develop=options.develop,
+        )
+        return f"{action} {name}"
     if options.command == "next":
         return bump(read_project_version(_read(options.pyproject)), options.bump)
     version = options.version

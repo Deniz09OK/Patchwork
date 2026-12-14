@@ -17,15 +17,18 @@ def steps(job: str) -> list[dict[str, Any]]:
     return JOBS[job]["steps"]
 
 
-def test_the_only_trigger_is_a_manual_dispatch_with_a_simulation_by_default() -> None:
+def test_the_triggers_are_a_push_on_main_and_a_manual_dispatch_with_a_simulation_by_default() -> (
+    None
+):
     triggers = WORKFLOW.get("on", WORKFLOW.get(True))
     inputs = triggers["workflow_dispatch"]["inputs"]
 
-    assert set(triggers) == {"workflow_dispatch"}
+    assert set(triggers) == {"push", "workflow_dispatch"}
+    assert triggers["push"] == {"branches": ["main"]}
     assert inputs["version"]["type"] == "string" and inputs["version"]["required"] is True
     assert inputs["dry_run"]["type"] == "boolean" and inputs["dry_run"]["default"] is True
     head = TEXT.split("jobs:")[0]
-    for forbidden in ("pull_request", "push:", "schedule", "workflow_run", "workflow_call"):
+    for forbidden in ("pull_request", "schedule", "workflow_run", "workflow_call", "tags:"):
         assert forbidden not in head, forbidden
 
 
@@ -35,7 +38,9 @@ def test_every_job_starts_by_refusing_any_ref_other_than_main(job: str) -> None:
 
     assert "main" in first["name"]
     assert 'if [ "$REF" != "refs/heads/main" ]; then' in first["run"] and "exit 1" in first["run"]
-    assert 'if [ "$EVENT" != "workflow_dispatch" ]; then' in first["run"]
+    assert (
+        '"$EVENT" != "push"' in first["run"] and '"$EVENT" != "workflow_dispatch"' in first["run"]
+    )
     assert 'if [ "$REPOSITORY" != "$EXPECTED_REPOSITORY" ]; then' in first["run"]
     assert first["env"]["REF"] == "${{ github.ref }}"
 
@@ -53,7 +58,11 @@ def test_permissions_are_minimal_and_only_the_tag_job_can_write() -> None:
     assert JOBS["plan"]["permissions"] == {"contents": "read"}
     assert JOBS["create-tag"]["permissions"] == {"contents": "write"}  # pas de pull-requests
     assert JOBS["create-tag"]["needs"] == "plan"
-    assert JOBS["create-tag"]["if"] == "${{ !inputs.dry_run }}"
+    condition = JOBS["create-tag"]["if"]
+    assert condition == "${{ needs.plan.outputs.action == 'create' && !inputs.dry_run }}"
+    assert JOBS["plan"]["outputs"]["action"] == "${{ steps.check.outputs.action }}"
+    for job in JOBS.values():
+        assert 0 < job["timeout-minutes"] <= 10
     assert WORKFLOW["concurrency"] == {"group": "tag-release", "cancel-in-progress": False}
 
 
@@ -77,7 +86,7 @@ def test_a_tag_is_annotated_created_once_and_never_moved_overwritten_or_deleted(
     assert TEXT.count("git tag -a") == 1 and "git tag -a" in steps("create-tag")[-1]["run"]
     assert TEXT.count("git push") == 1 and 'git push origin "refs/tags/$tag"' in TEXT
     assert 'test "$(git cat-file -t "$tag")" = "tag"' in TEXT  # annoté, pas léger
-    assert "develop" not in TEXT  # jamais depuis develop ni une branche de travail
+    assert "ref: develop" not in TEXT and "refs/heads/develop" not in TEXT  # jamais depuis develop
 
 
 def test_the_tag_job_rechecks_everything_and_pins_the_planned_commit() -> None:
@@ -96,3 +105,24 @@ def test_it_is_a_separate_workflow_that_the_release_workflow_does_not_call() -> 
     assert "release" not in (ROOT / ".github" / "workflows" / "ci.yml").read_text(
         encoding="utf-8"
     ).lower().replace("release/", "")
+
+
+def test_a_push_reads_the_version_from_the_pushed_commit_and_never_from_outside() -> None:
+    check = next(item for item in steps("plan") if item.get("id") == "check")
+
+    assert check["env"]["EVENT"] == "${{ github.event_name }}"
+    assert 'tools/release.py auto-tag --sha "$GITHUB_SHA"' in check["run"]
+    assert (
+        "--version" not in check["run"].split("else")[0]
+    )  # la branche push n'a aucune version fournie
+    assert 'echo "sha=$GITHUB_SHA"' in check["run"] and "git tag" not in check["run"]
+
+
+def test_the_creation_job_tags_the_pushed_commit_after_checking_the_decision_again() -> None:
+    script = steps("create-tag")[-1]["run"]
+
+    assert script.index("auto-tag") < script.index("git tag -a")
+    assert '"${result%% *}" != "create"' in script and 'VERSION="${tag#v}"' in script
+    assert 'git tag -a "$tag" -m "Version $VERSION" "$PLANNED_SHA"' in script
+    assert "git rev-parse HEAD" in script  # le déclenchement manuel garde son contrôle
+    assert steps("create-tag")[-1]["env"]["EVENT"] == "${{ github.event_name }}"
