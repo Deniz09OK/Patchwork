@@ -128,6 +128,7 @@ def test_it_is_the_only_workflow_that_can_write_and_ci_stays_read_only() -> None
 
     assert ci["permissions"] == {"contents": "read"}
     assert sorted(path.name for path in WORKFLOWS.glob("*.yml")) == [
+        "changelog.yml",
         "ci.yml",
         "release.yml",
         "tag.yml",
