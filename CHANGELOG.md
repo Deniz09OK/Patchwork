@@ -16,6 +16,10 @@ version.
   partir du titre de la PR (Conventional Commits : `feat` en Ajouté, `fix` en Corrigé, `refactor` et `perf` en
   Modifié, rupture préfixée), sauf si la PR a déjà écrit ses entrées ; contrôles bloquants avant le commit, aucun tag
   ni force-push, simulation (`dry_run`) disponible (`docs/versioning.md`) (#59).
+- Workflow `Release PR` : niveau `auto`, calculé depuis les commits de `develop` postérieurs au tag de la version
+  actuelle (`feat` en minor, `fix`, `perf` et `refactor` en patch, rupture en minor tant que la version majeure est 0
+  et refus ensuite, jamais de major automatique) ; le résumé liste chaque commit avec son classement, le job de
+  création recalcule le niveau et s'arrête s'il diffère du plan (`docs/versioning.md`) (#60).
 
 ## [0.4.0] - 2026-12-14
 
