@@ -10,6 +10,8 @@ version.
 
 ## [Non publié]
 
+## [0.4.0] - 2026-12-14
+
 ### Ajouté
 
 - Sous-causes fermées des rejets de la sortie IA, portées par `OutputRejectedError.detail` et jamais le texte ni le
