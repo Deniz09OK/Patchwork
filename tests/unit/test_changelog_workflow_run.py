@@ -1,7 +1,7 @@
 """Exécution réelle du script du job « commit » dans des dépôts Git temporaires, et syntaxe bash.
 
 Le workflow n'est pas lancé : le bloc ``run`` du job est extrait du YAML puis exécuté avec bash,
-contre un dépôt « origin » nu, `tools/changelog.py` réel et un faux `uv` qui lance le Python courant.
+contre un dépôt « origin » nu, `tools/changelog.py` réel et un faux `uv` (le Python courant).
 """
 
 import os
