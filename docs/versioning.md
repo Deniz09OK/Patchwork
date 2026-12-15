@@ -107,11 +107,13 @@ Limites à connaître :
 4. Les vérifications automatiques ne se déclenchent pas sur une PR ouverte avec le jeton du workflow (limite de
    GitHub) : **fermer puis rouvrir la PR** pour lancer la CI, la relire, puis la fusionner en **squash** dans `develop`.
 5. `main` reçoit la version lors de la prochaine promotion `develop` -> `main` (merge commit). Ne jamais l'y fusionner
-   autrement.
+   autrement. Le tag `vX.Y.Z` est posé **automatiquement** par le workflow `Tag release` dès que la promotion arrive sur
+   `main` (voir « Tags des versions publiées ») : plus rien à lancer à la main.
 6. Supprimer la branche `release/vX.Y.Z`. Mettre à jour son dépôt local avec `uv sync`.
 
-Le workflow de release ne crée ni **tag** ni **release GitHub**. Le tag d'une version publiée se crée séparément, avec
-le workflow `Tag release` (voir « Tags des versions publiées »). Aucune release GitHub n'est créée automatiquement.
+Le workflow de release ne crée ni **tag** ni **release GitHub**. Le tag d'une version publiée est créé par le
+workflow `Tag release` à la promotion sur `main` (voir « Tags des versions publiées »). Aucune release GitHub n'est
+créée automatiquement.
 
 ### Niveau « auto »
 
@@ -187,24 +189,41 @@ comme tel. Le verdict est écrit dans le résumé de l'exécution, y compris en 
 
 ## Tags des versions publiées
 
-Le tag annoté `vX.Y.Z` marque le commit de `main` qui publie la version `X.Y.Z`. Il se crée avec le workflow
-**Tag release** (`.github/workflows/tag.yml`), séparé du workflow de release, **uniquement depuis `main`**, jamais depuis
-`develop` ni une branche de travail.
+Le tag annoté `vX.Y.Z` marque le commit de `main` qui publie la version `X.Y.Z`. Il est créé par le workflow
+**Tag release** (`.github/workflows/tag.yml`), séparé du workflow de release, **uniquement depuis `main`**, jamais
+depuis `develop` ni une branche de travail. Deux déclenchements :
+
+- **automatique, à chaque push sur `main`** (donc à chaque promotion) : la version est **lue dans `pyproject.toml` du
+  commit poussé**, jamais fournie de l'extérieur.
+  - si le tag `vX.Y.Z` existe déjà, il n'y a rien à faire (cas normal d'un push sans nouvelle version) : le workflow
+    réussit et le dit dans son résumé ;
+  - sinon, mêmes garde-fous que ci-dessous, plus : le commit poussé doit être un **merge commit à deux parents dont
+    le second est contenu dans `develop`** (une vraie promotion), et rester contenu dans `main`. Sans cela, erreur
+    claire et aucun tag ;
+  - le tag est posé **sur le commit poussé**, pas sur la tête de `main` au moment de la création : si `main` a avancé
+    entre-temps, le tag reste sur la promotion. Il n'y a pas de simulation sur un push : la création est réelle dès que
+    les garde-fous passent ;
+- **manuel, en secours** (`workflow_dispatch`, inchangé) : version obligatoire, simulation (`dry_run`) par défaut,
+  tag posé sur la tête de `main` validée par la simulation. À utiliser si l'automatique a échoué ou pour un tag
+  manquant.
+
+La logique de décision (`skip`, `create` ou erreur) est dans `tools/release.py auto-tag` ; le script du job de création
+est exécuté pour de bon par les tests, dans des dépôts Git temporaires.
 
 Garde-fous (tous vérifiés par `tools/release.py check-tag` et par des tests) :
 
-- déclenchement manuel (`workflow_dispatch`), **simulation (`dry_run`) par défaut**, refus de toute référence autre que
-  `refs/heads/main` et de tout autre dépôt ;
+- déclenchement par un push sur `main` ou manuel (`workflow_dispatch`, **simulation (`dry_run`) par défaut**), refus de
+  tout autre événement, de toute référence autre que `refs/heads/main` et de tout autre dépôt ;
 - la version demandée doit être valide (`X.Y.Z`) et **identique, caractère pour caractère**, à celle de `pyproject.toml`
   sur `main` ; `CHANGELOG.md` doit contenir la section `## [X.Y.Z]` ;
 - un tag existant est **refusé** : un tag n'est jamais déplacé, écrasé ni supprimé (aucun `--force`, aucune suppression
   dans le workflow) ;
 - le tag est **annoté** (`git tag -a`), posé sur le commit de `main` validé par la simulation ; si `main` a bougé entre la
   simulation et la création, le workflow s'arrête ;
-- permissions minimales : `contents: read` partout, `contents: write` seulement pour le job qui pousse le tag ; aucun
-  secret ; aucune release GitHub.
+- permissions minimales : `contents: read` partout, `contents: write` seulement pour le job qui pousse le tag, durée
+  limitée à quelques minutes ; aucun secret ; aucune release GitHub.
 
-### Créer le tag v0.2.0 sur le `main` actuel
+### Secours : créer un tag à la main (exemple de v0.2.0)
 
 La version 0.2.0 est publiée sur `main` (`pyproject.toml` et `CHANGELOG.md` l'indiquent) sans tag. Le tag se pose sur le
 `main` **au moment de l'exécution**, qui contient donc aussi les changements fusionnés depuis (par exemple le workflow de

@@ -20,6 +20,11 @@ version.
   actuelle (`feat` en minor, `fix`, `perf` et `refactor` en patch, rupture en minor tant que la version majeure est 0
   et refus ensuite, jamais de major automatique) ; le résumé liste chaque commit avec son classement, le job de
   création recalcule le niveau et s'arrête s'il diffère du plan (`docs/versioning.md`) (#60).
+- Workflow `Tag release` : le tag annoté `vX.Y.Z` est créé automatiquement à chaque promotion sur `main`. La version
+  est lue dans `pyproject.toml` du commit poussé ; si son tag existe, rien n'est fait, sinon le commit doit être un
+  merge commit dont le second parent est contenu dans `develop`, avec la section du journal et un tag absent. Le tag
+  est posé sur le commit poussé, jamais déplacé ni remplacé ; le déclenchement manuel reste disponible en secours
+  (`docs/versioning.md`) (#61).
 
 ## [0.4.0] - 2026-12-14
 
