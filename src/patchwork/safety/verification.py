@@ -26,7 +26,7 @@ import httpx
 
 from patchwork.config import ScanLimits
 from patchwork.safety.client import REDIRECT_STATUSES, TargetClient
-from patchwork.safety.errors import ResponseTooLargeError, TargetSafetyError
+from patchwork.safety.errors import InvalidTargetError, ResponseTooLargeError, TargetSafetyError
 from patchwork.safety.ownership import (
     CHALLENGE_TTL,
     Challenge,
@@ -229,10 +229,13 @@ async def _fetch(
 
 
 def _redirect_outcome(origin: Origin, current: httpx.URL, location: str | None) -> Outcome:
-    """Classe une redirection sans la suivre. Une adresse que httpx refuse d'analyser échoue
-    plus tôt, dans la requête elle-même, et devient une erreur."""
-    target = current.join(location or "")
-    destination = (target.scheme.lower(), target.host.lower(), effective_port(target))
+    """Classe une redirection sans la suivre. Une adresse malformée ou hors HTTP(S) est une erreur
+    (jamais une preuve) ; celle que httpx refuse d'analyser échoue déjà dans la requête."""
+    try:
+        target = current.join(location or "")
+        destination = (target.scheme.lower(), target.host.lower(), effective_port(target))
+    except (InvalidTargetError, httpx.InvalidURL, ValueError):
+        return Outcome.ERROR  # URL malformée ou hors HTTP(S) : jamais une preuve
     same_origin = destination == (origin.scheme, origin.host, origin.port)
     return Outcome.REDIRECT if same_origin else Outcome.REDIRECT_CROSS_ORIGIN
 

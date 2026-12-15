@@ -82,7 +82,7 @@ class TargetPolicy:
     def validate_redirect(self, current: httpx.URL, location: str) -> httpx.URL:
         try:
             target = self.validate_url(current.join(location))
-        except InvalidTargetError as error:
+        except (InvalidTargetError, httpx.InvalidURL, ValueError) as error:
             raise RedirectPolicyError("La redirection contient une URL invalide.") from error
 
         if origin(current) != origin(target):
