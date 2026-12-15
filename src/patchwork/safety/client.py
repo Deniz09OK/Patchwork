@@ -236,7 +236,12 @@ class TargetClient:
         await self.rate_limiter.acquire()
         async with self._semaphore:
             request = self._client.build_request(method, url)
-            response = await self._client.send(request, stream=True, follow_redirects=False)
+            try:
+                response = await self._client.send(request, stream=True, follow_redirects=False)
+            except httpx.InvalidURL as error:
+                # httpx analyse l'en-tête Location avant nous : une URL malformée est une
+                # redirection refusée, pas une erreur de programme.
+                raise RedirectPolicyError("La redirection contient une URL invalide.") from error
             try:
                 content, truncated = await self._read_bounded(response, truncate)
                 return TargetResponse(
