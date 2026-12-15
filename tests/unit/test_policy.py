@@ -125,6 +125,10 @@ FORBIDDEN_ADDRESSES = [
     "fe80::1",
     "fec0::1",
     "ff02::1",
+    "2001:2::1",  # tests de performance (RFC 5180)
+    "2001:10::1",  # ORCHID (RFC 4843)
+    "3fff::1",  # documentation (RFC 9637)
+    "5f00::1",  # SRv6 (RFC 9602)
     # IPv4 privée encapsulée.
     "::ffff:127.0.0.1",
     "::ffff:10.0.0.1",
@@ -134,8 +138,12 @@ FORBIDDEN_ADDRESSES = [
     "64:ff9b::c0a8:101",
     "2002:7f00:1::",
     "2002:a00:1::",
+    # 6to4 et Teredo sont refusés en bloc, même avec des IPv4 publiques.
+    "2002:808:808::",
+    "2002:5db8:d822::",
     _teredo("10.0.0.1", "8.8.8.8"),  # serveur privé
     _teredo("8.8.8.8", "127.0.0.1"),  # client privé
+    _teredo("8.8.8.8", "1.1.1.1"),  # serveur et client publics
     # Identifiant de zone.
     "fe80::1%eth0",
     "2606:4700:4700::1111%eth0",
@@ -147,8 +155,6 @@ PUBLIC_ADDRESSES = [
     "2606:4700:4700::1111",
     "64:ff9b::808:808",  # NAT64 légitime vers une IPv4 publique
     "::ffff:8.8.8.8",
-    "2002:808:808::",
-    _teredo("8.8.8.8", "1.1.1.1"),
 ]
 
 

@@ -45,6 +45,12 @@ FORBIDDEN_IPV6_NETWORKS = tuple(
         "fe80::/10",  # lien local (RFC 4291)
         "fec0::/10",  # site-local, obsolète (RFC 3879)
         "ff00::/8",  # multicast (RFC 4291)
+        "2002::/16",  # 6to4, retiré (RFC 3056, RFC 7526) : refusé en bloc
+        "2001::/32",  # Teredo (RFC 4380) : refusé en bloc
+        "2001:2::/48",  # tests de performance (RFC 5180)
+        "2001:10::/28",  # ORCHID, obsolète (RFC 4843)
+        "3fff::/20",  # documentation (RFC 9637)
+        "5f00::/16",  # identifiants de segment SRv6 (RFC 9602)
     )
 )
 _NAT64_WELL_KNOWN = ipaddress.IPv6Network("64:ff9b::/96")  # RFC 6052
@@ -53,26 +59,23 @@ _NAT64_WELL_KNOWN = ipaddress.IPv6Network("64:ff9b::/96")  # RFC 6052
 def _embedded_ipv4(address: ipaddress.IPv6Address) -> tuple[ipaddress.IPv4Address, ...] | None:
     """IPv4 portées par une adresse IPv6 encapsulée, ou None si elle n'en encapsule pas.
 
-    Formes : IPv4 mappée (RFC 4291), préfixe NAT64 bien connu 64:ff9b::/96 (RFC 6052, 32 derniers
-    bits), 6to4 2002::/16 (RFC 3056) et Teredo 2001::/32 (RFC 4380, serveur et client).
+    Formes : IPv4 mappée (RFC 4291) et préfixe NAT64 bien connu 64:ff9b::/96 (RFC 6052, 32 derniers
+    bits). 6to4 et Teredo ne sont pas revalidés : ils sont refusés en bloc (plages interdites).
     """
     if address.ipv4_mapped is not None:
         return (address.ipv4_mapped,)
     if address in _NAT64_WELL_KNOWN:
         return (ipaddress.IPv4Address(int(address) & 0xFFFFFFFF),)
-    if address.sixtofour is not None:
-        return (address.sixtofour,)
-    if address.teredo is not None:
-        return address.teredo
     return None
 
 
 def is_public_address(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
-    """Vrai si l'adresse est publique : ``is_global`` ET hors des plages interdites ci-dessus.
+    """Vrai si l'adresse est publique.
 
-    Une adresse IPv6 qui encapsule une IPv4 n'est publique que si l'IPv4 l'est aussi (mêmes
-    règles) ; la décision vient alors de l'IPv4 et des plages, pas de ``is_global`` sur
-    l'enveloppe (son résultat varie selon la version de Python). Un identifiant de zone est refusé.
+    Les plages interdites ci-dessus passent d'abord, et un identifiant de zone est refusé. Pour une
+    IPv4 mappée ou un NAT64 64:ff9b::/96, la décision porte sur l'IPv4 embarquée (mêmes règles
+    IPv4), pas sur ``is_global`` de l'enveloppe, dont le résultat varie selon la version de Python.
+    Sinon, l'adresse doit être ``is_global`` ET hors des plages interdites.
     """
     if isinstance(address, ipaddress.IPv4Address):
         return address.is_global and not any(
