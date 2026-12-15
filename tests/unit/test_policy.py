@@ -1,10 +1,11 @@
 import asyncio
+import ipaddress
 import socket
 
 import httpx
 import pytest
 
-from patchwork.safety.errors import InvalidTargetError, RedirectPolicyError
+from patchwork.safety.errors import InvalidTargetError, NonPublicAddressError, RedirectPolicyError
 from patchwork.safety.policy import (
     HostResolver,
     TargetPolicy,
@@ -74,3 +75,106 @@ def test_redirect_validation_rejects_invalid_credentials() -> None:
             httpx.URL("https://example.com"),
             "https://user:password@example.com/private",
         )
+
+
+# --- Classification explicite des adresses (indépendante de la version de Python) ---------------
+
+
+def _teredo(server: str, client: str) -> str:
+    """Adresse Teredo (2001::/32) : serveur en clair, client inversé bit à bit (RFC 4380)."""
+    packed = (
+        bytes([0x20, 0x01, 0, 0])
+        + ipaddress.IPv4Address(server).packed
+        + b"\x00\x00\x00\x00"
+        + bytes(byte ^ 0xFF for byte in ipaddress.IPv4Address(client).packed)
+    )
+    return str(ipaddress.IPv6Address(packed))
+
+
+FORBIDDEN_ADDRESSES = [
+    # IPv4 : une adresse par plage interdite.
+    "0.1.2.3",
+    "10.1.2.3",
+    "100.64.1.1",
+    "127.0.0.1",
+    "169.254.169.254",
+    "172.16.0.1",
+    "172.31.255.255",
+    "192.0.0.8",
+    "192.0.2.1",
+    "192.88.99.1",
+    "192.168.1.1",
+    "198.18.0.1",
+    "198.19.255.255",
+    "198.51.100.1",
+    "203.0.113.1",
+    "224.0.0.1",
+    "239.255.255.255",
+    "240.0.0.1",
+    "255.255.255.255",
+    # IPv6 : une adresse par plage interdite.
+    "::",
+    "::1",
+    "::7f00:1",  # IPv4-compatible (::127.0.0.1), obsolète
+    "::808:808",  # IPv4-compatible avec une IPv4 publique : refusée aussi
+    "64:ff9b:1::1",
+    "100::1",
+    "2001:db8::1",
+    "fc00::1",
+    "fd00:ec2::254",
+    "fe80::1",
+    "fec0::1",
+    "ff02::1",
+    "2001:2::1",  # tests de performance (RFC 5180)
+    "2001:10::1",  # ORCHID (RFC 4843)
+    "3fff::1",  # documentation (RFC 9637)
+    "5f00::1",  # SRv6 (RFC 9602)
+    # IPv4 privée encapsulée.
+    "::ffff:127.0.0.1",
+    "::ffff:10.0.0.1",
+    "::ffff:169.254.169.254",
+    "64:ff9b::7f00:1",
+    "64:ff9b::a00:1",
+    "64:ff9b::c0a8:101",
+    "2002:7f00:1::",
+    "2002:a00:1::",
+    # 6to4 et Teredo sont refusés en bloc, même avec des IPv4 publiques.
+    "2002:808:808::",
+    "2002:5db8:d822::",
+    _teredo("10.0.0.1", "8.8.8.8"),  # serveur privé
+    _teredo("8.8.8.8", "127.0.0.1"),  # client privé
+    _teredo("8.8.8.8", "1.1.1.1"),  # serveur et client publics
+    # Identifiant de zone.
+    "fe80::1%eth0",
+    "2606:4700:4700::1111%eth0",
+]
+PUBLIC_ADDRESSES = [
+    "8.8.8.8",
+    "1.1.1.1",
+    "93.184.216.34",
+    "2606:4700:4700::1111",
+    "64:ff9b::808:808",  # NAT64 légitime vers une IPv4 publique
+    "::ffff:8.8.8.8",
+]
+
+
+@pytest.mark.parametrize("address", FORBIDDEN_ADDRESSES)
+def test_forbidden_ranges_and_encapsulated_private_addresses_are_refused(address: str) -> None:
+    with pytest.raises(NonPublicAddressError):
+        TargetPolicy().validate_addresses("example.com", [address])
+
+
+@pytest.mark.parametrize("address", PUBLIC_ADDRESSES)
+def test_public_addresses_stay_accepted(address: str) -> None:
+    TargetPolicy().validate_addresses("example.com", [address])
+
+
+@pytest.mark.parametrize("forbidden", ["10.0.0.5", "64:ff9b::a00:1", "224.0.0.1", "fec0::1"])
+def test_one_forbidden_address_among_public_ones_refuses_everything(forbidden: str) -> None:
+    with pytest.raises(NonPublicAddressError):
+        TargetPolicy().validate_addresses("example.com", ["8.8.8.8", forbidden, "1.1.1.1"])
+
+
+@pytest.mark.parametrize("address", ["127.0.0.1", "64:ff9b::7f00:1", "fec0::1", "224.0.0.1"])
+def test_allow_private_still_disables_the_address_check(address: str) -> None:
+    TargetPolicy(allow_private=True).validate_addresses("localhost", [address])

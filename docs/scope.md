@@ -73,9 +73,22 @@ Règles de comportement :
   une liste fixe et documentée de chemins.
 - **User-Agent identifiable** : `Patchwork/<version> (+https://github.com/Deniz09OK/Patchwork)`. Il n'est jamais
   falsifié pour ressembler à un navigateur ou à un autre outil.
-- **Adresses non publiques bloquées par défaut** : loopback, RFC 1918, link-local, métadonnées cloud
-  `169.254.169.254`, adresses IPv6 privées, IPv4 encapsulées dans IPv6 et autres adresses non globales. Le scan est
-  refusé si l'une des adresses retournées par le DNS n'est pas publique. La connexion utilise ensuite l'adresse validée,
+- **Adresses non publiques bloquées par défaut.** Les plages interdites listées dans le code
+  (`FORBIDDEN_IPV4_NETWORKS`, `FORBIDDEN_IPV6_NETWORKS` dans `safety/policy.py`) passent d'abord : une adresse qui en
+  fait partie est refusée. Pour une IPv4 mappée (`::ffff:0:0/96`) ou une adresse NAT64 `64:ff9b::/96`, la décision porte
+  sur l'IPv4 embarquée, avec les mêmes règles IPv4. Sinon, l'adresse n'est acceptée que si Python la juge globale
+  (`is_global`) **et** qu'elle est hors des plages interdites ; la décision ne dépend donc pas de la version de Python
+  pour les plages listées. Plages IPv4 : `0.0.0.0/8`, `10.0.0.0/8`, `100.64.0.0/10` (CGNAT), `127.0.0.0/8`,
+  `169.254.0.0/16` (lien local, métadonnées cloud `169.254.169.254`), `172.16.0.0/12`, `192.0.0.0/24`, `192.0.2.0/24`,
+  `192.88.99.0/24`, `192.168.0.0/16`, `198.18.0.0/15`, `198.51.100.0/24`, `203.0.113.0/24`, `224.0.0.0/4` (multicast) et
+  `240.0.0.0/4` (dont `255.255.255.255`). Plages IPv6 : `::/128`, `::1/128`, `::/96` (IPv4-compatible, obsolète),
+  `64:ff9b:1::/48` (NAT64 à usage local), `100::/64`, `2001:db8::/32`, `fc00::/7`, `fe80::/10`, `fec0::/10` (site-local),
+  `ff00::/8`, `2001:2::/48` (tests de performance), `2001:10::/28` (ORCHID), `3fff::/20` (documentation) et `5f00::/16`
+  (SRv6). **6to4** (`2002::/16`, retiré par la RFC 7526) et **Teredo** (`2001::/32`) sont refusés en bloc, quelle que
+  soit l'IPv4 embarquée : ce sont des tunnels obsolètes dont l'IPv4 désigne un relais ou un client, pas la cible. Une
+  adresse IPv6 avec identifiant de zone (`fe80::1%eth0`) est refusée. Une adresse NAT64 qui embarque une IPv4 publique
+  reste acceptée (réseaux IPv6 seuls avec NAT64 légitime). Le scan est refusé si l'une des adresses
+  retournées par le DNS n'est pas publique. La connexion utilise ensuite l'adresse validée,
   sans nouvelle résolution DNS incontrôlée, tout en conservant le nom d'hôte initial pour l'en-tête `Host`, le SNI et la
   validation du certificat TLS. Les redirections ne sont pas suivies automatiquement : chaque redirection est revalidée
   et doit conserver la même origine. Scanner une cible de test locale (ex. Juice Shop dans Docker) nécessite le flag

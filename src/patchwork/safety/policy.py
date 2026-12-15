@@ -10,6 +10,86 @@ from patchwork.safety.errors import InvalidTargetError, NonPublicAddressError, R
 DEFAULT_PORTS = {"http": 80, "https": 443}
 ALLOWED_SCHEMES = frozenset(DEFAULT_PORTS)
 
+# Plages interdites, ajoutées à ``is_global`` : la décision ne dépend plus de la version de Python
+# (le résultat de ``is_global`` a changé entre les versions de la bibliothèque standard).
+FORBIDDEN_IPV4_NETWORKS = tuple(
+    ipaddress.IPv4Network(network)
+    for network in (
+        "0.0.0.0/8",  # « ce réseau » (RFC 1122)
+        "10.0.0.0/8",  # privé (RFC 1918)
+        "100.64.0.0/10",  # CGNAT (RFC 6598)
+        "127.0.0.0/8",  # bouclage (RFC 1122)
+        "169.254.0.0/16",  # lien local, métadonnées cloud (RFC 3927)
+        "172.16.0.0/12",  # privé (RFC 1918)
+        "192.0.0.0/24",  # protocole IETF (RFC 6890)
+        "192.0.2.0/24",  # documentation TEST-NET-1 (RFC 5737)
+        "192.88.99.0/24",  # relais 6to4 retiré (RFC 7526)
+        "192.168.0.0/16",  # privé (RFC 1918)
+        "198.18.0.0/15",  # tests de performance (RFC 2544)
+        "198.51.100.0/24",  # documentation TEST-NET-2 (RFC 5737)
+        "203.0.113.0/24",  # documentation TEST-NET-3 (RFC 5737)
+        "224.0.0.0/4",  # multicast (RFC 5771)
+        "240.0.0.0/4",  # réservé, dont 255.255.255.255 (RFC 1112)
+    )
+)
+FORBIDDEN_IPV6_NETWORKS = tuple(
+    ipaddress.IPv6Network(network)
+    for network in (
+        "::/128",  # non spécifiée (RFC 4291)
+        "::1/128",  # bouclage (RFC 4291)
+        "::/96",  # IPv4-compatible, obsolète (RFC 4291 §2.5.5.1)
+        "64:ff9b:1::/48",  # NAT64 à usage local (RFC 8215)
+        "100::/64",  # préfixe de rejet (RFC 6666)
+        "2001:db8::/32",  # documentation (RFC 3849)
+        "fc00::/7",  # adresses locales uniques (RFC 4193)
+        "fe80::/10",  # lien local (RFC 4291)
+        "fec0::/10",  # site-local, obsolète (RFC 3879)
+        "ff00::/8",  # multicast (RFC 4291)
+        "2002::/16",  # 6to4, retiré (RFC 3056, RFC 7526) : refusé en bloc
+        "2001::/32",  # Teredo (RFC 4380) : refusé en bloc
+        "2001:2::/48",  # tests de performance (RFC 5180)
+        "2001:10::/28",  # ORCHID, obsolète (RFC 4843)
+        "3fff::/20",  # documentation (RFC 9637)
+        "5f00::/16",  # identifiants de segment SRv6 (RFC 9602)
+    )
+)
+_NAT64_WELL_KNOWN = ipaddress.IPv6Network("64:ff9b::/96")  # RFC 6052
+
+
+def _embedded_ipv4(address: ipaddress.IPv6Address) -> tuple[ipaddress.IPv4Address, ...] | None:
+    """IPv4 portées par une adresse IPv6 encapsulée, ou None si elle n'en encapsule pas.
+
+    Formes : IPv4 mappée (RFC 4291) et préfixe NAT64 bien connu 64:ff9b::/96 (RFC 6052, 32 derniers
+    bits). 6to4 et Teredo ne sont pas revalidés : ils sont refusés en bloc (plages interdites).
+    """
+    if address.ipv4_mapped is not None:
+        return (address.ipv4_mapped,)
+    if address in _NAT64_WELL_KNOWN:
+        return (ipaddress.IPv4Address(int(address) & 0xFFFFFFFF),)
+    return None
+
+
+def is_public_address(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    """Vrai si l'adresse est publique.
+
+    Les plages interdites ci-dessus passent d'abord, et un identifiant de zone est refusé. Pour une
+    IPv4 mappée ou un NAT64 64:ff9b::/96, la décision porte sur l'IPv4 embarquée (mêmes règles
+    IPv4), pas sur ``is_global`` de l'enveloppe, dont le résultat varie selon la version de Python.
+    Sinon, l'adresse doit être ``is_global`` ET hors des plages interdites.
+    """
+    if isinstance(address, ipaddress.IPv4Address):
+        return address.is_global and not any(
+            address in network for network in FORBIDDEN_IPV4_NETWORKS
+        )
+    if address.scope_id is not None:
+        return False
+    if any(address in network for network in FORBIDDEN_IPV6_NETWORKS):
+        return False
+    embedded = _embedded_ipv4(address)
+    if embedded is not None:
+        return all(is_public_address(item) for item in embedded)
+    return address.is_global
+
 
 class HostResolver:
     async def resolve(self, host: str, port: int) -> tuple[str, ...]:
@@ -74,7 +154,7 @@ class TargetPolicy:
                 parsed = ipaddress.ip_address(address)
             except ValueError as error:
                 raise InvalidTargetError(f"Adresse IP invalide pour l'hôte {host!r}.") from error
-            if not self.allow_private and not parsed.is_global:
+            if not self.allow_private and not is_public_address(parsed):
                 raise NonPublicAddressError(
                     f"L'hôte {host!r} résout vers l'adresse non publique {address!r}."
                 )
