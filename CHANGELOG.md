@@ -26,6 +26,10 @@ version.
   est posé sur le commit poussé, jamais déplacé ni remplacé ; le déclenchement manuel reste disponible en secours
   (`docs/versioning.md`) (#61).
 
+### Corrigé
+
+- Refuse proprement une redirection vers une URL malformée (#62)
+
 ## [0.4.0] - 2026-12-14
 
 ### Ajouté
