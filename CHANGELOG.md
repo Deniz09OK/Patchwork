@@ -29,6 +29,7 @@ version.
 ### Corrigé
 
 - Refuse proprement une redirection vers une URL malformée (#62)
+- Bloque explicitement les plages non publiques et les IPv4 encapsulées (#63)
 
 ## [0.4.0] - 2026-12-14
 
