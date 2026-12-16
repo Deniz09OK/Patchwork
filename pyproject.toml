@@ -37,7 +37,7 @@ dev = [
     "pytest-cov>=7,<8",
     "ruff>=0.17.7,<1",
     "trustme>=1.2,<2",
-    "types-pyyaml>=6.0,<7",
+    "types-pyyaml>=6.0.12.20261206,<7",
 ]
 
 [tool.hatch.build.targets.wheel]
