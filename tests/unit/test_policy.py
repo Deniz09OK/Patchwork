@@ -175,6 +175,82 @@ def test_one_forbidden_address_among_public_ones_refuses_everything(forbidden: s
         TargetPolicy().validate_addresses("example.com", ["8.8.8.8", forbidden, "1.1.1.1"])
 
 
-@pytest.mark.parametrize("address", ["127.0.0.1", "64:ff9b::7f00:1", "fec0::1", "224.0.0.1"])
-def test_allow_private_still_disables_the_address_check(address: str) -> None:
+# Cibles d'un labo local : --allow-private les autorise.
+LAB_ADDRESSES = [
+    "127.0.0.1",
+    "10.0.0.1",
+    "192.168.1.1",
+    "172.16.0.1",
+    "100.64.1.1",
+    "::1",
+    "fc00::1",
+    "fec0::1",
+    "::ffff:127.0.0.1",
+    "::ffff:10.0.0.1",
+    "64:ff9b::7f00:1",
+]
+
+# Plages sans usage légitime pour un scan web (SSRF) : jamais débloquées par --allow-private.
+ALWAYS_BLOCKED_ADDRESSES = [
+    # Lien local (métadonnées cloud) : 169.254.0.0/16 et fe80::/10.
+    "169.254.0.1",
+    "169.254.169.254",
+    "169.254.255.255",
+    "fe80::1",
+    "febf::1",
+    # Non spécifié, « ce réseau » : 0.0.0.0/8 et ::.
+    "0.0.0.0",
+    "0.1.2.3",
+    "0.255.255.255",
+    "::",
+    # Multicast : 224.0.0.0/4 et ff00::/8.
+    "224.0.0.1",
+    "239.255.255.255",
+    "ff02::1",
+    "ff00::1",
+    # Les mêmes plages encapsulées en IPv6 : IPv4 mappée, NAT64, 6to4, IPv4-compatible.
+    "::ffff:169.254.169.254",
+    "::ffff:0.0.0.0",
+    "::ffff:224.0.0.1",
+    "64:ff9b::a9fe:a9fe",
+    "64:ff9b::e000:1",
+    "2002:a9fe:a9fe::",
+    "::a9fe:a9fe",
+]
+
+
+@pytest.mark.parametrize("address", LAB_ADDRESSES)
+def test_allow_private_still_allows_lab_targets(address: str) -> None:
     TargetPolicy(allow_private=True).validate_addresses("localhost", [address])
+
+
+@pytest.mark.parametrize("allow_private", [True, False])
+@pytest.mark.parametrize("address", ALWAYS_BLOCKED_ADDRESSES)
+def test_link_local_multicast_and_unspecified_are_always_refused(
+    address: str, allow_private: bool
+) -> None:
+    with pytest.raises(NonPublicAddressError) as error:
+        TargetPolicy(allow_private=allow_private).validate_addresses("exemple.test", [address])
+
+    assert "--allow-private ne" in str(error.value)
+    assert address in str(error.value)
+
+
+def test_one_always_blocked_address_among_lab_ones_refuses_everything() -> None:
+    with pytest.raises(NonPublicAddressError):
+        TargetPolicy(allow_private=True).validate_addresses(
+            "lab.test", ["127.0.0.1", "169.254.169.254"]
+        )
+
+
+def test_always_blocked_is_the_single_source_of_the_unconditional_blocks() -> None:
+    from patchwork.safety.policy import ALWAYS_BLOCKED
+
+    assert {str(network) for network in ALWAYS_BLOCKED} == {
+        "169.254.0.0/16",
+        "0.0.0.0/8",
+        "224.0.0.0/4",
+        "fe80::/10",
+        "::/128",
+        "ff00::/8",
+    }

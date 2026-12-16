@@ -529,3 +529,20 @@ def test_unresolvable_target_fails_the_scan_with_an_error_message(monkeypatch) -
     assert "Échec de la reconnaissance" in result.output
     assert "Impossible de résoudre l'hôte 'hote-inconnu.test'" in result.output
     assert "page(s) explorée(s)" not in result.output
+
+
+def test_allow_private_does_not_unlock_the_cloud_metadata_address(monkeypatch) -> None:
+    def no_network(*args, **kwargs):
+        raise AssertionError("aucune requête réseau ne doit partir")
+
+    monkeypatch.setattr("httpx.AsyncHTTPTransport.handle_async_request", no_network)
+
+    result = runner.invoke(
+        app, ["scan", "http://169.254.169.254", "--i-am-authorized", "--allow-private"]
+    )
+
+    assert result.exit_code == 3
+    assert "Échec de la reconnaissance" in result.output
+    assert "169.254.169.254" in result.output
+    assert "--allow-private ne" in result.output
+    assert "page(s) explorée(s)" not in result.output

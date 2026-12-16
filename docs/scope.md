@@ -92,7 +92,17 @@ Règles de comportement :
   sans nouvelle résolution DNS incontrôlée, tout en conservant le nom d'hôte initial pour l'en-tête `Host`, le SNI et la
   validation du certificat TLS. Les redirections ne sont pas suivies automatiquement : chaque redirection est revalidée
   et doit conserver la même origine. Scanner une cible de test locale (ex. Juice Shop dans Docker) nécessite le flag
-  explicite `--allow-private`.
+  explicite `--allow-private`, qui lève les plages d'un labo local (bouclage, `10.0.0.0/8`, `172.16.0.0/12`,
+  `192.168.0.0/16`, etc.) mais jamais les plages ci-dessous.
+- **Plages jamais débloquées par `--allow-private`.** La constante `ALWAYS_BLOCKED` (`safety/policy.py`) liste les
+  plages sans usage légitime pour un scan web, cibles classiques de SSRF : lien local `169.254.0.0/16` (métadonnées
+  cloud) et `fe80::/10`, non spécifié ou « ce réseau » `0.0.0.0/8` et `::`, multicast `224.0.0.0/4` et `ff00::/8`. Elles
+  restent refusées quand elles sont encapsulées dans une IPv6 : IPv4 mappée (`::ffff:0:0/96`), NAT64 (`64:ff9b::/96`),
+  6to4 (`2002::/16`) et IPv4-compatible (`::/96`, hors `::1`). Une seule règle les applique
+  (`TargetPolicy.validate_addresses`) au scan, à `patchwork verify` et aux sondes active-safe, avec ou sans
+  `--allow-private` ; aucune option, même cachée, ne la contourne. Le message d'erreur précise que `--allow-private` ne
+  lève pas ce blocage. Teredo (`2001::/32`) n'est pas revalidé : il reste refusé en bloc sans `--allow-private`, mais
+  `--allow-private` le laisse passer.
 - **Backoff** : sur HTTP 429 ou 503, ainsi que sur les erreurs de connexion, le scanner applique une temporisation
   exponentielle bornée à 10 secondes et respecte l'en-tête `Retry-After` lorsqu'il est valide. Après trois échecs
   consécutifs, il s'arrête au lieu de réessayer de façon agressive.

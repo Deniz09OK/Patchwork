@@ -54,6 +54,23 @@ FORBIDDEN_IPV6_NETWORKS = tuple(
     )
 )
 _NAT64_WELL_KNOWN = ipaddress.IPv6Network("64:ff9b::/96")  # RFC 6052
+_IPV4_COMPATIBLE = ipaddress.IPv6Network("::/96")  # obsolète (RFC 4291 §2.5.5.1)
+
+# Plages toujours interdites, MÊME avec ``--allow-private`` : sans usage légitime pour un scan web,
+# ce sont des cibles classiques de SSRF (métadonnées cloud en tête). ``allow_private`` ne sert qu'à
+# un labo local (bouclage, 10/8, 192.168/16...). Source unique : ``TargetPolicy.validate_addresses``
+# l'applique pour le scan, ``patchwork verify`` et les sondes, et aucune option ne la contourne.
+ALWAYS_BLOCKED: tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...] = tuple(
+    ipaddress.ip_network(network)
+    for network in (
+        "0.0.0.0/8",  # « ce réseau » (RFC 1122)
+        "169.254.0.0/16",  # lien local, métadonnées cloud (RFC 3927)
+        "224.0.0.0/4",  # multicast (RFC 5771)
+        "::/128",  # non spécifiée (RFC 4291)
+        "fe80::/10",  # lien local (RFC 4291)
+        "ff00::/8",  # multicast (RFC 4291)
+    )
+)
 
 
 def _embedded_ipv4(address: ipaddress.IPv6Address) -> tuple[ipaddress.IPv4Address, ...] | None:
@@ -66,6 +83,30 @@ def _embedded_ipv4(address: ipaddress.IPv6Address) -> tuple[ipaddress.IPv4Addres
         return (address.ipv4_mapped,)
     if address in _NAT64_WELL_KNOWN:
         return (ipaddress.IPv4Address(int(address) & 0xFFFFFFFF),)
+    return None
+
+
+def _encapsulated_ipv4(address: ipaddress.IPv6Address) -> tuple[ipaddress.IPv4Address, ...]:
+    """IPv4 que porte une adresse IPv6 : mappée, NAT64, 6to4 ou IPv4-compatible (``::1`` exclue)."""
+    found = list(_embedded_ipv4(address) or ())
+    if address.sixtofour is not None:
+        found.append(address.sixtofour)
+    if address in _IPV4_COMPATIBLE and int(address) > 1:
+        found.append(ipaddress.IPv4Address(int(address) & 0xFFFFFFFF))
+    return tuple(found)
+
+
+def always_blocked_network(
+    address: ipaddress.IPv4Address | ipaddress.IPv6Address,
+) -> ipaddress.IPv4Network | ipaddress.IPv6Network | None:
+    """Plage de ``ALWAYS_BLOCKED`` qui contient l'adresse, y compris encapsulée en IPv6, ou None."""
+    candidates: list[ipaddress.IPv4Address | ipaddress.IPv6Address] = [address]
+    if isinstance(address, ipaddress.IPv6Address):
+        candidates.extend(_encapsulated_ipv4(address))
+    for candidate in candidates:
+        for network in ALWAYS_BLOCKED:
+            if candidate in network:
+                return network
     return None
 
 
@@ -154,6 +195,13 @@ class TargetPolicy:
                 parsed = ipaddress.ip_address(address)
             except ValueError as error:
                 raise InvalidTargetError(f"Adresse IP invalide pour l'hôte {host!r}.") from error
+            blocked = always_blocked_network(parsed)
+            if blocked is not None:
+                raise NonPublicAddressError(
+                    f"L'hôte {host!r} résout vers l'adresse non publique {address!r} "
+                    f"(plage {blocked}, toujours interdite) : "
+                    "--allow-private ne lève pas ce blocage."
+                )
             if not self.allow_private and not is_public_address(parsed):
                 raise NonPublicAddressError(
                     f"L'hôte {host!r} résout vers l'adresse non publique {address!r}."
