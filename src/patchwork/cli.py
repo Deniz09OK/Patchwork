@@ -303,7 +303,12 @@ def scan(
     ] = False,
     max_pages: Annotated[
         int,
-        typer.Option("--max-pages", min=1, max=100, help="Maximum number of pages to crawl."),
+        typer.Option(
+            "--max-pages",
+            min=1,
+            max=100,
+            help="Maximum number of pages requested, whether they succeed or fail.",
+        ),
     ] = 25,
     max_depth: Annotated[
         int,
