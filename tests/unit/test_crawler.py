@@ -1,3 +1,5 @@
+from collections.abc import Callable
+
 import httpx
 import pytest
 
@@ -5,11 +7,14 @@ from patchwork.config import ScanLimits
 from patchwork.recon.crawler import BoundedCrawler, CrawlResult
 from patchwork.safety.client import TargetClient
 from patchwork.safety.errors import (
+    InvalidTargetError,
+    NonPublicAddressError,
     RedirectPolicyError,
     RepeatedConnectionError,
     RepeatedThrottleError,
     ResponseTooLargeError,
 )
+from patchwork.safety.policy import HostResolver
 from tests.fakes import FakeResolver, RecordingTransport
 
 PUBLIC_IP = "93.184.216.34"
@@ -538,7 +543,9 @@ async def test_all_successful_crawl_is_unchanged_by_the_request_budget() -> None
 ROBOTS_LINKS = '<a href="/a">A</a><a href="/private">P</a>'
 
 
-def robots_site(robots) -> "callable":
+def robots_site(
+    robots: Callable[[httpx.Request], httpx.Response],
+) -> Callable[[httpx.Request], httpx.Response]:
     """Site dont robots.txt est géré par ``robots`` ; les autres pages répondent normalement."""
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -561,12 +568,15 @@ def assert_everything_forbidden(result: CrawlResult, requests: list[httpx.Reques
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("status", [500, 502, 503])
-async def test_robots_5xx_forbids_everything_and_warns(status: int) -> None:
+@pytest.mark.parametrize(
+    ("status", "expected"),
+    [(500, "HTTP 500"), (502, "HTTP 502"), (503, "limite le débit")],
+)
+async def test_robots_5xx_forbids_everything_and_warns(status: int, expected: str) -> None:
     result, requests = await crawl_result(robots_site(lambda r: response("", status=status)))
 
     assert_everything_forbidden(result, requests)
-    assert str(status) in result.errors[0].message or "limite" in result.errors[0].message
+    assert expected in result.errors[0].message
 
 
 @pytest.mark.asyncio
@@ -672,3 +682,36 @@ async def test_unreachable_target_while_loading_robots_still_fails_the_scan() ->
 
     with pytest.raises(RepeatedConnectionError):
         await crawl_result(robots_site(refused))
+
+
+class UnresolvableResolver(HostResolver):
+    async def resolve(self, host: str, port: int) -> tuple[str, ...]:
+        raise InvalidTargetError(f"Impossible de résoudre l'hôte {host!r}.")
+
+
+async def crawl_with_resolver(resolver: HostResolver) -> list[httpx.Request]:
+    """Lance un crawl dont la première requête (robots.txt) déclenche la résolution DNS."""
+    transport = RecordingTransport(lambda request: response("page"))
+    async with TargetClient(
+        limits=ScanLimits(requests_per_second=10),
+        resolver=resolver,
+        transport=transport,
+    ) as client:
+        try:
+            await BoundedCrawler(client).crawl("https://example.com/")
+        finally:
+            requests = transport.requests
+    assert page_requests(requests) == []
+    return requests
+
+
+@pytest.mark.asyncio
+async def test_unresolvable_host_while_loading_robots_fails_the_scan() -> None:
+    with pytest.raises(InvalidTargetError, match="résoudre"):
+        await crawl_with_resolver(UnresolvableResolver())
+
+
+@pytest.mark.asyncio
+async def test_non_public_address_while_loading_robots_fails_the_scan() -> None:
+    with pytest.raises(NonPublicAddressError):
+        await crawl_with_resolver(FakeResolver(("10.0.0.5",)))

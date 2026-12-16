@@ -112,7 +112,7 @@ consultent pas `robots.txt`.
 | Autre 4xx (404, 410, etc.) | Fichier indisponible : tout est autorisé (RFC 9309, §2.3.1.3). |
 | 5xx | Tout est interdit (RFC 9309, §2.3.1.4). |
 | Injoignable : erreur de transport, fichier trop gros, redirection hors origine ou refusée, débit limité (429/503 répétés) | Tout est interdit, sans faire échouer le scan. |
-| Cible injoignable ou durée maximale dépassée | Erreur de scan, comme pour toute requête. |
+| Cible injoignable, hôte non résolu ou adresse non publique, durée maximale dépassée | Erreur de scan, comme pour toute requête. |
 
 Les redirections de `robots.txt` sont suivies dans la limite du client (5 au plus, même origine) ; le fichier final est
 évalué avec les mêmes règles. Quand `robots.txt` conduit à tout interdire, ou refuse la page racine, le scan l'indique

@@ -31,6 +31,9 @@ _PAGE_ERRORS = (
 # Erreurs qui concernent la cible ou le scan entier : continuer reviendrait à insister auprès
 # d'une cible qui limite le débit ou ne répond plus, ou à dépasser la durée maximale du scan.
 _FATAL_ERRORS = (RepeatedConnectionError, RepeatedThrottleError, TimeoutError)
+# Erreurs propres à robots.txt. Hôte non résolu et adresse non publique concernent la cible
+# entière : elles remontent comme avant et font échouer le scan.
+_ROBOTS_ERRORS = (RedirectPolicyError, ResponseTooLargeError, httpx.HTTPError)
 
 
 @dataclass(frozen=True, slots=True)
@@ -123,8 +126,8 @@ class BoundedCrawler:
         2xx : règles du fichier. 401/403 : tout interdit (choix prudent, plus strict que la RFC).
         Autre 4xx : fichier indisponible, tout autorisé. 5xx ou fichier injoignable (erreur de
         transport, contenu trop gros, redirection refusée ou hors origine, débit limité) : tout
-        interdit, sans faire échouer le scan. Une cible injoignable ou la durée maximale dépassée
-        restent des erreurs de scan.
+        interdit, sans faire échouer le scan. Cible injoignable, hôte non résolu, adresse non
+        publique ou durée maximale dépassée restent des erreurs de scan.
         """
         robots_url = start.copy_with(path="/robots.txt", query=None, fragment=None)
         robots = RobotFileParser(str(robots_url))
@@ -132,7 +135,7 @@ class BoundedCrawler:
             response = await self._client.get(str(robots_url))
         except RepeatedThrottleError:
             return _forbid_all(robots), _unreachable("la cible limite le débit (429/503)")
-        except _PAGE_ERRORS as error:
+        except _ROBOTS_ERRORS as error:
             return _forbid_all(robots), _unreachable(_describe(error))
         status = response.status_code
         if status in {401, 403} or status >= 500:

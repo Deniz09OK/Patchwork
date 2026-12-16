@@ -515,3 +515,17 @@ def test_interrupted_crawl_still_runs_the_cve_stage_before_failing(monkeypatch) 
 
     assert result.exit_code == 3
     assert "Aucune CVE applicable" in result.output
+
+
+def test_unresolvable_target_fails_the_scan_with_an_error_message(monkeypatch) -> None:
+    async def unresolvable(self, host: str, port: int) -> tuple[str, ...]:
+        raise InvalidTargetError(f"Impossible de résoudre l'hôte {host!r}.")
+
+    monkeypatch.setattr("patchwork.safety.policy.HostResolver.resolve", unresolvable)
+
+    result = runner.invoke(app, ["scan", "https://hote-inconnu.test", "--i-am-authorized"])
+
+    assert result.exit_code == 3
+    assert "Échec de la reconnaissance" in result.output
+    assert "Impossible de résoudre l'hôte 'hote-inconnu.test'" in result.output
+    assert "page(s) explorée(s)" not in result.output
