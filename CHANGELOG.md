@@ -32,6 +32,7 @@ version.
 - Bloque explicitement les plages non publiques et les IPv4 encapsulées (#63)
 - N'explore plus deux fois la racine sans slash final (#69)
 - Compte les pages en erreur dans le budget --max-pages (#70)
+- Interdit l'exploration si robots.txt est injoignable (RFC 9309) (#71)
 
 ## [0.4.0] - 2026-12-14
 
