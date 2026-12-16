@@ -48,14 +48,14 @@ jobs:
           if [ "$REF" != "refs/heads/develop" ]; then echo "::error::Ce workflow ne s'exécute que sur develop (reçu : $REF)."; exit 1; fi
 
       - name: Check out le commit de tête
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           fetch-depth: 2
           persist-credentials: false
 
       - name: Install uv and Python
-        uses: astral-sh/setup-uv@v10.4.2
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.12"
 
@@ -101,13 +101,13 @@ jobs:
           if [ "$REF" != "refs/heads/develop" ]; then echo "::error::Ce workflow ne s'exécute que sur develop (reçu : $REF)."; exit 1; fi
 
       - name: Check out le commit de tête
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
 
       - name: Install uv and Python
-        uses: astral-sh/setup-uv@v10.4.2
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.12"
 
