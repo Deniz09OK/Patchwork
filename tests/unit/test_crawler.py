@@ -393,3 +393,52 @@ async def test_root_transport_error_fails_the_scan() -> None:
 
     with pytest.raises(httpx.ReadError):
         await crawl_result(handler)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("start_url", ["http://example.com", "https://example.com:443"])
+async def test_root_without_trailing_slash_is_fetched_once(start_url: str) -> None:
+    pages = {
+        "/robots.txt": response(""),
+        "/": response('<a href="/">Accueil</a><a href="/a">A</a>'),
+        "/a": response('<a href="/">Retour</a>'),
+    }
+
+    urls, requests = await crawl(lambda request: pages[request.url.path], start_url=start_url)
+
+    assert [request.url.path for request in requests] == ["/robots.txt", "/", "/a"]
+    assert len(urls) == 2
+    assert urls[0].rstrip("/") == start_url.replace(":443", "").rstrip("/")
+    assert urls[1].endswith("/a")
+
+
+@pytest.mark.asyncio
+async def test_root_without_trailing_slash_does_not_consume_the_page_budget() -> None:
+    pages = {
+        "/robots.txt": response(""),
+        "/": response('<a href="/">Accueil</a><a href="/a">A</a>'),
+        "/a": response("A"),
+    }
+
+    urls, requests = await crawl(
+        lambda request: pages[request.url.path], start_url="http://example.com", max_pages=2
+    )
+
+    assert len(urls) == 2
+    assert [request.url.path for request in requests] == ["/robots.txt", "/", "/a"]
+
+
+@pytest.mark.asyncio
+async def test_root_with_trailing_slash_is_unchanged() -> None:
+    pages = {
+        "/robots.txt": response(""),
+        "/": response('<a href="/">Accueil</a><a href="/a">A</a>'),
+        "/a": response("A"),
+    }
+
+    urls, requests = await crawl(
+        lambda request: pages[request.url.path], start_url="http://example.com/"
+    )
+
+    assert urls == ("http://example.com/", "http://example.com/a")
+    assert [request.url.path for request in requests] == ["/robots.txt", "/", "/a"]

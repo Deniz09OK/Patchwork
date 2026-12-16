@@ -66,7 +66,7 @@ class BoundedCrawler:
         (cible injoignable ou qui limite le débit, durée maximale dépassée) arrête le crawl.
         Dans les deux cas les observations déjà collectées sont conservées.
         """
-        start = self._client.transport.policy.validate_url(start_url)
+        start = _canonical(self._client.transport.policy.validate_url(start_url))
         robots = await self._load_robots(start)
         queue = deque([(str(start), 0)])
         queued = {str(start)}
@@ -99,7 +99,7 @@ class BoundedCrawler:
                     candidate = self._client.transport.policy.validate_url(candidate)
                 except (InvalidTargetError, httpx.InvalidURL, TypeError, ValueError):
                     continue
-                candidate = candidate.copy_with(fragment=None)
+                candidate = _canonical(candidate.copy_with(fragment=None))
                 if origin(start) != origin(candidate):
                     continue
                 normalized = str(candidate)
@@ -119,6 +119,11 @@ class BoundedCrawler:
         else:
             robots.parse(response.content.decode("utf-8", errors="replace").splitlines())
         return robots
+
+
+def _canonical(url: httpx.URL) -> httpx.URL:
+    """Écrit le chemin vide en « / » : « http://hote » et « http://hote/ » sont la même page."""
+    return url.copy_with(raw_path=url.raw_path)
 
 
 def _describe(error: Exception) -> str:
