@@ -61,6 +61,9 @@ class BoundedCrawler:
     async def crawl(self, start_url: str) -> CrawlResult:
         """Explore la cible à partir de ``start_url``.
 
+        ``max_pages`` borne les pages demandées, qu'elles réussissent ou échouent : une page
+        refusée par robots.txt n'est pas demandée et ne compte pas, robots.txt non plus.
+
         Une erreur sur la page racine fait échouer le scan : il n'y a encore rien à conserver.
         Ensuite, une erreur propre à une page n'arrête que cette branche ; une erreur de scan
         (cible injoignable ou qui limite le débit, durée maximale dépassée) arrête le crawl.
@@ -72,11 +75,13 @@ class BoundedCrawler:
         queued = {str(start)}
         observations: list[ReconObservation] = []
         errors: list[CrawlError] = []
+        requested = 0  # pages demandées, en succès ou en erreur ; robots.txt n'y figure pas
 
-        while queue and len(observations) < self._client.limits.max_pages:
+        while queue and requested < self._client.limits.max_pages:
             url, depth = queue.popleft()
             if not robots.can_fetch(USER_AGENT, url):
                 continue
+            requested += 1
             try:
                 observation = await self._collector.collect(url)
             except _FATAL_ERRORS as error:

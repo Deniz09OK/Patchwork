@@ -442,3 +442,94 @@ async def test_root_with_trailing_slash_is_unchanged() -> None:
 
     assert urls == ("http://example.com/", "http://example.com/a")
     assert [request.url.path for request in requests] == ["/robots.txt", "/", "/a"]
+
+
+def page_requests(requests: list[httpx.Request]) -> list[str]:
+    """Chemins des pages demandées, sans la requête de service robots.txt."""
+    return [request.url.path for request in requests if request.url.path != "/robots.txt"]
+
+
+def off_origin(request: httpx.Request) -> httpx.Response:
+    return httpx.Response(302, headers={"Location": "https://other.test/"})
+
+
+@pytest.mark.asyncio
+async def test_pages_in_error_consume_the_request_budget() -> None:
+    links = "".join(f'<a href="/p{i}">{i}</a>' for i in range(10))
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/robots.txt":
+            return response("")
+        return response(links) if request.url.path == "/" else off_origin(request)
+
+    result, requests = await crawl_result(handler, max_pages=3)
+
+    assert page_requests(requests) == ["/", "/p0", "/p1"]
+    assert len(result.observations) == 1
+    assert len(result.errors) == 2
+
+
+@pytest.mark.asyncio
+async def test_mixed_success_and_errors_request_exactly_max_pages() -> None:
+    links = "".join(f'<a href="/{kind}{i}">{i}</a>' for i in range(4) for kind in ("ok", "bad"))
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == "/robots.txt":
+            return response("")
+        if path == "/":
+            return response(links)
+        return response(path) if path.startswith("/ok") else off_origin(request)
+
+    result, requests = await crawl_result(handler, max_pages=5)
+
+    assert len(page_requests(requests)) == 5
+    assert len(result.observations) + len(result.errors) == 5
+    assert result.observations and result.errors
+
+
+@pytest.mark.asyncio
+async def test_pages_refused_by_robots_do_not_consume_the_budget() -> None:
+    pages = {
+        "/robots.txt": response("User-agent: *\nDisallow: /private"),
+        "/": response(
+            '<a href="/private1">x</a><a href="/private2">x</a><a href="/a">A</a><a href="/b">B</a>'
+        ),
+        "/a": response("A"),
+        "/b": response("B"),
+    }
+
+    result, requests = await crawl_result(lambda request: pages[request.url.path], max_pages=3)
+
+    assert page_requests(requests) == ["/", "/a", "/b"]
+    assert len(result.observations) == 3
+
+
+@pytest.mark.asyncio
+async def test_http_error_statuses_are_observations_and_count_toward_the_budget() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/robots.txt":
+            return response("")
+        if request.url.path == "/":
+            return response("".join(f'<a href="/e{i}">{i}</a>' for i in range(6)))
+        return response("erreur", status=500 if request.url.path == "/e0" else 404)
+
+    result, requests = await crawl_result(handler, max_pages=3)
+
+    assert page_requests(requests) == ["/", "/e0", "/e1"]
+    assert [item.http.status_code for item in result.observations] == [200, 500, 404]
+
+
+@pytest.mark.asyncio
+async def test_all_successful_crawl_is_unchanged_by_the_request_budget() -> None:
+    pages = {
+        "/robots.txt": response(""),
+        "/": response('<a href="/a">A</a><a href="/b">B</a>'),
+        "/a": response("A"),
+        "/b": response("B"),
+    }
+
+    result, requests = await crawl_result(lambda request: pages[request.url.path], max_pages=3)
+
+    assert page_requests(requests) == ["/", "/a", "/b"]
+    assert len(result.observations) == 3 and not result.errors
