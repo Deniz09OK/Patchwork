@@ -69,8 +69,8 @@ Règles de comportement :
   partagent la même échéance, au lieu de recevoir chacune une nouvelle durée maximale.
 - **Même origine uniquement.** Le crawler ne suit jamais de lien vers un autre hôte. Une redirection vers un autre
   hôte arrête le scan de cette branche et est signalée.
-- **`robots.txt` est respecté** par le crawler. Les sondes active-safe ne sont pas du crawl, mais sont limitées à
-  une liste fixe et documentée de chemins.
+- **`robots.txt` est respecté** par le crawler (voir « Respect de `robots.txt` » ci-dessous). Les sondes active-safe
+  ne sont pas du crawl, mais sont limitées à une liste fixe et documentée de chemins.
 - **User-Agent identifiable** : `Patchwork/<version> (+https://github.com/Deniz09OK/Patchwork)`. Il n'est jamais
   falsifié pour ressembler à un navigateur ou à un autre outil.
 - **Adresses non publiques bloquées par défaut.** Les plages interdites listées dans le code
@@ -98,6 +98,26 @@ Règles de comportement :
   consécutifs, il s'arrête au lieu de réessayer de façon agressive.
 - **Pas de conservation du contenu de la cible** au-delà de ce que le rapport nécessite (voir [`ai.md`](ai.md) pour
   ce qui peut quitter la machine).
+
+### Respect de `robots.txt`
+
+Le crawler suit la RFC 9309. Le même comportement vaut en mode passif et en mode `active-safe`, mais seulement pour
+le crawl : les trois sondes active-safe (`/.git/HEAD`, `/server-status`, listing de `/`) sont des requêtes fixes et ne
+consultent pas `robots.txt`.
+
+| Réponse pour `/robots.txt` | Comportement |
+|---|---|
+| 2xx | Les règles du fichier s'appliquent. |
+| 401, 403 | Tout est interdit. Choix prudent, plus strict que la RFC (qui permet d'explorer). |
+| Autre 4xx (404, 410, etc.) | Fichier indisponible : tout est autorisé (RFC 9309, §2.3.1.3). |
+| 5xx | Tout est interdit (RFC 9309, §2.3.1.4). |
+| Injoignable : erreur de transport, fichier trop gros, redirection hors origine ou refusée, débit limité (429/503 répétés) | Tout est interdit, sans faire échouer le scan. |
+| Cible injoignable, hôte non résolu ou adresse non publique, durée maximale dépassée | Erreur de scan, comme pour toute requête. |
+
+Les redirections de `robots.txt` sont suivies dans la limite du client (5 au plus, même origine) ; le fichier final est
+évalué avec les mêmes règles. Quand `robots.txt` conduit à tout interdire, ou refuse la page racine, le scan l'indique
+par un avertissement (« exploration interdite : ... ») dans la sortie du CLI et parmi les pages non explorées du
+rapport, au lieu de produire un rapport vide sans explication ; le code de sortie reste 0.
 
 ## 6. Résultats et niveau de confiance
 

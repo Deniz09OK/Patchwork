@@ -31,6 +31,9 @@ _PAGE_ERRORS = (
 # Erreurs qui concernent la cible ou le scan entier : continuer reviendrait à insister auprès
 # d'une cible qui limite le débit ou ne répond plus, ou à dépasser la durée maximale du scan.
 _FATAL_ERRORS = (RepeatedConnectionError, RepeatedThrottleError, TimeoutError)
+# Erreurs propres à robots.txt. Hôte non résolu et adresse non publique concernent la cible
+# entière : elles remontent comme avant et font échouer le scan.
+_ROBOTS_ERRORS = (RedirectPolicyError, ResponseTooLargeError, httpx.HTTPError)
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,12 +73,16 @@ class BoundedCrawler:
         Dans les deux cas les observations déjà collectées sont conservées.
         """
         start = _canonical(self._client.transport.policy.validate_url(start_url))
-        robots = await self._load_robots(start)
+        robots, robots_notice = await self._load_robots(start)
         queue = deque([(str(start), 0)])
         queued = {str(start)}
         observations: list[ReconObservation] = []
         errors: list[CrawlError] = []
         requested = 0  # pages demandées, en succès ou en erreur ; robots.txt n'y figure pas
+        if robots_notice is not None:
+            errors.append(CrawlError(str(start), robots_notice))
+        elif not robots.can_fetch(USER_AGENT, str(start)):
+            errors.append(CrawlError(str(start), _ROOT_REFUSED))
 
         while queue and requested < self._client.limits.max_pages:
             url, depth = queue.popleft()
@@ -113,17 +120,43 @@ class BoundedCrawler:
                     queue.append((normalized, depth + 1))
         return CrawlResult(tuple(observations), tuple(errors))
 
-    async def _load_robots(self, start: httpx.URL) -> RobotFileParser:
+    async def _load_robots(self, start: httpx.URL) -> tuple[RobotFileParser, str | None]:
+        """Charge robots.txt (RFC 9309) ; renvoie aussi l'avis à afficher si tout est interdit.
+
+        2xx : règles du fichier. 401/403 : tout interdit (choix prudent, plus strict que la RFC).
+        Autre 4xx : fichier indisponible, tout autorisé. 5xx ou fichier injoignable (erreur de
+        transport, contenu trop gros, redirection refusée ou hors origine, débit limité) : tout
+        interdit, sans faire échouer le scan. Cible injoignable, hôte non résolu, adresse non
+        publique ou durée maximale dépassée restent des erreurs de scan.
+        """
         robots_url = start.copy_with(path="/robots.txt", query=None, fragment=None)
-        response = await self._client.get(str(robots_url))
         robots = RobotFileParser(str(robots_url))
-        if response.status_code in {401, 403}:
-            robots.parse(["User-agent: *", "Disallow: /"])
-        elif response.status_code >= 400:
+        try:
+            response = await self._client.get(str(robots_url))
+        except RepeatedThrottleError:
+            return _forbid_all(robots), _unreachable("la cible limite le débit (429/503)")
+        except _ROBOTS_ERRORS as error:
+            return _forbid_all(robots), _unreachable(_describe(error))
+        status = response.status_code
+        if status in {401, 403} or status >= 500:
+            return _forbid_all(robots), _unreachable(f"HTTP {status}")
+        if status >= 400:
             robots.parse([])
         else:
             robots.parse(response.content.decode("utf-8", errors="replace").splitlines())
-        return robots
+        return robots, None
+
+
+_ROOT_REFUSED = "exploration interdite : la page racine est refusée par les règles de robots.txt"
+
+
+def _unreachable(reason: str) -> str:
+    return f"exploration interdite : robots.txt injoignable ou inaccessible ({reason}), RFC 9309"
+
+
+def _forbid_all(robots: RobotFileParser) -> RobotFileParser:
+    robots.parse(["User-agent: *", "Disallow: /"])
+    return robots
 
 
 def _canonical(url: httpx.URL) -> httpx.URL:
