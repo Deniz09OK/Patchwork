@@ -768,3 +768,33 @@ def test_a_proof_cannot_be_built_by_hand() -> None:
             fingerprint="0123456789ab",
             pinned_addresses=(PUBLIC,),
         )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "address",
+    [
+        "169.254.169.254",
+        "::ffff:169.254.169.254",
+        "0.0.0.0",
+        "255.255.255.255",
+        "240.0.0.1",
+        "2001:0:4136:e378:8000:63bf:3fff:fdd2",  # Teredo (RFC 4380)
+    ],
+)
+async def test_allow_private_never_unlocks_always_blocked_ranges_for_verify(
+    tmp_path, address
+) -> None:
+    store = setup_store(tmp_path, "https://lab.example")
+    transport = served({FILE_PATH: TOKEN})
+
+    with pytest.raises(NonPublicAddressError, match="--allow-private ne"):
+        await verify(
+            store,
+            transport,
+            origin="https://lab.example",
+            addresses=(address,),
+            allow_private=True,
+        )
+
+    assert transport.requests == []

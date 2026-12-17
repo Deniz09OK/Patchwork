@@ -134,7 +134,12 @@ def verify(
     ] = False,
     allow_private: Annotated[
         bool,
-        typer.Option("--allow-private", help="With --check: allow private or loopback targets."),
+        typer.Option(
+            "--allow-private",
+            help="With --check: allow private or loopback targets. Never unlocks "
+            "link-local, unspecified, multicast, reserved (240.0.0.0/4) or Teredo "
+            "(2001::/32) addresses.",
+        ),
     ] = False,
 ) -> None:
     """Create a local ownership challenge (24 h), or check its publication with --check.
@@ -299,7 +304,13 @@ def scan(
     ] = False,
     allow_private: Annotated[
         bool,
-        typer.Option("--allow-private", help="Allow scanning private addresses in a local lab."),
+        typer.Option(
+            "--allow-private",
+            help="Allow scanning private addresses in a local lab. Never unlocks "
+            "link-local (169.254.0.0/16, fe80::/10), unspecified (0.0.0.0/8, ::), "
+            "multicast (224.0.0.0/4, ff00::/8), reserved (240.0.0.0/4, which includes "
+            "255.255.255.255) or Teredo (2001::/32) addresses.",
+        ),
     ] = False,
     max_pages: Annotated[
         int,

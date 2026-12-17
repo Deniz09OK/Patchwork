@@ -173,6 +173,25 @@ async def test_a_private_address_without_allow_private_sends_nothing() -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "address",
+    [
+        "169.254.169.254",
+        "255.255.255.255",
+        "240.0.0.1",
+        "2001:0:4136:e378:8000:63bf:3fff:fdd2",  # Teredo (RFC 4380)
+    ],
+)
+async def test_allow_private_never_unlocks_always_blocked_ranges_for_probes(address: str) -> None:
+    result = await run_probes(
+        proof("http://lab.example", address), allow_private=True, clock=lambda: T0
+    )
+
+    assert [item.reason for item in result.results] == [Reason.NOT_RUN] * 3
+    assert result.problems == ("requête refusée par les règles de sécurité",)
+
+
+@pytest.mark.asyncio
 async def test_a_forged_proof_is_refused_without_any_probe() -> None:
     from types import SimpleNamespace
 
