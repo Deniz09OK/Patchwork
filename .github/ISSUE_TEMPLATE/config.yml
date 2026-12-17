@@ -1,5 +1,1 @@
 blank_issues_enabled: false
-contact_links:
-  - name: Signaler une vulnérabilité
-    url: https://github.com/Deniz09OK/Patchwork/security/advisories/new
-    about: Une faille dans Patchwork lui-même se signale en privé ici, jamais dans une issue publique.

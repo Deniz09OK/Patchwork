@@ -35,7 +35,7 @@ open source personnel ; les délais de réponse sont au mieux.
 
 ## Versions prises en charge
 
-Le projet est en pré-alpha. Seul le dernier commit de `main` est pris en charge.
+Projet en version 0.x : seule la dernière version publiée (0.5.x aujourd'hui) reçoit des correctifs de sécurité.
 
 ## Protection du chercheur (safe harbor)
 

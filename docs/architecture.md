@@ -82,31 +82,47 @@ Patchwork/
 ├── LICENSE
 ├── CONTRIBUTING.md
 ├── SECURITY.md
+├── CHANGELOG.md               # journal des modifications, tenu par le workflow Changelog develop
 ├── pyproject.toml
 ├── uv.lock
+├── .python-version
+├── .gitignore
 ├── .pre-commit-config.yaml
 ├── .github/
-│   ├── workflows/ci.yml
-│   └── pull_request_template.md
+│   ├── workflows/             # workflows GitHub Actions
+│   │   ├── ci.yml             # lint, types, tests (Linux + Windows) sur chaque PR et chaque push
+│   │   ├── changelog.yml      # entrée du journal ajoutée après chaque fusion dans develop
+│   │   ├── release.yml        # préparation d'une version : branche et PR de release (déclenchement manuel)
+│   │   └── tag.yml            # tag annoté vX.Y.Z posé à la promotion sur main
+│   ├── dependabot.yml         # mises à jour hebdomadaires des actions et des dépendances uv, vers develop
+│   ├── CODEOWNERS             # propriétaire du code du dépôt
+│   ├── ISSUE_TEMPLATE/        # formulaires d'issue (bug, fonctionnalité) et désactivation des issues vides
+│   └── pull_request_template.md  # modèle de description de PR
 ├── docs/                      # documents de conception (ce dossier)
+├── tools/                     # scripts d'outillage, hors du paquet installé
+│   ├── changelog.py           # entrée automatique du journal
+│   ├── release.py             # calcul et application d'une version (SemVer)
+│   └── ai_eval.py             # évaluation hors ligne de la couche IA
 ├── src/patchwork/
 │   ├── __init__.py
+│   ├── __main__.py            # python -m patchwork
+│   ├── active.py              # exécution des sondes du mode active-safe
+│   ├── adapt.py               # adaptation IA locale des remédiations, avant la construction du rapport
 │   ├── cli.py                 # point d'entrée typer
 │   ├── config.py              # réglages, valeurs par défaut, plafonds stricts
 │   ├── models.py              # Component, Finding, Evidence, Report (pydantic)
 │   ├── safety/                # autorisation, validation IP, limiteur de débit, passerelle HTTP
 │   ├── recon/                 # collecte HTTP/TLS, crawler
 │   ├── fingerprint/           # règles de détection des technologies + moteur
-│   ├── checks/                # contrôles en-têtes, cookies, TLS, exposition (un fichier par contrôle)
+│   ├── exposure/              # interprétation locale des réponses de sondes (exposé, non exposé, non concluant)
 │   ├── cve/                   # clients NVD / KEV / EPSS, cache, correspondance CPE
-│   ├── remediation/           # chargeur de la base, matcher, adaptateur IA optionnel
-│   ├── ai/                    # abstraction des fournisseurs (none, ollama, clé personnelle)
+│   ├── remediation/           # chargeur de la base, schéma, matcher, validation
+│   ├── ai/                    # abstraction des fournisseurs (désactivé, Ollama local ; distant non implémenté)
 │   └── report/                # moteurs de rendu + templates
 ├── knowledge/                 # base de remédiation (YAML), relue via des PR
-│   ├── cwe/
+│   ├── cves/
 │   ├── config/
 │   └── components/
-├── fingerprints/              # signatures de technologies (YAML)
 └── tests/
     ├── unit/
     ├── integration/
