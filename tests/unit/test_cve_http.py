@@ -655,3 +655,98 @@ MEASURED_SIZES = {NVDClient: 2_061_870, KEVClient: 1_980_560, EPSSClient: 9_312}
 def test_each_source_declares_its_own_cap_with_a_comfortable_margin(client) -> None:
     assert "max_response_bytes" in vars(client)
     assert client.max_response_bytes >= 4 * MEASURED_SIZES[client]
+
+
+# --- Corps compressé illisible -------------------------------------------------------------
+
+
+def corrupt_gzip() -> httpx.Response:
+    """200 annoncé gzip, corps qui n'en est pas : le décodage échoue pendant la lecture en flux."""
+
+    async def body():
+        yield b"ceci n'est pas du gzip"
+
+    return httpx.Response(200, headers={"Content-Encoding": "gzip"}, content=body())
+
+
+@pytest.mark.asyncio
+async def test_an_unreadable_compressed_body_is_a_source_error_that_names_the_source(
+    tmp_path,
+) -> None:
+    transport = RecordingTransport(lambda request: corrupt_gzip())
+    cache = SQLiteCache(tmp_path / "cache.sqlite3")
+    client = KEVClient(cache, transport=transport, sleeper=RecordingSleeper())
+
+    with pytest.raises(
+        PublicDataError, match=r"kev a renvoyé un corps illisible \(DecodingError\)"
+    ) as error:
+        await client.known_exploited()
+
+    assert error.value.source == "kev"
+    assert len(transport.requests) == 1  # pas de nouvelle tentative
+    assert cache.get_entry("kev", KEV_KEY) is None  # jamais mis en cache
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_an_unreadable_compressed_body_neither_retries_nor_blocks_the_source(
+    tmp_path,
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if ":nginx:" in request.url.params["cpeName"]:
+            return corrupt_gzip()
+        return httpx.Response(200, json=nvd_page([]))
+
+    transport = RecordingTransport(handler)
+    client = NVDClient(
+        SQLiteCache(tmp_path / "cache.sqlite3"),
+        transport=transport,
+        sleeper=RecordingSleeper(),
+        clock=lambda: 100.0,
+    )
+
+    with pytest.raises(PublicDataError, match="corps illisible"):
+        await client.vulnerabilities("cpe:2.3:a:f5:nginx:1.18.0:*:*:*:*:*:*:*")
+    # Une réponse illisible est propre à une requête : la source reste utilisable.
+    assert await client.vulnerabilities("cpe:2.3:a:php:php:7.4.3:*:*:*:*:*:*:*") == ()
+
+    assert len(transport.requests) == 2
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_an_unreadable_compressed_body_falls_back_to_stale_data_like_a_network_error(
+    tmp_path,
+) -> None:
+    cache, now = aged_cache(tmp_path)
+    first = KEVClient(cache, transport=scripted(ok()), sleeper=RecordingSleeper())
+    await first.known_exploited()
+    await first.aclose()
+    fetched_at = now[0]
+
+    now[0] += 3 * DAY
+    client = KEVClient(
+        cache, transport=scripted(corrupt_gzip()), sleeper=RecordingSleeper(), allow_stale=True
+    )
+
+    assert await client.known_exploited() == frozenset({"CVE-2026-0001"})
+    assert client.stale_since == fetched_at
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_an_unreadable_compressed_body_is_an_error_when_stale_data_is_not_allowed(
+    tmp_path,
+) -> None:
+    cache, now = aged_cache(tmp_path)
+    first = KEVClient(cache, transport=scripted(ok()), sleeper=RecordingSleeper())
+    await first.known_exploited()
+    await first.aclose()
+
+    now[0] += 3 * DAY
+    client = KEVClient(cache, transport=scripted(corrupt_gzip()), sleeper=RecordingSleeper())
+
+    with pytest.raises(PublicDataError, match="corps illisible"):
+        await client.known_exploited()
+    assert client.stale_since is None
+    await client.aclose()

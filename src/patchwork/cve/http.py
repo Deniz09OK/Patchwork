@@ -187,6 +187,14 @@ class PublicDataClient:
                     f"{self.source} est injoignable ({type(error).__name__}).",
                     source=self.source,
                 )
+            except httpx.DecodingError as error:
+                # DecodingError n'est pas une TransportError (httpx : RequestError). Un corps
+                # compressé corrompu est une réponse invalide : source indisponible pour cette
+                # requête, sans nouvelle tentative et sans mise en cache.
+                raise PublicDataError(
+                    f"{self.source} a renvoyé un corps illisible ({type(error).__name__}).",
+                    source=self.source,
+                ) from error
             if attempt == MAX_ATTEMPTS:
                 break
             delay = self._retry_delay(attempt, retry_after)
