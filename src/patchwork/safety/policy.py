@@ -150,7 +150,8 @@ class HostResolver:
         except socket.gaierror as error:
             raise InvalidTargetError(f"Impossible de résoudre l'hôte {host!r}.") from error
 
-        addresses = tuple(dict.fromkeys(result[4][0] for result in results))
+        # typeshed type l'hôte d'une sockaddr en ``str | int`` : pour TCP c'est toujours un ``str``.
+        addresses = tuple(dict.fromkeys(str(result[4][0]) for result in results))
         if not addresses:
             raise InvalidTargetError(f"Aucune adresse trouvée pour l'hôte {host!r}.")
         return addresses
