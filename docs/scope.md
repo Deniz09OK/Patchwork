@@ -85,7 +85,8 @@ Règles de comportement :
   `64:ff9b:1::/48` (NAT64 à usage local), `100::/64`, `2001:db8::/32`, `fc00::/7`, `fe80::/10`, `fec0::/10` (site-local),
   `ff00::/8`, `2001:2::/48` (tests de performance), `2001:10::/28` (ORCHID), `3fff::/20` (documentation) et `5f00::/16`
   (SRv6). **6to4** (`2002::/16`, retiré par la RFC 7526) et **Teredo** (`2001::/32`) sont refusés en bloc, quelle que
-  soit l'IPv4 embarquée : ce sont des tunnels obsolètes dont l'IPv4 désigne un relais ou un client, pas la cible. Une
+  soit l'IPv4 embarquée : ce sont des tunnels obsolètes dont l'IPv4 désigne un relais ou un client, pas la cible (Teredo
+  l'est même avec `--allow-private`, voir plus bas). Une
   adresse IPv6 avec identifiant de zone (`fe80::1%eth0`) est refusée. Une adresse NAT64 qui embarque une IPv4 publique
   reste acceptée (réseaux IPv6 seuls avec NAT64 légitime). Le scan est refusé si l'une des adresses
   retournées par le DNS n'est pas publique. La connexion utilise ensuite l'adresse validée,
@@ -96,13 +97,14 @@ Règles de comportement :
   `192.168.0.0/16`, etc.) mais jamais les plages ci-dessous.
 - **Plages jamais débloquées par `--allow-private`.** La constante `ALWAYS_BLOCKED` (`safety/policy.py`) liste les
   plages sans usage légitime pour un scan web, cibles classiques de SSRF : lien local `169.254.0.0/16` (métadonnées
-  cloud) et `fe80::/10`, non spécifié ou « ce réseau » `0.0.0.0/8` et `::`, multicast `224.0.0.0/4` et `ff00::/8`. Elles
-  restent refusées quand elles sont encapsulées dans une IPv6 : IPv4 mappée (`::ffff:0:0/96`), NAT64 (`64:ff9b::/96`),
-  6to4 (`2002::/16`) et IPv4-compatible (`::/96`, hors `::1`). Une seule règle les applique
+  cloud) et `fe80::/10`, non spécifié ou « ce réseau » `0.0.0.0/8` et `::`, multicast `224.0.0.0/4` et `ff00::/8`,
+  réservé `240.0.0.0/4` (dont la diffusion limitée `255.255.255.255`) et Teredo `2001::/32`. Les plages IPv4 restent
+  refusées quand elles sont encapsulées dans une IPv6 : IPv4 mappée (`::ffff:0:0/96`), NAT64 (`64:ff9b::/96`), 6to4
+  (`2002::/16`) et IPv4-compatible (`::/96`, hors `::1`). Teredo n'est pas revalidé : il est refusé en bloc, quelle que
+  soit l'IPv4 embarquée, avec ou sans `--allow-private`. Une seule règle les applique
   (`TargetPolicy.validate_addresses`) au scan, à `patchwork verify` et aux sondes active-safe, avec ou sans
   `--allow-private` ; aucune option, même cachée, ne la contourne. Le message d'erreur précise que `--allow-private` ne
-  lève pas ce blocage. Teredo (`2001::/32`) n'est pas revalidé : il reste refusé en bloc sans `--allow-private`, mais
-  `--allow-private` le laisse passer.
+  lève pas ce blocage.
 - **Backoff** : sur HTTP 429 ou 503, ainsi que sur les erreurs de connexion, le scanner applique une temporisation
   exponentielle bornée à 10 secondes et respecte l'en-tête `Retry-After` lorsqu'il est valide. Après trois échecs
   consécutifs, il s'arrête au lieu de réessayer de façon agressive.

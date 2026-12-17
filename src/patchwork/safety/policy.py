@@ -66,9 +66,11 @@ ALWAYS_BLOCKED: tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...] = tupl
         "0.0.0.0/8",  # « ce réseau » (RFC 1122)
         "169.254.0.0/16",  # lien local, métadonnées cloud (RFC 3927)
         "224.0.0.0/4",  # multicast (RFC 5771)
+        "240.0.0.0/4",  # réservé, dont la diffusion limitée 255.255.255.255 (RFC 1112)
         "::/128",  # non spécifiée (RFC 4291)
         "fe80::/10",  # lien local (RFC 4291)
         "ff00::/8",  # multicast (RFC 4291)
+        "2001::/32",  # Teredo (RFC 4380) : tunnel obsolète, refusé en bloc
     )
 )
 
@@ -77,7 +79,8 @@ def _embedded_ipv4(address: ipaddress.IPv6Address) -> tuple[ipaddress.IPv4Addres
     """IPv4 portées par une adresse IPv6 encapsulée, ou None si elle n'en encapsule pas.
 
     Formes : IPv4 mappée (RFC 4291) et préfixe NAT64 bien connu 64:ff9b::/96 (RFC 6052, 32 derniers
-    bits). 6to4 et Teredo ne sont pas revalidés : ils sont refusés en bloc (plages interdites).
+    bits). 6to4 et Teredo ne sont pas revalidés : ils sont refusés en bloc (plages interdites ;
+    Teredo l'est aussi avec ``--allow-private``, voir ``ALWAYS_BLOCKED``).
     """
     if address.ipv4_mapped is not None:
         return (address.ipv4_mapped,)

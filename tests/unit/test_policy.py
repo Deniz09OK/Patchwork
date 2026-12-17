@@ -208,14 +208,30 @@ ALWAYS_BLOCKED_ADDRESSES = [
     "239.255.255.255",
     "ff02::1",
     "ff00::1",
+    # Réservé (classe E) : 240.0.0.0/4, dont la diffusion limitée 255.255.255.255.
+    "240.0.0.0",
+    "240.0.0.1",
+    "255.255.255.254",
+    "255.255.255.255",
+    # Teredo : 2001::/32 en bloc, quelles que soient les IPv4 embarquées.
+    "2001::",
+    "2001:0:4136:e378:8000:63bf:3fff:fdd2",  # exemple de la RFC 4380
+    "2001:0:ffff:ffff:ffff:ffff:ffff:ffff",  # dernière adresse de la plage
+    _teredo("10.0.0.1", "8.8.8.8"),  # serveur privé
+    _teredo("8.8.8.8", "127.0.0.1"),  # client privé
+    _teredo("8.8.8.8", "1.1.1.1"),  # serveur et client publics
     # Les mêmes plages encapsulées en IPv6 : IPv4 mappée, NAT64, 6to4, IPv4-compatible.
     "::ffff:169.254.169.254",
     "::ffff:0.0.0.0",
     "::ffff:224.0.0.1",
+    "::ffff:255.255.255.255",
     "64:ff9b::a9fe:a9fe",
     "64:ff9b::e000:1",
+    "64:ff9b::f000:1",
     "2002:a9fe:a9fe::",
+    "2002:f000:1::",
     "::a9fe:a9fe",
+    "::f000:1",
 ]
 
 
@@ -250,7 +266,17 @@ def test_always_blocked_is_the_single_source_of_the_unconditional_blocks() -> No
         "169.254.0.0/16",
         "0.0.0.0/8",
         "224.0.0.0/4",
+        "240.0.0.0/4",
         "fe80::/10",
         "::/128",
         "ff00::/8",
+        "2001::/32",
     }
+
+
+@pytest.mark.parametrize("allow_private", [True, False])
+def test_the_teredo_block_does_not_swallow_the_rest_of_2001(allow_private: bool) -> None:
+    """Seule 2001::/32 est bloquée : le reste de 2001::/16 (ex. Google DNS) reste accepté."""
+    TargetPolicy(allow_private=allow_private).validate_addresses(
+        "example.com", ["2001:4860:4860::8888"]
+    )

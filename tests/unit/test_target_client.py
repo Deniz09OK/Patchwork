@@ -437,7 +437,18 @@ async def test_a_single_attempt_forbids_retrying_a_failed_connection() -> None:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("address", ["169.254.169.254", "0.0.0.0", "224.0.0.1", "fe80::1"])
+@pytest.mark.parametrize(
+    "address",
+    [
+        "169.254.169.254",
+        "0.0.0.0",
+        "224.0.0.1",
+        "fe80::1",
+        "255.255.255.255",
+        "240.0.0.1",
+        "2001:0:4136:e378:8000:63bf:3fff:fdd2",  # Teredo (RFC 4380)
+    ],
+)
 async def test_allow_private_never_unlocks_always_blocked_ranges(address: str) -> None:
     transport = RecordingTransport(lambda request: httpx.Response(200))
     async with client_with(transport, (address,), allow_private=True) as client:
