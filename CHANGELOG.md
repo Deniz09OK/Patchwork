@@ -34,6 +34,7 @@ version.
 - Compte les pages en erreur dans le budget --max-pages (#70)
 - Interdit l'exploration si robots.txt est injoignable (RFC 9309) (#71)
 - --allow-private ne débloque jamais lien local, multicast, non spécifié, réservé ni Teredo (#72)
+- Borne les réponses NVD, KEV et EPSS (taille, EPSS 0..1, pagination NVD) (#73)
 
 ## [0.4.0] - 2026-12-14
 
