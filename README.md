@@ -54,6 +54,10 @@ usage. Lisez [`docs/ethics-and-legal.md`](docs/ethics-and-legal.md).
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Workflow, conventions de commit et de PR |
 | [`SECURITY.md`](SECURITY.md) | Signaler une vulnérabilité de Patchwork lui-même |
 
+Un bug ou une idée ? Ouvrez une [issue](https://github.com/Deniz09OK/Patchwork/issues/new/choose) avec le formulaire
+adapté, sans cible réelle, adresse IP ni clé d'API. Une vulnérabilité de Patchwork lui-même ne se signale jamais en
+issue publique : voir [`SECURITY.md`](SECURITY.md).
+
 ## Développement
 
 Prérequis : Python 3.12+ et [`uv`](https://docs.astral.sh/uv/).
