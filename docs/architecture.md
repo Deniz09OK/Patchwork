@@ -271,12 +271,27 @@ ignorée plutôt que supposée applicable.
   épuisé ses tentatives n'est plus sollicitée pendant le scan.
 - Débit : NVD est espacé de 6 s sans clé API et de 0,6 s avec clé (5 et 50 requêtes par 30 s) ; EPSS d'1 s entre deux
   lots de 100 CVE.
+- Taille des réponses : chaque réponse est lue en flux et refusée dès qu'elle dépasse le plafond de sa source
+  (`max_response_bytes`, en octets décodés : une réponse compressée ne le contourne pas). Plafonds : NVD 16 Mio, KEV
+  8 Mio, EPSS 1 Mio, soit 4 à 100 fois les tailles mesurées le 2026-12-17 (réponse NVD la plus lourde 2,06 Mo pour
+  225 CVE, flux KEV 1,98 Mo pour 1850 entrées, lot EPSS de 100 CVE 9,3 Ko). Un `Content-Length` déjà au-dessus du
+  plafond est refusé sans lire le corps. Le refus se comporte comme une panne de la source : donnée périmée possible
+  avec `--allow-stale-cache`, jamais mis en cache, jamais réessayé, sans bloquer les autres requêtes.
+- Pagination NVD : toutes les pages d'un CPE sont demandées (`startIndex`), au plus `MAX_PAGES` (10, soit 20 000 CVE),
+  chacune espacée comme les autres requêtes et mise en cache sous sa propre clé. L'enveloppe de chaque page
+  (`totalResults`, `startIndex`, `resultsPerPage`) doit être présente et cohérente avec la page demandée, son contenu
+  et les pages précédentes. Sinon (plafond de pages atteint, page vide alors qu'il en manque, `totalResults` négatif ou
+  qui change, champ absent), le composant reste « non évalué » (code 3), avec la mention « résultat incomplet » dans
+  la sortie CLI ; aucune CVE partielle n'est affichée comme si elle était complète, et la page incohérente n'est pas
+  mise en cache.
+- Valeurs EPSS : seule une probabilité finie comprise entre 0 et 1 inclus est retenue ; toute autre valeur (`nan`,
+  `inf`, négative, supérieure à 1, illisible) est ignorée pour cette CVE seulement.
 - Ordre de lecture : donnée fraîche du cache, sinon réseau. Le repli sur une donnée périmée n'a lieu qu'avec
   `--allow-stale-cache` et lorsque la source est indisponible ; la donnée est alors toujours signalée comme périmée
   (date de récupération, marqueur sur chaque résultat).
 - Dégradation : une panne de KEV ou d'EPSS conserve les corrélations NVD avec l'enrichissement marqué « indisponible » ;
-  une panne NVD sur un composant le laisse « non évalué » sans empêcher les autres. Sans aucune donnée NVD, le scan
-  CVE échoue (code 3) plutôt que d'annoncer l'absence de CVE.
+  une panne NVD (ou un résultat NVD incomplet) sur un composant le laisse « non évalué » sans empêcher les autres.
+  Sans aucune donnée NVD, le scan CVE échoue (code 3) plutôt que d'annoncer l'absence de CVE.
 - Isolation : les clients publics ont une origine HTTPS fixe, ne suivent aucune redirection et n'importent ni `safety`
   ni `recon`. Seuls le produit et la version détectés quittent la machine, jamais l'URL de la cible.
 

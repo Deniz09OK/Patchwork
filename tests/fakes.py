@@ -31,6 +31,18 @@ class RecordingTransport(httpx.AsyncBaseTransport):
         self.closed = True
 
 
+def nvd_page(
+    vulnerabilities: list[dict], *, start: int = 0, total: int | None = None
+) -> dict[str, object]:
+    """Réponse NVD 2.0 avec son enveloppe de pagination (page seule, sauf ``total`` explicite)."""
+    return {
+        "resultsPerPage": len(vulnerabilities),
+        "startIndex": start,
+        "totalResults": start + len(vulnerabilities) if total is None else total,
+        "vulnerabilities": vulnerabilities,
+    }
+
+
 async def no_sleep(seconds: float) -> None:
     """Sleeper de test : n'attend pas réellement."""
 

@@ -7,3 +7,11 @@ class PublicDataError(httpx.HTTPError):
     def __init__(self, message: str, *, source: str) -> None:
         super().__init__(message)
         self.source = source
+
+
+class IncompleteDataError(PublicDataError):
+    """La source a répondu, mais le résultat est incomplet ou incohérent (pagination NVD).
+
+    C'est une panne de la source pour ce composant : il reste « non évalué », mais le rapport peut
+    dire pourquoi (résultat incomplet) plutôt que d'accuser une source injoignable.
+    """

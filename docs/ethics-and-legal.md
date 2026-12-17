@@ -146,9 +146,10 @@ des tests et ne peuvent être désactivés ni par des plugins ni par la configur
 - Plafonds stricts sur le débit, la concurrence, la profondeur, la durée et la taille des réponses (voir
   [`scope.md`](scope.md#5-limites-strictes-appliquées-dans-le-code-jamais-configurables-au-dessus-du-plafond)).
 - Application de la même origine : les requêtes vers un hôte autre que la cible déclarée sont rejetées.
-- Blocage par défaut des adresses non publiques, sauf si `--allow-private` est activé. La connexion reste liée à
-  l'adresse IP validée, sans résolution DNS incontrôlée, tout en conservant le nom initial pour `Host`, le SNI et le
-  certificat TLS. Chaque redirection est revalidée et ne peut pas changer d'origine (voir
+- Blocage par défaut des adresses non publiques, sauf si `--allow-private` est activé. Même alors, le lien local, le
+  multicast, l'adresse non spécifiée, la plage réservée `240.0.0.0/4` et Teredo restent toujours refusés. La connexion
+  reste liée à l'adresse IP validée, sans résolution DNS incontrôlée, tout en conservant le nom initial pour `Host`, le
+  SNI et le certificat TLS. Chaque redirection est revalidée et ne peut pas changer d'origine (voir
   [`scope.md`](scope.md#5-limites-strictes-appliquées-dans-le-code-jamais-configurables-au-dessus-du-plafond)).
 - Seules les méthodes `GET` et `HEAD` sont autorisées. Aucun corps de requête n'est envoyé à la cible dans le MVP.
 - Liste fixe et documentée de chemins pour les sondes active-safe. Aucune wordlist.
