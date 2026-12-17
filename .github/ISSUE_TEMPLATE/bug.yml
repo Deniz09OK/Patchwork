@@ -1,0 +1,76 @@
+name: Signaler un bug
+description: Patchwork se comporte autrement que prévu (erreur, résultat faux, plantage).
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Merci de prendre le temps de signaler ce bug.
+
+        **Cette issue est publique. Avant de coller quoi que ce soit, retirez toute cible réelle (nom de domaine, URL), toute adresse IP, toute clé d'API ou jeton, et toute donnée personnelle.** Remplacez-les par des valeurs neutres : `https://example.org`, `192.0.2.1`, `<clé retirée>`. Si possible, reproduisez le problème sur une cible de laboratoire locale (voir [`docs/testing.md`](https://github.com/Deniz09OK/Patchwork/blob/main/docs/testing.md)).
+
+        **Une faille de sécurité dans Patchwork lui-même ne se signale pas ici** : utilisez le [signalement privé](https://github.com/Deniz09OK/Patchwork/security/advisories/new).
+  - type: checkboxes
+    id: confirmations
+    attributes:
+      label: Confirmations
+      options:
+        - label: J'avais l'autorisation de scanner la cible.
+          required: true
+        - label: J'ai retiré de cette issue toute cible, URL, adresse IP, clé d'API et donnée personnelle.
+          required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version de Patchwork
+      description: Sortie de `patchwork --version`.
+      placeholder: patchwork 0.5.0
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Système d'exploitation
+      placeholder: Windows 11, Ubuntu 24.04, macOS 15...
+    validations:
+      required: true
+  - type: input
+    id: python
+    attributes:
+      label: Version de Python
+      description: Sortie de `python --version`.
+      placeholder: Python 3.12.4
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Commande lancée
+      description: La commande complète, avec ses options, mais avec une cible neutre (par exemple `https://example.org`).
+      render: shell
+      placeholder: patchwork scan https://example.org --i-am-authorized
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Comportement attendu
+      description: Ce que vous pensiez obtenir.
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: Comportement observé
+      description: Ce qui s'est réellement passé, y compris le code de sortie si vous le connaissez.
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Sortie ou rapport
+      description: Sortie du terminal ou extrait du rapport, une fois nettoyés comme indiqué plus haut. Laissez vide s'il n'y en a pas.
+      render: text
+    validations:
+      required: false

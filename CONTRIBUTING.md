@@ -120,6 +120,12 @@ Ce sont les contributions les plus simples et les plus utiles. Copiez un fichier
 champ, citez des références faisant autorité (avis des éditeurs, NVD, MDN, OWASP) et ajoutez des fixtures. Ne collez
 jamais un texte que vous ne pouvez pas vérifier ; une remédiation inconnue vaut mieux qu'une remédiation fausse.
 
+## Signaler un bug ou proposer une idée
+
+Ouvrez une [issue](https://github.com/Deniz09OK/Patchwork/issues/new/choose) avec l'un des deux formulaires (« Signaler un
+bug » ou « Proposer une fonctionnalité ») ; les issues vides sont désactivées. Une issue est publique : retirez de ce que
+vous collez toute cible, URL, adresse IP, clé d'API et donnée personnelle.
+
 ## Sécurité
 
 N'ouvrez pas d'issue publique pour des vulnérabilités de Patchwork lui-même. Voir [`SECURITY.md`](SECURITY.md).
