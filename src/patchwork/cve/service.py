@@ -3,7 +3,7 @@ from dataclasses import dataclass, field
 
 from patchwork.cve.correlate import component_cpe, correlate
 from patchwork.cve.enrichment import EPSSClient, KEVClient
-from patchwork.cve.errors import PublicDataError
+from patchwork.cve.errors import IncompleteDataError, PublicDataError
 from patchwork.cve.nvd import NVDClient
 from patchwork.models import CVE, Component, CVEFinding
 
@@ -16,6 +16,9 @@ class CVEAssessment:
     assessed: tuple[Component, ...] = ()
     # Composants dont les CVE n'ont pas pu être évaluées : NVD indisponible, données absentes.
     unassessed: tuple[Component, ...] = ()
+    # Sous-ensemble de ``unassessed`` : NVD a répondu, mais son résultat est incomplet ou incohérent
+    # (pagination interrompue). Aucune CVE partielle n'est conservée pour ces composants.
+    incomplete: tuple[Component, ...] = ()
     kev_available: bool = True
     epss_available: bool = True
     # Sources servies depuis un cache périmé -> date de récupération (epoch, UTC).
@@ -36,16 +39,19 @@ class CVEService:
     async def assess(self, components: Iterable[Component]) -> CVEAssessment:
         by_component: list[tuple[Component, tuple[CVE, ...]]] = []
         unassessed: list[Component] = []
+        incomplete: list[Component] = []
         for component in components:
             cpe = component_cpe(component, version=component.version)
             if cpe is None or component.version is None:
                 continue
             try:
                 by_component.append((component, await self._nvd.vulnerabilities(cpe)))
-            except PublicDataError:
+            except PublicDataError as error:
                 # Sans donnée NVD (fraîche ou, si autorisé, périmée) on ne peut rien affirmer
                 # pour ce composant, mais les autres restent évalués.
                 unassessed.append(component)
+                if isinstance(error, IncompleteDataError):
+                    incomplete.append(component)
 
         exploited: frozenset[str] | None
         try:
@@ -76,6 +82,7 @@ class CVEService:
             ),
             assessed=tuple(component for component, _ in by_component),
             unassessed=tuple(unassessed),
+            incomplete=tuple(incomplete),
             kev_available=exploited is not None,
             epss_available=epss_available,
             stale_sources=stale_sources,

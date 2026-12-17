@@ -10,6 +10,34 @@ version.
 
 ## [Non publié]
 
+## [0.5.0] - 2026-12-17
+
+### Ajouté
+
+- Workflow `Changelog develop` : après chaque fusion dans `develop`, une entrée est ajoutée sous « Non publié » à
+  partir du titre de la PR (Conventional Commits : `feat` en Ajouté, `fix` en Corrigé, `refactor` et `perf` en
+  Modifié, rupture préfixée), sauf si la PR a déjà écrit ses entrées ; contrôles bloquants avant le commit, aucun tag
+  ni force-push, simulation (`dry_run`) disponible (`docs/versioning.md`) (#59).
+- Workflow `Release PR` : niveau `auto`, calculé depuis les commits de `develop` postérieurs au tag de la version
+  actuelle (`feat` en minor, `fix`, `perf` et `refactor` en patch, rupture en minor tant que la version majeure est 0
+  et refus ensuite, jamais de major automatique) ; le résumé liste chaque commit avec son classement, le job de
+  création recalcule le niveau et s'arrête s'il diffère du plan (`docs/versioning.md`) (#60).
+- Workflow `Tag release` : le tag annoté `vX.Y.Z` est créé automatiquement à chaque promotion sur `main`. La version
+  est lue dans `pyproject.toml` du commit poussé ; si son tag existe, rien n'est fait, sinon le commit doit être un
+  merge commit dont le second parent est contenu dans `develop`, avec la section du journal et un tag absent. Le tag
+  est posé sur le commit poussé, jamais déplacé ni remplacé ; le déclenchement manuel reste disponible en secours
+  (`docs/versioning.md`) (#61).
+
+### Corrigé
+
+- Refuse proprement une redirection vers une URL malformée (#62)
+- Bloque explicitement les plages non publiques et les IPv4 encapsulées (#63)
+- N'explore plus deux fois la racine sans slash final (#69)
+- Compte les pages en erreur dans le budget --max-pages (#70)
+- Interdit l'exploration si robots.txt est injoignable (RFC 9309) (#71)
+- --allow-private ne débloque jamais lien local, multicast, non spécifié, réservé ni Teredo (#72)
+- Borne les réponses NVD, KEV et EPSS (taille, EPSS 0..1, pagination NVD) (#73)
+
 ## [0.4.0] - 2026-12-14
 
 ### Ajouté

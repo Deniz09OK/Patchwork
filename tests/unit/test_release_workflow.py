@@ -43,7 +43,7 @@ def test_the_inputs_are_a_closed_choice_and_the_simulation_is_the_default() -> N
     inputs = triggers(WORKFLOW)["workflow_dispatch"]["inputs"]
 
     assert inputs["bump"]["type"] == "choice" and inputs["bump"]["required"] is True
-    assert sorted(inputs["bump"]["options"]) == ["major", "minor", "patch"]
+    assert inputs["bump"]["options"] == ["auto", "patch", "minor", "major"]  # auto en premier
     assert inputs["dry_run"]["type"] == "boolean" and inputs["dry_run"]["default"] is True
 
 
@@ -128,6 +128,7 @@ def test_it_is_the_only_workflow_that_can_write_and_ci_stays_read_only() -> None
 
     assert ci["permissions"] == {"contents": "read"}
     assert sorted(path.name for path in WORKFLOWS.glob("*.yml")) == [
+        "changelog.yml",
         "ci.yml",
         "release.yml",
         "tag.yml",
@@ -176,3 +177,38 @@ def test_the_plan_reports_the_action_and_the_capability_even_in_a_simulation() -
     for job in JOBS.values():
         checkout = next(item for item in steps(job) if "actions/checkout" in item.get("uses", ""))
         assert checkout["with"]["fetch-depth"] == 0  # l'historique est nécessaire à la comparaison
+
+
+def test_the_level_is_resolved_by_the_plan_and_exposed_to_the_creation_job() -> None:
+    level = step("plan", "niveau")
+    names = [item["name"] for item in steps(JOBS["plan"])]
+
+    assert level["id"] == "level" and level["env"]["BUMP"] == "${{ inputs.bump }}"
+    assert "tools/release.py resolve-level" in level["run"] and '--bump "$BUMP"' in level["run"]
+    assert "GITHUB_STEP_SUMMARY" in level["run"] and 'exit "$code"' in level["run"]
+    assert JOBS["plan"]["outputs"]["level"] == "${{ steps.level.outputs.level }}"
+    assert names.index(level["name"]) < names.index(step("plan", "version suivante")["name"])
+    # la version se calcule depuis le niveau résolu, jamais depuis la valeur brute « auto »
+    assert step("plan", "version suivante")["env"]["BUMP"] == "${{ steps.level.outputs.level }}"
+
+
+def test_the_creation_job_recomputes_the_level_and_the_version_and_stops_on_any_difference() -> (
+    None
+):
+    names = [item["name"] for item in steps(JOBS["open-release-pr"])]
+    check = step("open-release-pr", "Recalcule le niveau")
+
+    assert check["env"]["BUMP"] == "${{ inputs.bump }}"
+    assert check["env"]["PLAN_LEVEL"] == "${{ needs.plan.outputs.level }}"
+    assert check["env"]["PLAN_VERSION"] == "${{ needs.plan.outputs.version }}"
+    assert '--expect-level "$PLAN_LEVEL"' in check["run"]
+    assert '--expect-version "$PLAN_VERSION"' in check["run"]
+    assert names.index(check["name"]) < names.index(step("open-release-pr", "capacité")["name"])
+    assert "git push" not in check["run"]
+
+
+def test_a_commit_title_never_reaches_a_script_or_a_workflow_command() -> None:
+    text = RELEASE.read_text(encoding="utf-8")
+
+    assert "git log" not in text  # l'historique est lu par tools/release.py, pas par le YAML
+    assert text.count("tools/release.py resolve-level") == 2

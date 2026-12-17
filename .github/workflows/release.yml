@@ -11,9 +11,9 @@ on:
   workflow_dispatch:
     inputs:
       bump:
-        description: "Niveau de version : major (incompatibilité), minor (fonctionnalité), patch (correctif)"
+        description: "Niveau : auto (calculé depuis les commits depuis le dernier tag), patch (correctif), minor (fonctionnalité), major (incompatibilité)"
         type: choice
-        options: [patch, minor, major]
+        options: [auto, patch, minor, major]
         required: true
       dry_run:
         description: "Simulation : calcule et vérifie sans créer de branche ni de PR"
@@ -38,6 +38,7 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
+      level: ${{ steps.level.outputs.level }}
       version: ${{ steps.next.outputs.version }}
       action: ${{ steps.decide.outputs.action }}
     steps:
@@ -52,20 +53,35 @@ jobs:
           if [ "$REF" != "refs/heads/develop" ]; then echo "::error::Ce workflow ne s'exécute que depuis develop (reçu : $REF)."; exit 1; fi
 
       - name: Check out develop
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: develop
           fetch-depth: 0
 
       - name: Install uv and Python
-        uses: astral-sh/setup-uv@v10.4.2
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.12"
+
+      - name: Résout le niveau (auto est calculé depuis les commits depuis le dernier tag)
+        id: level
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          # Les titres de commit sont des données non fiables : l'outil les lit dans Git, le résumé les échappe.
+          set +e
+          level="$(uv run --no-project python tools/release.py resolve-level --bump "$BUMP" --ref HEAD --summary "$RUNNER_TEMP/level.md")"
+          code=$?
+          set -e
+          if [ -s "$RUNNER_TEMP/level.md" ]; then cat "$RUNNER_TEMP/level.md" >> "$GITHUB_STEP_SUMMARY"; fi
+          if [ "$code" -ne 0 ]; then exit "$code"; fi
+          echo "level=$level" >> "$GITHUB_OUTPUT"
+          echo "Niveau : $level"
 
       - name: Calcule la version suivante
         id: next
         env:
-          BUMP: ${{ inputs.bump }}
+          BUMP: ${{ steps.level.outputs.level }}
         run: |
           version="$(uv run --no-project python tools/release.py next --bump "$BUMP")"
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -100,7 +116,7 @@ jobs:
       - name: Résumé
         env:
           VERSION: ${{ steps.next.outputs.version }}
-          BUMP: ${{ inputs.bump }}
+          BUMP: ${{ steps.level.outputs.level }}
           DRY_RUN: ${{ inputs.dry_run }}
           ACTION: ${{ steps.decide.outputs.action }}
         run: |
@@ -134,15 +150,24 @@ jobs:
           if [ "$REF" != "refs/heads/develop" ]; then echo "::error::Ce workflow ne s'exécute que depuis develop (reçu : $REF)."; exit 1; fi
 
       - name: Check out develop
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: develop
           fetch-depth: 0
 
       - name: Install uv and Python
-        uses: astral-sh/setup-uv@v10.4.2
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.12"
+
+      - name: Recalcule le niveau et la version, identiques à ceux du plan (sinon arrêt)
+        env:
+          BUMP: ${{ inputs.bump }}
+          PLAN_LEVEL: ${{ needs.plan.outputs.level }}
+          PLAN_VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          uv run --no-project python tools/release.py resolve-level --bump "$BUMP" --ref HEAD \
+            --expect-level "$PLAN_LEVEL" --expect-version "$PLAN_VERSION"
 
       - name: Contrôle la capacité de GitHub Actions à créer une PR avant de pousser quoi que ce soit
         env:

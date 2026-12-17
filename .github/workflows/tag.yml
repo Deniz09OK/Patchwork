@@ -2,9 +2,13 @@ name: Tag release
 
 # Crée le tag annoté vX.Y.Z d'une version déjà publiée sur main. Aucune release GitHub, aucun secret :
 # seul le jeton éphémère du dépôt est utilisé. Un tag n'est jamais déplacé, écrasé ni supprimé.
-# Simulation (dry_run) par défaut. Procédure complète : docs/versioning.md.
+# Sur un push sur main : la version est lue dans pyproject.toml du commit poussé ; si son tag existe, rien
+# à faire ; sinon le commit doit être une promotion depuis develop et le tag est posé sur ce commit.
+# Déclenchement manuel (secours) : simulation (dry_run) par défaut. Procédure : docs/versioning.md.
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       version:
@@ -30,9 +34,11 @@ jobs:
   plan:
     name: Plan (garde-fous)
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
     outputs:
+      action: ${{ steps.check.outputs.action }}
       tag: ${{ steps.check.outputs.tag }}
       sha: ${{ steps.check.outputs.sha }}
     steps:
@@ -42,38 +48,54 @@ jobs:
           EVENT: ${{ github.event_name }}
           REPOSITORY: ${{ github.repository }}
         run: |
-          if [ "$EVENT" != "workflow_dispatch" ]; then echo "::error::Déclenchement manuel uniquement."; exit 1; fi
+          if [ "$EVENT" != "push" ] && [ "$EVENT" != "workflow_dispatch" ]; then echo "::error::Push sur main ou déclenchement manuel uniquement."; exit 1; fi
           if [ "$REPOSITORY" != "$EXPECTED_REPOSITORY" ]; then echo "::error::Dépôt inattendu : $REPOSITORY."; exit 1; fi
           if [ "$REF" != "refs/heads/main" ]; then echo "::error::Un tag ne se crée que depuis main (reçu : $REF)."; exit 1; fi
 
       - name: Check out main
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           fetch-depth: 0
 
       - name: Install uv and Python
-        uses: astral-sh/setup-uv@v10.4.2
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.12"
 
       - name: Vérifie la version, le journal et l'absence du tag
         id: check
         env:
+          EVENT: ${{ github.event_name }}
           VERSION: ${{ inputs.version }}
         run: |
           git ls-remote --tags origin > "$RUNNER_TEMP/refs.txt"
-          tag="$(uv run --no-project python tools/release.py check-tag --version "$VERSION" --refs "$RUNNER_TEMP/refs.txt")"
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          echo "Tag autorisé : $tag"
+          if [ "$EVENT" = "push" ]; then
+            # Push : la version vient de pyproject.toml du commit poussé, jamais de l'extérieur.
+            result="$(uv run --no-project python tools/release.py auto-tag --sha "$GITHUB_SHA" --refs "$RUNNER_TEMP/refs.txt")"
+            echo "action=${result%% *}" >> "$GITHUB_OUTPUT"
+            echo "tag=${result#* }" >> "$GITHUB_OUTPUT"
+            echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+            echo "Décision : $result"
+          else
+            tag="$(uv run --no-project python tools/release.py check-tag --version "$VERSION" --refs "$RUNNER_TEMP/refs.txt")"
+            echo "action=create" >> "$GITHUB_OUTPUT"
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+            echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+            echo "Tag autorisé : $tag"
+          fi
 
       - name: Résumé
         env:
+          ACTION: ${{ steps.check.outputs.action }}
           TAG: ${{ steps.check.outputs.tag }}
           SHA: ${{ steps.check.outputs.sha }}
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
+          if [ "$ACTION" = "skip" ]; then
+            echo "## Tag $TAG : il existe déjà, rien à faire." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           {
             echo "## Tag $TAG"
             echo "Commit de main visé : $SHA"
@@ -87,8 +109,9 @@ jobs:
   create-tag:
     name: Crée le tag annoté
     needs: plan
-    if: ${{ !inputs.dry_run }}
+    if: ${{ needs.plan.outputs.action == 'create' && !inputs.dry_run }}
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: write
     steps:
@@ -98,31 +121,42 @@ jobs:
           EVENT: ${{ github.event_name }}
           REPOSITORY: ${{ github.repository }}
         run: |
-          if [ "$EVENT" != "workflow_dispatch" ]; then echo "::error::Déclenchement manuel uniquement."; exit 1; fi
+          if [ "$EVENT" != "push" ] && [ "$EVENT" != "workflow_dispatch" ]; then echo "::error::Push sur main ou déclenchement manuel uniquement."; exit 1; fi
           if [ "$REPOSITORY" != "$EXPECTED_REPOSITORY" ]; then echo "::error::Dépôt inattendu : $REPOSITORY."; exit 1; fi
           if [ "$REF" != "refs/heads/main" ]; then echo "::error::Un tag ne se crée que depuis main (reçu : $REF)."; exit 1; fi
 
       - name: Check out main
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           fetch-depth: 0
 
       - name: Install uv and Python
-        uses: astral-sh/setup-uv@v10.4.2
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.12"
 
       - name: Revérifie puis crée le tag annoté sur le commit validé
         env:
+          EVENT: ${{ github.event_name }}
           VERSION: ${{ inputs.version }}
           PLANNED_SHA: ${{ needs.plan.outputs.sha }}
         run: |
           set -eu
           git ls-remote --tags origin > "$RUNNER_TEMP/refs.txt"
-          tag="$(uv run --no-project python tools/release.py check-tag --version "$VERSION" --refs "$RUNNER_TEMP/refs.txt")"
-          if [ "$(git rev-parse HEAD)" != "$PLANNED_SHA" ]; then
-            echo "::error::main a changé depuis le plan : relancer la simulation."; exit 1
+          if [ "$EVENT" = "push" ]; then
+            # Le tag va sur le commit poussé, même si main a avancé depuis : il doit rester contenu dans main.
+            result="$(uv run --no-project python tools/release.py auto-tag --sha "$PLANNED_SHA" --refs "$RUNNER_TEMP/refs.txt")"
+            if [ "${result%% *}" != "create" ]; then
+              echo "::error::Le tag n'est plus à créer ($result)."; exit 1
+            fi
+            tag="${result#* }"
+            VERSION="${tag#v}"
+          else
+            tag="$(uv run --no-project python tools/release.py check-tag --version "$VERSION" --refs "$RUNNER_TEMP/refs.txt")"
+            if [ "$(git rev-parse HEAD)" != "$PLANNED_SHA" ]; then
+              echo "::error::main a changé depuis le plan : relancer la simulation."; exit 1
+            fi
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

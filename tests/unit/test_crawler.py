@@ -1,3 +1,5 @@
+from collections.abc import Callable
+
 import httpx
 import pytest
 
@@ -5,11 +7,14 @@ from patchwork.config import ScanLimits
 from patchwork.recon.crawler import BoundedCrawler, CrawlResult
 from patchwork.safety.client import TargetClient
 from patchwork.safety.errors import (
+    InvalidTargetError,
+    NonPublicAddressError,
     RedirectPolicyError,
     RepeatedConnectionError,
     RepeatedThrottleError,
     ResponseTooLargeError,
 )
+from patchwork.safety.policy import HostResolver
 from tests.fakes import FakeResolver, RecordingTransport
 
 PUBLIC_IP = "93.184.216.34"
@@ -393,3 +398,320 @@ async def test_root_transport_error_fails_the_scan() -> None:
 
     with pytest.raises(httpx.ReadError):
         await crawl_result(handler)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("start_url", ["http://example.com", "https://example.com:443"])
+async def test_root_without_trailing_slash_is_fetched_once(start_url: str) -> None:
+    pages = {
+        "/robots.txt": response(""),
+        "/": response('<a href="/">Accueil</a><a href="/a">A</a>'),
+        "/a": response('<a href="/">Retour</a>'),
+    }
+
+    urls, requests = await crawl(lambda request: pages[request.url.path], start_url=start_url)
+
+    assert [request.url.path for request in requests] == ["/robots.txt", "/", "/a"]
+    assert len(urls) == 2
+    assert urls[0].rstrip("/") == start_url.replace(":443", "").rstrip("/")
+    assert urls[1].endswith("/a")
+
+
+@pytest.mark.asyncio
+async def test_root_without_trailing_slash_does_not_consume_the_page_budget() -> None:
+    pages = {
+        "/robots.txt": response(""),
+        "/": response('<a href="/">Accueil</a><a href="/a">A</a>'),
+        "/a": response("A"),
+    }
+
+    urls, requests = await crawl(
+        lambda request: pages[request.url.path], start_url="http://example.com", max_pages=2
+    )
+
+    assert len(urls) == 2
+    assert [request.url.path for request in requests] == ["/robots.txt", "/", "/a"]
+
+
+@pytest.mark.asyncio
+async def test_root_with_trailing_slash_is_unchanged() -> None:
+    pages = {
+        "/robots.txt": response(""),
+        "/": response('<a href="/">Accueil</a><a href="/a">A</a>'),
+        "/a": response("A"),
+    }
+
+    urls, requests = await crawl(
+        lambda request: pages[request.url.path], start_url="http://example.com/"
+    )
+
+    assert urls == ("http://example.com/", "http://example.com/a")
+    assert [request.url.path for request in requests] == ["/robots.txt", "/", "/a"]
+
+
+def page_requests(requests: list[httpx.Request]) -> list[str]:
+    """Chemins des pages demandées, sans la requête de service robots.txt."""
+    return [request.url.path for request in requests if request.url.path != "/robots.txt"]
+
+
+def off_origin(request: httpx.Request) -> httpx.Response:
+    return httpx.Response(302, headers={"Location": "https://other.test/"})
+
+
+@pytest.mark.asyncio
+async def test_pages_in_error_consume_the_request_budget() -> None:
+    links = "".join(f'<a href="/p{i}">{i}</a>' for i in range(10))
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/robots.txt":
+            return response("")
+        return response(links) if request.url.path == "/" else off_origin(request)
+
+    result, requests = await crawl_result(handler, max_pages=3)
+
+    assert page_requests(requests) == ["/", "/p0", "/p1"]
+    assert len(result.observations) == 1
+    assert len(result.errors) == 2
+
+
+@pytest.mark.asyncio
+async def test_mixed_success_and_errors_request_exactly_max_pages() -> None:
+    links = "".join(f'<a href="/{kind}{i}">{i}</a>' for i in range(4) for kind in ("ok", "bad"))
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == "/robots.txt":
+            return response("")
+        if path == "/":
+            return response(links)
+        return response(path) if path.startswith("/ok") else off_origin(request)
+
+    result, requests = await crawl_result(handler, max_pages=5)
+
+    assert len(page_requests(requests)) == 5
+    assert len(result.observations) + len(result.errors) == 5
+    assert result.observations and result.errors
+
+
+@pytest.mark.asyncio
+async def test_pages_refused_by_robots_do_not_consume_the_budget() -> None:
+    pages = {
+        "/robots.txt": response("User-agent: *\nDisallow: /private"),
+        "/": response(
+            '<a href="/private1">x</a><a href="/private2">x</a><a href="/a">A</a><a href="/b">B</a>'
+        ),
+        "/a": response("A"),
+        "/b": response("B"),
+    }
+
+    result, requests = await crawl_result(lambda request: pages[request.url.path], max_pages=3)
+
+    assert page_requests(requests) == ["/", "/a", "/b"]
+    assert len(result.observations) == 3
+
+
+@pytest.mark.asyncio
+async def test_http_error_statuses_are_observations_and_count_toward_the_budget() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/robots.txt":
+            return response("")
+        if request.url.path == "/":
+            return response("".join(f'<a href="/e{i}">{i}</a>' for i in range(6)))
+        return response("erreur", status=500 if request.url.path == "/e0" else 404)
+
+    result, requests = await crawl_result(handler, max_pages=3)
+
+    assert page_requests(requests) == ["/", "/e0", "/e1"]
+    assert [item.http.status_code for item in result.observations] == [200, 500, 404]
+
+
+@pytest.mark.asyncio
+async def test_all_successful_crawl_is_unchanged_by_the_request_budget() -> None:
+    pages = {
+        "/robots.txt": response(""),
+        "/": response('<a href="/a">A</a><a href="/b">B</a>'),
+        "/a": response("A"),
+        "/b": response("B"),
+    }
+
+    result, requests = await crawl_result(lambda request: pages[request.url.path], max_pages=3)
+
+    assert page_requests(requests) == ["/", "/a", "/b"]
+    assert len(result.observations) == 3 and not result.errors
+
+
+ROBOTS_LINKS = '<a href="/a">A</a><a href="/private">P</a>'
+
+
+def robots_site(
+    robots: Callable[[httpx.Request], httpx.Response],
+) -> Callable[[httpx.Request], httpx.Response]:
+    """Site dont robots.txt est géré par ``robots`` ; les autres pages répondent normalement."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/robots.txt":
+            return robots(request)
+        return response(ROBOTS_LINKS) if request.url.path == "/" else response("page")
+
+    return handler
+
+
+def assert_everything_forbidden(result: CrawlResult, requests: list[httpx.Request]) -> None:
+    assert page_requests(requests) == []
+    assert result.observations == ()
+    assert len(result.errors) == 1
+    error = result.errors[0]
+    assert error.url == "https://example.com/"
+    assert "robots.txt" in error.message
+    assert not error.fatal
+    assert not result.interrupted
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("status", "expected"),
+    [(500, "HTTP 500"), (502, "HTTP 502"), (503, "limite le débit")],
+)
+async def test_robots_5xx_forbids_everything_and_warns(status: int, expected: str) -> None:
+    result, requests = await crawl_result(robots_site(lambda r: response("", status=status)))
+
+    assert_everything_forbidden(result, requests)
+    assert expected in result.errors[0].message
+
+
+@pytest.mark.asyncio
+async def test_robots_403_forbids_everything_and_warns() -> None:
+    result, requests = await crawl_result(robots_site(lambda r: response("", status=403)))
+
+    assert_everything_forbidden(result, requests)
+
+
+@pytest.mark.asyncio
+async def test_robots_404_allows_everything_without_warning() -> None:
+    result, requests = await crawl_result(robots_site(lambda r: response("", status=404)))
+
+    assert page_requests(requests) == ["/", "/a", "/private"]
+    assert result.errors == ()
+
+
+@pytest.mark.asyncio
+async def test_robots_200_rules_are_applied_without_warning() -> None:
+    robots = robots_site(lambda r: response("User-agent: *\nDisallow: /private"))
+
+    result, requests = await crawl_result(robots)
+
+    assert page_requests(requests) == ["/", "/a"]
+    assert result.errors == ()
+
+
+@pytest.mark.asyncio
+async def test_robots_that_refuses_the_root_is_reported() -> None:
+    result, requests = await crawl_result(
+        robots_site(lambda r: response("User-agent: *\nDisallow: /"))
+    )
+
+    assert_everything_forbidden(result, requests)
+
+
+@pytest.mark.asyncio
+async def test_robots_transport_error_forbids_everything_without_failing_the_scan() -> None:
+    def broken(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadError("connexion réinitialisée")
+
+    result, requests = await crawl_result(robots_site(broken))
+
+    assert_everything_forbidden(result, requests)
+    assert "ReadError" in result.errors[0].message
+
+
+@pytest.mark.asyncio
+async def test_oversized_robots_forbids_everything_without_failing_the_scan() -> None:
+    result, requests = await crawl_result(
+        robots_site(lambda r: response("#" * 5000)), max_response_bytes=1024
+    )
+
+    assert_everything_forbidden(result, requests)
+
+
+@pytest.mark.asyncio
+async def test_same_origin_redirect_of_robots_applies_the_final_rules() -> None:
+    def redirect(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/robots.txt":
+            return httpx.Response(301, headers={"Location": "/rules.txt"})
+        return response("User-agent: *\nDisallow: /private")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path in {"/robots.txt", "/rules.txt"}:
+            return redirect(request)
+        return response(ROBOTS_LINKS) if request.url.path == "/" else response("page")
+
+    result, requests = await crawl_result(handler)
+
+    pages = [path for path in page_requests(requests) if path != "/rules.txt"]
+    assert pages == ["/", "/a"]
+    assert result.errors == ()
+
+
+@pytest.mark.asyncio
+async def test_cross_origin_redirect_of_robots_forbids_everything() -> None:
+    result, requests = await crawl_result(robots_site(off_origin))
+
+    assert_everything_forbidden(result, requests)
+
+
+@pytest.mark.asyncio
+async def test_redirect_of_robots_to_a_server_error_forbids_everything() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/robots.txt":
+            return httpx.Response(302, headers={"Location": "/broken"})
+        if request.url.path == "/broken":
+            return response("", status=500)
+        return response(ROBOTS_LINKS) if request.url.path == "/" else response("page")
+
+    result, requests = await crawl_result(handler)
+
+    assert [path for path in page_requests(requests) if path != "/broken"] == []
+    assert result.observations == ()
+    assert len(result.errors) == 1 and "500" in result.errors[0].message
+
+
+@pytest.mark.asyncio
+async def test_unreachable_target_while_loading_robots_still_fails_the_scan() -> None:
+    def refused(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("refusée")
+
+    with pytest.raises(RepeatedConnectionError):
+        await crawl_result(robots_site(refused))
+
+
+class UnresolvableResolver(HostResolver):
+    async def resolve(self, host: str, port: int) -> tuple[str, ...]:
+        raise InvalidTargetError(f"Impossible de résoudre l'hôte {host!r}.")
+
+
+async def crawl_with_resolver(resolver: HostResolver) -> list[httpx.Request]:
+    """Lance un crawl dont la première requête (robots.txt) déclenche la résolution DNS."""
+    transport = RecordingTransport(lambda request: response("page"))
+    async with TargetClient(
+        limits=ScanLimits(requests_per_second=10),
+        resolver=resolver,
+        transport=transport,
+    ) as client:
+        try:
+            await BoundedCrawler(client).crawl("https://example.com/")
+        finally:
+            requests = transport.requests
+    assert page_requests(requests) == []
+    return requests
+
+
+@pytest.mark.asyncio
+async def test_unresolvable_host_while_loading_robots_fails_the_scan() -> None:
+    with pytest.raises(InvalidTargetError, match="résoudre"):
+        await crawl_with_resolver(UnresolvableResolver())
+
+
+@pytest.mark.asyncio
+async def test_non_public_address_while_loading_robots_fails_the_scan() -> None:
+    with pytest.raises(NonPublicAddressError):
+        await crawl_with_resolver(FakeResolver(("10.0.0.5",)))

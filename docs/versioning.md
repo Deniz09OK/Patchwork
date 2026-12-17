@@ -31,14 +31,74 @@ métadonnées locales.
 
 ## Journal des modifications
 
-`CHANGELOG.md` suit Keep a Changelog. Chaque PR ajoute ses entrées sous `## [Non publié]`. Le workflow déplace cette
-section sous `## [X.Y.Z] - AAAA-MM-JJ` et en rouvre une vide ; il refuse de publier si « Non publié » est vide.
+`CHANGELOG.md` suit Keep a Changelog. Les entrées vont sous `## [Non publié]`, dans les sous-sections `### Ajouté`,
+`### Modifié` et `### Corrigé` (dans cet ordre). Deux voies, qui se combinent :
+
+- **à la main**, dans la PR : une PR qui modifie déjà « Non publié » écrit ses entrées elle-même (texte détaillé,
+  plusieurs lignes possibles) ;
+- **automatiquement**, après la fusion dans `develop` : une PR qui n'a pas touché « Non publié » reçoit UNE entrée
+  tirée de son titre (voir « Journal automatique sur develop »).
+
+Le workflow de release déplace la section « Non publié » sous `## [X.Y.Z] - AAAA-MM-JJ` et en rouvre une vide ; il
+refuse de publier si « Non publié » est vide.
+
+## Journal automatique sur develop
+
+Le workflow **Changelog develop** (`.github/workflows/changelog.yml`) tourne à chaque push sur `develop` (donc à chaque
+PR fusionnée en squash) et peut être lancé à la main avec `dry_run` (coché par défaut : calcule, contrôle et affiche
+l'entrée dans le résumé, sans commit). Il ne s'exécute que sur `develop` et que dans le dépôt `Deniz09OK/Patchwork`.
+La logique est dans `tools/changelog.py` (bibliothèque standard seule, testée hors ligne) ; le YAML reste mince.
+
+Il analyse le **titre du commit de tête** (Conventional Commits) :
+
+| Titre | Résultat |
+|---|---|
+| `feat(scope): texte (#12)` | entrée dans **Ajouté** |
+| `fix(scope): texte (#12)` | entrée dans **Corrigé** (sous-section créée si absente) |
+| `refactor` ou `perf` | entrée dans **Modifié** |
+| `type!:` ou pied de message `BREAKING CHANGE:` | entrée dans **Modifié**, préfixée `**Rupture** : ` |
+| `docs`, `test`, `ci`, `chore`, `style`, `build` | rien |
+| `docs(changelog): ...`, `chore(release): ...`, commit de fusion | rien (jamais de boucle, jamais de release dans le journal) |
+| titre non conforme | rien, avertissement `::warning::`, le workflow réussit |
+
+Le texte de l'entrée est la description du titre sans le type ni le scope, avec la première lettre en majuscule et le
+numéro de PR conservé : `feat(ai): reprise d'une campagne (#51)` donne `- Reprise d'une campagne (#51)`. Seule la
+première ligne du titre compte ; les caractères de contrôle sont retirés, l'entrée tient sur une seule ligne.
+
+**Mode mixte** : si la PR a déjà modifié « Non publié » (le commit de tête change cette section par rapport à son
+parent), rien n'est ajouté. Écrire ses propres entrées reste donc la voie à privilégier pour un changement qui
+mérite plus qu'une ligne.
+
+**Garde-fous**, tous bloquants, contrôlés avant le commit puis de nouveau après un éventuel rebase :
+
+1. seul `CHANGELOG.md` est modifié (`git diff --name-only`) ;
+2. tout ce qui est hors de `## [Non publié]` est identique à l'octet ;
+3. aucune ligne n'est supprimée ni modifiée ;
+4. une seule entrée est ajoutée, plus éventuellement l'en-tête de sous-section.
+
+Le commit s'intitule `docs(changelog): consigne <sha court>`, avec l'identité de l'auteur du commit de tête, sans
+trailer. Il est poussé sans force sur `develop` ; si le push est refusé (develop a avancé), le workflow fait
+`git fetch` puis `git rebase` de son seul commit et retente, 3 tentatives au plus, puis échoue clairement (un conflit
+de rebase est abandonné, rien n'est poussé). Aucun tag, aucune release, aucune écriture sur `main`.
+
+Droits : `contents: read` pour le workflow et pour le job d'analyse, `contents: write` pour le seul job qui pousse.
+Aucun secret : seul le jeton éphémère du dépôt est utilisé. Le message du commit n'est jamais interpolé dans un script :
+il est lu depuis Git dans un fichier. Une exécution à la fois (`concurrency`), sans annulation de celle en cours.
+
+Limites à connaître :
+
+- **Un commit poussé avec le jeton du dépôt ne relance pas la CI** (limite de GitHub). Le commit du journal n'est donc
+  pas testé seul ; le commit suivant relance la CI. Il ne modifie que `CHANGELOG.md`, contrôlé avant le push.
+- GitHub ne garde qu'**une exécution en attente** par groupe de concurrence : si trois PR sont fusionnées en quelques
+  secondes, celle du milieu peut ne pas recevoir d'entrée. Relancer le workflow à la main sur `develop` ne rattrape
+  que le commit de tête ; écrire l'entrée à la main dans la PR reste sûr dans tous les cas.
+- Seul le titre sert : un titre trop vague donne une entrée vague.
 
 ## Procédure de release
 
 1. Vérifier que `develop` est à jour, que sa CI est verte et que `CHANGELOG.md` décrit les changements.
 2. GitHub, onglet **Actions**, workflow **Release PR**, **Run workflow** : choisir la branche **develop**, le niveau
-   (`major`, `minor` ou `patch`) et laisser **dry_run** coché. La simulation calcule la version, vérifie qu'elle n'existe
+   (`auto`, `patch`, `minor` ou `major` : voir « Niveau « auto » ») et laisser **dry_run** coché. La simulation calcule la version, vérifie qu'elle n'existe
    pas et affiche le résultat dans le résumé ; elle ne crée rien.
 3. Relancer le workflow en décochant **dry_run**. Il contrôle le réglage de création de PR (voir plus bas), crée la
    branche `release/vX.Y.Z` depuis `develop`, met à jour `pyproject.toml`, `uv.lock` et `CHANGELOG.md` (rien d'autre),
@@ -47,11 +107,63 @@ section sous `## [X.Y.Z] - AAAA-MM-JJ` et en rouvre une vide ; il refuse de publ
 4. Les vérifications automatiques ne se déclenchent pas sur une PR ouverte avec le jeton du workflow (limite de
    GitHub) : **fermer puis rouvrir la PR** pour lancer la CI, la relire, puis la fusionner en **squash** dans `develop`.
 5. `main` reçoit la version lors de la prochaine promotion `develop` -> `main` (merge commit). Ne jamais l'y fusionner
-   autrement.
+   autrement. Le tag `vX.Y.Z` est posé **automatiquement** par le workflow `Tag release` dès que la promotion arrive sur
+   `main` (voir « Tags des versions publiées ») : plus rien à lancer à la main.
 6. Supprimer la branche `release/vX.Y.Z`. Mettre à jour son dépôt local avec `uv sync`.
 
-Le workflow de release ne crée ni **tag** ni **release GitHub**. Le tag d'une version publiée se crée séparément, avec
-le workflow `Tag release` (voir « Tags des versions publiées »). Aucune release GitHub n'est créée automatiquement.
+Le workflow de release ne crée ni **tag** ni **release GitHub**. Le tag d'une version publiée est créé par le
+workflow `Tag release` à la promotion sur `main` (voir « Tags des versions publiées »). Aucune release GitHub n'est
+créée automatiquement.
+
+### Niveau « auto »
+
+Le niveau de **Release PR** a quatre choix : `auto` (premier), `patch`, `minor` et `major`. Les trois derniers
+sont inchangés. Avec `auto`, le workflow calcule le niveau depuis les commits de `develop` **postérieurs au tag de la
+version actuelle** (`v` + version de `pyproject.toml`, par exemple `v0.4.0` ; `git log vX.Y.Z..develop`). Si ce tag
+n'existe pas, `auto` refuse et demande de choisir le niveau à la main.
+
+Seule la **première ligne** de chaque commit compte (le titre d'une PR fusionnée en squash), plus un pied
+`BREAKING CHANGE:` ou `BREAKING-CHANGE:` **en début de ligne** dans le corps. Un `feat` ou un `BREAKING CHANGE` au
+milieu d'une phrase du corps ne compte pas.
+
+| Commit | Classement |
+|---|---|
+| `type!:` ou `type(scope)!:`, ou pied `BREAKING CHANGE:` | **rupture** : `minor` tant que la version majeure est 0 ; à partir de 1.x, `auto` **refuse** (jamais de `major` automatique : choisir `major` explicitement) |
+| `feat` | `minor` |
+| `fix`, `perf`, `refactor` | `patch` |
+| `docs`, `test`, `ci`, `chore`, `style`, `build`, `revert` | ignoré |
+| `docs(changelog): ...` (workflow Changelog develop), `chore(release): ...`, commit de fusion | ignoré |
+| titre non conforme à Conventional Commits | ignoré (listé comme tel) |
+
+Le niveau final est le plus haut trouvé. Sans aucun commit qui donne un niveau, `auto` refuse (« rien à publier »).
+Une rupture compte quel que soit son type (`chore!:` aussi) : mieux vaut un niveau trop haut avant 1.0 qu'une
+incompatibilité non annoncée.
+
+Le résumé de l'exécution, y compris en simulation, affiche le tag de départ, le niveau calculé, la nouvelle version et
+un tableau de tous les commits avec leur classement, même quand `auto` refuse :
+
+```
+## Niveau « auto »
+
+- Tag de départ : `v0.4.0`
+- Niveau calculé : minor
+- Nouvelle version : 0.5.0
+
+| Commit | Titre | Classement |
+|---|---|---|
+| 1a2b3c4 | feat\(ai\)\: ajoute une option \(\#61\) | minor |
+| 5d6e7f8 | fix\: corrige un cas limite \(\#60\) | patch |
+| 9a0b1c2 | ci\(changelog\)\: ajoute le journal automatique \(\#59\) | ignoré |
+```
+
+Les titres de commit sont des données non fiables : l'outil (`tools/release.py resolve-level`) les lit dans Git, ils ne
+passent jamais dans un script du workflow, et le résumé les tronque (100 caractères), en retire les caractères de
+contrôle et neutralise toute la ponctuation (aucune injection de ligne de tableau, de lien, de balise ni de commande
+`::`).
+
+Le niveau est calculé une première fois par le plan, puis **recalculé dans le job qui crée la branche** : si le niveau
+ou la version diffère de ceux du plan (un commit est arrivé entre-temps, une version a été publiée), le job s'arrête
+avant toute branche ou PR et demande de relancer la simulation.
 
 ### Prérequis du dépôt
 
@@ -77,24 +189,41 @@ comme tel. Le verdict est écrit dans le résumé de l'exécution, y compris en 
 
 ## Tags des versions publiées
 
-Le tag annoté `vX.Y.Z` marque le commit de `main` qui publie la version `X.Y.Z`. Il se crée avec le workflow
-**Tag release** (`.github/workflows/tag.yml`), séparé du workflow de release, **uniquement depuis `main`**, jamais depuis
-`develop` ni une branche de travail.
+Le tag annoté `vX.Y.Z` marque le commit de `main` qui publie la version `X.Y.Z`. Il est créé par le workflow
+**Tag release** (`.github/workflows/tag.yml`), séparé du workflow de release, **uniquement depuis `main`**, jamais
+depuis `develop` ni une branche de travail. Deux déclenchements :
+
+- **automatique, à chaque push sur `main`** (donc à chaque promotion) : la version est **lue dans `pyproject.toml` du
+  commit poussé**, jamais fournie de l'extérieur.
+  - si le tag `vX.Y.Z` existe déjà, il n'y a rien à faire (cas normal d'un push sans nouvelle version) : le workflow
+    réussit et le dit dans son résumé ;
+  - sinon, mêmes garde-fous que ci-dessous, plus : le commit poussé doit être un **merge commit à deux parents dont
+    le second est contenu dans `develop`** (une vraie promotion), et rester contenu dans `main`. Sans cela, erreur
+    claire et aucun tag ;
+  - le tag est posé **sur le commit poussé**, pas sur la tête de `main` au moment de la création : si `main` a avancé
+    entre-temps, le tag reste sur la promotion. Il n'y a pas de simulation sur un push : la création est réelle dès que
+    les garde-fous passent ;
+- **manuel, en secours** (`workflow_dispatch`, inchangé) : version obligatoire, simulation (`dry_run`) par défaut,
+  tag posé sur la tête de `main` validée par la simulation. À utiliser si l'automatique a échoué ou pour un tag
+  manquant.
+
+La logique de décision (`skip`, `create` ou erreur) est dans `tools/release.py auto-tag` ; le script du job de création
+est exécuté pour de bon par les tests, dans des dépôts Git temporaires.
 
 Garde-fous (tous vérifiés par `tools/release.py check-tag` et par des tests) :
 
-- déclenchement manuel (`workflow_dispatch`), **simulation (`dry_run`) par défaut**, refus de toute référence autre que
-  `refs/heads/main` et de tout autre dépôt ;
+- déclenchement par un push sur `main` ou manuel (`workflow_dispatch`, **simulation (`dry_run`) par défaut**), refus de
+  tout autre événement, de toute référence autre que `refs/heads/main` et de tout autre dépôt ;
 - la version demandée doit être valide (`X.Y.Z`) et **identique, caractère pour caractère**, à celle de `pyproject.toml`
   sur `main` ; `CHANGELOG.md` doit contenir la section `## [X.Y.Z]` ;
 - un tag existant est **refusé** : un tag n'est jamais déplacé, écrasé ni supprimé (aucun `--force`, aucune suppression
   dans le workflow) ;
 - le tag est **annoté** (`git tag -a`), posé sur le commit de `main` validé par la simulation ; si `main` a bougé entre la
   simulation et la création, le workflow s'arrête ;
-- permissions minimales : `contents: read` partout, `contents: write` seulement pour le job qui pousse le tag ; aucun
-  secret ; aucune release GitHub.
+- permissions minimales : `contents: read` partout, `contents: write` seulement pour le job qui pousse le tag, durée
+  limitée à quelques minutes ; aucun secret ; aucune release GitHub.
 
-### Créer le tag v0.2.0 sur le `main` actuel
+### Secours : créer un tag à la main (exemple de v0.2.0)
 
 La version 0.2.0 est publiée sur `main` (`pyproject.toml` et `CHANGELOG.md` l'indiquent) sans tag. Le tag se pose sur le
 `main` **au moment de l'exécution**, qui contient donc aussi les changements fusionnés depuis (par exemple le workflow de

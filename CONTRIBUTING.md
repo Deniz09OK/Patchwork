@@ -85,6 +85,12 @@ feat(kb): ajoute la remédiation pour l'en-tête CSP manquant
 - Garder les PR petites et relisables. Si une PR mélange `feat`, `refactor` et `docs`, la découper.
 - Lier l'issue avec `Closes #n` quand il y en a une.
 
+## Dépendances et actions GitHub
+
+- Les actions des workflows sont épinglées par le SHA complet (40 caractères) du commit, avec la version exacte en commentaire : `uses: actions/checkout@<sha40> # v7.0.1`. Un tag est mutable, pas un SHA. Un test (`tests/unit/test_supply_chain_config.py`) échoue si une action n'est pas épinglée ainsi.
+- Dependabot (`.github/dependabot.yml`) propose chaque semaine, vers `develop`, les mises à jour des actions et des dépendances `uv`. Les mineures et correctifs sont regroupés en une PR par écosystème ; les titres sont de la forme `build(deps): ...`.
+- Les PR de Dependabot sont relues par le chef de projet, puis fusionnées en squash en conservant `dependabot[bot]` comme auteur du commit. Aucune fusion automatique.
+
 ## Environnement de développement
 
 Prérequis : Python 3.12+, [`uv`](https://docs.astral.sh/uv/), Git, Docker (tests d'intégration uniquement).

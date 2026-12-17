@@ -17,6 +17,9 @@ def nvd_body(product: str, cve_id: str) -> dict:
     vendor = {"nginx": "f5", "php": "php"}[product]
     criteria = f"cpe:2.3:a:{vendor}:{product}:*:*:*:*:*:*:*:*"
     return {
+        "resultsPerPage": 1,
+        "startIndex": 0,
+        "totalResults": 1,
         "vulnerabilities": [
             {
                 "cve": {
@@ -41,7 +44,7 @@ def nvd_body(product: str, cve_id: str) -> dict:
                     ],
                 }
             }
-        ]
+        ],
     }
 
 

@@ -69,22 +69,67 @@ Règles de comportement :
   partagent la même échéance, au lieu de recevoir chacune une nouvelle durée maximale.
 - **Même origine uniquement.** Le crawler ne suit jamais de lien vers un autre hôte. Une redirection vers un autre
   hôte arrête le scan de cette branche et est signalée.
-- **`robots.txt` est respecté** par le crawler. Les sondes active-safe ne sont pas du crawl, mais sont limitées à
-  une liste fixe et documentée de chemins.
+- **`robots.txt` est respecté** par le crawler (voir « Respect de `robots.txt` » ci-dessous). Les sondes active-safe
+  ne sont pas du crawl, mais sont limitées à une liste fixe et documentée de chemins.
 - **User-Agent identifiable** : `Patchwork/<version> (+https://github.com/Deniz09OK/Patchwork)`. Il n'est jamais
   falsifié pour ressembler à un navigateur ou à un autre outil.
-- **Adresses non publiques bloquées par défaut** : loopback, RFC 1918, link-local, métadonnées cloud
-  `169.254.169.254`, adresses IPv6 privées, IPv4 encapsulées dans IPv6 et autres adresses non globales. Le scan est
-  refusé si l'une des adresses retournées par le DNS n'est pas publique. La connexion utilise ensuite l'adresse validée,
+- **Adresses non publiques bloquées par défaut.** Les plages interdites listées dans le code
+  (`FORBIDDEN_IPV4_NETWORKS`, `FORBIDDEN_IPV6_NETWORKS` dans `safety/policy.py`) passent d'abord : une adresse qui en
+  fait partie est refusée. Pour une IPv4 mappée (`::ffff:0:0/96`) ou une adresse NAT64 `64:ff9b::/96`, la décision porte
+  sur l'IPv4 embarquée, avec les mêmes règles IPv4. Sinon, l'adresse n'est acceptée que si Python la juge globale
+  (`is_global`) **et** qu'elle est hors des plages interdites ; la décision ne dépend donc pas de la version de Python
+  pour les plages listées. Plages IPv4 : `0.0.0.0/8`, `10.0.0.0/8`, `100.64.0.0/10` (CGNAT), `127.0.0.0/8`,
+  `169.254.0.0/16` (lien local, métadonnées cloud `169.254.169.254`), `172.16.0.0/12`, `192.0.0.0/24`, `192.0.2.0/24`,
+  `192.88.99.0/24`, `192.168.0.0/16`, `198.18.0.0/15`, `198.51.100.0/24`, `203.0.113.0/24`, `224.0.0.0/4` (multicast) et
+  `240.0.0.0/4` (dont `255.255.255.255`). Plages IPv6 : `::/128`, `::1/128`, `::/96` (IPv4-compatible, obsolète),
+  `64:ff9b:1::/48` (NAT64 à usage local), `100::/64`, `2001:db8::/32`, `fc00::/7`, `fe80::/10`, `fec0::/10` (site-local),
+  `ff00::/8`, `2001:2::/48` (tests de performance), `2001:10::/28` (ORCHID), `3fff::/20` (documentation) et `5f00::/16`
+  (SRv6). **6to4** (`2002::/16`, retiré par la RFC 7526) et **Teredo** (`2001::/32`) sont refusés en bloc, quelle que
+  soit l'IPv4 embarquée : ce sont des tunnels obsolètes dont l'IPv4 désigne un relais ou un client, pas la cible (Teredo
+  l'est même avec `--allow-private`, voir plus bas). Une
+  adresse IPv6 avec identifiant de zone (`fe80::1%eth0`) est refusée. Une adresse NAT64 qui embarque une IPv4 publique
+  reste acceptée (réseaux IPv6 seuls avec NAT64 légitime). Le scan est refusé si l'une des adresses
+  retournées par le DNS n'est pas publique. La connexion utilise ensuite l'adresse validée,
   sans nouvelle résolution DNS incontrôlée, tout en conservant le nom d'hôte initial pour l'en-tête `Host`, le SNI et la
   validation du certificat TLS. Les redirections ne sont pas suivies automatiquement : chaque redirection est revalidée
   et doit conserver la même origine. Scanner une cible de test locale (ex. Juice Shop dans Docker) nécessite le flag
-  explicite `--allow-private`.
+  explicite `--allow-private`, qui lève les plages d'un labo local (bouclage, `10.0.0.0/8`, `172.16.0.0/12`,
+  `192.168.0.0/16`, etc.) mais jamais les plages ci-dessous.
+- **Plages jamais débloquées par `--allow-private`.** La constante `ALWAYS_BLOCKED` (`safety/policy.py`) liste les
+  plages sans usage légitime pour un scan web, cibles classiques de SSRF : lien local `169.254.0.0/16` (métadonnées
+  cloud) et `fe80::/10`, non spécifié ou « ce réseau » `0.0.0.0/8` et `::`, multicast `224.0.0.0/4` et `ff00::/8`,
+  réservé `240.0.0.0/4` (dont la diffusion limitée `255.255.255.255`) et Teredo `2001::/32`. Les plages IPv4 restent
+  refusées quand elles sont encapsulées dans une IPv6 : IPv4 mappée (`::ffff:0:0/96`), NAT64 (`64:ff9b::/96`), 6to4
+  (`2002::/16`) et IPv4-compatible (`::/96`, hors `::1`). Teredo n'est pas revalidé : il est refusé en bloc, quelle que
+  soit l'IPv4 embarquée, avec ou sans `--allow-private`. Une seule règle les applique
+  (`TargetPolicy.validate_addresses`) au scan, à `patchwork verify` et aux sondes active-safe, avec ou sans
+  `--allow-private` ; aucune option, même cachée, ne la contourne. Le message d'erreur précise que `--allow-private` ne
+  lève pas ce blocage.
 - **Backoff** : sur HTTP 429 ou 503, ainsi que sur les erreurs de connexion, le scanner applique une temporisation
   exponentielle bornée à 10 secondes et respecte l'en-tête `Retry-After` lorsqu'il est valide. Après trois échecs
   consécutifs, il s'arrête au lieu de réessayer de façon agressive.
 - **Pas de conservation du contenu de la cible** au-delà de ce que le rapport nécessite (voir [`ai.md`](ai.md) pour
   ce qui peut quitter la machine).
+
+### Respect de `robots.txt`
+
+Le crawler suit la RFC 9309. Le même comportement vaut en mode passif et en mode `active-safe`, mais seulement pour
+le crawl : les trois sondes active-safe (`/.git/HEAD`, `/server-status`, listing de `/`) sont des requêtes fixes et ne
+consultent pas `robots.txt`.
+
+| Réponse pour `/robots.txt` | Comportement |
+|---|---|
+| 2xx | Les règles du fichier s'appliquent. |
+| 401, 403 | Tout est interdit. Choix prudent, plus strict que la RFC (qui permet d'explorer). |
+| Autre 4xx (404, 410, etc.) | Fichier indisponible : tout est autorisé (RFC 9309, §2.3.1.3). |
+| 5xx | Tout est interdit (RFC 9309, §2.3.1.4). |
+| Injoignable : erreur de transport, fichier trop gros, redirection hors origine ou refusée, débit limité (429/503 répétés) | Tout est interdit, sans faire échouer le scan. |
+| Cible injoignable, hôte non résolu ou adresse non publique, durée maximale dépassée | Erreur de scan, comme pour toute requête. |
+
+Les redirections de `robots.txt` sont suivies dans la limite du client (5 au plus, même origine) ; le fichier final est
+évalué avec les mêmes règles. Quand `robots.txt` conduit à tout interdire, ou refuse la page racine, le scan l'indique
+par un avertissement (« exploration interdite : ... ») dans la sortie du CLI et parmi les pages non explorées du
+rapport, au lieu de produire un rapport vide sans explication ; le code de sortie reste 0.
 
 ## 6. Résultats et niveau de confiance
 
@@ -103,9 +148,9 @@ Le rapport ne doit jamais présenter un résultat `possible` comme certain.
 
 | Source | Usage | Notes |
 |---|---|---|
-| API NVD 2.0 | Fiches CVE, CVSS, applicabilité CPE | Clé API gratuite recommandée ; respecter les limites de débit ; cache local. |
-| Catalogue CISA KEV | Indicateur « exploitée activement » | Flux JSON public ; mis en cache. |
-| FIRST EPSS | Probabilité d'exploitation | API publique / CSV quotidien ; mis en cache. |
+| API NVD 2.0 | Fiches CVE, CVSS, applicabilité CPE | Clé API gratuite recommandée ; respecter les limites de débit ; cache local ; toutes les pages (10 au plus) ou résultat déclaré incomplet ; réponse bornée à 16 Mio. |
+| Catalogue CISA KEV | Indicateur « exploitée activement » | Flux JSON public ; mis en cache ; réponse bornée à 8 Mio. |
+| FIRST EPSS | Probabilité d'exploitation | API publique / CSV quotidien ; mis en cache ; réponse bornée à 1 Mio ; seules les valeurs de 0 à 1 sont retenues. |
 | Base de remédiation validée | Correctifs | Vit dans ce dépôt ; relue via des PR. |
 
 Tout doit fonctionner avec des sources gratuites et **aucun service payant** (contrainte du projet : 0 euro).

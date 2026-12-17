@@ -1,0 +1,156 @@
+name: Changelog develop
+
+# Après chaque fusion dans develop, ajoute UNE entrée au journal (CHANGELOG.md, section « Non publié ») depuis
+# le titre de la PR fusionnée en squash. Rien n'est ajouté pour un commit de journal, de release, de fusion, un
+# type sans entrée (docs, test, ci, chore, style, build) ou si la PR a déjà modifié « Non publié ».
+# Aucun tag, aucune release, aucun force-push, aucun secret : seul le jeton éphémère du dépôt est utilisé.
+# Un commit poussé avec ce jeton ne relance pas la CI (limite de GitHub) : le commit suivant la relance.
+# La logique est dans tools/changelog.py (testée) ; procédure complète : docs/versioning.md.
+
+on:
+  push:
+    branches: [develop]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Simulation : calcule et vérifie l'entrée sans commit ni push"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: changelog-develop
+  cancel-in-progress: false
+
+env:
+  EXPECTED_REPOSITORY: Deniz09OK/Patchwork
+
+jobs:
+  plan:
+    name: Plan (analyse du titre)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      action: ${{ steps.decide.outputs.action }}
+    steps:
+      - name: Refuse toute exécution hors de develop
+        env:
+          REF: ${{ github.ref }}
+          EVENT: ${{ github.event_name }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          if [ "$EVENT" != "push" ] && [ "$EVENT" != "workflow_dispatch" ]; then echo "::error::Push ou déclenchement manuel uniquement."; exit 1; fi
+          if [ "$REPOSITORY" != "$EXPECTED_REPOSITORY" ]; then echo "::error::Dépôt inattendu : $REPOSITORY."; exit 1; fi
+          if [ "$REF" != "refs/heads/develop" ]; then echo "::error::Ce workflow ne s'exécute que sur develop (reçu : $REF)."; exit 1; fi
+
+      - name: Check out le commit de tête
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Install uv and Python
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+
+      - name: Analyse le titre du commit de tête
+        id: decide
+        run: |
+          # Le message vient de Git, écrit dans un fichier : jamais interpolé dans ce script.
+          git log -1 --format=%B > "$RUNNER_TEMP/message.txt"
+          parents="$(( $(git rev-list --parents -n 1 HEAD | wc -w) - 1 ))"
+          git show HEAD^:CHANGELOG.md > "$RUNNER_TEMP/before.md" 2>/dev/null || : > "$RUNNER_TEMP/before.md"
+          uv run --no-project python tools/changelog.py decide \
+            --message "$RUNNER_TEMP/message.txt" --parents "$parents" \
+            --before "$RUNNER_TEMP/before.md" --after CHANGELOG.md --output "$GITHUB_OUTPUT"
+
+      - name: Prévisualise et contrôle l'entrée
+        if: ${{ steps.decide.outputs.action == 'add' }}
+        run: |
+          cp CHANGELOG.md "$RUNNER_TEMP/old.md"
+          uv run --no-project python tools/changelog.py apply \
+            --message "$RUNNER_TEMP/message.txt" --changelog CHANGELOG.md
+          echo CHANGELOG.md > "$RUNNER_TEMP/names.txt"
+          uv run --no-project python tools/changelog.py verify \
+            --old "$RUNNER_TEMP/old.md" --new CHANGELOG.md --names "$RUNNER_TEMP/names.txt"
+          { echo '## Entrée du journal'; echo '```diff'; diff -u "$RUNNER_TEMP/old.md" CHANGELOG.md | tail -n +3 || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+  commit:
+    name: Commit du journal
+    needs: plan
+    if: ${{ needs.plan.outputs.action == 'add' && !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Refuse toute exécution hors de develop
+        env:
+          REF: ${{ github.ref }}
+          EVENT: ${{ github.event_name }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          if [ "$EVENT" != "push" ] && [ "$EVENT" != "workflow_dispatch" ]; then echo "::error::Push ou déclenchement manuel uniquement."; exit 1; fi
+          if [ "$REPOSITORY" != "$EXPECTED_REPOSITORY" ]; then echo "::error::Dépôt inattendu : $REPOSITORY."; exit 1; fi
+          if [ "$REF" != "refs/heads/develop" ]; then echo "::error::Ce workflow ne s'exécute que sur develop (reçu : $REF)."; exit 1; fi
+
+      - name: Check out le commit de tête
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - name: Install uv and Python
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+
+      - name: Ajoute l'entrée, contrôle, commite et pousse
+        run: |
+          set -eu
+          MAX_ATTEMPTS=3
+
+          git log -1 --format=%B > "$RUNNER_TEMP/message.txt"
+          AUTHOR_NAME="$(git log -1 --format=%an)"
+          AUTHOR_EMAIL="$(git log -1 --format=%ae)"
+          short="$(git rev-parse --short=7 HEAD)"
+          message="$(uv run --no-project python tools/changelog.py commit-message --sha "$short")"
+
+          cp CHANGELOG.md "$RUNNER_TEMP/old.md"
+          uv run --no-project python tools/changelog.py apply \
+            --message "$RUNNER_TEMP/message.txt" --changelog CHANGELOG.md
+          git diff --name-only > "$RUNNER_TEMP/names.txt"
+          uv run --no-project python tools/changelog.py verify \
+            --old "$RUNNER_TEMP/old.md" --new CHANGELOG.md --names "$RUNNER_TEMP/names.txt"
+
+          git config user.name "$AUTHOR_NAME"
+          git config user.email "$AUTHOR_EMAIL"
+          git add CHANGELOG.md
+          if git diff --cached --quiet; then echo "Rien à commiter : l'entrée existe déjà."; exit 0; fi
+          git commit -m "$message"
+
+          attempt=1
+          while ! git push origin HEAD:refs/heads/develop; do
+            if [ "$attempt" -ge "$MAX_ATTEMPTS" ]; then
+              echo "::error::Push refusé après $MAX_ATTEMPTS tentatives : relancer le workflow."; exit 1
+            fi
+            echo "Push refusé (tentative $attempt/$MAX_ATTEMPTS) : develop a avancé, reprise par rebase."
+            sleep 5
+            git fetch origin develop
+            if ! git rebase FETCH_HEAD; then
+              git rebase --abort || true
+              echo "::error::Le rebase du commit du journal a échoué (conflit) : rien n'est poussé."; exit 1
+            fi
+            git diff --name-only HEAD~1 HEAD > "$RUNNER_TEMP/names.txt"
+            git show HEAD~1:CHANGELOG.md > "$RUNNER_TEMP/old.md"
+            uv run --no-project python tools/changelog.py verify \
+              --old "$RUNNER_TEMP/old.md" --new CHANGELOG.md --names "$RUNNER_TEMP/names.txt"
+            attempt=$((attempt + 1))
+          done
+          echo "Entrée poussée sur develop ($message)."
