@@ -10,6 +10,8 @@ version.
 
 ## [Non publié]
 
+## [0.5.0] - 2026-12-17
+
 ### Ajouté
 
 - Workflow `Changelog develop` : après chaque fusion dans `develop`, une entrée est ajoutée sous « Non publié » à
