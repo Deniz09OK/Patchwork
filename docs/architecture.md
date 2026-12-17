@@ -34,9 +34,10 @@ sortie, ce qui rend les étapes testables isolément et remplaçables.
   deux requêtes au plus via `TargetClient`, sans redirection ni nouvelle tentative), épingle les adresses validées et
   délivre l'`OwnershipProof`. Rien d'autre ne l'utilise encore.
 - **safety/probes** (`ActiveProbeClient`) est le client des sondes actives : il ne se construit qu'à partir d'une
-  `OwnershipProof` valide et ne s'utilise que par `ProbeId` (catalogue fermé de trois sondes). Il ne lit ni
-  n'interprète les réponses (PR suivante) et n'est importé par aucun autre module : le crawler passif ne peut pas
-  l'atteindre. Le catalogue et la forme des réponses vivent dans `safety/catalog`, sans aucun code réseau.
+  `OwnershipProof` valide et ne s'utilise que par `ProbeId` (catalogue fermé de trois sondes). Il envoie les sondes et
+  renvoie des `ProbeResponse` brutes, sans les interpréter : c'est le rôle d'**exposure/interpret** (voir ci-dessous).
+  Seul `active.py`, l'exécuteur du mode active-safe, l'importe : le crawler passif ne peut pas l'atteindre. Le
+  catalogue et la forme des réponses vivent dans `safety/catalog`, sans aucun code réseau.
 - **exposure/interpret** interprète localement des `ProbeResponse` déjà obtenues (`exposed`, `not_exposed`,
   `inconclusive`, `error`). Il n'importe aucun client ni module réseau ni `logging` (vérifié par analyse statique) et ne
   produit que des `ProbeResult` sans extrait du corps.

@@ -121,9 +121,13 @@ Une PR est fusionnable quand :
 
 ## Ajouter une remédiation ou une signature de détection
 
-Ce sont les contributions les plus simples et les plus utiles. Copiez un fichier YAML existant, remplissez chaque
-champ, citez des références faisant autorité (avis des éditeurs, NVD, MDN, OWASP) et ajoutez des fixtures. Ne collez
-jamais un texte que vous ne pouvez pas vérifier ; une remédiation inconnue vaut mieux qu'une remédiation fausse.
+Ce sont les contributions les plus simples et les plus utiles, mais elles ne se font pas au même endroit.
+
+- **Remédiation** : copiez un fichier YAML existant de `knowledge/`, remplissez chaque champ, citez des références
+  faisant autorité (avis des éditeurs, NVD, MDN, OWASP) et ajoutez des fixtures. Ne collez jamais un texte que vous ne
+  pouvez pas vérifier ; une remédiation inconnue vaut mieux qu'une remédiation fausse.
+- **Signature de détection** : ce n'est pas un fichier YAML mais du code dans `src/patchwork/fingerprint/`. Les
+  fixtures positive et négative à fournir sont décrites dans [« Niveau de qualité »](#niveau-de-qualité).
 
 ## Signaler un bug ou proposer une idée
 
