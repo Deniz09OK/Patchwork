@@ -13,7 +13,7 @@ from patchwork.cve.http import PublicDataClient
 from patchwork.cve.nvd import NVDClient
 from patchwork.cve.service import CVEService
 from patchwork.models import Component, Confidence
-from tests.fakes import RecordingSleeper, RecordingTransport
+from tests.fakes import RecordingSleeper, RecordingTransport, nvd_page
 
 PUBLIC_HOSTS = {"services.nvd.nist.gov", "www.cisa.gov", "api.first.org"}
 CVE_PACKAGE = Path(patchwork.cve.__file__).parent
@@ -54,7 +54,7 @@ async def test_a_full_assessment_only_talks_to_public_sources(tmp_path) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         hosts.append(request.url.host)
         if request.url.host == "services.nvd.nist.gov":
-            return httpx.Response(200, json={"vulnerabilities": []})
+            return httpx.Response(200, json=nvd_page([]))
         if request.url.host == "www.cisa.gov":
             return httpx.Response(200, json={"vulnerabilities": []})
         return httpx.Response(200, json={"data": []})

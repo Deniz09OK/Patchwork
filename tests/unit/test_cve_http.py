@@ -1,3 +1,4 @@
+import gzip
 from datetime import UTC, datetime
 
 import httpx
@@ -9,7 +10,7 @@ from patchwork.cve.enrichment import EPSSClient, KEVClient
 from patchwork.cve.errors import PublicDataError
 from patchwork.cve.http import parse_retry_after
 from patchwork.cve.nvd import NVDClient
-from tests.fakes import RecordingSleeper, RecordingTransport
+from tests.fakes import RecordingSleeper, RecordingTransport, nvd_page
 
 KEV_BODY = {"vulnerabilities": [{"cveID": "CVE-2026-0001"}]}
 DAY = 86_400
@@ -265,7 +266,7 @@ async def test_invalid_json_is_an_error_and_is_not_cached(tmp_path) -> None:
 
 @pytest.mark.asyncio
 async def test_nvd_without_api_key_is_spaced_to_five_requests_per_thirty_seconds(tmp_path) -> None:
-    transport = scripted(httpx.Response(200, json={"vulnerabilities": []}))
+    transport = scripted(httpx.Response(200, json=nvd_page([])))
     sleeper = RecordingSleeper()
     client = NVDClient(
         SQLiteCache(tmp_path / "cache.sqlite3"),
@@ -284,7 +285,7 @@ async def test_nvd_without_api_key_is_spaced_to_five_requests_per_thirty_seconds
 
 @pytest.mark.asyncio
 async def test_nvd_with_api_key_uses_the_faster_documented_rate(tmp_path) -> None:
-    transport = scripted(httpx.Response(200, json={"vulnerabilities": []}))
+    transport = scripted(httpx.Response(200, json=nvd_page([])))
     sleeper = RecordingSleeper()
     client = NVDClient(
         SQLiteCache(tmp_path / "cache.sqlite3"),
@@ -303,7 +304,7 @@ async def test_nvd_with_api_key_uses_the_faster_documented_rate(tmp_path) -> Non
 
 @pytest.mark.asyncio
 async def test_cached_responses_do_not_consume_the_rate_budget(tmp_path) -> None:
-    transport = scripted(httpx.Response(200, json={"vulnerabilities": []}))
+    transport = scripted(httpx.Response(200, json=nvd_page([])))
     sleeper = RecordingSleeper()
     client = NVDClient(
         SQLiteCache(tmp_path / "cache.sqlite3"),
@@ -322,7 +323,7 @@ async def test_cached_responses_do_not_consume_the_rate_budget(tmp_path) -> None
 
 @pytest.mark.asyncio
 async def test_retries_also_respect_the_rate_limit(tmp_path) -> None:
-    transport = scripted(httpx.Response(429), httpx.Response(200, json={"vulnerabilities": []}))
+    transport = scripted(httpx.Response(429), httpx.Response(200, json=nvd_page([])))
     sleeper = RecordingSleeper()
     client = NVDClient(
         SQLiteCache(tmp_path / "cache.sqlite3"),
@@ -462,7 +463,7 @@ async def test_stale_since_keeps_the_oldest_stale_entry(tmp_path) -> None:
     cache, now = aged_cache(tmp_path)
     seeding = NVDClient(
         cache,
-        transport=scripted(httpx.Response(200, json={"vulnerabilities": []})),
+        transport=scripted(httpx.Response(200, json=nvd_page([]))),
         sleeper=RecordingSleeper(),
     )
     await seeding.vulnerabilities("cpe:2.3:a:f5:nginx:1.18.0:*:*:*:*:*:*:*")
@@ -483,3 +484,174 @@ async def test_stale_since_keeps_the_oldest_stale_entry(tmp_path) -> None:
 
     assert client.stale_since == oldest
     await client.aclose()
+
+
+# --- Plafond de taille des réponses ---------------------------------------------------------
+
+CAP = 1_000
+KEV_KEY = "/sites/default/files/feeds/known_exploited_vulnerabilities.json"
+
+
+def oversized() -> bytes:
+    """JSON valide d'un octet de plus que le plafond : seule sa taille le rend refusable."""
+    prefix = b'{"vulnerabilities": [], "pad": "'
+    return prefix + b"a" * (CAP + 1 - len(prefix) - 2) + b'"}'
+
+
+def endless(consumed: list[int], *, size: int = 100, chunks: int = 10_000):
+    """Corps en flux, sans Content-Length : enregistre chaque morceau réellement lu."""
+
+    async def body():
+        for index in range(chunks):
+            consumed.append(index)
+            yield b"x" * size
+
+    return body()
+
+
+@pytest.mark.asyncio
+async def test_a_response_without_content_length_is_cut_as_soon_as_it_exceeds_the_cap(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setattr(KEVClient, "max_response_bytes", CAP)
+    consumed: list[int] = []
+    transport = scripted(httpx.Response(200, content=endless(consumed)))
+    cache = SQLiteCache(tmp_path / "cache.sqlite3")
+    client = KEVClient(cache, transport=transport, sleeper=RecordingSleeper())
+
+    with pytest.raises(PublicDataError, match=r"kev.*trop volumineuse.*1000 octets") as error:
+        await client.known_exploited()
+
+    assert error.value.source == "kev"
+    # 10 morceaux de 100 octets atteignent le plafond, le 11e le dépasse : on s'arrête là.
+    assert 11 <= len(consumed) < 20
+    assert len(transport.requests) == 1  # ni réessai ni nouvelle tentative
+    assert cache.get_entry("kev", KEV_KEY) is None
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_a_content_length_above_the_cap_is_refused_before_reading_the_body(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setattr(KEVClient, "max_response_bytes", CAP)
+    consumed: list[int] = []
+    announced = httpx.Response(
+        200, headers={"Content-Length": str(CAP + 1)}, content=endless(consumed)
+    )
+    transport = scripted(announced)
+    cache = SQLiteCache(tmp_path / "cache.sqlite3")
+    client = KEVClient(cache, transport=transport, sleeper=RecordingSleeper())
+
+    with pytest.raises(PublicDataError, match=r"kev.*1001 octets.*1000 octets"):
+        await client.known_exploited()
+
+    assert consumed == []  # aucun octet du corps n'a été lu
+    assert len(transport.requests) == 1
+    assert cache.get_entry("kev", KEV_KEY) is None
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_a_response_exactly_at_the_cap_is_accepted(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(KEVClient, "max_response_bytes", CAP)
+    prefix = b'{"vulnerabilities": [{"cveID": "CVE-2026-0001"}], "pad": "'
+    body = prefix + b"a" * (CAP - len(prefix) - 2) + b'"}'
+    assert len(body) == CAP
+    client = kev_client(tmp_path, scripted(httpx.Response(200, content=body)), RecordingSleeper())
+
+    assert await client.known_exploited() == frozenset({"CVE-2026-0001"})
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_the_cap_applies_to_the_decompressed_size(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(KEVClient, "max_response_bytes", CAP)
+    bomb = gzip.compress(b'{"vulnerabilities": [], "pad": "' + b"a" * 5_000 + b'"}')
+    assert len(bomb) < CAP  # petit sur le réseau, au-dessus du plafond une fois décompressé
+    response = httpx.Response(200, headers={"Content-Encoding": "gzip"}, content=bomb)
+    client = kev_client(tmp_path, scripted(response), RecordingSleeper())
+
+    with pytest.raises(PublicDataError, match="trop volumineuse"):
+        await client.known_exploited()
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_an_oversized_response_falls_back_to_stale_data_like_a_network_error(
+    tmp_path, monkeypatch
+) -> None:
+    cache, now = aged_cache(tmp_path)
+    first = KEVClient(cache, transport=scripted(ok()), sleeper=RecordingSleeper())
+    await first.known_exploited()
+    await first.aclose()
+    fetched_at = now[0]
+
+    now[0] += 3 * DAY
+    monkeypatch.setattr(KEVClient, "max_response_bytes", CAP)
+    big = httpx.Response(200, content=oversized())
+    client = KEVClient(cache, transport=scripted(big), sleeper=RecordingSleeper(), allow_stale=True)
+
+    assert await client.known_exploited() == frozenset({"CVE-2026-0001"})
+    assert client.stale_since == fetched_at
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_an_oversized_response_is_an_error_when_stale_data_is_not_allowed(
+    tmp_path, monkeypatch
+) -> None:
+    cache, now = aged_cache(tmp_path)
+    first = KEVClient(cache, transport=scripted(ok()), sleeper=RecordingSleeper())
+    await first.known_exploited()
+    await first.aclose()
+
+    now[0] += 3 * DAY
+    monkeypatch.setattr(KEVClient, "max_response_bytes", CAP)
+    big = httpx.Response(200, content=oversized())
+    client = KEVClient(cache, transport=scripted(big), sleeper=RecordingSleeper())
+
+    with pytest.raises(PublicDataError, match="trop volumineuse"):
+        await client.known_exploited()
+    assert client.stale_since is None
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_an_oversized_response_neither_retries_nor_blocks_the_source(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setattr(NVDClient, "max_response_bytes", CAP)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if ":nginx:" in request.url.params["cpeName"]:
+            return httpx.Response(200, content=oversized())
+        return httpx.Response(200, json=nvd_page([]))
+
+    transport = RecordingTransport(handler)
+    sleeper = RecordingSleeper()
+    client = NVDClient(
+        SQLiteCache(tmp_path / "cache.sqlite3"),
+        transport=transport,
+        sleeper=sleeper,
+        clock=lambda: 100.0,
+    )
+
+    with pytest.raises(PublicDataError, match="trop volumineuse"):
+        await client.vulnerabilities("cpe:2.3:a:f5:nginx:1.18.0:*:*:*:*:*:*:*")
+    # Une réponse trop grosse est propre à une requête : la source reste utilisable.
+    assert await client.vulnerabilities("cpe:2.3:a:php:php:7.4.3:*:*:*:*:*:*:*") == ()
+
+    assert len(transport.requests) == 2
+    await client.aclose()
+
+
+# Tailles mesurées le 2026-12-17 (octets décodés) : flux KEV 1 980 560 (1850 entrées) ; réponse NVD
+# typique jusqu'à 2 061 870 (PHP 5.6.0, 225 CVE) ; lot EPSS de 100 CVE 9 312.
+MEASURED_SIZES = {NVDClient: 2_061_870, KEVClient: 1_980_560, EPSSClient: 9_312}
+
+
+@pytest.mark.parametrize("client", MEASURED_SIZES, ids=lambda client: client.source)
+def test_each_source_declares_its_own_cap_with_a_comfortable_margin(client) -> None:
+    assert "max_response_bytes" in vars(client)
+    assert client.max_response_bytes >= 4 * MEASURED_SIZES[client]

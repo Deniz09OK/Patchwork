@@ -94,6 +94,9 @@ class FakeApis(BaseHTTPRequestHandler):
             vendor = {"nginx": "f5", "jquery": "jquery"}[product]
             criteria = f"cpe:2.3:a:{vendor}:{product}:*:*:*:*:*:*:*:*"
             body = {
+                "resultsPerPage": 1,
+                "startIndex": 0,
+                "totalResults": 1,
                 "vulnerabilities": [
                     {
                         "cve": {
@@ -118,7 +121,7 @@ class FakeApis(BaseHTTPRequestHandler):
                             ],
                         }
                     }
-                ]
+                ],
             }
         elif source == "kev":
             body = {"vulnerabilities": [{"cveID": "CVE-2026-1001"}]}
