@@ -33,6 +33,7 @@ version.
 - N'explore plus deux fois la racine sans slash final (#69)
 - Compte les pages en erreur dans le budget --max-pages (#70)
 - Interdit l'exploration si robots.txt est injoignable (RFC 9309) (#71)
+- --allow-private ne débloque jamais lien local, multicast, non spécifié, réservé ni Teredo (#72)
 
 ## [0.4.0] - 2026-12-14
 
