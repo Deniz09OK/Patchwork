@@ -32,7 +32,7 @@ sortie, ce qui rend les étapes testables isolément et remplaçables.
   ne fait aucune requête réseau.
 - **safety/verification** (`verify_ownership`) vérifie la publication du jeton (fichier `.well-known` puis balise meta,
   deux requêtes au plus via `TargetClient`, sans redirection ni nouvelle tentative), épingle les adresses validées et
-  délivre l'`OwnershipProof`. Rien d'autre ne l'utilise encore.
+  délivre l'`OwnershipProof`. Il est appelé par `cli.py` pour `patchwork verify` et pour `scan --mode active-safe`.
 - **safety/probes** (`ActiveProbeClient`) est le client des sondes actives : il ne se construit qu'à partir d'une
   `OwnershipProof` valide et ne s'utilise que par `ProbeId` (catalogue fermé de trois sondes). Il envoie les sondes et
   renvoie des `ProbeResponse` brutes, sans les interpréter : c'est le rôle d'**exposure/interpret** (voir ci-dessous).
