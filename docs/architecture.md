@@ -10,9 +10,9 @@ sortie, ce qui rend les étapes testables isolément et remplaçables.
    URL  --> | safety  | -> |    recon    | -> | fingerprint | -> |  correlate   | -> | remediate| --> rapport
   cible     | (garde) |    | HTTP/TLS/   |    | techs +     |    | CPE -> CVE   |    | base de  |    md/html/json
             +---------+    | cookies/crawl|   | versions    |    | KEV, EPSS    |    | connaiss.|
-                           +-------------+    +-------------+    +--------------+    | (+ IA ?) |
-                                  |                                                  +----------+
-                                  +--> checks (en-têtes, cookies, TLS, exposition) ------^
+                 |         +-------------+    +-------------+    +--------------+    | (+ IA ?) |
+                 |                                                                   +----------+
+                 +--> exposure (sondes active-safe, signatures structurelles) -----------^
 ```
 
 - **safety** contrôle tout le trafic destiné à la cible : flags d'autorisation, validation des IP, limitation de débit.
@@ -32,11 +32,12 @@ sortie, ce qui rend les étapes testables isolément et remplaçables.
   ne fait aucune requête réseau.
 - **safety/verification** (`verify_ownership`) vérifie la publication du jeton (fichier `.well-known` puis balise meta,
   deux requêtes au plus via `TargetClient`, sans redirection ni nouvelle tentative), épingle les adresses validées et
-  délivre l'`OwnershipProof`. Rien d'autre ne l'utilise encore.
+  délivre l'`OwnershipProof`. Il est appelé par `cli.py` pour `patchwork verify` et pour `scan --mode active-safe`.
 - **safety/probes** (`ActiveProbeClient`) est le client des sondes actives : il ne se construit qu'à partir d'une
-  `OwnershipProof` valide et ne s'utilise que par `ProbeId` (catalogue fermé de trois sondes). Il ne lit ni
-  n'interprète les réponses (PR suivante) et n'est importé par aucun autre module : le crawler passif ne peut pas
-  l'atteindre. Le catalogue et la forme des réponses vivent dans `safety/catalog`, sans aucun code réseau.
+  `OwnershipProof` valide et ne s'utilise que par `ProbeId` (catalogue fermé de trois sondes). Il envoie les sondes et
+  renvoie des `ProbeResponse` brutes, sans les interpréter : c'est le rôle d'**exposure/interpret** (voir ci-dessous).
+  Seul `active.py`, l'exécuteur du mode active-safe, l'importe : le crawler passif ne peut pas l'atteindre. Le
+  catalogue et la forme des réponses vivent dans `safety/catalog`, sans aucun code réseau.
 - **exposure/interpret** interprète localement des `ProbeResponse` déjà obtenues (`exposed`, `not_exposed`,
   `inconclusive`, `error`). Il n'importe aucun client ni module réseau ni `logging` (vérifié par analyse statique) et ne
   produit que des `ProbeResult` sans extrait du corps.
@@ -46,7 +47,12 @@ sortie, ce qui rend les étapes testables isolément et remplaçables.
   feuilles de style et d'images, d'attributs de la balise html et de noms de cookies : jamais du texte visible de la
   page. Chaque technologie possède une fixture positive et négative. Seules les technologies avec une table CPE relue
   participent à la corrélation CVE ; une signature seule ne suffit pas à inventer une correspondance NVD.
-- **checks** transforme les observations en résultats de configuration (sans CVE).
+- **exposure** produit les seuls résultats de configuration d'aujourd'hui, et seulement en mode `active-safe` :
+  l'exposition de `/.git/HEAD`, de `/server-status` et du listage de répertoire (les trois sondes de `safety/catalog`).
+  Une exposition n'est déclarée que sur une signature structurelle observée, jamais sur un simple code 200, et aucun
+  extrait du corps n'est conservé. Les contrôles d'en-têtes de sécurité, de flags de cookies et de TLS ne sont pas
+  encore implémentés : `recon` n'en conserve que les observations. Voir
+  [`scope.md`](scope.md#3-dans-le-périmètre-mvp) pour le périmètre prévu.
 - **correlate** associe les composants aux CVE et les enrichit (CVSS, KEV, EPSS).
 - **remediate** rattache un correctif de la base de connaissances à chaque résultat ; la couche IA optionnelle peut
   adapter la formulation.
@@ -82,31 +88,47 @@ Patchwork/
 ├── LICENSE
 ├── CONTRIBUTING.md
 ├── SECURITY.md
+├── CHANGELOG.md               # journal des modifications, tenu par le workflow Changelog develop
 ├── pyproject.toml
 ├── uv.lock
+├── .python-version
+├── .gitignore
 ├── .pre-commit-config.yaml
 ├── .github/
-│   ├── workflows/ci.yml
-│   └── pull_request_template.md
+│   ├── workflows/             # workflows GitHub Actions
+│   │   ├── ci.yml             # lint, types, tests (Linux + Windows) sur chaque PR et chaque push
+│   │   ├── changelog.yml      # entrée du journal ajoutée après chaque fusion dans develop
+│   │   ├── release.yml        # préparation d'une version : branche et PR de release (déclenchement manuel)
+│   │   └── tag.yml            # tag annoté vX.Y.Z posé à la promotion sur main
+│   ├── dependabot.yml         # mises à jour hebdomadaires des actions et des dépendances uv, vers develop
+│   ├── CODEOWNERS             # propriétaire du code du dépôt
+│   ├── ISSUE_TEMPLATE/        # formulaires d'issue (bug, fonctionnalité) et désactivation des issues vides
+│   └── pull_request_template.md  # modèle de description de PR
 ├── docs/                      # documents de conception (ce dossier)
+├── tools/                     # scripts d'outillage, hors du paquet installé
+│   ├── changelog.py           # entrée automatique du journal
+│   ├── release.py             # calcul et application d'une version (SemVer)
+│   └── ai_eval.py             # évaluation hors ligne de la couche IA
 ├── src/patchwork/
 │   ├── __init__.py
+│   ├── __main__.py            # python -m patchwork
+│   ├── active.py              # exécution des sondes du mode active-safe
+│   ├── adapt.py               # adaptation IA locale des remédiations, avant la construction du rapport
 │   ├── cli.py                 # point d'entrée typer
 │   ├── config.py              # réglages, valeurs par défaut, plafonds stricts
 │   ├── models.py              # Component, Finding, Evidence, Report (pydantic)
 │   ├── safety/                # autorisation, validation IP, limiteur de débit, passerelle HTTP
 │   ├── recon/                 # collecte HTTP/TLS, crawler
 │   ├── fingerprint/           # règles de détection des technologies + moteur
-│   ├── checks/                # contrôles en-têtes, cookies, TLS, exposition (un fichier par contrôle)
+│   ├── exposure/              # interprétation locale des réponses de sondes (exposé, non exposé, non concluant)
 │   ├── cve/                   # clients NVD / KEV / EPSS, cache, correspondance CPE
-│   ├── remediation/           # chargeur de la base, matcher, adaptateur IA optionnel
-│   ├── ai/                    # abstraction des fournisseurs (none, ollama, clé personnelle)
+│   ├── remediation/           # chargeur de la base, schéma, matcher, validation
+│   ├── ai/                    # abstraction des fournisseurs (désactivé, Ollama local ; distant non implémenté)
 │   └── report/                # moteurs de rendu + templates
 ├── knowledge/                 # base de remédiation (YAML), relue via des PR
-│   ├── cwe/
+│   ├── cves/
 │   ├── config/
 │   └── components/
-├── fingerprints/              # signatures de technologies (YAML)
 └── tests/
     ├── unit/
     ├── integration/
@@ -241,7 +263,8 @@ Chaque entrée exige `references` et `last_reviewed`. Un job de CI signale les e
 
 ## 6. Corrélation CVE
 
-1. Normaliser le nom du composant en une paire vendeur/produit CPE (table de correspondance dans `fingerprints/`).
+1. Normaliser le nom du composant en une paire vendeur/produit CPE (table de correspondance `_CPE_NAMES` dans
+   `src/patchwork/cve/correlate.py`).
 2. Interroger le cache local ; rafraîchir depuis NVD s'il est périmé (respecter les limites de débit, utiliser la clé
    API si fournie).
 3. Évaluer les configurations NVD par rapport à la version détectée (voir « Règles d'évaluation » ci-dessous).

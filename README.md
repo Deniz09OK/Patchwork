@@ -22,7 +22,9 @@ Les versions suivent le versionnage sémantique ; voir [`CHANGELOG.md`](CHANGELO
 
 - Reconnaissance passive : en-têtes HTTP, configuration TLS, cookies, détection des technologies et de leurs versions.
 - Corrélation CVE : technologie + version -> CPE -> NVD, enrichie avec CISA KEV et EPSS pour la priorisation.
-- Contrôles de mauvaise configuration : en-têtes de sécurité manquants, fichiers exposés, flags de cookies faibles, etc.
+- Contrôles de mauvaise configuration. Disponible : expositions de `/.git/HEAD`, de `/server-status` et du listage de
+  répertoire (mode `active-safe`). Prévu, pas encore implémenté : en-têtes de sécurité manquants, flags de cookies
+  faibles, contrôles TLS.
 - Remédiation : une base de connaissances versionnée et validée (YAML) associe chaque faille à un correctif
   (version cible, extrait de configuration).
 - Rapport : Markdown / HTML / JSON avec sévérité, priorité, preuve, niveau de confiance et correctif.

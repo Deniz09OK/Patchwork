@@ -19,7 +19,8 @@ mal sur un site réel est pire encore. Les tests font donc partie de la sécurit
 | Sécurité | Le module `safety` face à des entrées hostiles | simulé / local | à chaque commit |
 | Rapport de référence (golden) | Pipeline complet sur fixtures -> comparaison du rapport à un fichier attendu | simulé | à chaque commit |
 | Intégration | Scan réel d'une cible de labo Docker locale | localhost uniquement | CI sur les PR touchant au scan, plus nocturne |
-| Validation de la base | Chaque YAML de `knowledge/` et `fingerprints/` est valide et respecte son schéma | aucun | à chaque commit |
+| Validation de la base | Chaque YAML de `knowledge/` est valide et respecte son schéma | aucun | à chaque commit |
+| Règles de détection | Les règles de `src/patchwork/fingerprint/` sont du code : chaque technologie a une fixture positive et une négative, rejouées par `tests/unit/test_fingerprint.py` (100 technologies) | aucun | à chaque commit |
 
 ## 3. Cibles de test légales
 
