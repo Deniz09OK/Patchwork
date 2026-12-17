@@ -4,9 +4,17 @@ import pytest
 
 from patchwork.cve.cache import SQLiteCache
 
+# Horloge figée : aucun de ces tests ne dépend du temps réel (un runner lent ne peut pas expirer
+# une entrée entre l'écriture et la lecture).
+NOW = 1_000.0
+
+
+def frozen() -> float:
+    return NOW
+
 
 def test_cache_stores_updates_and_expires_values(tmp_path) -> None:
-    cache = SQLiteCache(tmp_path / "cache" / "responses.sqlite3")
+    cache = SQLiteCache(tmp_path / "cache" / "responses.sqlite3", clock=frozen)
 
     assert cache.get("nvd", "request", ttl_seconds=60) is None
     cache.set("nvd", "request", '{"value": 1}')
@@ -21,15 +29,24 @@ def test_cache_stores_updates_and_expires_values(tmp_path) -> None:
 @pytest.mark.parametrize("ttl", [1, 60])
 def test_cache_reopens_the_database(tmp_path, ttl: int) -> None:
     path = tmp_path / "cache.sqlite3"
-    SQLiteCache(path).set("epss", "key", "payload")
+    now = [NOW]
+    SQLiteCache(path, clock=lambda: now[0]).set("epss", "key", "payload")
 
-    assert SQLiteCache(path).get("epss", "key", ttl_seconds=ttl) == "payload"
+    # Une nouvelle instance relit la base : l'entrée et sa date d'écriture ont survécu.
+    now[0] += ttl - 0.5
+    reopened = SQLiteCache(path, clock=lambda: now[0])
+    assert reopened.get("epss", "key", ttl_seconds=ttl) == "payload"
+
+    now[0] += 0.5
+    assert reopened.get("epss", "key", ttl_seconds=ttl) is None
+    entry = reopened.get_entry("epss", "key")
+    assert entry is not None and entry.fetched_at == NOW
 
 
 def test_cache_connections_are_closed_so_the_file_can_be_deleted(tmp_path) -> None:
     # Régression : sous Windows, une connexion non fermée verrouille le fichier (WinError 32).
     path = tmp_path / "cache.sqlite3"
-    cache = SQLiteCache(path)
+    cache = SQLiteCache(path, clock=frozen)
 
     cache.set("nvd", "request", "payload")
     assert cache.get("nvd", "request", ttl_seconds=60) == "payload"
