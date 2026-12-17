@@ -115,3 +115,60 @@ async def test_epss_batches_more_than_one_hundred_cves(tmp_path) -> None:
     assert len(transport.requests[0].url.params["cve"].split(",")) == 100
     assert len(transport.requests[1].url.params["cve"].split(",")) == 1
     await client.aclose()
+
+
+def epss_client(tmp_path, data: list[dict]) -> EPSSClient:
+    transport = RecordingTransport(lambda request: httpx.Response(200, json={"data": data}))
+    return EPSSClient(
+        SQLiteCache(tmp_path / "cache.sqlite3"), transport=transport, sleeper=no_sleep
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "nan",
+        "NaN",
+        "inf",
+        "-inf",
+        "Infinity",
+        "1e999",
+        "-0.1",
+        "-0.5",
+        "1.5",
+        "3",
+        "1.000001",
+        "abc",
+        "",
+    ],
+)
+async def test_epss_ignores_a_value_that_is_not_a_probability_for_that_cve_only(
+    tmp_path, raw: str
+) -> None:
+    client = epss_client(
+        tmp_path,
+        [
+            {"cve": "CVE-2026-0001", "epss": raw},
+            {"cve": "CVE-2026-0002", "epss": "0.25"},
+        ],
+    )
+
+    scores = await client.scores(frozenset({"CVE-2026-0001", "CVE-2026-0002"}))
+
+    assert scores == {"CVE-2026-0002": 0.25}
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [("0", 0.0), ("1", 1.0), ("0.000000000", 0.0), ("1.000000000", 1.0), ("0.477090000", 0.47709)],
+)
+async def test_epss_accepts_the_inclusive_bounds_of_a_probability(
+    tmp_path, raw: str, expected: float
+) -> None:
+    client = epss_client(tmp_path, [{"cve": "CVE-2026-0001", "epss": raw}])
+
+    assert await client.scores(frozenset({"CVE-2026-0001"})) == {"CVE-2026-0001": expected}
+    await client.aclose()

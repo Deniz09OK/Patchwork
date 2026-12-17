@@ -148,9 +148,9 @@ Le rapport ne doit jamais présenter un résultat `possible` comme certain.
 
 | Source | Usage | Notes |
 |---|---|---|
-| API NVD 2.0 | Fiches CVE, CVSS, applicabilité CPE | Clé API gratuite recommandée ; respecter les limites de débit ; cache local. |
-| Catalogue CISA KEV | Indicateur « exploitée activement » | Flux JSON public ; mis en cache. |
-| FIRST EPSS | Probabilité d'exploitation | API publique / CSV quotidien ; mis en cache. |
+| API NVD 2.0 | Fiches CVE, CVSS, applicabilité CPE | Clé API gratuite recommandée ; respecter les limites de débit ; cache local ; toutes les pages (10 au plus) ou résultat déclaré incomplet ; réponse bornée à 16 Mio. |
+| Catalogue CISA KEV | Indicateur « exploitée activement » | Flux JSON public ; mis en cache ; réponse bornée à 8 Mio. |
+| FIRST EPSS | Probabilité d'exploitation | API publique / CSV quotidien ; mis en cache ; réponse bornée à 1 Mio ; seules les valeurs de 0 à 1 sont retenues. |
 | Base de remédiation validée | Correctifs | Vit dans ce dépôt ; relue via des PR. |
 
 Tout doit fonctionner avec des sources gratuites et **aucun service payant** (contrainte du projet : 0 euro).

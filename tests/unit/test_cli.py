@@ -262,6 +262,7 @@ def test_check_cve_with_a_real_corrupted_cache_file(monkeypatch, tmp_path) -> No
 
 NGINX = Component(name="nginx", version="1.18.0", evidence=(), confidence=Confidence.PROBABLE)
 PHP = Component(name="php", version="7.4.3", evidence=(), confidence=Confidence.PROBABLE)
+DRUPAL = Component(name="drupal", version="9.0.0", evidence=(), confidence=Confidence.PROBABLE)
 
 
 def observation() -> ReconObservation:
@@ -375,6 +376,49 @@ def test_check_cve_partial_nvd_outage_prints_results_then_fails_with_code_3(monk
     assert "CVE-2026-0001" in result.output
     assert "NVD indisponible pour : php 7.4.3" in result.output
     assert "n'ont pas été évalués" in result.output
+
+
+def test_check_cve_incomplete_nvd_result_is_reported_as_incomplete_with_code_3(
+    monkeypatch,
+) -> None:
+    assessment = CVEAssessment(
+        findings=(finding(),), assessed=(NGINX,), unassessed=(PHP,), incomplete=(PHP,)
+    )
+
+    result, _ = scan_with(monkeypatch, assessment)
+
+    assert result.exit_code == 3
+    assert "CVE-2026-0001" in result.output
+    assert "NVD : résultat incomplet pour : php 7.4.3" in result.output
+    assert "n'ont pas été évalués" in result.output
+    assert "NVD indisponible pour" not in result.output
+
+
+def test_check_cve_separates_unreachable_and_incomplete_nvd_components(monkeypatch) -> None:
+    assessment = CVEAssessment(
+        findings=(),
+        assessed=(NGINX,),
+        unassessed=(PHP, DRUPAL),
+        incomplete=(DRUPAL,),
+    )
+
+    result, _ = scan_with(monkeypatch, assessment)
+
+    assert result.exit_code == 3
+    assert "NVD indisponible pour : php 7.4.3" in result.output
+    assert "NVD : résultat incomplet pour : drupal 9.0.0" in result.output
+
+
+def test_check_cve_with_only_incomplete_nvd_results_fails_without_blaming_the_network(
+    monkeypatch,
+) -> None:
+    assessment = CVEAssessment(findings=(), unassessed=(NGINX,), incomplete=(NGINX,))
+
+    result, _ = scan_with(monkeypatch, assessment)
+
+    assert result.exit_code == 3
+    assert "incomplets ou incohérents" in result.output
+    assert "Aucune CVE applicable" not in result.output
 
 
 def test_check_cve_without_any_nvd_data_fails_and_suggests_the_stale_option(monkeypatch) -> None:

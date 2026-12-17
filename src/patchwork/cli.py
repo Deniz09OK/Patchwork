@@ -1,7 +1,7 @@
 import asyncio
 import os
 import sqlite3
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime
 from enum import IntEnum, StrEnum
 from pathlib import Path
@@ -735,9 +735,14 @@ def _report_assessment(assessment: CVEAssessment, *, allow_stale: bool) -> ExitC
             if allow_stale
             else " Relancez avec --allow-stale-cache pour accepter un cache périmé."
         )
+        cause = (
+            "source injoignable ou résultats incomplets ou incohérents, et aucune donnée fraîche "
+            "en cache"
+            if assessment.incomplete
+            else "source injoignable et aucune donnée fraîche en cache"
+        )
         typer.secho(
-            "Échec de la corrélation CVE : aucune donnée NVD disponible (source injoignable "
-            f"et aucune donnée fraîche en cache).{hint}",
+            f"Échec de la corrélation CVE : aucune donnée NVD disponible ({cause}).{hint}",
             err=True,
             fg=typer.colors.RED,
         )
@@ -796,15 +801,24 @@ def _assessment_warnings(assessment: CVEAssessment) -> list[str]:
             "FIRST EPSS indisponible : les probabilités d'exploitation sont inconnues et les "
             "priorités sont incomplètes."
         )
-    if assessment.unassessed:
-        names = ", ".join(
-            f"{component.name} {component.version}" for component in assessment.unassessed
-        )
+    unreachable = [item for item in assessment.unassessed if item not in assessment.incomplete]
+    if unreachable:
         warnings.append(
-            f"NVD indisponible pour : {names}. Ces composants n'ont pas été évalués ; "
-            "l'absence de CVE affichée ne les concerne pas."
+            f"NVD indisponible pour : {_component_names(unreachable)}. Ces composants n'ont pas "
+            "été évalués ; l'absence de CVE affichée ne les concerne pas."
+        )
+    if assessment.incomplete:
+        warnings.append(
+            f"NVD : résultat incomplet pour : {_component_names(assessment.incomplete)} "
+            "(pagination interrompue, plafond de pages atteint ou valeurs incohérentes). Ces "
+            "composants n'ont pas été évalués, aucune CVE partielle n'est affichée ; l'absence de "
+            "CVE affichée ne les concerne pas."
         )
     return warnings
+
+
+def _component_names(components: Iterable[Component]) -> str:
+    return ", ".join(f"{component.name} {component.version}" for component in components)
 
 
 async def _collect(
