@@ -110,8 +110,13 @@ Une PR est fusionnable quand :
 - Tout nouveau comportement a des tests ; tout correctif de bug a un test de non-régression.
 - Les changements dans `safety/` gardent 100 % de couverture de lignes et incluent un test pour le nouveau garde-fou
   ou la faiblesse corrigée.
-- Les changements de la base de connaissances (`knowledge/`, `fingerprints/`) incluent des références et une date
-  `last_reviewed` et passent la validation du schéma.
+- Les changements de la base de connaissances (`knowledge/`) incluent des références et une date `last_reviewed` et
+  passent la validation du schéma.
+- Les règles de détection des technologies sont du code, pas des données : `src/patchwork/fingerprint/engine.py` pour
+  les 8 technologies du noyau, `src/patchwork/fingerprint/extended.py` pour les autres. Toute règle ajoutée ou modifiée
+  vient avec une fixture positive et une fixture négative (une chaîne ressemblante qui ne doit pas correspondre) dans
+  `tests/fixtures/http/` (`<technologie>-positive.json` et `-negative.json` pour le noyau, une entrée de
+  `extended-signatures.json` pour les autres), rejouées par `tests/unit/test_fingerprint.py`.
 - La documentation est mise à jour quand le comportement, le périmètre ou les limites changent.
 
 ## Ajouter une remédiation ou une signature de détection
