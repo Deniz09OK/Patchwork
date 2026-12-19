@@ -66,11 +66,11 @@ the steps testable in isolation and replaceable.
 | CLI | `typer` | Typed, self-documenting CLI |
 | HTTP | `httpx` (async) | Timeouts, HTTP/2, easy to simulate |
 | Models / validation | `pydantic` v2 | Typed results, validation of the knowledge base schema |
-| HTML parsing | `beautifulsoup4` + `lxml` | Robust parsing for detection |
+| HTML parsing | `html.parser.HTMLParser` (standard library, `recon/html_parser.py`) | Parsing with no extra dependency for detection |
 | Version handling | `packaging` (+ in-house range logic) | Version comparison for CVE ranges |
 | Templates | `jinja2` | HTML/Markdown reports |
 | Cache | SQLite (`sqlite3` from the standard library) | Local cache with no dependency for NVD/KEV/EPSS |
-| Tests | `pytest`, `pytest-asyncio`, `respx`, `trustme` | HTTP simulation and ephemeral TLS certificates for local tests |
+| Tests | `pytest`, `pytest-asyncio`, `trustme` | Fake `httpx` transports, a fake DNS resolver and local HTTP servers; ephemeral TLS certificates for the local tests |
 | Lint / format | `ruff` | A single tool |
 | Types | `mypy --strict` on `src/` | Catch interface errors early |
 | Hooks | `pre-commit` | Same checks locally and in CI |
@@ -238,12 +238,14 @@ than 365 days produces a non-blocking warning. The `knowledge/` folder is embedd
 (`patchwork/knowledge`).
 
 Lookup order for a result: exact identifier (`CVE-...`, `HDR-...`) -> component rule (name + version range -> "upgrade to
-X") -> generic advice at the CWE level -> « pas encore de remédiation validée » (no validated remediation yet; explicit,
-never invented).
+X") -> generic advice at the CWE level (not implemented) -> « pas encore de remédiation validée » (no validated remediation
+yet; explicit, never invented).
 
-The engine (`remediation/engine.py`, `RemediationEngine`) applies this order **without the CWE fallback or the AI**,
-which remain to be done: the exact CVE entry first, then the rule of the component whose range contains the detected
-version, otherwise « Pas encore de remédiation validée » (no component or CVE is completed by deduction). It loads the
+The engine (`remediation/engine.py`, `RemediationEngine`) applies this order **without the CWE fallback**, which is not
+implemented (the `cwe` field of an entry is only metadata), and **without the AI**: the optional AI adaptation exists,
+but outside the engine, in `adapt.py` (see section 6 quater). The engine looks for the exact CVE entry first, then the
+rule of the component whose range contains the detected version, otherwise « Pas encore de remédiation validée » (no
+component or CVE is completed by deduction). It loads the
 embedded base with `importlib.resources` (or the repository's one in development) and validates it on loading.
 `remediate_config(probe_id)` resolves an exposure observed by an active probe: the `ProbeId` is associated by a fixed
 table with a `config` entry (`EXP-GIT-HEAD`, `EXP-SERVER-STATUS`, `EXP-DIR-LISTING`), with no approximate matching;
@@ -259,8 +261,10 @@ without a validated entry, the result is « pas encore de remédiation validée 
   possible backporting when `backport_risk` is true; for a component rule, the version fixes the cited advisories and
   does not guarantee the absence of other vulnerabilities, and the rule states that it does not cite the CVE of the
   result when that is the case.
-- The `config` entries are ignored (configuration checks are outside M4). Maintenance recommendations (end of support)
-  and configuration conditions are not represented by the current schema.
+- The `config` entries are not used by the lookup for a CVE or a component: the engine loads them (a duplicate
+  identifier is refused) and only `remediate_config(probe_id)` resolves them, for the exposures observed by the active
+  probes. The knowledge base has three of them (`EXP-GIT-HEAD`, `EXP-SERVER-STATUS`, `EXP-DIR-LISTING`). Maintenance
+  recommendations (end of support) and configuration conditions are not represented by the current schema.
 
 Each entry requires `references` and `last_reviewed`. A CI job flags the entries older than a threshold.
 
@@ -327,8 +331,8 @@ The report is a Pydantic model (`report/model.py`, `schema_version: 3`) built by
 between the dataclasses of the pipeline and the report. `report/export.py` produces the JSON (sorted keys, 2-space
 indentation, UTF-8 without BOM, a single LF line ending) and the published JSON schemas
 `src/patchwork/report/schemas/report-v1.schema.json` and `report-v2.schema.json` (frozen), and `report-v3.schema.json`
-(embedded in the package; v3 is regenerated with `uv run python -m patchwork.report.export`). The CLI integration of the
-active mode will come next.
+(embedded in the package; v3 is regenerated with `uv run python -m patchwork.report.export`). The active mode is
+integrated in the CLI (`scan --mode active-safe`): see section 6 ter.
 
 **Version 2** (frozen, model `report/model_v2.py`). The passive reports were already part of it. It adds:
 
@@ -358,7 +362,8 @@ derived computations, by the schema): `exposed` if and only if a signature of th
 **Version 3** (current). All the reports produced today are v3. It adds to v2, without changing any existing field, an
 `ai` block and, in each remediation, an `adaptation` block and a `source` of `kb` or `kb+ai`. The statuses and fields are
 described in [`docs/ai.md`](ai.md), section 11. Without AI, `ai.status` is `not_requested` and every remediation has
-`adaptation.status: not_requested`: the current CLI never requests AI. The Markdown and HTML renderings read these blocks
+`adaptation.status: not_requested`: the CLI only requests AI with `scan --ai local` (see section 6 quater), and it is off
+by default. The Markdown and HTML renderings read these blocks
 (« Adaptation par IA » section and block under the remediation, described in `docs/ai.md`, section 12); without AI, their
 output does not change.
 
@@ -430,7 +435,8 @@ Guarantees:
 `cli.scan` chains: (1) validation of the options, of the origin of the target and of the destination of the reports,
 **before any request**; (2) ownership verification (`safety/verification`, at most two requests, none for loopback); (3)
 passive reconnaissance, with a resolver that only returns the addresses pinned by the proof; (4) probes
-(`active.run_probes` -> `safety/probes.ActiveProbeClient`); (5) optional CVE correlation; (6) v2 reports.
+(`active.run_probes` -> `safety/probes.ActiveProbeClient`); (5) optional CVE correlation; (6) reports (v3, with the `ownership`, `probes` and `data_quality` blocks of the active
+mode filled).
 
 - `active.py` is the only module outside `safety/` that knows the probe client; `cli.py` does not import it, and no path
   of the catalog can be reached from the passive scan (static analysis and a test with a booby-trapped client).
@@ -450,8 +456,10 @@ is invalid). Details, degradation and limits: [`docs/ai.md`](ai.md), section 13.
 ## 7. Error handling and logging
 
 - Network errors are results of the scan, not crashes: the report lists what could not be verified.
-- Structured logging (`logging`), without secrets or response bodies. `--verbose` increases the detail but never leaks
-  the keys.
+- Planned, not yet in place: structured logging (`logging`), without secrets or response bodies, with a `--verbose`
+  option that increases the detail but never leaks the keys. Today, the CLI has no `--verbose` option and does not
+  configure `logging`; the only use of the module is in `ai/redact.py`, where a filter masks the secrets in the records
+  of the `patchwork.ai` logger (no code emits records on it yet).
 - Exit codes, usable in CI pipelines. In order of priority: `2` usage or authorization error, detected **before any
   request** (incompatible options, reports destination refused, existing file without `--force`, `--fail-on` without
   `--check-cve`); `3` runtime error or incomplete result (reconnaissance impossible, exploration interrupted, incomplete
@@ -481,3 +489,5 @@ core. Plugins always go through `safety/`; they cannot open their own connection
 | 2026-12-04 | Passive by default, mandatory authorization flag | Legal and ethical safety |
 | 2026-12-04 | Documentation and commits in French, code in English | Author's choice |
 | 2026-12-04 | Ollama with `qwen3.5:4b-q4_K_M` as the initial local model | Apache 2.0, no API cost, multilingual; validation on a machine planned in M6 |
+| 2026-12-17 | Documentation in English and French; commits, PRs, CLI messages and reports in English (CLI and reports: migration planned) | French and international audience; replaces the language line of 2026-12-04 |
+| 2026-12-19 | Changelog in English (entries up to 0.5.0 stay in French) | The changelog is written from the PR titles, which are in English; replaces the language line of 2026-12-04 |
