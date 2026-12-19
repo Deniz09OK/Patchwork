@@ -104,10 +104,14 @@ Limites à connaître :
    pas et affiche le résultat dans le résumé ; elle ne crée rien.
 3. Relancer le workflow en décochant **dry_run**. Il contrôle le réglage de création de PR (voir plus bas), crée la
    branche `release/vX.Y.Z` depuis `develop`, met à jour `pyproject.toml`, `uv.lock` et `CHANGELOG.md` (rien d'autre),
-   commite avec le message `chore(release): prepare version X.Y.Z`, vérifie que le résultat est conforme, pousse cette
-   branche et ouvre une PR vers `develop`. En cas d'interruption, voir « En cas d'échec et reprise ».
-4. Les vérifications automatiques ne se déclenchent pas sur une PR ouverte avec le jeton du workflow (limite de
-   GitHub) : **fermer puis rouvrir la PR** pour lancer la CI, la relire, puis la fusionner en **squash** dans `develop`.
+   commite avec le message `chore(release): prepare version X.Y.Z`, vérifie que le résultat est conforme et pousse cette
+   branche, puis tente d'ouvrir une PR vers `develop`. Sur ce dépôt, le réglage est désactivé (voir « Prérequis du
+   dépôt ») : GitHub refuse cette dernière étape et l'exécution se termine en échec, ce qui est attendu (la branche est
+   poussée). Ouvrir alors la PR à la main depuis la branche `release/vX.Y.Z`. En cas d'interruption, voir « En cas
+   d'échec et reprise ».
+4. Une PR ouverte à la main déclenche la CI normalement. Si la PR a été ouverte par le workflow (réglage activé), les
+   vérifications automatiques ne se déclenchent pas (limite de GitHub) : **fermer puis rouvrir la PR** pour lancer la
+   CI. Relire la PR, puis la fusionner en **squash** dans `develop`.
 5. `main` reçoit la version lors de la prochaine promotion `develop` -> `main` (merge commit). Ne jamais l'y fusionner
    autrement. Le tag `vX.Y.Z` est posé **automatiquement** par le workflow `Tag release` dès que la promotion arrive sur
    `main` (voir « Tags des versions publiées ») : plus rien à lancer à la main.

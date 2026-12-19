@@ -201,30 +201,40 @@ CI. The identifiers and keys stay in English; the user-facing text is written in
 translated later.
 
 ```yaml
-# knowledge/config/hdr-csp-missing.yaml
+# knowledge/config/exp-git-head.yaml (excerpt: some steps, snippets and references are left out)
 kind: config
-id: HDR-CSP-MISSING
-title: L'en-tête Content-Security-Policy est absent
-severity: medium
-cwe: [CWE-693]
-owasp: A05:2021
-summary: >
-  Aucun en-tête Content-Security-Policy n'a été renvoyé : le navigateur n'a donc aucune politique limitant
-  l'origine des scripts et des autres ressources chargées.
+id: EXP-GIT-HEAD
+title: "Dépôt Git exposé : le fichier .git/HEAD est lisible depuis le web"
+severity: info
+summary: >-
+  La sonde a obtenu /.git/HEAD, un fichier du dossier de dépôt Git. La documentation de Git décrit HEAD comme la
+  référence vers la branche active (ou, en « HEAD détaché », vers un commit) ; le même dossier contient aussi les
+  références et la base d'objets du dépôt. Cette observation montre que le dossier .git peut être servi par le site ;
+  elle ne prouve ni que le code source ou des secrets ont été lus, ni qu'une exploitation a eu lieu : Patchwork ne lit
+  jamais un autre fichier .git. La sévérité n'est pas établie par la source : le niveau « info » n'est pas un score
+  CVSS. Les extraits couvrent nginx, Apache httpd et IIS, seuls serveurs pour lesquels la documentation officielle
+  fournit les directives utilisées ; pour un autre serveur, aucune remédiation n'est validée dans cette base.
 steps:
-  - Commencer par une politique en mode report-only pour voir ce qui serait bloqué.
-  - Appliquer une politique restrictive une fois les violations corrigées.
+  - "Correction : retirer le dossier .git (et toute copie de dépôt ou sauvegarde) du répertoire servi par le serveur web ; ne publier que les fichiers nécessaires, par exemple produits par une étape de construction."
+  # ... (five more steps)
 snippets:
   - platform: nginx
     code: |
-      add_header Content-Security-Policy "default-src 'self'" always;
-  - platform: apache
-    code: |
-      Header always set Content-Security-Policy "default-src 'self'"
+      # Dans le bloc server concerné. Syntaxe « location ~ » (expression régulière) et « deny all »
+      # de la documentation nginx. Une location à préfixe « ^~ » qui couvre ce chemin passerait avant.
+      location ~ /\.git(/|$) {
+          deny all;
+      }
+  # ... (the Apache and IIS snippets)
 references:
-  - https://developer.mozilla.org/docs/Web/HTTP/CSP
-last_reviewed: 2026-12-01
+  - https://git-scm.com/docs/gitrepository-layout
+  # ... (four more references)
+last_reviewed: 2026-12-05
+cwe:
+  - CWE-527
 ```
+
+An entry can also carry an optional `owasp` field (for example `A05:2021`); no entry of the current base uses it.
 
 Each file declares its type with `kind` (`cve`, `component` or `config`) and is located in the matching folder
 (`knowledge/cves/`, `knowledge/components/`, `knowledge/config/`), under the name `<lowercase identifier>.yaml`. A

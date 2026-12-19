@@ -104,10 +104,13 @@ Limits to know:
    version, checks that it does not exist and shows the result in the summary; it creates nothing.
 3. Run the workflow again with **dry_run** unchecked. It checks the PR creation setting (see below), creates the
    `release/vX.Y.Z` branch from `develop`, updates `pyproject.toml`, `uv.lock` and `CHANGELOG.md` (nothing else), commits
-   with the message `chore(release): prepare version X.Y.Z`, checks that the result is conforming, pushes this branch and
-   opens a PR to `develop`. In case of interruption, see "In case of failure and resumption".
-4. The automatic checks do not trigger on a PR opened with the workflow's token (GitHub limitation): **close then reopen
-   the PR** to start the CI, review it, then merge it with **squash** into `develop`.
+   with the message `chore(release): prepare version X.Y.Z`, checks that the result is conforming and pushes this branch,
+   then tries to open a PR to `develop`. On this repository the setting is disabled (see "Repository prerequisites"):
+   GitHub refuses this last step and the run ends in failure, which is expected (the branch is pushed). Open the PR by
+   hand from the `release/vX.Y.Z` branch. In case of interruption, see "In case of failure and resumption".
+4. A PR opened by hand triggers the CI normally. If the PR was opened by the workflow (setting enabled), the automatic
+   checks do not trigger (GitHub limitation): **close then reopen the PR** to start the CI. Review the PR, then merge it
+   with **squash** into `develop`.
 5. `main` receives the version at the next `develop` -> `main` promotion (merge commit). Never merge it there any other
    way. The `vX.Y.Z` tag is created **automatically** by the `Tag release` workflow as soon as the promotion reaches
    `main` (see "Tags of published versions"): nothing left to run by hand.
