@@ -12,7 +12,7 @@ Patchwork suit le [versionnage sémantique](https://semver.org/lang/fr/) `MAJEUR
 
 Seules les versions `X.Y.Z` sont acceptées : pas de préfixe `v`, de pré-version (`-rc1`), de métadonnées (`+build`) ni de
 zéro non significatif. Le format JSON du rapport a son propre numéro, `schema_version` : il n'est pas la version de
-l'outil (voir `docs/architecture.md`).
+l'outil (voir `docs/fr/architecture.md`).
 
 **Avant 1.0.0** (version majeure 0), l'interface n'est pas figée : une version mineure peut contenir une
 incompatibilité, qui doit alors figurer dans le journal des modifications. Le passage à `1.0.0` est une décision
@@ -104,10 +104,14 @@ Limites à connaître :
    pas et affiche le résultat dans le résumé ; elle ne crée rien.
 3. Relancer le workflow en décochant **dry_run**. Il contrôle le réglage de création de PR (voir plus bas), crée la
    branche `release/vX.Y.Z` depuis `develop`, met à jour `pyproject.toml`, `uv.lock` et `CHANGELOG.md` (rien d'autre),
-   commite avec le message `chore(release): prepare version X.Y.Z`, vérifie que le résultat est conforme, pousse cette
-   branche et ouvre une PR vers `develop`. En cas d'interruption, voir « En cas d'échec et reprise ».
-4. Les vérifications automatiques ne se déclenchent pas sur une PR ouverte avec le jeton du workflow (limite de
-   GitHub) : **fermer puis rouvrir la PR** pour lancer la CI, la relire, puis la fusionner en **squash** dans `develop`.
+   commite avec le message `chore(release): prepare version X.Y.Z`, vérifie que le résultat est conforme et pousse cette
+   branche, puis tente d'ouvrir une PR vers `develop`. Sur ce dépôt, le réglage est désactivé (voir « Prérequis du
+   dépôt ») : GitHub refuse cette dernière étape et l'exécution se termine en échec, ce qui est attendu (la branche est
+   poussée). Ouvrir alors la PR à la main depuis la branche `release/vX.Y.Z`. En cas d'interruption, voir « En cas
+   d'échec et reprise ».
+4. Une PR ouverte à la main déclenche la CI normalement. Si la PR a été ouverte par le workflow (réglage activé), les
+   vérifications automatiques ne se déclenchent pas (limite de GitHub) : **fermer puis rouvrir la PR** pour lancer la
+   CI. Relire la PR, puis la fusionner en **squash** dans `develop`.
 5. `main` reçoit la version lors de la prochaine promotion `develop` -> `main` (merge commit). Ne jamais l'y fusionner
    autrement. Le tag `vX.Y.Z` est posé **automatiquement** par le workflow `Tag release` dès que la promotion arrive sur
    `main` (voir « Tags des versions publiées ») : plus rien à lancer à la main.
@@ -170,8 +174,7 @@ avant toute branche ou PR et demande de relancer la simulation.
 ### Prérequis du dépôt
 
 Réglage **Settings > Actions > General > Workflow permissions** : « Allow GitHub Actions to create and approve pull
-requests » doit être activé, sinon GitHub refuse la création de la PR (`GitHub Actions is not permitted to create or
-approve pull requests`).
+requests ». Sans ce réglage, GitHub refuse la création d'une PR par un workflow (`GitHub Actions is not permitted to create or approve pull requests`). Sur ce dépôt, le réglage est volontairement désactivé : le workflow de release pousse la branche `release/vX.Y.Z`, l'étape qui ouvre la PR est refusée par GitHub, et la PR est ouverte à la main depuis cette branche conforme (voir « En cas d'échec et reprise »).
 
 ### Contrôle du réglage : ce que l'API permet et ne permet pas
 
@@ -225,16 +228,16 @@ Garde-fous (tous vérifiés par `tools/release.py check-tag` et par des tests) :
 - permissions minimales : `contents: read` partout, `contents: write` seulement pour le job qui pousse le tag, durée
   limitée à quelques minutes ; aucun secret ; aucune release GitHub.
 
-### Secours : créer un tag à la main (exemple de v0.2.0)
+### Secours : créer un tag manquant à la main
 
-La version 0.2.0 est publiée sur `main` (`pyproject.toml` et `CHANGELOG.md` l'indiquent) sans tag. Le tag se pose sur le
-`main` **au moment de l'exécution**, qui contient donc aussi les changements fusionnés depuis (par exemple le workflow de
-release fiabilisé), pas seulement le commit de la release. Procédure, **uniquement après un feu vert explicite** :
+Lorsqu'une version est publiée sur `main` (`pyproject.toml` et `CHANGELOG.md` l'indiquent) sans son tag, le tag peut être
+créé à la main. Le tag se pose sur le `main` **au moment de l'exécution**, qui contient donc aussi les changements
+fusionnés depuis, pas seulement le commit de la release. Procédure, **uniquement après un feu vert explicite** :
 
-1. GitHub, onglet **Actions**, workflow **Tag release**, **Run workflow** : branche **main**, version `0.2.0`, **dry_run
-   coché**. Vérifier dans le résumé : tag `v0.2.0` autorisé, commit de `main` visé attendu.
-2. Relancer avec **dry_run décoché** pour créer le tag annoté `v0.2.0` sur ce commit.
-3. Vérifier en local : `git fetch --tags`, `git cat-file -t v0.2.0` (affiche `tag`) et `git show v0.2.0`.
+1. GitHub, onglet **Actions**, workflow **Tag release**, **Run workflow** : branche **main**, version du tag manquant
+   (`X.Y.Z`), **dry_run coché**. Vérifier dans le résumé : tag `vX.Y.Z` autorisé, commit de `main` visé attendu.
+2. Relancer avec **dry_run décoché** pour créer le tag annoté `vX.Y.Z` sur ce commit.
+3. Vérifier en local : `git fetch --tags`, `git cat-file -t vX.Y.Z` (affiche `tag`) et `git show vX.Y.Z`.
 
 Si le tag est posé sur un mauvais commit, le workflow ne le corrigera jamais : la décision (et toute suppression ou
 remplacement) revient à une action manuelle, volontaire et documentée. Une release GitHub éventuelle se crée ensuite à la
@@ -290,5 +293,6 @@ uv run pytest tests/unit/test_release.py tests/unit/test_release_workflow.py tes
 Les tests couvrent les trois niveaux, les versions et niveaux invalides, les doublons, l'édition de `pyproject.toml` et
 du journal, la cohérence des versions, la reprise (branche absente, conforme sans PR, PR existante, branche divergente,
 réglage refusé ou illisible, sur des dépôts Git temporaires locaux) et l'analyse statique du workflow (déclencheurs, garde `develop`, permissions,
-absence de secret, de tag et de push vers `develop` ou `main`). Le workflow lui-même n'a pas été exécuté pour de vrai
-au moment de son introduction : la première exécution doit être une simulation (`dry_run`).
+absence de secret, de tag et de push vers `develop` ou `main`). Le workflow a déjà servi pour de vrai
+pour les versions publiées jusqu'ici ; une simulation (`dry_run`) d'abord reste la pratique recommandée avant toute
+exécution réelle.

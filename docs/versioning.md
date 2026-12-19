@@ -104,10 +104,13 @@ Limits to know:
    version, checks that it does not exist and shows the result in the summary; it creates nothing.
 3. Run the workflow again with **dry_run** unchecked. It checks the PR creation setting (see below), creates the
    `release/vX.Y.Z` branch from `develop`, updates `pyproject.toml`, `uv.lock` and `CHANGELOG.md` (nothing else), commits
-   with the message `chore(release): prepare version X.Y.Z`, checks that the result is conforming, pushes this branch and
-   opens a PR to `develop`. In case of interruption, see "In case of failure and resumption".
-4. The automatic checks do not trigger on a PR opened with the workflow's token (GitHub limitation): **close then reopen
-   the PR** to start the CI, review it, then merge it with **squash** into `develop`.
+   with the message `chore(release): prepare version X.Y.Z`, checks that the result is conforming and pushes this branch,
+   then tries to open a PR to `develop`. On this repository the setting is disabled (see "Repository prerequisites"):
+   GitHub refuses this last step and the run ends in failure, which is expected (the branch is pushed). Open the PR by
+   hand from the `release/vX.Y.Z` branch. In case of interruption, see "In case of failure and resumption".
+4. A PR opened by hand triggers the CI normally. If the PR was opened by the workflow (setting enabled), the automatic
+   checks do not trigger (GitHub limitation): **close then reopen the PR** to start the CI. Review the PR, then merge it
+   with **squash** into `develop`.
 5. `main` receives the version at the next `develop` -> `main` promotion (merge commit). Never merge it there any other
    way. The `vX.Y.Z` tag is created **automatically** by the `Tag release` workflow as soon as the promotion reaches
    `main` (see "Tags of published versions"): nothing left to run by hand.
@@ -169,8 +172,7 @@ before any branch or PR and asks to rerun the simulation.
 ### Repository prerequisites
 
 Setting **Settings > Actions > General > Workflow permissions**: "Allow GitHub Actions to create and approve pull
-requests" must be enabled, otherwise GitHub refuses the creation of the PR (`GitHub Actions is not permitted to create or
-approve pull requests`).
+requests". Without this setting, GitHub refuses the creation of a PR by a workflow (`GitHub Actions is not permitted to create or approve pull requests`). On this repository the setting is deliberately disabled: the release workflow pushes the `release/vX.Y.Z` branch, the step that opens the PR is refused by GitHub, and the PR is opened by hand from that conforming branch (see "In case of failure and resumption").
 
 ### Checking the setting: what the API does and does not allow
 
@@ -223,16 +225,16 @@ Safeguards (all checked by `tools/release.py check-tag` and by tests):
 - minimal permissions: `contents: read` everywhere, `contents: write` only for the job that pushes the tag, duration
   limited to a few minutes; no secret; no GitHub release.
 
-### Fallback: creating a tag by hand (v0.2.0 example)
+### Fallback: creating a missing tag by hand
 
-Version 0.2.0 is published on `main` (`pyproject.toml` and `CHANGELOG.md` say so) without a tag. The tag is placed on the
-`main` **at the time of execution**, which therefore also contains the changes merged since (for example the hardened
-release workflow), not only the commit of the release. Procedure, **only after an explicit green light**:
+When a version is published on `main` (`pyproject.toml` and `CHANGELOG.md` say so) without its tag, the tag can be
+created by hand. The tag is placed on the `main` **at the time of execution**, which therefore also contains the changes
+merged since, not only the commit of the release. Procedure, **only after an explicit green light**:
 
-1. GitHub, **Actions** tab, **Tag release** workflow, **Run workflow**: **main** branch, version `0.2.0`, **dry_run
-   checked**. Check in the summary: tag `v0.2.0` allowed, expected target commit of `main`.
-2. Run again with **dry_run unchecked** to create the annotated tag `v0.2.0` on this commit.
-3. Check locally: `git fetch --tags`, `git cat-file -t v0.2.0` (prints `tag`) and `git show v0.2.0`.
+1. GitHub, **Actions** tab, **Tag release** workflow, **Run workflow**: **main** branch, the version of the missing tag
+   (`X.Y.Z`), **dry_run checked**. Check in the summary: tag `vX.Y.Z` allowed, expected target commit of `main`.
+2. Run again with **dry_run unchecked** to create the annotated tag `vX.Y.Z` on this commit.
+3. Check locally: `git fetch --tags`, `git cat-file -t vX.Y.Z` (prints `tag`) and `git show vX.Y.Z`.
 
 If the tag is placed on a wrong commit, the workflow will never correct it: the decision (and any deletion or
 replacement) is left to a manual, deliberate and documented action. A GitHub release, if any, is then created by hand
@@ -289,4 +291,5 @@ The tests cover the three levels, invalid versions and levels, duplicates, the e
 changelog, the consistency of the versions, the resumption (branch absent, conforming without PR, existing PR, diverging
 branch, setting refused or unreadable, on local temporary Git repositories) and the static analysis of the workflow
 (triggers, `develop` guard, permissions, absence of secret, of tag and of push to `develop` or `main`). The workflow
-itself had not been run for real when it was introduced: the first run must be a simulation (`dry_run`).
+has already been used for real for the releases published so far; a simulation (`dry_run`) first remains the
+recommended practice before any real run.
