@@ -178,13 +178,15 @@ run against `127.0.0.1`.
 - `pre-commit` runs `ruff check` (with `--fix`), `ruff format`, `mypy --strict src/` and the whole `pytest` suite
   locally; the CI runs everything, integration tests included, on Ubuntu and Windows on every push and PR to `develop`
   and `main` (no nightly run and no service container yet, see section 3).
-- A PR cannot be merged if a check fails.
+- A PR is only merged with a green CI. The protection of `main` requires the two checks `Quality (ubuntu-latest)` and
+  `Quality (windows-latest)`; on `develop`, which has no required check, this is a contribution rule (see
+  `CONTRIBUTING.md`).
 
 ```
 uv run pytest                      # unit + local integration + safety + golden
 uv run pytest -m integration       # integration tests only (local HTTP/TLS servers)
 uv run ruff check . && uv run ruff format --check .
-uv run mypy src
+uv run mypy --strict src/
 ```
 
 ## 8. Manual checks before a release
