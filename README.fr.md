@@ -38,22 +38,22 @@ Les versions suivent le versionnage sémantique ; voir [`CHANGELOG.md`](CHANGELO
 - Pas d'exploitation, pas de brute force, pas de déni de service, pas de scan sans autorisation.
 - Pas de découverte de failles dans le code applicatif sur mesure (XSS, SQLi, IDOR) dans le MVP.
 
-Détails dans [`docs/scope.md`](docs/scope.md).
+Détails dans [`docs/fr/scope.md`](docs/fr/scope.md).
 
 ## Avertissement légal
 
 Ne scannez que des systèmes dont vous êtes propriétaire ou pour lesquels vous avez une **autorisation écrite
 explicite**. Un scan non autorisé peut être illégal. Les auteurs déclinent toute responsabilité en cas de mauvais
-usage. Lisez [`docs/ethics-and-legal.md`](docs/ethics-and-legal.md).
+usage. Lisez [`docs/fr/ethics-and-legal.md`](docs/fr/ethics-and-legal.md).
 
 ## Documentation
 
 | Document | Contenu |
 |---|---|
-| [`docs/scope.md`](docs/scope.md) | Ce qui est dans le périmètre ou non, limites, feuille de route |
-| [`docs/ethics-and-legal.md`](docs/ethics-and-legal.md) | Modèle d'autorisation et garde-fous de sécurité |
+| [`docs/fr/scope.md`](docs/fr/scope.md) | Ce qui est dans le périmètre ou non, limites, feuille de route |
+| [`docs/fr/ethics-and-legal.md`](docs/fr/ethics-and-legal.md) | Modèle d'autorisation et garde-fous de sécurité |
 | [`docs/architecture.md`](docs/architecture.md) | Pipeline, arborescence, modèles de données, stack |
-| [`docs/testing.md`](docs/testing.md) | Stratégie de test et cibles de test légales |
+| [`docs/fr/testing.md`](docs/fr/testing.md) | Stratégie de test et cibles de test légales |
 | [`docs/ai.md`](docs/ai.md) | Couche IA optionnelle et politique de confidentialité |
 | [`CONTRIBUTING.fr.md`](CONTRIBUTING.fr.md) | Workflow, conventions de commit et de PR |
 | [`SECURITY.fr.md`](SECURITY.fr.md) | Signaler une vulnérabilité de Patchwork lui-même |
@@ -218,7 +218,7 @@ patchwork ai status
 3. **Documentation continue et scope stable.** Chaque changement doit mettre à jour les deux README (anglais et
    français) et les documents de [`docs/`](docs/) qui décrivent son comportement, ses tests ou ses limites. La documentation reflète l'état réel du
    code : ne pas annoncer une fonction absente ni élargir le périmètre au-delà du scope validé. Toute évolution du scope
-   exige d'abord une mise à jour explicite de [`docs/scope.md`](docs/scope.md) et une revue dédiée.
+   exige d'abord une mise à jour explicite de [`docs/fr/scope.md`](docs/fr/scope.md) et une revue dédiée.
 
 Exemple de laboratoire local :
 

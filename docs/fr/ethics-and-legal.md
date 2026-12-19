@@ -1,5 +1,7 @@
 # Éthique, autorisation et garde-fous de sécurité
 
+[English](../ethics-and-legal.md) | Français
+
 Patchwork envoie du trafic réseau vers des systèmes qui appartiennent à quelqu'un. Ce document définit comment l'outil
 s'assure que ce trafic est souhaité, et comment il limite les dégâts quand quelque chose tourne mal.
 
@@ -184,7 +186,7 @@ Les forks qui retirent les garde-fous ne sont pas Patchwork et ne doivent pas ut
 
 Si un scan révèle une vulnérabilité sur un système qui ne vous appartient pas (par exemple pendant un bug bounty),
 suivez les règles du programme, signalez-la en privé au propriétaire et ne publiez pas de détails avant qu'elle soit
-corrigée. Pour signaler une vulnérabilité **dans Patchwork lui-même**, voir [`SECURITY.md`](../SECURITY.md).
+corrigée. Pour signaler une vulnérabilité **dans Patchwork lui-même**, voir [`SECURITY.fr.md`](../../SECURITY.fr.md).
 
 ## 7. Questions ouvertes
 

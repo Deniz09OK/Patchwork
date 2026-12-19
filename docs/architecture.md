@@ -16,7 +16,7 @@ sortie, ce qui rend les étapes testables isolément et remplaçables.
 ```
 
 - **safety** contrôle tout le trafic destiné à la cible : flags d'autorisation, validation des IP, limitation de débit.
-  Aucun autre module ne contacte directement la cible (voir [`ethics-and-legal.md`](ethics-and-legal.md)).
+  Aucun autre module ne contacte directement la cible (voir [`ethics-and-legal.md`](fr/ethics-and-legal.md)).
 - **recon** collecte les observations brutes (réponses, en-têtes, certificats, crawl borné). `ReconCollector` utilise
   exclusivement `TargetClient` et la connexion GET existante pour produire les observations HTTP et TLS, sans requête
   supplémentaire. Les cookies sont limités à leurs noms et attributs de sécurité, sans conserver leurs valeurs.
@@ -52,7 +52,7 @@ sortie, ce qui rend les étapes testables isolément et remplaçables.
   Une exposition n'est déclarée que sur une signature structurelle observée, jamais sur un simple code 200, et aucun
   extrait du corps n'est conservé. Les contrôles d'en-têtes de sécurité, de flags de cookies et de TLS ne sont pas
   encore implémentés : `recon` n'en conserve que les observations. Voir
-  [`scope.md`](scope.md#3-dans-le-périmètre-mvp) pour le périmètre prévu.
+  [`scope.md`](fr/scope.md#3-dans-le-périmètre-mvp) pour le périmètre prévu.
 - **correlate** associe les composants aux CVE et les enrichit (CVSS, KEV, EPSS).
 - **remediate** rattache un correctif de la base de connaissances à chaque résultat ; la couche IA optionnelle peut
   adapter la formulation.

@@ -1,5 +1,7 @@
 # Stratégie de test
 
+[English](../testing.md) | Français
+
 Patchwork est un outil de sécurité : un résultat faux est pire que l'absence de résultat, et un outil qui se comporte
 mal sur un site réel est pire encore. Les tests font donc partie de la sécurité du projet, pas d'un après-coup.
 

@@ -1,5 +1,7 @@
 # Périmètre et limites
 
+[English](../scope.md) | Français
+
 Ce document définit ce que Patchwork fait, ce qu'il refuse de faire et les limites strictes appliquées à chaque scan.
 Tout ce qui n'est pas listé comme dans le périmètre en est exclu tant que ce document n'est pas modifié via une PR.
 
@@ -34,7 +36,7 @@ Il n'existe pas de mode « agressif » et aucun n'est prévu.
    protocole, validité et expiration du certificat), fuites d'information (`Server` / `X-Powered-By` verbeux, stack
    traces), mauvaises configurations CORS.
 4. **Remédiation** depuis une base de connaissances validée (voir
-   [`architecture.md`](architecture.md#5-base-de-connaissances-de-remédiation)).
+   [`architecture.md`](../architecture.md#5-base-de-connaissances-de-remédiation)).
 5. **Rapports** en Markdown, HTML et JSON.
 
 ## 4. Hors périmètre (MVP)
@@ -108,7 +110,7 @@ Règles de comportement :
 - **Backoff** : sur HTTP 429 ou 503, ainsi que sur les erreurs de connexion, le scanner applique une temporisation
   exponentielle bornée à 10 secondes et respecte l'en-tête `Retry-After` lorsqu'il est valide. Après trois échecs
   consécutifs, il s'arrête au lieu de réessayer de façon agressive.
-- **Pas de conservation du contenu de la cible** au-delà de ce que le rapport nécessite (voir [`ai.md`](ai.md) pour
+- **Pas de conservation du contenu de la cible** au-delà de ce que le rapport nécessite (voir [`ai.md`](../ai.md) pour
   ce qui peut quitter la machine).
 
 ### Respect de `robots.txt`

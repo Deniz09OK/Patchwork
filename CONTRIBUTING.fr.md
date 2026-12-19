@@ -3,8 +3,8 @@
 [English](CONTRIBUTING.md) | Français
 
 Merci de votre aide. Patchwork est un outil de sécurité : les règles sur la sécurité, la justesse et la clarté sont
-strictes, volontairement. Lisez [`docs/scope.md`](docs/scope.md) et
-[`docs/ethics-and-legal.md`](docs/ethics-and-legal.md) avant de proposer des changements sur ce que fait l'outil.
+strictes, volontairement. Lisez [`docs/fr/scope.md`](docs/fr/scope.md) et
+[`docs/fr/ethics-and-legal.md`](docs/fr/ethics-and-legal.md) avant de proposer des changements sur ce que fait l'outil.
 
 ## Langues
 
@@ -12,7 +12,7 @@ strictes, volontairement. Lisez [`docs/scope.md`](docs/scope.md) et
 |---|---|
 | Code, identifiants, docstrings, noms de fichiers | Anglais |
 | Documentation (`README`, `SECURITY`, `CONTRIBUTING`) | Anglais et français (`*.md` en anglais, `*.fr.md` en français) |
-| Documentation de conception (`docs/`) | Français pour l'instant ; version anglaise en cours |
+| Documentation de conception (`docs/`) | Anglais et français (`docs/*.md` en anglais, `docs/fr/*.md` en français) ; les documents d'architecture, de versionnage et d'IA sont encore uniquement en français |
 | Journal des modifications (`CHANGELOG.md`) | Anglais (entrées jusqu'à la 0.5.0 en français) |
 | **Messages de commit** | **Anglais** |
 | **Titres et descriptions de PR** | **Anglais** |
