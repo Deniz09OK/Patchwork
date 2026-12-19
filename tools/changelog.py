@@ -10,7 +10,7 @@ aucun accès réseau et ne touche pas à Git : il lit des fichiers et écrit CHA
 
 ``decide`` analyse le titre du commit de tête (une PR fusionnée en squash) et choisit : ajouter une
 entrée (``add``), ne rien faire (``skip``) ou avertir d'un titre non conforme (``warn``). ``apply``
-insère l'entrée sous « Non publié ». ``verify`` contrôle le résultat avant le commit. Le texte d'un
+insère l'entrée sous « Unreleased ». ``verify`` contrôle le résultat avant le commit. Le texte d'un
 titre n'est jamais recopié dans les messages ni dans les sorties du workflow, seulement dans
 l'entrée du journal, sur une seule ligne et sans caractère de contrôle.
 """
@@ -23,12 +23,12 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-UNRELEASED = "## [Non publié]"
+UNRELEASED = "## [Unreleased]"
 # Ordre des sous-sections dans le fichier ; une sous-section inconnue passe après les connues.
-ORDER = ("Ajouté", "Modifié", "Corrigé")
-KINDS = {"feat": "Ajouté", "fix": "Corrigé", "refactor": "Modifié", "perf": "Modifié"}
+ORDER = ("Added", "Changed", "Fixed")
+KINDS = {"feat": "Added", "fix": "Fixed", "refactor": "Changed", "perf": "Changed"}
 IGNORED = frozenset({"docs", "test", "ci", "chore", "style", "build"})
-BREAKING_PREFIX = "**Rupture** : "
+BREAKING_PREFIX = "**Breaking**: "
 CHANGELOG_FILE = "CHANGELOG.md"
 MAX_ATTEMPTS = 3
 
@@ -38,7 +38,7 @@ _TITLE = re.compile(
 _BREAKING_FOOTER = re.compile(r"^BREAKING[ -]CHANGE: \S", re.MULTILINE)
 _NOT_CONVENTIONAL = "Le titre n'est pas au format Conventional Commits : aucune entrée."
 _OWN_COMMIT = re.compile(r"(docs\(changelog\)|chore\(release\))!?:")
-_HEADING = re.compile(r"^## \[Non publié\]", re.MULTILINE)
+_HEADING = re.compile(r"^## \[Unreleased\]", re.MULTILINE)
 _SECTION = re.compile(r"^## \[", re.MULTILINE)
 _SHORT_SHA = re.compile(r"[0-9a-f]{7,40}", re.ASCII)
 
@@ -78,13 +78,13 @@ def _entry(message: str) -> Decision:
     breaking = (
         match["bang"] is not None or _BREAKING_FOOTER.search("\n".join(lines[1:])) is not None
     )
-    section = "Modifié" if breaking else KINDS[kind]
+    section = "Changed" if breaking else KINDS[kind]
     text = description[0].upper() + description[1:]
     entry = f"- {BREAKING_PREFIX if breaking else ''}{text}"
     return Decision("add", f"Entrée ajoutée dans « {section} ».", section, entry)
 
 
-# --- Section « Non publié » ---
+# --- Section « Unreleased » ---
 
 
 def _newline(text: str) -> str:
@@ -92,7 +92,7 @@ def _newline(text: str) -> str:
 
 
 def _locate(text: str) -> tuple[int, int]:
-    """Début (après le titre) et fin de la section « Non publié »."""
+    """Début (après le titre) et fin de la section « Unreleased »."""
     heading = _HEADING.search(text)
     if heading is None:
         raise ChangelogError(f"Section « {UNRELEASED} » introuvable dans CHANGELOG.md.")
@@ -112,7 +112,7 @@ def _rank(name: str) -> int:
 
 
 def add_entry(changelog: str, section: str, entry: str) -> str:
-    """Insère une ligne d'entrée dans la sous-section, sans rien toucher hors de « Non publié »."""
+    """Insère une ligne d'entrée dans la sous-section, sans rien toucher hors de « Unreleased »."""
     if section not in ORDER:
         raise ChangelogError(f"Sous-section inconnue : {section!r}.")
     start, end = _locate(changelog)
@@ -150,7 +150,7 @@ def decide(message: str, parents: int, before: str, after: str) -> Decision:
     if decision.action != "add":
         return decision
     if unreleased(before) != unreleased(after):
-        return Decision("skip", "La PR a déjà modifié la section « Non publié » : aucune entrée.")
+        return Decision("skip", "La PR a déjà modifié la section « Unreleased » : aucune entrée.")
     return decision
 
 
@@ -167,18 +167,18 @@ def _added(old: list[str], new: list[str]) -> list[str]:
         else:
             added.append(line)
     if kept != len(old):
-        raise ChangelogError("Une ligne de « Non publié » a été supprimée ou modifiée.")
+        raise ChangelogError("Une ligne de « Unreleased » a été supprimée ou modifiée.")
     return added
 
 
 def verify(old: str, new: str, names: Sequence[str]) -> None:
-    """Refuse tout résultat autre qu'une entrée (et son en-tête) ajoutée sous « Non publié »."""
+    """Refuse tout résultat autre qu'une entrée (et son en-tête) ajoutée sous « Unreleased »."""
     if {name.strip() for name in names if name.strip()} != {CHANGELOG_FILE}:
         raise ChangelogError(f"Seul {CHANGELOG_FILE} doit être modifié.")
     old_start, old_end = _locate(old)
     new_start, new_end = _locate(new)
     if old[:old_start] != new[:new_start] or old[old_end:] != new[new_end:]:
-        raise ChangelogError("Une modification touche le fichier hors de « Non publié ».")
+        raise ChangelogError("Une modification touche le fichier hors de « Unreleased ».")
     newline = _newline(old)
     added = _added(old[old_start:old_end].split(newline), new[new_start:new_end].split(newline))
     filled = [line for line in added if line.strip()]
@@ -194,7 +194,7 @@ def verify(old: str, new: str, names: Sequence[str]) -> None:
 def commit_message(short_sha: str) -> str:
     if _SHORT_SHA.fullmatch(short_sha) is None:
         raise ChangelogError(f"Identifiant de commit invalide : {short_sha!r}.")
-    return f"docs(changelog): consigne {short_sha}"
+    return f"docs(changelog): record {short_sha}"
 
 
 # --- Ligne de commande ---

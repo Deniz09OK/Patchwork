@@ -89,7 +89,7 @@ def make_release(
     write(repo, "uv.lock", release.set_lock_version(parent_lock, version))
     for name, content in (extra or {}).items():
         write(repo, name, content)
-    sha = commit(repo, f"chore(release): prépare la version {version}", when=day)
+    sha = commit(repo, f"chore(release): prepare version {version}", when=day)
     for index in range(commits - 1):
         write(repo, "README.md", f"suite {index}\n")
         sha = commit(repo, "commit en trop", when=day)

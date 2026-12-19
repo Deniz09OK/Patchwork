@@ -1,18 +1,17 @@
-# Journal des modifications
+# Changelog
 
-Toutes les modifications notables de Patchwork sont consignées ici, dans l'esprit de
-[Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Le projet suit le
-[versionnage sémantique](https://semver.org/lang/fr/) (voir [`docs/versioning.md`](docs/versioning.md)) : tant que la
-version majeure est 0, l'API et les formats peuvent encore évoluer.
+All notable changes to Patchwork are recorded here, in the spirit of
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project follows
+[Semantic Versioning](https://semver.org/) (see [`docs/versioning.md`](docs/versioning.md)): as long as the major
+version is 0, the API and the formats may still change. Entries up to version 0.5.0 are written in French.
 
-Les entrées sont ajoutées sous « Non publié » au fil des PR ; le workflow de release les déplace sous la nouvelle
-version.
+Entries are added under "Unreleased" as PRs are merged; the release workflow moves them under the new version.
 
-## [Non publié]
+## [Unreleased]
 
 ## [0.5.0] - 2026-12-17
 
-### Ajouté
+### Added
 
 - Workflow `Changelog develop` : après chaque fusion dans `develop`, une entrée est ajoutée sous « Non publié » à
   partir du titre de la PR (Conventional Commits : `feat` en Ajouté, `fix` en Corrigé, `refactor` et `perf` en
@@ -28,7 +27,7 @@ version.
   est posé sur le commit poussé, jamais déplacé ni remplacé ; le déclenchement manuel reste disponible en secours
   (`docs/versioning.md`) (#61).
 
-### Corrigé
+### Fixed
 
 - Refuse proprement une redirection vers une URL malformée (#62)
 - Bloque explicitement les plages non publiques et les IPv4 encapsulées (#63)
@@ -40,7 +39,7 @@ version.
 
 ## [0.4.0] - 2026-12-14
 
-### Ajouté
+### Added
 
 - Sous-causes fermées des rejets de la sortie IA, portées par `OutputRejectedError.detail` et jamais le texte ni le
   caractère fautif : `BadFieldsCause` (11 codes) pour `bad_fields`, avec en plus `OutputRejectedError.count` au-delà
@@ -55,7 +54,7 @@ version.
 - Le harnais est un outil de développement : il n'est pas inclus dans le paquet installé. Le schéma du rapport de scan
   reste en version 3, sans changement.
 
-### Modifié
+### Changed
 
 - Validateur de la sortie IA : une étape égale à un nom de champ du format (`summary`, `steps` ou `notes`, après
   normalisation NFKC, passage en minuscules et retrait de la ponctuation et des espaces) est désormais rejetée (code
@@ -64,7 +63,7 @@ version.
 
 ## [0.3.0] - 2026-12-09
 
-### Ajouté
+### Added
 
 - Évaluation hors ligne de la couche IA (`docs/ai.md`, section 14) : harnais `tools/ai_eval.py` à fournisseurs simulés
   (aucun réseau, aucun vrai Ollama), jeu de 29 cas figé par des fichiers de référence,
@@ -104,7 +103,7 @@ version.
   avertissement, cache local de 30 jours (contournable) et validation stricte de chaque sortie. Il n'est pas encore
   branché au CLI : aucune option.
 
-### Modifié
+### Changed
 
 - Le rapport courant passe de la version 2 à la version 3 ; les schémas et modèles v1 et v2 sont gelés (modèle v2 dans
   `report/model_v2.py`) et leurs rapports restent lisibles et valides. Les rendus Markdown et HTML sont inchangés, sauf le
@@ -115,7 +114,7 @@ version.
 
 ## [0.2.0] - 2026-12-05
 
-### Ajouté
+### Added
 
 - Passerelle réseau sécurisée, collecte passive, fingerprinting, exploration bornée et corrélation CVE (NVD, CISA
   KEV, EPSS).

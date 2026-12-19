@@ -13,6 +13,7 @@ proposing changes to what the tool does.
 | Code, identifiers, docstrings, file names | English |
 | Documentation (`README`, `SECURITY`, `CONTRIBUTING`) | English and French (`*.md` in English, `*.fr.md` in French) |
 | Design documentation (`docs/`) | French for now; English version in progress |
+| Changelog (`CHANGELOG.md`) | English (entries up to 0.5.0 in French) |
 | **Commit messages** | **English** |
 | **PR titles and descriptions** | **English** |
 | CLI messages and reports | English is the goal, still French today (migration planned) |
@@ -34,7 +35,7 @@ Two branches are permanent:
 5. To publish to `main`, open a PR from `develop` to `main` and merge it with a **merge commit** to keep a shared
    history between the two permanent branches.
 6. Delete the working branch after it is merged.
-7. Add a line to `CHANGELOG.md` under « Non publié » (Unreleased) for any change visible to users. Versions are never
+7. Add a line to `CHANGELOG.md` under Unreleased for any change visible to users. Versions are never
    edited by hand: they go through the release workflow ([`docs/versioning.md`](docs/versioning.md)).
 
 ### Branch names

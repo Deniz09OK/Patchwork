@@ -1,8 +1,8 @@
 name: Changelog develop
 
-# Après chaque fusion dans develop, ajoute UNE entrée au journal (CHANGELOG.md, section « Non publié ») depuis
+# Après chaque fusion dans develop, ajoute UNE entrée au journal (CHANGELOG.md, section « Unreleased ») depuis
 # le titre de la PR fusionnée en squash. Rien n'est ajouté pour un commit de journal, de release, de fusion, un
-# type sans entrée (docs, test, ci, chore, style, build) ou si la PR a déjà modifié « Non publié ».
+# type sans entrée (docs, test, ci, chore, style, build) ou si la PR a déjà modifié « Unreleased ».
 # Aucun tag, aucune release, aucun force-push, aucun secret : seul le jeton éphémère du dépôt est utilisé.
 # Un commit poussé avec ce jeton ne relance pas la CI (limite de GitHub) : le commit suivant la relance.
 # La logique est dans tools/changelog.py (testée) ; procédure complète : docs/versioning.md.

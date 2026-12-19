@@ -31,16 +31,16 @@ métadonnées locales.
 
 ## Journal des modifications
 
-`CHANGELOG.md` suit Keep a Changelog. Les entrées vont sous `## [Non publié]`, dans les sous-sections `### Ajouté`,
-`### Modifié` et `### Corrigé` (dans cet ordre). Deux voies, qui se combinent :
+`CHANGELOG.md` suit Keep a Changelog. Les entrées vont sous `## [Unreleased]`, dans les sous-sections `### Added`,
+`### Changed` et `### Fixed` (dans cet ordre). Deux voies, qui se combinent :
 
-- **à la main**, dans la PR : une PR qui modifie déjà « Non publié » écrit ses entrées elle-même (texte détaillé,
+- **à la main**, dans la PR : une PR qui modifie déjà « Unreleased » écrit ses entrées elle-même (texte détaillé,
   plusieurs lignes possibles) ;
-- **automatiquement**, après la fusion dans `develop` : une PR qui n'a pas touché « Non publié » reçoit UNE entrée
+- **automatiquement**, après la fusion dans `develop` : une PR qui n'a pas touché « Unreleased » reçoit UNE entrée
   tirée de son titre (voir « Journal automatique sur develop »).
 
-Le workflow de release déplace la section « Non publié » sous `## [X.Y.Z] - AAAA-MM-JJ` et en rouvre une vide ; il
-refuse de publier si « Non publié » est vide.
+Le workflow de release déplace la section « Unreleased » sous `## [X.Y.Z] - AAAA-MM-JJ` et en rouvre une vide ; il
+refuse de publier si « Unreleased » est vide.
 
 ## Journal automatique sur develop
 
@@ -53,10 +53,10 @@ Il analyse le **titre du commit de tête** (Conventional Commits) :
 
 | Titre | Résultat |
 |---|---|
-| `feat(scope): texte (#12)` | entrée dans **Ajouté** |
-| `fix(scope): texte (#12)` | entrée dans **Corrigé** (sous-section créée si absente) |
-| `refactor` ou `perf` | entrée dans **Modifié** |
-| `type!:` ou pied de message `BREAKING CHANGE:` | entrée dans **Modifié**, préfixée `**Rupture** : ` |
+| `feat(scope): texte (#12)` | entrée dans **Added** |
+| `fix(scope): texte (#12)` | entrée dans **Fixed** (sous-section créée si absente) |
+| `refactor` ou `perf` | entrée dans **Changed** |
+| `type!:` ou pied de message `BREAKING CHANGE:` | entrée dans **Changed**, préfixée `**Breaking**: ` |
 | `docs`, `test`, `ci`, `chore`, `style`, `build` | rien |
 | `docs(changelog): ...`, `chore(release): ...`, commit de fusion | rien (jamais de boucle, jamais de release dans le journal) |
 | titre non conforme | rien, avertissement `::warning::`, le workflow réussit |
@@ -65,18 +65,18 @@ Le texte de l'entrée est la description du titre sans le type ni le scope, avec
 numéro de PR conservé : `feat(ai): reprise d'une campagne (#51)` donne `- Reprise d'une campagne (#51)`. Seule la
 première ligne du titre compte ; les caractères de contrôle sont retirés, l'entrée tient sur une seule ligne.
 
-**Mode mixte** : si la PR a déjà modifié « Non publié » (le commit de tête change cette section par rapport à son
+**Mode mixte** : si la PR a déjà modifié « Unreleased » (le commit de tête change cette section par rapport à son
 parent), rien n'est ajouté. Écrire ses propres entrées reste donc la voie à privilégier pour un changement qui
 mérite plus qu'une ligne.
 
 **Garde-fous**, tous bloquants, contrôlés avant le commit puis de nouveau après un éventuel rebase :
 
 1. seul `CHANGELOG.md` est modifié (`git diff --name-only`) ;
-2. tout ce qui est hors de `## [Non publié]` est identique à l'octet ;
+2. tout ce qui est hors de `## [Unreleased]` est identique à l'octet ;
 3. aucune ligne n'est supprimée ni modifiée ;
 4. une seule entrée est ajoutée, plus éventuellement l'en-tête de sous-section.
 
-Le commit s'intitule `docs(changelog): consigne <sha court>`, avec l'identité de l'auteur du commit de tête, sans
+Le commit s'intitule `docs(changelog): record <sha court>`, avec l'identité de l'auteur du commit de tête, sans
 trailer. Il est poussé sans force sur `develop` ; si le push est refusé (develop a avancé), le workflow fait
 `git fetch` puis `git rebase` de son seul commit et retente, 3 tentatives au plus, puis échoue clairement (un conflit
 de rebase est abandonné, rien n'est poussé). Aucun tag, aucune release, aucune écriture sur `main`.
@@ -102,7 +102,7 @@ Limites à connaître :
    pas et affiche le résultat dans le résumé ; elle ne crée rien.
 3. Relancer le workflow en décochant **dry_run**. Il contrôle le réglage de création de PR (voir plus bas), crée la
    branche `release/vX.Y.Z` depuis `develop`, met à jour `pyproject.toml`, `uv.lock` et `CHANGELOG.md` (rien d'autre),
-   commite avec le message `chore(release): prépare la version X.Y.Z`, vérifie que le résultat est conforme, pousse cette
+   commite avec le message `chore(release): prepare version X.Y.Z`, vérifie que le résultat est conforme, pousse cette
    branche et ouvre une PR vers `develop`. En cas d'interruption, voir « En cas d'échec et reprise ».
 4. Les vérifications automatiques ne se déclenchent pas sur une PR ouverte avec le jeton du workflow (limite de
    GitHub) : **fermer puis rouvrir la PR** pour lancer la CI, la relire, puis la fusionner en **squash** dans `develop`.
