@@ -25,19 +25,29 @@ Il n'existe pas de mode « agressif » et aucun n'est prévu.
 
 ## 3. Dans le périmètre (MVP)
 
-1. **Détection (fingerprinting)** du serveur web, du langage/runtime, du CMS, des frameworks et bibliothèques JS, à
-   partir des en-têtes, cookies, HTML, chemins d'assets statiques et chaînes de version.
-2. **Corrélation CVE** des composants détectés (technologie + version -> CPE -> NVD), enrichie avec :
+1. **Détection (fingerprinting)** (disponible) du serveur web, du langage/runtime, du CMS, des frameworks et
+   bibliothèques JS, à partir des en-têtes, cookies, HTML, chemins d'assets statiques et chaînes de version.
+2. **Corrélation CVE** (disponible) des composants détectés (technologie + version -> CPE -> NVD), enrichie avec :
    - CISA KEV (exploitée activement),
    - EPSS (probabilité d'exploitation),
    - score CVSS de base.
-3. **Contrôles de configuration** : en-têtes de sécurité (CSP, HSTS, X-Content-Type-Options, protections contre le
-   framing, Referrer-Policy, Permissions-Policy), flags de cookies (Secure, HttpOnly, SameSite), TLS (versions de
-   protocole, validité et expiration du certificat), fuites d'information (`Server` / `X-Powered-By` verbeux, stack
-   traces), mauvaises configurations CORS.
-4. **Remédiation** depuis une base de connaissances validée (voir
+3. **Contrôles de configuration** (partiellement disponibles) :
+   - exposition de `/.git/HEAD`, de `/server-status` et du listage de répertoire, en mode `active-safe` (disponible) ;
+   - en-têtes de sécurité (CSP, HSTS, X-Content-Type-Options, protections contre le framing, Referrer-Policy,
+     Permissions-Policy) (prévu, pas encore implémenté) : les en-têtes de réponse sont collectés pendant la
+     reconnaissance, mais aucun contrôle ne les évalue ;
+   - flags de cookies (Secure, HttpOnly, SameSite) (prévu, pas encore implémenté) : les flags de chaque cookie sont
+     collectés, mais aucun contrôle ne les évalue ;
+   - TLS (versions de protocole, validité et expiration du certificat) (prévu, pas encore implémenté) : la version du
+     protocole, la suite de chiffrement, le résultat de la vérification du certificat et ses dates de validité sont
+     collectés, mais aucun contrôle ne les évalue ;
+   - fuites d'information (`Server` / `X-Powered-By` verbeux, stack traces) (prévu, pas encore implémenté) : `Server` et
+     `X-Powered-By` ne servent qu'à détecter des technologies et des versions ; rien ne les signale comme une fuite, et
+     les stack traces ne sont pas recherchées ;
+   - mauvaises configurations CORS (prévu, pas encore implémenté) : aucun contrôle n'existe.
+4. **Remédiation** (disponible) depuis une base de connaissances validée (voir
    [`architecture.md`](../architecture.md#5-base-de-connaissances-de-remédiation)).
-5. **Rapports** en Markdown, HTML et JSON.
+5. **Rapports** (disponible) en Markdown, HTML et JSON.
 
 ## 4. Hors périmètre (MVP)
 
@@ -63,7 +73,7 @@ post-MVP, mais seulement après un document de conception dédié et une mise à
 | Profondeur du crawl | 2 | 3 |
 | Timeout par requête | 10 s | 30 s |
 | Durée du scan | 5 min | 15 min |
-| Corps de réponse lu | 2 Mo par réponse | 5 Mo |
+| Corps de réponse lu | 2 Mio par réponse | 5 Mio |
 
 Règles de comportement :
 

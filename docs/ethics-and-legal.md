@@ -38,7 +38,7 @@ Active mode additionally requires a **proof of control** of the target, by one o
 |---|---|
 | File | Serve `https://<host>/.well-known/patchwork-verify.txt` containing the token shown by `patchwork verify <host>`. |
 | Meta tag | Add `<meta name="patchwork-verify" content="<token>">` to the home page. |
-| DNS TXT | Add `patchwork-verify=<token>` as a TXT record of the host (optional, later milestone). |
+| DNS TXT | Not supported (may be considered later). |
 
 The token is random, bound to the host and valid for a limited time. The tool refuses the active probes if the
 verification fails or has expired.
@@ -151,7 +151,9 @@ and cannot be disabled by plugins or by configuration.
 - Fixed, documented list of paths for the active-safe probes. No wordlist.
 - Identifiable `User-Agent`.
 - Automatic backoff and stop on 429/503 or repeated connection errors.
-- A global emergency stop: `Ctrl+C` immediately interrupts all requests in progress.
+
+`Ctrl+C` stops the scan (default Python behavior: the program is interrupted and the requests in progress are
+abandoned); there is no dedicated handling and no test for it yet.
 
 ## 4. Handling of scan results
 
@@ -183,6 +185,5 @@ vulnerability **in Patchwork itself**, see [`SECURITY.md`](../SECURITY.md).
 
 ## 7. Open questions
 
-- Whether to handle DNS TXT verification in the first version or later.
 - Whether to ship an allow list of known deliberately vulnerable targets (Juice Shop, hosted DVWA demos) that skip the
   verification.

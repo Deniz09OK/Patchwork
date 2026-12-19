@@ -17,24 +17,31 @@ mal sur un site réel est pire encore. Les tests font donc partie de la sécurit
 | Niveau | Portée | Réseau | Exécution |
 |---|---|---|---|
 | Unitaire | Une fonction/classe (comparaison de versions, parsing CPE, parsing d'en-têtes, chargeur de base) | aucun | à chaque commit |
-| Composant | Une étape avec des fixtures (moteur de détection sur des réponses sauvegardées ; corrélation sur du JSON NVD sauvegardé) | simulé (`respx`) | à chaque commit |
+| Composant | Une étape avec des fixtures (moteur de détection sur des réponses sauvegardées ; corrélation sur du JSON NVD sauvegardé) | simulé (transports `httpx` factices) | à chaque commit |
 | Sécurité | Le module `safety` face à des entrées hostiles | simulé / local | à chaque commit |
 | Rapport de référence (golden) | Pipeline complet sur fixtures -> comparaison du rapport à un fichier attendu | simulé | à chaque commit |
-| Intégration | Scan réel d'une cible de labo Docker locale | localhost uniquement | CI sur les PR touchant au scan, plus nocturne |
+| Intégration | Scan réel d'une cible locale servie par le test lui-même (serveur HTTP/TLS sur `127.0.0.1`) | localhost uniquement | CI, à chaque push et PR vers `develop` et `main`, avec le reste de la suite |
 | Validation de la base | Chaque YAML de `knowledge/` est valide et respecte son schéma | aucun | à chaque commit |
 | Règles de détection | Les règles de `src/patchwork/fingerprint/` sont du code : chaque technologie a une fixture positive et une négative, rejouées par `tests/unit/test_fingerprint.py` (100 technologies) | aucun | à chaque commit |
 
 ## 3. Cibles de test légales
 
-Seules celles-ci sont utilisées pour les tests d'intégration :
+Seules celles-ci sont utilisées comme cibles de test :
 
 - **OWASP Juice Shop**, **DVWA**, **WebGoat** : applications volontairement vulnérables, lancées en local dans Docker.
-- **Images volontairement obsolètes** de composants courants (vieux nginx, Apache, PHP, Python, WordPress, jQuery) dans un
-  `docker-compose.test.yml`, liées à `127.0.0.1` uniquement.
+- **Images volontairement obsolètes** de composants courants (vieux nginx, Apache, PHP, Python, WordPress, jQuery),
+  lancées en local dans Docker et liées à `127.0.0.1` uniquement (voir l'exemple de laboratoire du `README.fr.md`).
 - Machines HTB / CTF seulement si les règles de la plateforme l'autorisent, et jamais dans des tests automatisés.
 
+Ces cibles Docker servent aux vérifications manuelles (voir la section 8). Les tests d'intégration automatisés
+(`tests/integration/`, marqueur `integration`) n'utilisent pas Docker : ils lancent leurs propres serveurs HTTP locaux sur
+`127.0.0.1` (port libre, certificats `trustme` quand TLS est nécessaire), et tournent avec le reste de la suite dans la CI.
+
+Prévu, pas encore en place : un `docker-compose.test.yml` qui démarre les images obsolètes pour des tests d'intégration
+automatisés, exécuté dans la CI avec des conteneurs de service GitHub Actions et une exécution nocturne.
+
 Ne jamais tester sur des sites de production tiers, y compris les sites « connus ». Les tests d'intégration
-nécessitent `--allow-private` et tournent contre `127.0.0.1` ; la CI utilise des conteneurs de service GitHub Actions.
+nécessitent `--allow-private` et tournent contre `127.0.0.1`.
 
 ## 4. Fixtures
 
@@ -43,7 +50,7 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1` ; la CI utilise de
   chacune un cas positif et négatif ; `extended-signatures.json` regroupe les signatures ajoutées après le noyau initial.
 - `tests/fixtures/nvd/` : réponses réelles de l'API NVD réduites pour quelques CVE, plus des cas limites écrits à la
   main (plages de versions, données CPE manquantes).
-- `tests/fixtures/kev.json`, `epss.csv` : petits échantillons.
+- `tests/fixtures/kev.json`, `epss.json` : petits échantillons.
 - Pannes des sources publiques : les tests simulent 429, 5xx, `Retry-After`, erreurs réseau, cache frais, périmé et
   corrompu avec des transports factices (`tests/unit/test_cve_http.py`, `test_cve_service.py`) ; aucun test automatisé
   n'appelle NVD, KEV ou EPSS, et `test_cve_isolation.py` vérifie qu'aucun client CVE ne contacte la cible.
@@ -158,23 +165,28 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1` ; la CI utilise de
 - Chaque règle de détection est livrée avec au moins une fixture positive et une négative.
 - La logique de plages de versions est testée avec une table de cas (bornes inclusives/exclusives, pré-versions,
   formats de version inhabituels).
-- Un petit **jeu de référence** de correspondances connues (composant, version) -> liste de CVE attendue est conservé
-  dans `tests/fixtures/benchmark.yaml`, et le matcher doit le reproduire exactement. Les modifications de ce fichier
-  nécessitent une relecture.
+- Prévu, pas encore en place : un petit **jeu de référence** de correspondances connues (composant, version) -> liste de
+  CVE attendue, à conserver dans `tests/fixtures/benchmark.yaml`, que le matcher devrait reproduire exactement (les
+  modifications de ce fichier nécessiteraient une relecture). Aujourd'hui, le matcher est couvert par la table de cas
+  ci-dessus et par deux fixtures NVD pour nginx (`tests/fixtures/nvd/`).
 - Revue des faux positifs : quand un rapport de bug montre une mauvaise correspondance, une fixture de non-régression
   est ajoutée avant le correctif.
 
 ## 7. Outils et seuils
 
-- `pytest` (+ `pytest-asyncio`, `respx`), `coverage`.
+- `pytest` (+ `pytest-asyncio`, `trustme`), `coverage`. HTTP est simulé par des transports `httpx` factices (par exemple
+  `RecordingTransport` dans `tests/fakes.py`) et un résolveur DNS factice (`FakeResolver`) ; les tests d'intégration
+  lancent de vrais serveurs HTTP locaux.
 - Objectif de couverture : **85 %** global, **100 %** des lignes de `safety/`.
 - `ruff check` et `ruff format --check`, `mypy --strict src/`.
-- `pre-commit` lance le lint et les tests rapides en local ; la CI lance l'ensemble sous Linux et Windows.
+- `pre-commit` lance en local `ruff check` (avec `--fix`), `ruff format`, `mypy --strict src/` et toute la suite
+  `pytest` ; la CI lance l'ensemble, tests d'intégration compris, sous Ubuntu et Windows à chaque push et PR vers
+  `develop` et `main` (pas d'exécution nocturne ni de conteneur de service pour l'instant, voir la section 3).
 - Une PR ne peut pas être fusionnée si un contrôle échoue.
 
 ```
 uv run pytest                      # unitaire + intégration locale + sécurité + golden
-uv run pytest -m integration       # cibles HTTP/TLS locales ou cibles de labo Docker
+uv run pytest -m integration       # tests d'intégration seulement (serveurs HTTP/TLS locaux)
 uv run ruff check . && uv run ruff format --check .
 uv run mypy src
 ```
@@ -185,5 +197,8 @@ uv run mypy src
   applicables ?
 - Vérifier le rapport contre la page web NVD pour trois CVE au hasard.
 - Confirmer que `--help`, l'avertissement légal et les messages d'erreur sont clairs.
-- Passer en revue la liste des dépendances et la sortie de `pip-audit` (Patchwork ne doit pas embarquer de
-  dépendances vulnérables connues).
+- Passer en revue la liste des dépendances et la sortie d'un audit de vulnérabilités comme `pip-audit` (Patchwork ne doit
+  pas embarquer de dépendances vulnérables connues). Cette vérification est manuelle : aucun outil d'audit n'est
+  configuré dans le projet et aucun ne tourne dans la CI. Les alertes de sécurité et les mises à jour de sécurité
+  Dependabot sont activées sur le dépôt, et `.github/dependabot.yml` ouvre chaque semaine des PR de mise à jour des
+  GitHub Actions et des dépendances `uv`.

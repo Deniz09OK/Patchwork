@@ -25,18 +25,29 @@ There is no "aggressive" mode and none is planned.
 
 ## 3. In scope (MVP)
 
-1. **Fingerprinting** of the web server, language/runtime, CMS, JS frameworks and libraries, from headers, cookies,
-   HTML, static asset paths and version strings.
-2. **CVE correlation** of the detected components (technology + version -> CPE -> NVD), enriched with:
+1. **Fingerprinting** (available) of the web server, language/runtime, CMS, JS frameworks and libraries, from headers,
+   cookies, HTML, static asset paths and version strings.
+2. **CVE correlation** (available) of the detected components (technology + version -> CPE -> NVD), enriched with:
    - CISA KEV (actively exploited),
    - EPSS (probability of exploitation),
    - CVSS base score.
-3. **Configuration checks**: security headers (CSP, HSTS, X-Content-Type-Options, framing protections,
-   Referrer-Policy, Permissions-Policy), cookie flags (Secure, HttpOnly, SameSite), TLS (protocol versions, certificate
-   validity and expiry), information leaks (verbose `Server` / `X-Powered-By`, stack traces), CORS misconfigurations.
-4. **Remediation** from a validated knowledge base (see
+3. **Configuration checks** (partly available):
+   - exposure of `/.git/HEAD`, `/server-status` and directory listing, in `active-safe` mode (available);
+   - security headers (CSP, HSTS, X-Content-Type-Options, framing protections, Referrer-Policy, Permissions-Policy)
+     (planned, not yet implemented): the response headers are collected during reconnaissance, but no check evaluates
+     them;
+   - cookie flags (Secure, HttpOnly, SameSite) (planned, not yet implemented): the flags of each cookie are collected,
+     but no check evaluates them;
+   - TLS (protocol versions, certificate validity and expiry) (planned, not yet implemented): the protocol version, the
+     cipher suite, the result of the certificate verification and the validity dates of the certificate are collected,
+     but no check evaluates them;
+   - information leaks (verbose `Server` / `X-Powered-By`, stack traces) (planned, not yet implemented): `Server` and
+     `X-Powered-By` are only read to detect technologies and versions; nothing reports them as a leak, and stack traces
+     are not looked for;
+   - CORS misconfigurations (planned, not yet implemented): no check exists.
+4. **Remediation** (available) from a validated knowledge base (see
    [`architecture.md`](architecture.md#5-base-de-connaissances-de-remédiation)).
-5. **Reports** in Markdown, HTML and JSON.
+5. **Reports** (available) in Markdown, HTML and JSON.
 
 ## 4. Out of scope (MVP)
 
