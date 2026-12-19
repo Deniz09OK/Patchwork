@@ -275,6 +275,12 @@ check out the repository. PyPI only accepts the upload from this repository, thi
 The offline tests are `test_pypi_packaging.py` (metadata, README links), `test_check_dist.py` and
 `test_publish_workflow.py`; the real build is checked by the `build` job.
 
+The README shown on PyPI is `README.md`, with its relative links rewritten into absolute links **pinned to the tag of the
+version** (`…/blob/vX.Y.Z/…`), not to `main`: the PyPI page of a version is frozen, so its links show the documentation
+of that version. On a PR the tag does not exist yet and these links lead nowhere until the release, which is expected
+(`tools/check_dist.py` only checks the name of the reference). The `Documentation` and `Changelog` links of the project
+stay on `main`: they are live links.
+
 ### Prerequisites of the repository (once)
 
 - a PyPI account with two-factor authentication;

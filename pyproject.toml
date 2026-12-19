@@ -79,6 +79,12 @@ packages = ["src/patchwork"]
 # cassés : ils sont réécrits en liens absolus vers GitHub. Le README du dépôt garde ses liens
 # relatifs (le test de liens hors ligne continue de les vérifier). Les substitutions s'appliquent
 # dans l'ordre : les dossiers (lien qui se termine par « / ») d'abord, puis les fichiers.
+#
+# Les liens sont épinglés sur le TAG de la version (v$HFPR_VERSION), pas sur main : la page PyPI
+# d'une version est figée, et ses liens montrent la documentation de cette version. $HFPR_VERSION
+# est remplacé par hatch-fancy-pypi-readme par la version du projet, après les substitutions.
+# Sur une PR ou un push sur develop, le tag de la version courante n'existe pas encore : ces liens
+# ne mènent nulle part avant la release, c'est normal (project.urls, eux, restent sur main).
 [tool.hatch.metadata.hooks.fancy-pypi-readme]
 content-type = "text/markdown"
 
@@ -87,11 +93,11 @@ path = "README.md"
 
 [[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
 pattern = '\]\(((?!https?://|#|mailto:)[^)\s]*/)\)'
-replacement = '](https://github.com/Deniz09OK/Patchwork/tree/main/\1)'
+replacement = '](https://github.com/Deniz09OK/Patchwork/tree/v$HFPR_VERSION/\1)'
 
 [[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
 pattern = '\]\(((?!https?://|#|mailto:|/)[^)\s]+)\)'
-replacement = '](https://github.com/Deniz09OK/Patchwork/blob/main/\1)'
+replacement = '](https://github.com/Deniz09OK/Patchwork/blob/v$HFPR_VERSION/\1)'
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

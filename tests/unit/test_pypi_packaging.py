@@ -17,6 +17,8 @@ PROJECT = PYPROJECT["project"]
 HOOK = PYPROJECT["tool"]["hatch"]["metadata"]["hooks"]["fancy-pypi-readme"]
 README = (ROOT / "README.md").read_text(encoding="utf-8")
 GITHUB = "https://github.com/Deniz09OK/Patchwork"
+VERSION = PROJECT["version"]
+TAG = f"v{VERSION}"  # les liens du README de PyPI sont épinglés sur le tag de la version
 LINK = re.compile(r"\]\(([^)\s]+)\)")
 
 
@@ -35,11 +37,15 @@ def ci_python_versions() -> set[str]:
 
 
 def pypi_readme(text: str) -> str:
-    """Applique les substitutions du hook, dans l'ordre, comme hatch-fancy-pypi-readme."""
+    """Applique les substitutions du hook, dans l'ordre, comme hatch-fancy-pypi-readme.
+
+    Le plugin remplace ensuite ``$HFPR_PACKAGE_NAME`` et ``$HFPR_VERSION`` dans le texte final
+    (``_builder.build_text``, version 25.1.0), donc aussi dans les remplacements ci-dessus.
+    """
     for substitution in HOOK["substitutions"]:
         flags = re.IGNORECASE if substitution.get("ignore-case") else 0
         text = re.sub(substitution["pattern"], substitution["replacement"], text, flags=flags)
-    return text
+    return text.replace("$HFPR_PACKAGE_NAME", PROJECT["name"]).replace("$HFPR_VERSION", VERSION)
 
 
 # --- Construction ---------------------------------------------------------------------------------
@@ -125,7 +131,25 @@ def test_the_project_urls_point_to_the_repository() -> None:
 
 def test_the_repository_readme_keeps_its_relative_links() -> None:
     assert "](docs/scope.md)" in README and "](CHANGELOG.md)" in README
-    assert f"{GITHUB}/blob/main" not in README and f"{GITHUB}/tree/main" not in README
+    assert not re.search(rf"{GITHUB}/(blob|tree)/", README)  # ni main, ni un tag : relatifs
+    assert "$HFPR" not in README
+
+
+def test_the_readme_links_are_pinned_to_the_version_tag_and_not_to_main() -> None:
+    # La page PyPI d'une version est figée : ses liens montrent la documentation de cette version.
+    # Seuls les liens vivants de project.urls (Documentation, Changelog) restent sur main.
+    for substitution in HOOK["substitutions"]:
+        assert "/v$HFPR_VERSION/" in substitution["replacement"], substitution
+        assert "/main/" not in substitution["replacement"], substitution
+    assert PROJECT["urls"]["Documentation"].endswith("/tree/main/docs")
+
+
+def test_the_version_placeholder_is_replaced_in_the_final_readme() -> None:
+    result = pypi_readme(README)
+
+    assert "$HFPR" not in result
+    assert f"{GITHUB}/blob/{TAG}/CHANGELOG.md" in result
+    assert f"{GITHUB}/tree/{TAG}/docs/" in result
 
 
 def test_the_pypi_readme_has_no_relative_link_image_or_anchor_left() -> None:
@@ -144,10 +168,10 @@ def test_files_are_rewritten_to_blob_links_and_folders_to_tree_links() -> None:
     )
 
     assert result == (
-        f"[a]({GITHUB}/blob/main/docs/scope.md) [b]({GITHUB}/tree/main/docs/) "
-        f"[c]({GITHUB}/blob/main/README.fr.md#titre) [d](https://example.org/x/) "
-        f"[e](#ancre) [f](mailto:a@b.c) [g]({GITHUB}/tree/main/docs/fr/) "
-        f"[h]({GITHUB}/blob/main/LICENSE)"
+        f"[a]({GITHUB}/blob/{TAG}/docs/scope.md) [b]({GITHUB}/tree/{TAG}/docs/) "
+        f"[c]({GITHUB}/blob/{TAG}/README.fr.md#titre) [d](https://example.org/x/) "
+        f"[e](#ancre) [f](mailto:a@b.c) [g]({GITHUB}/tree/{TAG}/docs/fr/) "
+        f"[h]({GITHUB}/blob/{TAG}/LICENSE)"
     )
 
 
@@ -160,6 +184,8 @@ def test_every_rewritten_link_points_to_an_existing_file_or_folder() -> None:
 
     assert len(rewritten) >= 10
     for item in rewritten:
-        kind, path = re.fullmatch(rf"{GITHUB}/(blob|tree)/main/([^#?]*)", item).groups()  # type: ignore[union-attr]
-        target = ROOT / path
+        found = re.fullmatch(rf"{GITHUB}/(blob|tree)/{TAG}/([^#?]*)", item)
+        assert found, f"{item} n'est pas épinglé sur {TAG}"
+        kind, path = found.groups()
+        target = ROOT / path  # le fichier doit exister dans le dépôt, donc au tag de la release
         assert target.is_file() if kind == "blob" else target.is_dir(), item

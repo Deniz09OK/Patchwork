@@ -279,6 +279,12 @@ et ne récupère pas le dépôt. PyPI n'accepte l'envoi que depuis ce dépôt, c
 Les tests hors ligne sont `test_pypi_packaging.py` (métadonnées, liens du README), `test_check_dist.py` et
 `test_publish_workflow.py` ; la vraie construction est contrôlée par le job `build`.
 
+Le README affiché sur PyPI est `README.md`, dont les liens relatifs sont réécrits en liens absolus **épinglés sur le tag
+de la version** (`…/blob/vX.Y.Z/…`), et non sur `main` : la page PyPI d'une version est figée, ses liens montrent donc la
+documentation de cette version. Sur une PR, le tag n'existe pas encore et ces liens ne mènent nulle part avant la
+release, ce qui est normal (`tools/check_dist.py` ne contrôle que le nom de la référence). Les liens `Documentation` et
+`Changelog` du projet restent sur `main` : ce sont des liens vivants.
+
 ### Prérequis du dépôt (une seule fois)
 
 - un compte PyPI avec authentification à deux facteurs ;

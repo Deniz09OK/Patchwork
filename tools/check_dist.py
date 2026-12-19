@@ -12,8 +12,15 @@ Il vérifie, d'après le ``pyproject.toml`` du commit construit :
 - que la wheel n'embarque que le paquet ``patchwork`` et que la base de remédiation
   (``patchwork/knowledge/``) y est présente, à l'identique du dossier ``knowledge/`` ;
 - que le README affiché sur PyPI n'a aucun lien relatif (il serait cassé sur pypi.org) ;
+- que ses liens GitHub (``blob`` et ``tree``) sont épinglés sur le tag « v » + version : la page
+  PyPI d'une version est figée, ses liens montrent la documentation de cette version ;
 - que le sdist porte le même nom et la même version ;
-- avec ``--tag`` (release GitHub) : que le tag de la release vaut « v » + version.
+- avec ``--tag`` (release GitHub) : que le tag de la release vaut « v » + version. Les liens du
+  README pointent alors vers ce tag exact, puisque c'est « v » + version.
+
+Sur une PR ou un push sur develop, le tag de la version courante n'existe pas encore : les liens
+du README ne mènent nulle part avant la release, c'est normal. Seul le nom de la référence est
+contrôlé, jamais l'existence du tag (aucun accès réseau).
 
 Une version publiée sur PyPI ne peut jamais être republiée : ces contrôles ont lieu avant, jamais
 après.
@@ -33,6 +40,8 @@ from typing import NamedTuple
 
 _LINK = re.compile(r"\]\(([^)\s]+)\)")
 _ABSOLUTE = re.compile(r"https?://|mailto:")
+# Lien vers un fichier (blob) ou un dossier (tree) d'un dépôt GitHub : le groupe est la référence.
+_GITHUB_REF = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/(?:blob|tree)/([^/\s)#?]+)")
 PACKAGE = "patchwork"  # paquet importable, distinct du nom de la distribution
 KNOWLEDGE_IN_WHEEL = f"{PACKAGE}/knowledge/"
 
@@ -68,6 +77,12 @@ def relative_links(markdown: str) -> list[str]:
     return [item for item in _LINK.findall(markdown) if not _ABSOLUTE.match(item)]
 
 
+def github_refs(markdown: str) -> list[str]:
+    """Référence (tag ou branche) de chaque lien GitHub ``blob`` ou ``tree``, dans l'ordre."""
+    found = (_GITHUB_REF.match(item) for item in _LINK.findall(markdown))
+    return [match.group(1) for match in found if match]
+
+
 def _knowledge_files(folder: Path) -> set[str]:
     return {path.relative_to(folder).as_posix() for path in folder.rglob("*") if path.is_file()}
 
@@ -81,7 +96,7 @@ def _check_metadata(message: Message, name: str, version: str, where: str) -> li
     return problems
 
 
-def _check_wheel(path: Path, name: str, version: str, knowledge: Path) -> Result:
+def _check_wheel(path: Path, name: str, version: str, knowledge: Path, ref: str) -> Result:
     notes: list[str] = []
     problems: list[str] = []
     stem = f"{name.replace('-', '_')}-{version}"
@@ -102,9 +117,19 @@ def _check_wheel(path: Path, name: str, version: str, knowledge: Path) -> Result
         problems.append(f"Wheel {path.name} : le dossier dist-info devrait être {stem}.dist-info.")
     if message.get("Description-Content-Type", "").split(";")[0].strip() != "text/markdown":
         problems.append(f"Wheel {path.name} : le README n'est pas déclaré en text/markdown.")
-    broken = relative_links(str(message.get_payload()))
+    readme = str(message.get_payload())
+    broken = relative_links(readme)
     if broken:
         problems.append(f"Wheel {path.name} : liens relatifs dans le README de PyPI : {broken}.")
+    refs = github_refs(readme)
+    wrong = sorted({item for item in refs if item != ref})
+    if wrong:
+        problems.append(
+            f"Wheel {path.name} : liens GitHub du README de PyPI épinglés sur {wrong} "
+            f"au lieu du tag {ref}."
+        )
+    elif refs:
+        notes.append(f"{path.name} : {len(refs)} liens GitHub du README épinglés sur {ref}.")
 
     roots = {item.split("/")[0] for item in names}
     if roots != {PACKAGE, f"{stem}.dist-info"}:
@@ -172,7 +197,7 @@ def check_distributions(
             f"et {len(sdists)} sdist(s)."
         )
     for wheel in wheels:
-        result = _check_wheel(wheel, name, version, knowledge)
+        result = _check_wheel(wheel, name, version, knowledge, f"v{version}")
         notes += result.notes
         problems += result.problems
     for sdist in sdists:

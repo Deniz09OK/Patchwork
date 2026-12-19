@@ -20,7 +20,9 @@ NAME, VERSION = "patchwork-scan", "0.5.1"
 STEM = "patchwork_scan-0.5.1"
 PYPROJECT = f'[project]\nname = "{NAME}"\nversion = "{VERSION}"\n'
 KNOWLEDGE = ("components/express.yaml", "config/exp-git-head.yaml", "cves/cve-1.yaml")
-README = "[docs](https://github.com/Deniz09OK/Patchwork/tree/main/docs/) et [licence](https://x.invalid/)"
+GITHUB = "https://github.com/Deniz09OK/Patchwork"
+# README de PyPI conforme : les liens GitHub sont épinglés sur le tag « v » + version.
+README = f"[docs]({GITHUB}/tree/v{VERSION}/docs/) et [licence](https://x.invalid/)"
 
 
 def metadata(*, name: str = NAME, version: str = VERSION, readme: str = README) -> str:
@@ -84,6 +86,7 @@ def test_a_conforming_wheel_and_sdist_have_no_problem(repo: Path) -> None:
 
     assert result.problems == []
     assert any("3 fichiers de la base de remédiation" in note for note in result.notes)
+    assert any("1 liens GitHub du README épinglés sur v0.5.1" in note for note in result.notes)
 
 
 def test_the_release_tag_must_be_v_plus_the_package_version(repo: Path) -> None:
@@ -93,6 +96,54 @@ def test_the_release_tag_must_be_v_plus_the_package_version(repo: Path) -> None:
     for wrong in ("v0.5.0", "0.5.1", "V0.5.1", "v0.5.1 ", "v0.5.10", ""):
         problems = check(repo, wrong).problems
         assert len(problems) == 1 and "ne correspond pas" in problems[0], wrong
+
+
+def test_the_github_links_of_the_pypi_readme_must_be_pinned_to_the_version_tag(repo: Path) -> None:
+    make_sdist(repo / "dist")
+    for wrong in ("main", "master", "v0.5.0", "v0.5.10", "0.5.1", "V0.5.1"):
+        for kind in ("blob", "tree"):
+            readme = f"[a]({GITHUB}/{kind}/{wrong}/docs/ai.md) [b]({GITHUB}/tree/v0.5.1/docs/)"
+            make_wheel(repo / "dist", readme=readme)
+
+            problems = check(repo).problems
+
+            assert len(problems) == 1, (wrong, kind)
+            assert f"['{wrong}'] au lieu du tag v0.5.1" in problems[0], (wrong, kind)
+
+
+def test_a_valid_release_tag_means_the_links_point_to_that_exact_tag(repo: Path) -> None:
+    good(repo)
+
+    result = check(repo, "v0.5.1")
+
+    assert result.problems == []
+    assert any("épinglés sur v0.5.1" in note for note in result.notes)
+    # un tag qui n'est pas « v » + version est refusé une fois, sans doublon sur les liens
+    assert len(check(repo, "v0.5.0").problems) == 1
+
+
+def test_only_github_file_and_folder_links_are_checked_for_the_tag(repo: Path) -> None:
+    make_sdist(repo / "dist")
+    readme = (
+        f"[i]({GITHUB}/issues/new/choose) [p]({GITHUB}/pull/1) "
+        "[x](https://example.org/blob/main/a) [g](https://gitlab.com/o/r/-/blob/main/a) "
+        "[m](mailto:a@b.c)"
+    )
+    make_wheel(repo / "dist", readme=readme)
+
+    result = check(repo)
+
+    assert result.problems == []
+    assert not any("liens GitHub" in note for note in result.notes)  # rien à épingler
+
+
+def test_the_github_refs_are_read_from_blob_and_tree_links_only() -> None:
+    text = (
+        f"[a]({GITHUB}/blob/v1.0.0/x.md#t) [b]({GITHUB}/tree/main/) [c]({GITHUB}/issues) "
+        "[d](https://github.com/o/r/blob/dev/f.py?plain=1) [e](docs/a.md)"
+    )
+
+    assert check_dist.github_refs(text) == ["v1.0.0", "main", "dev"]
 
 
 def test_a_wheel_with_another_version_or_name_is_refused(repo: Path) -> None:
