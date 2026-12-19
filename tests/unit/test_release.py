@@ -217,15 +217,64 @@ def test_lock_version() -> None:
             'version = "0.28.1"',
             "",
             "[[package]]",
-            'name = "patchwork"',
+            'name = "demo"',
             'version = "0.2.0"',
             "",
         ]
     )
 
-    assert release.lock_version(lock) == "0.2.0"
+    assert release.lock_version(lock, "demo") == "0.2.0"
     with pytest.raises(release.ReleaseError, match="absent"):
-        release.lock_version('[[package]]\nname = "httpx"\nversion = "1"\n')
+        release.lock_version('[[package]]\nname = "httpx"\nversion = "1"\n', "demo")
+    with pytest.raises(release.ReleaseError, match="absent"):
+        release.lock_version(lock, "patchwork")  # un autre nom n'est jamais deviné
+
+
+def test_the_distribution_name_is_read_from_pyproject_and_normalized_like_uv_lock() -> None:
+    assert release.read_project_name(PYPROJECT) == "demo"
+    assert release.read_project_name('[project]\nname = "patchwork-scan"\n') == "patchwork-scan"
+    assert release.read_project_name('[project]\nname = "Patchwork_Scan.Tool"\n') == (
+        "patchwork-scan-tool"
+    )
+    for text, message in (
+        ("[tool.x]\ny = 1\n", "introuvable"),
+        ("[project]\nversion = '0.1.0'\n", "introuvable"),
+        ("pas du toml [", "introuvable"),
+        ('[project]\nname = ""\n', "invalide"),
+        ('[project]\nname = "-bad"\n', "invalide"),
+        ('[project]\nname = "a b"\n', "invalide"),
+        ("[project]\nname = 3\n", "invalide"),
+    ):
+        with pytest.raises(release.ReleaseError, match=message):
+            release.read_project_name(text)
+
+
+def test_the_next_release_pr_finds_the_project_entry_of_the_real_uv_lock() -> None:
+    """Le workflow Release PR lit le nom dans pyproject.toml puis l'entrée correspondante d'uv.lock.
+
+    Preuve sur les vrais fichiers du dépôt : la distribution y est trouvée, et la prochaine
+    version (0.5.1 ici) ne modifie qu'une seule ligne d'uv.lock.
+    """
+    root = Path(__file__).parent.parent.parent
+    pyproject = (root / "pyproject.toml").read_text(encoding="utf-8")
+    lock = (root / "uv.lock").read_text(encoding="utf-8")
+    name = release.read_project_name(pyproject)
+    current = release.read_project_version(pyproject)
+
+    assert name == "patchwork-scan"
+    assert release.lock_version(lock, name) == current  # ce que fait « check-lock »
+    updated = release.set_lock_version(lock, "9.8.7", name)  # ce que fait « assess »
+    changed = [
+        (before, after)
+        for before, after in zip(lock.splitlines(), updated.splitlines(), strict=True)
+        if before != after
+    ]
+    assert changed == [(f'version = "{current}"', 'version = "9.8.7"')]
+    assert release.lock_version(updated, name) == "9.8.7"
+    assert release.run(
+        ["check-lock", "--version", current, "--pyproject", str(root / "pyproject.toml"),
+         "--lock", str(root / "uv.lock")]
+    ) == f"uv.lock est à jour ({current})."  # fmt: skip
 
 
 # --- Commandes ---
@@ -236,7 +285,7 @@ def files(tmp_path: Path) -> dict[str, str]:
     pyproject, changelog, lock = (tmp_path / name for name in ("p.toml", "c.md", "l.lock"))
     pyproject.write_text(PYPROJECT, encoding="utf-8")
     changelog.write_text(CHANGELOG, encoding="utf-8")
-    lock.write_text('[[package]]\nname = "patchwork"\nversion = "0.1.0"\n', encoding="utf-8")
+    lock.write_text('[[package]]\nname = "demo"\nversion = "0.1.0"\n', encoding="utf-8")
     return {"pyproject": str(pyproject), "changelog": str(changelog), "lock": str(lock)}
 
 

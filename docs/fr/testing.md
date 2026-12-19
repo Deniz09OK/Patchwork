@@ -140,6 +140,12 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1`.
   `test_version_consistency.py` (une seule source de version) ; la wheel installée affiche la bonne version. Le
   workflow de release n'est jamais exécuté par les tests ; `test_release_resume.py` couvre la reprise et le contrôle du
   réglage de création de PR avec des dépôts Git temporaires (aucun réseau, aucune branche ni PR réelle).
+- Paquet PyPI : `test_pypi_packaging.py` (métadonnées, classifiers limités à ce que la CI teste, liens relatifs du
+  README réécrits pour pypi.org), `test_check_dist.py` (les contrôles de la wheel et du sdist construits, sur de fausses
+  distributions) et `test_publish_workflow.py` (analyse statique de `publish.yml` : déclencheurs, `id-token: write`
+  seulement sur le job de publication, aucun secret, actions épinglées). La vraie construction et
+  `twine check --strict` s'exécutent dans le job `build` de ce workflow, qui ne publie jamais hors d'une release
+  GitHub.
 - Les fixtures ne contiennent **aucun** contenu réel de site tiers ni secret ; utiliser des cibles de labo ou des
   données synthétiques.
 

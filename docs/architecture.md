@@ -100,6 +100,7 @@ Patchwork/
 │   ├── workflows/             # GitHub Actions workflows
 │   │   ├── ci.yml             # lint, types, tests (Linux + Windows) on every PR and every push
 │   │   ├── changelog.yml      # changelog entry added after every merge into develop
+│   │   ├── publish.yml        # build and checks of the PyPI package; publication on a GitHub release
 │   │   ├── release.yml        # preparation of a version: release branch and PR (manual trigger)
 │   │   └── tag.yml            # annotated tag vX.Y.Z created at the promotion to main
 │   ├── dependabot.yml         # weekly updates of the actions and uv dependencies, to develop
@@ -110,6 +111,7 @@ Patchwork/
 │   └── fr/                    # French versions of the design documents
 ├── tools/                     # tooling scripts, outside the installed package
 │   ├── changelog.py           # automatic changelog entry
+│   ├── check_dist.py          # checks of the built wheel and sdist before PyPI
 │   ├── release.py             # computation and application of a version (SemVer)
 │   └── ai_eval.py             # offline evaluation of the AI layer
 ├── src/patchwork/
@@ -501,3 +503,4 @@ core. Plugins always go through `safety/`; they cannot open their own connection
 | 2026-12-04 | Ollama with `qwen3.5:4b-q4_K_M` as the initial local model | Apache 2.0, no API cost, multilingual; validation on a machine planned in M6 |
 | 2026-12-17 | Documentation in English and French; commits, PRs, CLI messages and reports in English (CLI and reports: migration planned) | French and international audience; replaces the language line of 2026-12-04 |
 | 2026-12-19 | Changelog in English (entries up to 0.5.0 stay in French) | The changelog is written from the PR titles, which are in English; replaces the language line of 2026-12-04 |
+| 2026-12-19 | Package published on PyPI as `patchwork-scan`; the command, the import and the tool name stay `patchwork` | The name `patchwork` is taken on PyPI by another project; publication by Trusted Publishing from a GitHub release, with no secret |

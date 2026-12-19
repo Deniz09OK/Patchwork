@@ -42,6 +42,24 @@ Details in [`docs/scope.md`](docs/scope.md).
 Only scan systems that you own or for which you have **explicit written authorization**. An unauthorized scan may be
 illegal. The authors accept no liability for misuse. Read [`docs/ethics-and-legal.md`](docs/ethics-and-legal.md).
 
+## Installation
+
+Patchwork is published on PyPI as **`patchwork-scan`**: the name `patchwork` belongs to another PyPI project. The
+command and the Python package keep their name, `patchwork`.
+
+```
+pipx install patchwork-scan
+```
+
+or, with [`uv`](https://docs.astral.sh/uv/):
+
+```
+uv tool install patchwork-scan
+```
+
+Then check the installation with `patchwork --version` and `patchwork --help`. Python 3.12+ is required. To work on
+Patchwork itself, install it from the sources: see the Development section below.
+
 ## Documentation
 
 | Document | Contents |
@@ -60,7 +78,7 @@ with no real target, IP address or API key. A vulnerability in Patchwork itself 
 
 ## Development
 
-Prerequisites: Python 3.12+ and [`uv`](https://docs.astral.sh/uv/).
+From the sources, to contribute. Prerequisites: Python 3.12+ and [`uv`](https://docs.astral.sh/uv/).
 
 ```
 uv sync

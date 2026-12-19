@@ -174,4 +174,4 @@ def test_the_commit_takes_the_identity_of_the_head_commit_author(text: str) -> N
 def test_it_is_a_new_workflow_next_to_the_existing_ones() -> None:
     names = sorted(path.name for path in (ROOT / ".github" / "workflows").glob("*.yml"))
 
-    assert names == ["changelog.yml", "ci.yml", "release.yml", "tag.yml"]
+    assert names == ["changelog.yml", "ci.yml", "publish.yml", "release.yml", "tag.yml"]

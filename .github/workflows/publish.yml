@@ -1,0 +1,101 @@
+name: Publish
+
+# Construit les distributions (sdist + wheel) à chaque PR et push sur develop et main, pour
+# détecter un paquet cassé avant la release. La publication sur PyPI n'a lieu qu'à la publication
+# d'une release GitHub (« release: published ») : un tag poussé par GITHUB_TOKEN (tag.yml) ne
+# déclenche aucun autre workflow, donc rien ne se déclenche sur un tag.
+#
+# Publication par Trusted Publishing (OIDC) : aucun secret ni token PyPI. Le job « publish » est
+# protégé par l'environnement GitHub « pypi » (relecteur requis) et ne reçoit que id-token: write.
+# Une version publiée sur PyPI ne peut jamais être republiée.
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build the distributions
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Contrôles de la release, avant toute construction. Les valeurs de l'événement passent par
+      # l'environnement, jamais par le script.
+      - name: Refuse a pre-release or a commit that is not on main
+        if: github.event_name == 'release'
+        env:
+          PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          if [ "$PRERELEASE" = "true" ]; then
+            echo "::error::A pre-release is never published to PyPI."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::The release commit is not on main: nothing is published."
+            exit 1
+          fi
+
+      - name: Install uv and Python
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: false
+
+      - name: Build the sdist and the wheel
+        run: uv build
+
+      - name: Check the metadata and the README
+        run: uvx --from twine==7.0.0 twine check --strict dist/*
+
+      - name: Check the distributions
+        run: uv run --no-project python tools/check_dist.py --dist dist
+
+      - name: Check that the release tag is v plus the package version
+        if: github.event_name == 'release'
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: uv run --no-project python tools/check_dist.py --dist dist --tag "$RELEASE_TAG"
+
+      - name: Upload the distributions
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: Publish to PyPI
+    needs: build
+    if: github.event_name == 'release' && github.repository == 'Deniz09OK/Patchwork'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/p/patchwork-scan
+    permissions:
+      id-token: write
+
+    steps:
+      - name: Download the distributions
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

@@ -847,7 +847,7 @@ wheels = [
 ]
 
 [[package]]
-name = "patchwork"
+name = "patchwork-scan"
 version = "0.5.0"
 source = { editable = "." }
 dependencies = [
