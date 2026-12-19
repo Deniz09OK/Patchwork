@@ -1,5 +1,7 @@
 # Versions et releases
 
+[English](../versioning.md) | Français
+
 Patchwork suit le [versionnage sémantique](https://semver.org/lang/fr/) `MAJEUR.MINEUR.CORRECTIF`.
 
 | Niveau | Quand | Exemple |
@@ -62,7 +64,7 @@ Il analyse le **titre du commit de tête** (Conventional Commits) :
 | titre non conforme | rien, avertissement `::warning::`, le workflow réussit |
 
 Le texte de l'entrée est la description du titre sans le type ni le scope, avec la première lettre en majuscule et le
-numéro de PR conservé : `feat(ai): reprise d'une campagne (#51)` donne `- Reprise d'une campagne (#51)`. Seule la
+numéro de PR conservé : `feat(ai): resume a campaign (#51)` donne `- Resume a campaign (#51)`. Seule la
 première ligne du titre compte ; les caractères de contrôle sont retirés, l'entrée tient sur une seule ligne.
 
 **Mode mixte** : si la PR a déjà modifié « Unreleased » (le commit de tête change cette section par rapport à son
@@ -151,9 +153,9 @@ un tableau de tous les commits avec leur classement, même quand `auto` refuse :
 
 | Commit | Titre | Classement |
 |---|---|---|
-| 1a2b3c4 | feat\(ai\)\: ajoute une option \(\#61\) | minor |
-| 5d6e7f8 | fix\: corrige un cas limite \(\#60\) | patch |
-| 9a0b1c2 | ci\(changelog\)\: ajoute le journal automatique \(\#59\) | ignoré |
+| 1a2b3c4 | feat\(ai\)\: add an option \(\#61\) | minor |
+| 5d6e7f8 | fix\: fix an edge case \(\#60\) | patch |
+| 9a0b1c2 | ci\(changelog\)\: add the automatic changelog \(\#59\) | ignoré |
 ```
 
 Les titres de commit sont des données non fiables : l'outil (`tools/release.py resolve-level`) les lit dans Git, ils ne

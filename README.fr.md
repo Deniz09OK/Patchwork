@@ -18,7 +18,7 @@ La plupart des scanners s'arrêtent à « voici une liste de CVE ». L'objectif 
 > défaut) sont disponibles. La conception est dans [`docs/`](docs/).
 
 Les versions suivent le versionnage sémantique ; voir [`CHANGELOG.md`](CHANGELOG.md) et
-[`docs/versioning.md`](docs/versioning.md).
+[`docs/fr/versioning.md`](docs/fr/versioning.md).
 
 ## Ce que l'outil fait (cible du MVP)
 
@@ -52,7 +52,7 @@ usage. Lisez [`docs/fr/ethics-and-legal.md`](docs/fr/ethics-and-legal.md).
 |---|---|
 | [`docs/fr/scope.md`](docs/fr/scope.md) | Ce qui est dans le périmètre ou non, limites, feuille de route |
 | [`docs/fr/ethics-and-legal.md`](docs/fr/ethics-and-legal.md) | Modèle d'autorisation et garde-fous de sécurité |
-| [`docs/architecture.md`](docs/architecture.md) | Pipeline, arborescence, modèles de données, stack |
+| [`docs/fr/architecture.md`](docs/fr/architecture.md) | Pipeline, arborescence, modèles de données, stack |
 | [`docs/fr/testing.md`](docs/fr/testing.md) | Stratégie de test et cibles de test légales |
 | [`docs/ai.md`](docs/ai.md) | Couche IA optionnelle et politique de confidentialité |
 | [`CONTRIBUTING.fr.md`](CONTRIBUTING.fr.md) | Workflow, conventions de commit et de PR |

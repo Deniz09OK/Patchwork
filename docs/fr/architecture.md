@@ -1,5 +1,7 @@
 # Architecture
 
+[English](../architecture.md) | Français
+
 ## 1. Vue d'ensemble
 
 Patchwork est un pipeline de petites étapes indépendantes. Chaque étape reçoit des données typées et en produit en
@@ -16,7 +18,7 @@ sortie, ce qui rend les étapes testables isolément et remplaçables.
 ```
 
 - **safety** contrôle tout le trafic destiné à la cible : flags d'autorisation, validation des IP, limitation de débit.
-  Aucun autre module ne contacte directement la cible (voir [`ethics-and-legal.md`](fr/ethics-and-legal.md)).
+  Aucun autre module ne contacte directement la cible (voir [`ethics-and-legal.md`](ethics-and-legal.md)).
 - **recon** collecte les observations brutes (réponses, en-têtes, certificats, crawl borné). `ReconCollector` utilise
   exclusivement `TargetClient` et la connexion GET existante pour produire les observations HTTP et TLS, sans requête
   supplémentaire. Les cookies sont limités à leurs noms et attributs de sécurité, sans conserver leurs valeurs.
@@ -52,7 +54,7 @@ sortie, ce qui rend les étapes testables isolément et remplaçables.
   Une exposition n'est déclarée que sur une signature structurelle observée, jamais sur un simple code 200, et aucun
   extrait du corps n'est conservé. Les contrôles d'en-têtes de sécurité, de flags de cookies et de TLS ne sont pas
   encore implémentés : `recon` n'en conserve que les observations. Voir
-  [`scope.md`](fr/scope.md#3-dans-le-périmètre-mvp) pour le périmètre prévu.
+  [`scope.md`](scope.md#3-dans-le-périmètre-mvp) pour le périmètre prévu.
 - **correlate** associe les composants aux CVE et les enrichit (CVSS, KEV, EPSS).
 - **remediate** rattache un correctif de la base de connaissances à chaque résultat ; la couche IA optionnelle peut
   adapter la formulation.
@@ -356,7 +358,7 @@ confiance `confirmed` et la raison `signature_observed` ; `remediation` non null
 
 **Version 3** (courante). Tous les rapports produits aujourd'hui sont en v3. Elle ajoute à la v2, sans modifier aucun
 champ existant, un bloc `ai` et, dans chaque remédiation, un bloc `adaptation` et une `source` `kb` ou `kb+ai`. Les
-statuts et champs sont décrits dans [`docs/ai.md`](ai.md), section 11. Sans IA, `ai.status` vaut `not_requested` et toute
+statuts et champs sont décrits dans [`docs/ai.md`](../ai.md), section 11. Sans IA, `ai.status` vaut `not_requested` et toute
 remédiation a `adaptation.status: not_requested` : le CLI actuel ne demande jamais l'IA. Les rendus Markdown et HTML
 lisent ces blocs (section « Adaptation par IA » et bloc sous la remédiation, décrits dans `docs/ai.md`, section 12) ; sans
 IA, leur sortie ne change pas.
@@ -444,7 +446,7 @@ toute requête** ; (2) vérification de propriété (`safety/verification`, au p
 (seul module, avec `report/build.py`, qui importe `patchwork.ai` ; `cli.py` ne l'importe pas) adapte chaque remédiation
 de CVE et de composant avec le service d'adaptation, l'une après l'autre, puis fournit les résultats à `build_report`
 (`AIReportContext`). Les réglages (modèle, `--no-ai-cache`) sont validés **avant le scan** (code `2` si le nom du modèle
-est invalide). Détails, dégradation et limites : [`docs/ai.md`](ai.md), section 13.
+est invalide). Détails, dégradation et limites : [`docs/ai.md`](../ai.md), section 13.
 
 ## 7. Gestion des erreurs et journalisation
 

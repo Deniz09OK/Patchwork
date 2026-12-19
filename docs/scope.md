@@ -46,7 +46,7 @@ There is no "aggressive" mode and none is planned.
      are not looked for;
    - CORS misconfigurations (planned, not yet implemented): no check exists.
 4. **Remediation** (available) from a validated knowledge base (see
-   [`architecture.md`](architecture.md#5-base-de-connaissances-de-remédiation)).
+   [`architecture.md`](architecture.md#5-remediation-knowledge-base)).
 5. **Reports** (available) in Markdown, HTML and JSON.
 
 ## 4. Out of scope (MVP)
