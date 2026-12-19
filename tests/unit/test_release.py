@@ -30,9 +30,9 @@ version = "9.9.9"
 CHANGELOG = """\
 # Journal
 
-## [Non publié]
+## [Unreleased]
 
-### Ajouté
+### Added
 
 - Une nouvelle fonctionnalité.
 
@@ -148,10 +148,10 @@ def test_the_changelog_publishes_the_unreleased_section() -> None:
     updated = release.update_changelog(CHANGELOG, "0.2.0", TODAY)
 
     assert (
-        "## [Non publié]\n\n## [0.2.0] - 2026-12-06\n\n### Ajouté\n\n- Une nouvelle fonctionnalité."
+        "## [Unreleased]\n\n## [0.2.0] - 2026-12-06\n\n### Added\n\n- Une nouvelle fonctionnalité."
         in updated
     )
-    assert updated.count("## [Non publié]") == 1
+    assert updated.count("## [Unreleased]") == 1
     assert updated.index("## [0.2.0]") < updated.index("## [0.1.0]")
     assert updated.endswith("Point de départ.\n")
     assert release.changelog_versions(updated) == {"0.2.0", "0.1.0"}
@@ -169,8 +169,15 @@ def test_the_changelog_refuses_empty_missing_or_duplicate_sections() -> None:
         release.update_changelog(CHANGELOG, "v0.2.0", TODAY)
 
 
+def test_the_former_french_heading_is_no_longer_recognized() -> None:
+    former = CHANGELOG.replace("## [Unreleased]", "## [Non publié]")
+
+    with pytest.raises(release.ReleaseError, match="Unreleased"):
+        release.update_changelog(former, "0.2.0", TODAY)
+
+
 def test_an_unreleased_section_at_the_end_of_the_file_is_handled() -> None:
-    text = "# Journal\n\n## [Non publié]\n\n- Seule entrée.\n"
+    text = "# Journal\n\n## [Unreleased]\n\n- Seule entrée.\n"
 
     assert "## [0.2.0] - 2026-12-06" in release.update_changelog(text, "0.2.0", TODAY)
 

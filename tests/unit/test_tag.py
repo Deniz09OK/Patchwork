@@ -55,7 +55,7 @@ def test_the_changelog_must_have_the_matching_section() -> None:
     with pytest.raises(release.ReleaseError, match="n'a pas de section"):
         check(changelog=RELEASED.replace("## [0.2.0]", "### [0.2.0]"))
     with pytest.raises(release.ReleaseError, match="n'a pas de section"):
-        check(changelog=RELEASED.replace("## [0.2.0]", "## [Non publié] 0.2.0"))
+        check(changelog=RELEASED.replace("## [0.2.0]", "## [Unreleased] 0.2.0"))
 
 
 @pytest.mark.parametrize(

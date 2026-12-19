@@ -15,26 +15,26 @@ CHANGELOG = """\
 
 Intro.
 
-## [Non publié]
+## [Unreleased]
 
-### Ajouté
+### Added
 
 - Première entrée,
   sur deux lignes.
 
-### Modifié
+### Changed
 
 - Autre entrée.
 
 ## [0.4.0] - 2026-12-14
 
-### Ajouté
+### Added
 
 - Ancienne entrée.
 """
-EMPTY = "# Journal\n\n## [Non publié]\n\n## [0.4.0] - 2026-12-14\n\n### Ajouté\n\n- Ancienne.\n"
+EMPTY = "# Journal\n\n## [Unreleased]\n\n## [0.4.0] - 2026-12-14\n\n### Added\n\n- Ancienne.\n"
 ONLY_MODIFIED = (
-    "# Journal\n\n## [Non publié]\n\n### Modifié\n\n- Autre.\n\n## [0.4.0] - 2026-12-14\n"
+    "# Journal\n\n## [Unreleased]\n\n### Changed\n\n- Autre.\n\n## [0.4.0] - 2026-12-14\n"
 )
 
 
@@ -63,7 +63,7 @@ def decide(
 
 @pytest.mark.parametrize(
     ("kind", "section"),
-    [("feat", "Ajouté"), ("fix", "Corrigé"), ("refactor", "Modifié"), ("perf", "Modifié")],
+    [("feat", "Added"), ("fix", "Fixed"), ("refactor", "Changed"), ("perf", "Changed")],
 )
 def test_each_type_goes_to_its_subsection(tool: ModuleType, kind: str, section: str) -> None:
     decision = decide(tool, f"{kind}: décrit le changement (#12)")
@@ -93,8 +93,8 @@ def test_the_scope_and_the_type_are_dropped_and_the_pull_request_number_is_kept(
 def test_a_breaking_change_goes_to_modified_with_the_prefix(tool: ModuleType, message: str) -> None:
     decision = decide(tool, message)
 
-    assert decision.action == "add" and decision.section == "Modifié"
-    assert decision.entry.startswith("- **Rupture** : ")
+    assert decision.action == "add" and decision.section == "Changed"
+    assert decision.entry.startswith("- **Breaking**: ")
     assert decision.entry.endswith("(#1)")
 
 
@@ -103,7 +103,7 @@ def test_a_body_that_only_mentions_breaking_change_in_prose_is_not_a_break(
 ) -> None:
     decision = decide(tool, "fix: corrige (#1)\n\nCe n'est pas un BREAKING CHANGE du tout.")
 
-    assert decision.section == "Corrigé" and "Rupture" not in decision.entry
+    assert decision.section == "Fixed" and "Breaking" not in decision.entry
 
 
 @pytest.mark.parametrize(
@@ -129,8 +129,8 @@ def test_types_without_an_entry_do_nothing(tool: ModuleType, kind: str) -> None:
 @pytest.mark.parametrize(
     ("message", "parents"),
     [
-        ("docs(changelog): consigne 1a2b3c4", 1),
-        ("chore(release): prépare la version 0.5.0 (#60)", 1),
+        ("docs(changelog): record 1a2b3c4", 1),
+        ("chore(release): prepare version 0.5.0 (#60)", 1),
         ("feat: x (#1)", 2),
         ("Merge pull request #58 from Deniz09OK/develop\n\nchore(release): publie", 1),
         ("Merge branch 'main' into develop", 1),
@@ -149,7 +149,7 @@ def test_a_pull_request_that_already_wrote_the_entry_adds_nothing(tool: ModuleTy
 
     decision = decide(tool, "feat: x (#9)", before=CHANGELOG, after=after)
 
-    assert decision.action == "skip" and "Non publié" in decision.reason
+    assert decision.action == "skip" and "Unreleased" in decision.reason
 
 
 def test_a_change_outside_the_unreleased_section_does_not_count_as_written(
@@ -172,7 +172,7 @@ def test_a_commit_without_parent_compares_against_an_empty_file(tool: ModuleType
 def test_an_entry_is_appended_after_the_last_entry_of_an_existing_subsection(
     tool: ModuleType,
 ) -> None:
-    result = tool.add_entry(CHANGELOG, "Ajouté", "- Nouvelle (#7)")
+    result = tool.add_entry(CHANGELOG, "Added", "- Nouvelle (#7)")
 
     assert result == CHANGELOG.replace(
         "  sur deux lignes.\n", "  sur deux lignes.\n- Nouvelle (#7)\n"
@@ -180,25 +180,25 @@ def test_an_entry_is_appended_after_the_last_entry_of_an_existing_subsection(
 
 
 def test_a_missing_subsection_is_created_in_the_file_order(tool: ModuleType) -> None:
-    result = tool.add_entry(CHANGELOG, "Corrigé", "- Correction (#7)")
+    result = tool.add_entry(CHANGELOG, "Fixed", "- Correction (#7)")
 
-    assert "- Autre entrée.\n\n### Corrigé\n\n- Correction (#7)\n\n## [0.4.0]" in result
-    inserted = tool.add_entry(ONLY_MODIFIED, "Ajouté", "- Ajout (#7)")
-    assert "## [Non publié]\n\n### Ajouté\n\n- Ajout (#7)\n\n### Modifié\n\n- Autre." in inserted
+    assert "- Autre entrée.\n\n### Fixed\n\n- Correction (#7)\n\n## [0.4.0]" in result
+    inserted = tool.add_entry(ONLY_MODIFIED, "Added", "- Ajout (#7)")
+    assert "## [Unreleased]\n\n### Added\n\n- Ajout (#7)\n\n### Changed\n\n- Autre." in inserted
 
 
 def test_an_empty_unreleased_section_receives_the_subsection(tool: ModuleType) -> None:
-    result = tool.add_entry(EMPTY, "Ajouté", "- Ajout (#7)")
+    result = tool.add_entry(EMPTY, "Added", "- Ajout (#7)")
 
     assert result == EMPTY.replace(
-        "## [Non publié]\n\n", "## [Non publié]\n\n### Ajouté\n\n- Ajout (#7)\n\n"
+        "## [Unreleased]\n\n", "## [Unreleased]\n\n### Added\n\n- Ajout (#7)\n\n"
     )
 
 
 def test_nothing_outside_the_unreleased_section_changes(tool: ModuleType) -> None:
-    result = tool.add_entry(CHANGELOG, "Corrigé", "- Correction (#7)")
+    result = tool.add_entry(CHANGELOG, "Fixed", "- Correction (#7)")
 
-    head, _, _ = CHANGELOG.partition("## [Non publié]")
+    head, _, _ = CHANGELOG.partition("## [Unreleased]")
     tail = CHANGELOG[CHANGELOG.index("## [0.4.0]") :]
     assert result.startswith(head) and result.endswith(tail)
 
@@ -206,29 +206,49 @@ def test_nothing_outside_the_unreleased_section_changes(tool: ModuleType) -> Non
 def test_crlf_line_endings_are_preserved_and_never_mixed(tool: ModuleType) -> None:
     crlf = CHANGELOG.replace("\n", "\r\n")
 
-    result = tool.add_entry(crlf, "Corrigé", "- Correction (#7)")
+    result = tool.add_entry(crlf, "Fixed", "- Correction (#7)")
 
     assert result.count("\n") == result.count("\r\n")
-    assert "### Corrigé\r\n\r\n- Correction (#7)\r\n" in result
+    assert "### Fixed\r\n\r\n- Correction (#7)\r\n" in result
 
 
 def test_the_same_entry_is_never_added_twice(tool: ModuleType) -> None:
-    once = tool.add_entry(CHANGELOG, "Corrigé", "- Correction (#7)")
+    once = tool.add_entry(CHANGELOG, "Fixed", "- Correction (#7)")
 
-    assert tool.add_entry(once, "Corrigé", "- Correction (#7)") == once
+    assert tool.add_entry(once, "Fixed", "- Correction (#7)") == once
 
 
 def test_a_file_without_the_unreleased_section_is_refused(tool: ModuleType) -> None:
-    with pytest.raises(tool.ChangelogError, match="Non publié"):
-        tool.add_entry("# Journal\n\n## [0.4.0] - 2026-12-14\n", "Ajouté", "- x")
+    with pytest.raises(tool.ChangelogError, match="Unreleased"):
+        tool.add_entry("# Journal\n\n## [0.4.0] - 2026-12-14\n", "Added", "- x")
+
+
+def test_the_former_french_heading_is_no_longer_recognized(tool: ModuleType) -> None:
+    former = CHANGELOG.replace("## [Unreleased]", "## [Non publié]")
+
+    assert tool.unreleased(former) is None
+    with pytest.raises(tool.ChangelogError, match="Unreleased"):
+        tool.add_entry(former, "Added", "- Nouvelle (#7)")
+    with pytest.raises(tool.ChangelogError, match="Unreleased"):
+        tool.verify(former, CHANGELOG, ["CHANGELOG.md"])
+
+
+def test_a_ci_title_that_renames_the_heading_is_skipped_without_error(tool: ModuleType) -> None:
+    former = CHANGELOG.replace("## [Unreleased]", "## [Non publié]")
+
+    decision = decide(
+        tool, "ci: switch the changelog and release texts to English (#81)", before=former
+    )
+
+    assert decision.action == "skip" and "Type de commit" in decision.reason
 
 
 def test_an_unknown_subsection_is_never_reordered(tool: ModuleType) -> None:
-    text = CHANGELOG.replace("### Modifié", "### Sécurité")
+    text = CHANGELOG.replace("### Changed", "### Security")
 
-    result = tool.add_entry(text, "Corrigé", "- Correction (#7)")
+    result = tool.add_entry(text, "Fixed", "- Correction (#7)")
 
-    assert result.index("### Corrigé") < result.index("### Sécurité")
+    assert result.index("### Fixed") < result.index("### Security")
     assert tool.verify(text, result, ["CHANGELOG.md"]) is None
 
 
@@ -236,17 +256,17 @@ def test_an_unknown_subsection_is_never_reordered(tool: ModuleType) -> None:
 
 
 def test_a_valid_insertion_passes_every_guard(tool: ModuleType) -> None:
-    for section in ("Ajouté", "Corrigé"):
+    for section in ("Added", "Fixed"):
         new = tool.add_entry(CHANGELOG, section, "- Nouvelle (#7)")
         assert tool.verify(CHANGELOG, new, ["CHANGELOG.md"]) is None
-    assert tool.verify(EMPTY, tool.add_entry(EMPTY, "Ajouté", "- x (#7)"), ["CHANGELOG.md"]) is None
+    assert tool.verify(EMPTY, tool.add_entry(EMPTY, "Added", "- x (#7)"), ["CHANGELOG.md"]) is None
 
 
 @pytest.mark.parametrize(
     "names", [["CHANGELOG.md", "pyproject.toml"], ["README.md"], [], ["changelog.md"]]
 )
 def test_guard_only_the_changelog_may_change(tool: ModuleType, names: list[str]) -> None:
-    new = tool.add_entry(CHANGELOG, "Ajouté", "- Nouvelle (#7)")
+    new = tool.add_entry(CHANGELOG, "Added", "- Nouvelle (#7)")
 
     with pytest.raises(tool.ChangelogError, match="CHANGELOG.md"):
         tool.verify(CHANGELOG, new, names)
@@ -264,7 +284,7 @@ def test_guard_only_the_changelog_may_change(tool: ModuleType, names: list[str])
 def test_guard_nothing_outside_the_unreleased_section_may_change(
     tool: ModuleType, mutation: object
 ) -> None:
-    new = mutation(tool.add_entry(CHANGELOG, "Ajouté", "- Nouvelle (#7)"))
+    new = mutation(tool.add_entry(CHANGELOG, "Added", "- Nouvelle (#7)"))
 
     with pytest.raises(tool.ChangelogError, match="hors de"):
         tool.verify(CHANGELOG, new, ["CHANGELOG.md"])
@@ -272,7 +292,7 @@ def test_guard_nothing_outside_the_unreleased_section_may_change(
 
 def test_guard_no_line_may_be_removed_or_rewritten(tool: ModuleType) -> None:
     removed = CHANGELOG.replace("- Autre entrée.\n", "")
-    rewritten = tool.add_entry(CHANGELOG, "Ajouté", "- Nouvelle (#7)").replace(
+    rewritten = tool.add_entry(CHANGELOG, "Added", "- Nouvelle (#7)").replace(
         "- Autre entrée.", "- Autre entrée réécrite."
     )
 
@@ -282,9 +302,9 @@ def test_guard_no_line_may_be_removed_or_rewritten(tool: ModuleType) -> None:
 
 
 def test_guard_exactly_one_entry_may_be_added(tool: ModuleType) -> None:
-    two = tool.add_entry(tool.add_entry(CHANGELOG, "Ajouté", "- Une (#7)"), "Ajouté", "- Deux (#8)")
+    two = tool.add_entry(tool.add_entry(CHANGELOG, "Added", "- Une (#7)"), "Added", "- Deux (#8)")
     none = CHANGELOG + ""
-    heading_only = CHANGELOG.replace("## [0.4.0]", "### Corrigé\n\n## [0.4.0]")
+    heading_only = CHANGELOG.replace("## [0.4.0]", "### Fixed\n\n## [0.4.0]")
 
     for new in (two, none, heading_only):
         with pytest.raises(tool.ChangelogError, match="une seule"):
@@ -381,7 +401,7 @@ def test_the_command_line_decides_applies_and_verifies(
         == 0
     )
     new = (tmp_path / "CHANGELOG.md").read_text(encoding="utf-8")
-    assert "### Corrigé\n\n- Corrige un cas limite (#8)\n" in new
+    assert "### Fixed\n\n- Corrige un cas limite (#8)\n" in new
     (tmp_path / "old.md").write_bytes(CHANGELOG.encode())
     (tmp_path / "names.txt").write_text("CHANGELOG.md\n", "utf-8")
     assert (
@@ -457,7 +477,7 @@ def test_apply_refuses_a_message_that_has_no_entry(tool: ModuleType, tmp_path: P
 
 
 def test_the_commit_message_checks_the_short_sha(tool: ModuleType) -> None:
-    assert tool.commit_message("1a2b3c4") == "docs(changelog): consigne 1a2b3c4"
+    assert tool.commit_message("1a2b3c4") == "docs(changelog): record 1a2b3c4"
     for bad in ("", "xyz", "1a2b3c4\n--amend", "1a2b3c", "G" * 7):
         with pytest.raises(tool.ChangelogError):
             tool.commit_message(bad)

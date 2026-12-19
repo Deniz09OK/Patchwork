@@ -32,7 +32,7 @@ pytestmark = pytest.mark.skipif(
 )
 
 PYPROJECT = '[project]\nname = "demo"\nversion = "{version}"\n'
-CHANGELOG = "# Journal\n\n## [Non publié]\n\n## [{version}] - 2026-12-14\n\n### Ajouté\n\n- x\n"
+CHANGELOG = "# Journal\n\n## [Unreleased]\n\n## [{version}] - 2026-12-14\n\n### Added\n\n- x\n"
 
 
 def create_script() -> str:
@@ -92,7 +92,7 @@ class Scenario:
         (self.seed / "pyproject.toml").write_text(
             PYPROJECT.format(version=version), encoding="utf-8"
         )
-        text = CHANGELOG.format(version=section) if section else "# Journal\n\n## [Non publié]\n"
+        text = CHANGELOG.format(version=section) if section else "# Journal\n\n## [Unreleased]\n"
         (self.seed / "CHANGELOG.md").write_bytes(text.encode("utf-8"))
 
     def commit(self, message: str) -> str:
@@ -103,7 +103,7 @@ class Scenario:
     def promote(self, version: str = "0.5.0", section: str | None = "0.5.0") -> str:
         self.git(self.seed, "switch", "-q", "develop")
         self.write(version, section)
-        self.commit(f"chore(release): prépare la version {version} (#9)")
+        self.commit(f"chore(release): prepare version {version} (#9)")
         self.git(self.seed, "push", "-q", "origin", "develop")
         self.git(self.seed, "switch", "-q", "main")
         self.git(self.seed, "merge", "-q", "--no-ff", "-m", "Merge pull request #10", "develop")

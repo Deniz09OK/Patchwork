@@ -89,9 +89,9 @@ def test_only_the_first_line_and_a_footer_at_line_start_count(message: str, expe
 @pytest.mark.parametrize(
     ("message", "parents"),
     [
-        ("docs(changelog): consigne 1a2b3c4", 1),
-        ("docs(changelog): consigne 1a2b3c4\n\nBREAKING CHANGE: ne compte pas", 1),
-        ("chore(release): prépare la version 0.5.0 (#60)", 1),
+        ("docs(changelog): record 1a2b3c4", 1),
+        ("docs(changelog): record 1a2b3c4\n\nBREAKING CHANGE: ne compte pas", 1),
+        ("chore(release): prepare version 0.5.0 (#60)", 1),
         ("feat: x (#1)", 2),
         ("Merge pull request #58 from Deniz09OK/develop\n\nfeat: dedans", 1),
         ("Merge branch 'main' into develop", 1),
@@ -147,7 +147,7 @@ def test_from_1x_the_other_levels_still_work() -> None:
 
 @pytest.mark.parametrize(
     "messages",
-    [[], ["docs: a", "chore: b", "ci: c"], ["docs(changelog): consigne 1a2b3c4", "titre libre"]],
+    [[], ["docs: a", "chore: b", "ci: c"], ["docs(changelog): record 1a2b3c4", "titre libre"]],
 )
 def test_without_a_publishable_commit_there_is_nothing_to_publish(messages: list[str]) -> None:
     result = report(messages)

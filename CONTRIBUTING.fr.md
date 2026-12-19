@@ -13,6 +13,7 @@ strictes, volontairement. Lisez [`docs/scope.md`](docs/scope.md) et
 | Code, identifiants, docstrings, noms de fichiers | Anglais |
 | Documentation (`README`, `SECURITY`, `CONTRIBUTING`) | Anglais et français (`*.md` en anglais, `*.fr.md` en français) |
 | Documentation de conception (`docs/`) | Français pour l'instant ; version anglaise en cours |
+| Journal des modifications (`CHANGELOG.md`) | Anglais (entrées jusqu'à la 0.5.0 en français) |
 | **Messages de commit** | **Anglais** |
 | **Titres et descriptions de PR** | **Anglais** |
 | Messages du CLI et rapports | Anglais visé, encore en français aujourd'hui (migration prévue) |
@@ -34,7 +35,7 @@ Deux branches sont permanentes :
 5. Pour publier sur `main`, ouvrir une PR de `develop` vers `main` et la fusionner avec un **merge commit** afin de
    conserver un historique commun entre les deux branches permanentes.
 6. Supprimer la branche de travail après sa fusion.
-7. Ajouter une ligne au `CHANGELOG.md` sous « Non publié » pour tout changement visible par un utilisateur. Les
+7. Ajouter une ligne au `CHANGELOG.md` sous « Unreleased » pour tout changement visible par un utilisateur. Les
    versions ne se modifient jamais à la main : elles passent par le workflow de release
    ([`docs/versioning.md`](docs/versioning.md)).
 
