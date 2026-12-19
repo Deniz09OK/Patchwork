@@ -1,5 +1,7 @@
 # Contribuer à Patchwork
 
+[English](CONTRIBUTING.md) | Français
+
 Merci de votre aide. Patchwork est un outil de sécurité : les règles sur la sécurité, la justesse et la clarté sont
 strictes, volontairement. Lisez [`docs/scope.md`](docs/scope.md) et
 [`docs/ethics-and-legal.md`](docs/ethics-and-legal.md) avant de proposer des changements sur ce que fait l'outil.
@@ -9,10 +11,12 @@ strictes, volontairement. Lisez [`docs/scope.md`](docs/scope.md) et
 | Où | Langue |
 |---|---|
 | Code, identifiants, docstrings, noms de fichiers | Anglais |
-| Documentation (`README.md`, `docs/`, `CONTRIBUTING.md`, `SECURITY.md`) | Français |
-| **Messages de commit** | **Français** |
-| **Titres et descriptions de PR** | **Français** |
-| Issues | Français ou anglais |
+| Documentation (`README`, `SECURITY`, `CONTRIBUTING`) | Anglais et français (`*.md` en anglais, `*.fr.md` en français) |
+| Documentation de conception (`docs/`) | Français pour l'instant ; version anglaise en cours |
+| **Messages de commit** | **Anglais** |
+| **Titres et descriptions de PR** | **Anglais** |
+| Messages du CLI et rapports | Anglais visé, encore en français aujourd'hui (migration prévue) |
+| Issues | Anglais ou français |
 
 ## Workflow
 
@@ -40,7 +44,7 @@ Deux branches sont permanentes :
 des commits.
 
 ```
-docs/cadrage
+docs/scoping
 feat/safety-rate-limiter
 fix/cpe-version-range
 test/ssrf-redirect-cases
@@ -48,7 +52,7 @@ test/ssrf-redirect-cases
 
 ### Messages de commit
 
-Conventional Commits, en français :
+Conventional Commits, en anglais :
 
 ```
 <type>(<scope>): <description>
@@ -59,29 +63,31 @@ Conventional Commits, en français :
 - **Types** : `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`.
 - **Scopes** (un nom, en minuscules) : `safety`, `recon`, `fingerprint`, `checks`, `cve`, `remediation`, `ai`,
   `report`, `cli`, `kb`, `deps`, `docs`, `ci`. Omettre le scope si le changement est vraiment transverse.
-- **Description** : 72 caractères maximum, minuscule initiale, verbe à l'infinitif ou à l'impératif cohérent avec
-  l'historique (`ajoute`, `corrige`, `supprime`), pas de point final.
+- **Description** : 72 caractères maximum, minuscule initiale, verbe à l'impératif (`add`, `fix`, `remove`), pas de
+  point final.
 - **Corps** : seulement s'il apporte la raison du changement ; retour à la ligne à 100 caractères.
 - **Changement cassant** : `!` après le type/scope et un pied `BREAKING CHANGE:`.
 - **Issues** : dans le pied, jamais dans le titre : `Closes #12` ou `Refs #12`.
 - **Aucun** trailer `Co-Authored-By` et aucune mention d'outil d'IA dans les messages de commit ou les descriptions
   de PR.
 
-Exemples :
+Exemples (les exemples de commits restent en anglais, comme les commits eux-mêmes) :
 
 ```
-docs(architecture): ajoute le schéma du pipeline
-feat(safety): bloque les adresses privées après résolution DNS
-fix(cve): corrige la comparaison des bornes de version exclusives
-test(safety): couvre les redirections vers une IP interne
-feat(kb): ajoute la remédiation pour l'en-tête CSP manquant
+docs(architecture): add the pipeline diagram
+feat(safety): block private addresses after DNS resolution
+fix(cve): fix the comparison of exclusive version bounds
+test(safety): cover redirects to an internal IP
+feat(kb): add the remediation for the missing CSP header
 ```
+
+L'historique antérieur à décembre 2026 contient des commits en français : c'est normal, il n'est pas réécrit.
 
 ### Pull requests
 
 - Cible : `develop` pour une branche de travail ; `main` uniquement pour une PR de promotion depuis `develop`.
-- Titre : même format qu'un commit (il devient le commit de squash sur `develop`).
-- Description en français, selon `.github/pull_request_template.md` : Contexte, Changements, Tests, Notes.
+- Titre : même format qu'un commit, en anglais (il devient le commit de squash sur `develop`).
+- Description en anglais, selon `.github/pull_request_template.md` : Context, Changes, Tests, Notes.
 - Garder les PR petites et relisables. Si une PR mélange `feat`, `refactor` et `docs`, la découper.
 - Lier l'issue avec `Closes #n` quand il y en a une.
 
@@ -131,13 +137,14 @@ Ce sont les contributions les plus simples et les plus utiles, mais elles ne se 
 
 ## Signaler un bug ou proposer une idée
 
-Ouvrez une [issue](https://github.com/Deniz09OK/Patchwork/issues/new/choose) avec l'un des deux formulaires (« Signaler un
-bug » ou « Proposer une fonctionnalité ») ; les issues vides sont désactivées. Une issue est publique : retirez de ce que
-vous collez toute cible, URL, adresse IP, clé d'API et donnée personnelle.
+Ouvrez une [issue](https://github.com/Deniz09OK/Patchwork/issues/new/choose) avec l'un des deux formulaires (« Report a
+bug » ou « Propose a feature ») ; les issues vides sont désactivées. Les formulaires sont en anglais, mais vous pouvez
+écrire en anglais ou en français. Une issue est publique : retirez de ce que vous collez toute cible, URL, adresse IP,
+clé d'API et donnée personnelle.
 
 ## Sécurité
 
-N'ouvrez pas d'issue publique pour des vulnérabilités de Patchwork lui-même. Voir [`SECURITY.md`](SECURITY.md).
+N'ouvrez pas d'issue publique pour des vulnérabilités de Patchwork lui-même. Voir [`SECURITY.fr.md`](SECURITY.fr.md).
 N'incluez jamais de secrets, de vrais résultats de scan de systèmes tiers ou de données clients dans les issues, PR
 ou fixtures.
 

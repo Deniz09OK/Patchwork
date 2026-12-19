@@ -1,5 +1,7 @@
 # Politique de sécurité
 
+[English](SECURITY.md) | Français
+
 ## Signaler une vulnérabilité dans Patchwork
 
 Merci de **ne pas** ouvrir d'issue publique pour des problèmes de sécurité de Patchwork lui-même.

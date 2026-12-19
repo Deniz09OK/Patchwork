@@ -1,5 +1,7 @@
 # Patchwork
 
+[English](README.md) | Français
+
 > Détecter les vulnérabilités connues de la stack d'un site web, puis expliquer précisément comment les corriger.
 
 Patchwork est un outil open source en ligne de commande qui inspecte un site web **dont vous êtes propriétaire ou
@@ -53,12 +55,12 @@ usage. Lisez [`docs/ethics-and-legal.md`](docs/ethics-and-legal.md).
 | [`docs/architecture.md`](docs/architecture.md) | Pipeline, arborescence, modèles de données, stack |
 | [`docs/testing.md`](docs/testing.md) | Stratégie de test et cibles de test légales |
 | [`docs/ai.md`](docs/ai.md) | Couche IA optionnelle et politique de confidentialité |
-| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Workflow, conventions de commit et de PR |
-| [`SECURITY.md`](SECURITY.md) | Signaler une vulnérabilité de Patchwork lui-même |
+| [`CONTRIBUTING.fr.md`](CONTRIBUTING.fr.md) | Workflow, conventions de commit et de PR |
+| [`SECURITY.fr.md`](SECURITY.fr.md) | Signaler une vulnérabilité de Patchwork lui-même |
 
 Un bug ou une idée ? Ouvrez une [issue](https://github.com/Deniz09OK/Patchwork/issues/new/choose) avec le formulaire
 adapté, sans cible réelle, adresse IP ni clé d'API. Une vulnérabilité de Patchwork lui-même ne se signale jamais en
-issue publique : voir [`SECURITY.md`](SECURITY.md).
+issue publique : voir [`SECURITY.fr.md`](SECURITY.fr.md).
 
 ## Développement
 
