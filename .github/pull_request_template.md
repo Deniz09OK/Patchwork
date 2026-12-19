@@ -1,26 +1,26 @@
-## Contexte
+## Context
 
-<!-- Pourquoi ce changement ? (1 à 3 lignes) -->
+<!-- Why this change? (1 to 3 lines) -->
 
-## Changements
+## Changes
 
 -
 -
 
 ## Tests
 
-<!-- Comment vérifier : commandes, étapes, cibles de test utilisées -->
+<!-- How to verify: commands, steps, test targets used -->
 
 ## Checklist
 
-- [ ] Le titre suit le format `type(scope): description` (en français)
-- [ ] `ruff`, `mypy` et `pytest` passent en local
-- [ ] Tests ajoutés ou mis à jour
-- [ ] Documentation mise à jour si le comportement, le périmètre ou les limites changent
-- [ ] Aucun secret, aucune donnée issue d'un système tiers
+- [ ] The title follows the `type(scope): description` format (in English)
+- [ ] `ruff`, `mypy` and `pytest` pass locally
+- [ ] Tests added or updated
+- [ ] Documentation updated (English and French where both exist) if the behavior, scope or limits change
+- [ ] No secrets, no data from a third-party system
 
 ## Notes
 
-<!-- Points d'attention, limites, suites prévues (supprimer si vide) -->
+<!-- Points of attention, limitations, planned follow-ups (delete if empty) -->
 
 Closes #

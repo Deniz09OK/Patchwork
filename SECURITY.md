@@ -1,43 +1,42 @@
-# Politique de sécurité
+# Security policy
 
-## Signaler une vulnérabilité dans Patchwork
+English | [Français](SECURITY.fr.md)
 
-Merci de **ne pas** ouvrir d'issue publique pour des problèmes de sécurité de Patchwork lui-même.
+## Reporting a vulnerability in Patchwork
 
-Utilisez le signalement privé de GitHub : **Security -> Report a vulnerability** sur la page du dépôt
+Please **do not** open a public issue for security problems in Patchwork itself.
+
+Use GitHub's private reporting: **Security -> Report a vulnerability** on the repository page
 (<https://github.com/Deniz09OK/Patchwork/security/advisories/new>).
 
-Merci d'inclure :
+Please include:
 
-- la version ou le commit concerné,
-- une description du problème et de son impact,
-- les étapes pour le reproduire (minimales),
-- une éventuelle proposition de correctif.
+- the affected version or commit,
+- a description of the problem and its impact,
+- the steps to reproduce it (minimal),
+- a possible proposed fix.
 
-Vous pouvez compter sur un accusé de réception sous 7 jours et un point d'avancement sous 30 jours. C'est un projet
-open source personnel ; les délais de réponse sont au mieux.
+You can expect an acknowledgment within 7 days and a progress update within 30 days. This is a personal open source
+project; response times are best-effort.
 
-## Ce qui est considéré comme un problème de sécurité ici
+## What counts as a security issue here
 
-- Un moyen de contourner les garde-fous (flags d'autorisation, blocage des IP privées, limites de débit, règle de
-  même origine).
-- Une fuite de secrets (clés API, jetons) dans les rapports, logs, caches ou prompts d'IA.
-- Une exécution de code ou un accès aux fichiers déclenché par le scan d'un site malveillant (par exemple via le
-  parsing HTML, le rendu des rapports ou une injection de template).
-- L'envoi de données à quiconque autre que la cible, les sources de données déclarées et un fournisseur d'IA
-  explicitement activé.
+- A way to bypass the safeguards (authorization flags, private IP blocking, rate limits, same-origin rule).
+- A leak of secrets (API keys, tokens) in reports, logs, caches or AI prompts.
+- Code execution or file access triggered by scanning a malicious site (for example through HTML parsing, report
+  rendering or template injection).
+- Sending data to anyone other than the target, the declared data sources and an explicitly enabled AI provider.
 
-## Hors périmètre
+## Out of scope
 
-- Les résultats que Patchwork signale sur des sites tiers (à signaler de façon responsable au propriétaire du site).
-- Les vulnérabilités de dépendances déjà suivies en amont, sauf si l'usage qu'en fait Patchwork les rend
-  exploitables.
+- The results that Patchwork reports on third-party sites (to be reported responsibly to the site owner).
+- Vulnerabilities in dependencies already tracked upstream, unless the way Patchwork uses them makes them exploitable.
 
-## Versions prises en charge
+## Supported versions
 
-Projet en version 0.x : seule la dernière version publiée (0.5.x aujourd'hui) reçoit des correctifs de sécurité.
+Project in version 0.x: only the latest published version (0.5.x today) receives security fixes.
 
-## Protection du chercheur (safe harbor)
+## Researcher protection (safe harbor)
 
-Une recherche de bonne foi sur votre propre installation de Patchwork, conforme à cette politique, ne fera pas
-l'objet de poursuites de la part du mainteneur.
+Good-faith research on your own installation of Patchwork, in line with this policy, will not be subject to legal action
+by the maintainer.

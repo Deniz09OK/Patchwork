@@ -1,181 +1,190 @@
-# Périmètre et limites
+# Scope and limits
 
-Ce document définit ce que Patchwork fait, ce qu'il refuse de faire et les limites strictes appliquées à chaque scan.
-Tout ce qui n'est pas listé comme dans le périmètre en est exclu tant que ce document n'est pas modifié via une PR.
+English | [Français](fr/scope.md)
 
-## 1. Objectif
+This document defines what Patchwork does, what it refuses to do and the strict limits applied to every scan.
+Anything that is not listed as in scope is out of scope until this document is changed through a PR.
 
-À partir d'une URL cible que l'utilisateur est autorisé à tester, produire une liste priorisée de problèmes de
-sécurité **connus** dans la stack du site, chacun accompagné d'une remédiation validée.
+## 1. Objective
 
-Critère de réussite du MVP : le scan d'une cible de test légale, volontairement obsolète (voir
-[`testing.md`](testing.md)), produit un rapport où chaque CVE signalée est réelle, correctement associée à la
-version détectée, et accompagnée d'un correctif qu'un développeur peut appliquer sans recherche supplémentaire.
+From a target URL that the user is authorized to test, produce a prioritized list of **known** security problems in the
+site's stack, each with a validated remediation.
 
-## 2. Modes de scan
+MVP success criterion: scanning a legal, deliberately outdated test target (see [`testing.md`](testing.md)) produces a
+report in which every CVE reported is real, correctly matched to the detected version, and accompanied by a fix that a
+developer can apply without further research.
 
-| Mode | Par défaut | Ce qui est envoyé | Autorisation requise |
+## 2. Scan modes
+
+| Mode | Default | What is sent | Authorization required |
 |---|---|---|---|
-| `passive` | oui | Un petit nombre de requêtes GET/HEAD ordinaires, comme un navigateur (page d'accueil, crawl borné, `robots.txt`, handshake TLS). | Flag de confirmation explicite |
-| `active-safe` | non (opt-in) | Requêtes passives + sondes non destructives pour des mauvaises configurations connues (ex. `/.git/HEAD`, `/server-status`, listing de répertoire). Lecture seule, aucun payload. | Confirmation **et** vérification de propriété (voir [`ethics-and-legal.md`](ethics-and-legal.md)) |
+| `passive` | yes | A small number of ordinary GET/HEAD requests, like a browser (home page, bounded crawl, `robots.txt`, TLS handshake). | Explicit confirmation flag |
+| `active-safe` | no (opt-in) | Passive requests + non-destructive probes for known misconfigurations (e.g. `/.git/HEAD`, `/server-status`, directory listing). Read-only, no payload. | Confirmation **and** proof of ownership (see [`ethics-and-legal.md`](ethics-and-legal.md)) |
 
-Il n'existe pas de mode « agressif » et aucun n'est prévu.
+There is no "aggressive" mode and none is planned.
 
-## 3. Dans le périmètre (MVP)
+## 3. In scope (MVP)
 
-1. **Détection (fingerprinting)** du serveur web, du langage/runtime, du CMS, des frameworks et bibliothèques JS, à
-   partir des en-têtes, cookies, HTML, chemins d'assets statiques et chaînes de version.
-2. **Corrélation CVE** des composants détectés (technologie + version -> CPE -> NVD), enrichie avec :
-   - CISA KEV (exploitée activement),
-   - EPSS (probabilité d'exploitation),
-   - score CVSS de base.
-3. **Contrôles de configuration** : en-têtes de sécurité (CSP, HSTS, X-Content-Type-Options, protections contre le
-   framing, Referrer-Policy, Permissions-Policy), flags de cookies (Secure, HttpOnly, SameSite), TLS (versions de
-   protocole, validité et expiration du certificat), fuites d'information (`Server` / `X-Powered-By` verbeux, stack
-   traces), mauvaises configurations CORS.
-4. **Remédiation** depuis une base de connaissances validée (voir
-   [`architecture.md`](architecture.md#5-base-de-connaissances-de-remédiation)).
-5. **Rapports** en Markdown, HTML et JSON.
+1. **Fingerprinting** (available) of the web server, language/runtime, CMS, JS frameworks and libraries, from headers,
+   cookies, HTML, static asset paths and version strings.
+2. **CVE correlation** (available) of the detected components (technology + version -> CPE -> NVD), enriched with:
+   - CISA KEV (actively exploited),
+   - EPSS (probability of exploitation),
+   - CVSS base score.
+3. **Configuration checks** (partly available):
+   - exposure of `/.git/HEAD`, `/server-status` and directory listing, in `active-safe` mode (available);
+   - security headers (CSP, HSTS, X-Content-Type-Options, framing protections, Referrer-Policy, Permissions-Policy)
+     (planned, not yet implemented): the response headers are collected during reconnaissance, but no check evaluates
+     them;
+   - cookie flags (Secure, HttpOnly, SameSite) (planned, not yet implemented): the flags of each cookie are collected,
+     but no check evaluates them;
+   - TLS (protocol versions, certificate validity and expiry) (planned, not yet implemented): the protocol version, the
+     cipher suite, the result of the certificate verification and the validity dates of the certificate are collected,
+     but no check evaluates them;
+   - information leaks (verbose `Server` / `X-Powered-By`, stack traces) (planned, not yet implemented): `Server` and
+     `X-Powered-By` are only read to detect technologies and versions; nothing reports them as a leak, and stack traces
+     are not looked for;
+   - CORS misconfigurations (planned, not yet implemented): no check exists.
+4. **Remediation** (available) from a validated knowledge base (see
+   [`architecture.md`](architecture.md#5-remediation-knowledge-base)).
+5. **Reports** (available) in Markdown, HTML and JSON.
 
-## 4. Hors périmètre (MVP)
+## 4. Out of scope (MVP)
 
-- Toute forme d'exploitation, y compris les preuves de concept (PoC).
-- Brute force, credential stuffing, devinette de mots de passe, contournement d'authentification.
-- Déni de service ou test de charge.
-- Fuzzing et injection de payloads (XSS, SQLi, SSRF, XXE, injection de commandes...).
-- Découverte de failles dans la logique **applicative sur mesure** (aucune CVE n'existe pour elles).
-- Scan authentifié (flux de connexion, sessions).
-- Scan de réseaux, plages d'IP ou plusieurs domaines en une exécution.
-- Tout ce qui nécessite une position privilégiée (MITM, manipulation DNS).
+- Any form of exploitation, including proofs of concept (PoC).
+- Brute force, credential stuffing, password guessing, authentication bypass.
+- Denial of service or load testing.
+- Fuzzing and payload injection (XSS, SQLi, SSRF, XXE, command injection...).
+- Discovery of flaws in **custom application** logic (no CVE exists for them).
+- Authenticated scanning (login flows, sessions).
+- Scanning of networks, IP ranges or several domains in one run.
+- Anything that requires a privileged position (MITM, DNS manipulation).
 
-Certains de ces points (ex. scan authentifié, détection basique de XSS réfléchie) pourront devenir des fonctions
-post-MVP, mais seulement après un document de conception dédié et une mise à jour du modèle d'autorisation.
+Some of these points (e.g. authenticated scanning, basic reflected XSS detection) may become post-MVP features, but only
+after a dedicated design document and an update of the authorization model.
 
-## 5. Limites strictes (appliquées dans le code, jamais configurables au-dessus du plafond)
+## 5. Strict limits (enforced in the code, never configurable above the ceiling)
 
-| Limite | Par défaut | Plafond strict |
+| Limit | Default | Strict ceiling |
 |---|---|---|
-| Débit de requêtes | 2 requêtes/seconde | 10 requêtes/seconde |
-| Connexions simultanées | 2 | 5 |
-| Pages explorées | 25 | 100 |
-| Profondeur du crawl | 2 | 3 |
-| Timeout par requête | 10 s | 30 s |
-| Durée du scan | 5 min | 15 min |
-| Corps de réponse lu | 2 Mo par réponse | 5 Mo |
+| Request rate | 2 requests/second | 10 requests/second |
+| Concurrent connections | 2 | 5 |
+| Pages crawled | 25 | 100 |
+| Crawl depth | 2 | 3 |
+| Timeout per request | 10 s | 30 s |
+| Scan duration | 5 min | 15 min |
+| Response body read | 2 MiB per response | 5 MiB |
 
-Règles de comportement :
+Behavior rules:
 
-- **Durée globale du scan.** Toutes les requêtes, redirections et temporisations d'une même instance `TargetClient`
-  partagent la même échéance, au lieu de recevoir chacune une nouvelle durée maximale.
-- **Même origine uniquement.** Le crawler ne suit jamais de lien vers un autre hôte. Une redirection vers un autre
-  hôte arrête le scan de cette branche et est signalée.
-- **`robots.txt` est respecté** par le crawler (voir « Respect de `robots.txt` » ci-dessous). Les sondes active-safe
-  ne sont pas du crawl, mais sont limitées à une liste fixe et documentée de chemins.
-- **User-Agent identifiable** : `Patchwork/<version> (+https://github.com/Deniz09OK/Patchwork)`. Il n'est jamais
-  falsifié pour ressembler à un navigateur ou à un autre outil.
-- **Adresses non publiques bloquées par défaut.** Les plages interdites listées dans le code
-  (`FORBIDDEN_IPV4_NETWORKS`, `FORBIDDEN_IPV6_NETWORKS` dans `safety/policy.py`) passent d'abord : une adresse qui en
-  fait partie est refusée. Pour une IPv4 mappée (`::ffff:0:0/96`) ou une adresse NAT64 `64:ff9b::/96`, la décision porte
-  sur l'IPv4 embarquée, avec les mêmes règles IPv4. Sinon, l'adresse n'est acceptée que si Python la juge globale
-  (`is_global`) **et** qu'elle est hors des plages interdites ; la décision ne dépend donc pas de la version de Python
-  pour les plages listées. Plages IPv4 : `0.0.0.0/8`, `10.0.0.0/8`, `100.64.0.0/10` (CGNAT), `127.0.0.0/8`,
-  `169.254.0.0/16` (lien local, métadonnées cloud `169.254.169.254`), `172.16.0.0/12`, `192.0.0.0/24`, `192.0.2.0/24`,
-  `192.88.99.0/24`, `192.168.0.0/16`, `198.18.0.0/15`, `198.51.100.0/24`, `203.0.113.0/24`, `224.0.0.0/4` (multicast) et
-  `240.0.0.0/4` (dont `255.255.255.255`). Plages IPv6 : `::/128`, `::1/128`, `::/96` (IPv4-compatible, obsolète),
-  `64:ff9b:1::/48` (NAT64 à usage local), `100::/64`, `2001:db8::/32`, `fc00::/7`, `fe80::/10`, `fec0::/10` (site-local),
-  `ff00::/8`, `2001:2::/48` (tests de performance), `2001:10::/28` (ORCHID), `3fff::/20` (documentation) et `5f00::/16`
-  (SRv6). **6to4** (`2002::/16`, retiré par la RFC 7526) et **Teredo** (`2001::/32`) sont refusés en bloc, quelle que
-  soit l'IPv4 embarquée : ce sont des tunnels obsolètes dont l'IPv4 désigne un relais ou un client, pas la cible (Teredo
-  l'est même avec `--allow-private`, voir plus bas). Une
-  adresse IPv6 avec identifiant de zone (`fe80::1%eth0`) est refusée. Une adresse NAT64 qui embarque une IPv4 publique
-  reste acceptée (réseaux IPv6 seuls avec NAT64 légitime). Le scan est refusé si l'une des adresses
-  retournées par le DNS n'est pas publique. La connexion utilise ensuite l'adresse validée,
-  sans nouvelle résolution DNS incontrôlée, tout en conservant le nom d'hôte initial pour l'en-tête `Host`, le SNI et la
-  validation du certificat TLS. Les redirections ne sont pas suivies automatiquement : chaque redirection est revalidée
-  et doit conserver la même origine. Scanner une cible de test locale (ex. Juice Shop dans Docker) nécessite le flag
-  explicite `--allow-private`, qui lève les plages d'un labo local (bouclage, `10.0.0.0/8`, `172.16.0.0/12`,
-  `192.168.0.0/16`, etc.) mais jamais les plages ci-dessous.
-- **Plages jamais débloquées par `--allow-private`.** La constante `ALWAYS_BLOCKED` (`safety/policy.py`) liste les
-  plages sans usage légitime pour un scan web, cibles classiques de SSRF : lien local `169.254.0.0/16` (métadonnées
-  cloud) et `fe80::/10`, non spécifié ou « ce réseau » `0.0.0.0/8` et `::`, multicast `224.0.0.0/4` et `ff00::/8`,
-  réservé `240.0.0.0/4` (dont la diffusion limitée `255.255.255.255`) et Teredo `2001::/32`. Les plages IPv4 restent
-  refusées quand elles sont encapsulées dans une IPv6 : IPv4 mappée (`::ffff:0:0/96`), NAT64 (`64:ff9b::/96`), 6to4
-  (`2002::/16`) et IPv4-compatible (`::/96`, hors `::1`). Teredo n'est pas revalidé : il est refusé en bloc, quelle que
-  soit l'IPv4 embarquée, avec ou sans `--allow-private`. Une seule règle les applique
-  (`TargetPolicy.validate_addresses`) au scan, à `patchwork verify` et aux sondes active-safe, avec ou sans
-  `--allow-private` ; aucune option, même cachée, ne la contourne. Le message d'erreur précise que `--allow-private` ne
-  lève pas ce blocage.
-- **Backoff** : sur HTTP 429 ou 503, ainsi que sur les erreurs de connexion, le scanner applique une temporisation
-  exponentielle bornée à 10 secondes et respecte l'en-tête `Retry-After` lorsqu'il est valide. Après trois échecs
-  consécutifs, il s'arrête au lieu de réessayer de façon agressive.
-- **Pas de conservation du contenu de la cible** au-delà de ce que le rapport nécessite (voir [`ai.md`](ai.md) pour
-  ce qui peut quitter la machine).
+- **Overall scan duration.** All the requests, redirects and delays of the same `TargetClient` instance share the same
+  deadline, instead of each receiving a new maximum duration.
+- **Same origin only.** The crawler never follows a link to another host. A redirect to another host stops the scan of
+  that branch and is reported.
+- **`robots.txt` is respected** by the crawler (see "`robots.txt` compliance" below). The active-safe probes are not
+  crawling, but are limited to a fixed, documented list of paths.
+- **Identifiable User-Agent**: `Patchwork/<version> (+https://github.com/Deniz09OK/Patchwork)`. It is never forged to
+  look like a browser or another tool.
+- **Non-public addresses blocked by default.** The forbidden ranges listed in the code (`FORBIDDEN_IPV4_NETWORKS`,
+  `FORBIDDEN_IPV6_NETWORKS` in `safety/policy.py`) come first: an address that belongs to one of them is refused. For a
+  mapped IPv4 (`::ffff:0:0/96`) or a NAT64 address `64:ff9b::/96`, the decision is made on the embedded IPv4, with the
+  same IPv4 rules. Otherwise, the address is accepted only if Python considers it global (`is_global`) **and** it is
+  outside the forbidden ranges; the decision therefore does not depend on the Python version for the listed ranges. IPv4
+  ranges: `0.0.0.0/8`, `10.0.0.0/8`, `100.64.0.0/10` (CGNAT), `127.0.0.0/8`, `169.254.0.0/16` (link-local, cloud
+  metadata `169.254.169.254`), `172.16.0.0/12`, `192.0.0.0/24`, `192.0.2.0/24`, `192.88.99.0/24`, `192.168.0.0/16`,
+  `198.18.0.0/15`, `198.51.100.0/24`, `203.0.113.0/24`, `224.0.0.0/4` (multicast) and `240.0.0.0/4` (including
+  `255.255.255.255`). IPv6 ranges: `::/128`, `::1/128`, `::/96` (IPv4-compatible, obsolete), `64:ff9b:1::/48` (local-use
+  NAT64), `100::/64`, `2001:db8::/32`, `fc00::/7`, `fe80::/10`, `fec0::/10` (site-local), `ff00::/8`, `2001:2::/48`
+  (performance testing), `2001:10::/28` (ORCHID), `3fff::/20` (documentation) and `5f00::/16` (SRv6). **6to4**
+  (`2002::/16`, retired by RFC 7526) and **Teredo** (`2001::/32`) are refused as a whole, whatever the embedded IPv4:
+  they are obsolete tunnels whose IPv4 designates a relay or a client, not the target (Teredo is refused even with
+  `--allow-private`, see below). An IPv6 address with a zone identifier (`fe80::1%eth0`) is refused. A NAT64 address
+  that embeds a public IPv4 remains accepted (IPv6-only networks with legitimate NAT64). The scan is refused if one of
+  the addresses returned by DNS is not public. The connection then uses the validated address, with no uncontrolled new
+  DNS resolution, while keeping the original host name for the `Host` header, the SNI and the validation of the TLS
+  certificate. Redirects are not followed automatically: each redirect is revalidated and must keep the same origin.
+  Scanning a local test target (e.g. Juice Shop in Docker) requires the explicit `--allow-private` flag, which lifts the
+  ranges of a local lab (loopback, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, etc.) but never the ranges below.
+- **Ranges never unblocked by `--allow-private`.** The `ALWAYS_BLOCKED` constant (`safety/policy.py`) lists the ranges
+  with no legitimate use for a web scan, classic SSRF targets: link-local `169.254.0.0/16` (cloud metadata) and
+  `fe80::/10`, unspecified or "this network" `0.0.0.0/8` and `::`, multicast `224.0.0.0/4` and `ff00::/8`, reserved
+  `240.0.0.0/4` (including the limited broadcast `255.255.255.255`) and Teredo `2001::/32`. IPv4 ranges remain refused
+  when they are encapsulated in IPv6: mapped IPv4 (`::ffff:0:0/96`), NAT64 (`64:ff9b::/96`), 6to4 (`2002::/16`) and
+  IPv4-compatible (`::/96`, except `::1`). Teredo is not revalidated: it is refused as a whole, whatever the embedded
+  IPv4, with or without `--allow-private`. A single rule applies them (`TargetPolicy.validate_addresses`) to the scan, to
+  `patchwork verify` and to the active-safe probes, with or without `--allow-private`; no option, even a hidden one,
+  bypasses it. The error message states that `--allow-private` does not lift this block.
+- **Backoff**: on HTTP 429 or 503, as well as on connection errors, the scanner applies an exponential delay capped at
+  10 seconds and honors the `Retry-After` header when it is valid. After three consecutive failures, it stops instead of
+  retrying aggressively.
+- **No retention of the target's content** beyond what the report needs (see [`ai.md`](ai.md) for what can leave the
+  machine).
 
-### Respect de `robots.txt`
+### `robots.txt` compliance
 
-Le crawler suit la RFC 9309. Le même comportement vaut en mode passif et en mode `active-safe`, mais seulement pour
-le crawl : les trois sondes active-safe (`/.git/HEAD`, `/server-status`, listing de `/`) sont des requêtes fixes et ne
-consultent pas `robots.txt`.
+The crawler follows RFC 9309. The same behavior applies in passive mode and in `active-safe` mode, but only for the
+crawl: the three active-safe probes (`/.git/HEAD`, `/server-status`, listing of `/`) are fixed requests and do not
+consult `robots.txt`.
 
-| Réponse pour `/robots.txt` | Comportement |
+| Response for `/robots.txt` | Behavior |
 |---|---|
-| 2xx | Les règles du fichier s'appliquent. |
-| 401, 403 | Tout est interdit. Choix prudent, plus strict que la RFC (qui permet d'explorer). |
-| Autre 4xx (404, 410, etc.) | Fichier indisponible : tout est autorisé (RFC 9309, §2.3.1.3). |
-| 5xx | Tout est interdit (RFC 9309, §2.3.1.4). |
-| Injoignable : erreur de transport, fichier trop gros, redirection hors origine ou refusée, débit limité (429/503 répétés) | Tout est interdit, sans faire échouer le scan. |
-| Cible injoignable, hôte non résolu ou adresse non publique, durée maximale dépassée | Erreur de scan, comme pour toute requête. |
+| 2xx | The rules of the file apply. |
+| 401, 403 | Everything is forbidden. Cautious choice, stricter than the RFC (which allows crawling). |
+| Other 4xx (404, 410, etc.) | File unavailable: everything is allowed (RFC 9309, §2.3.1.3). |
+| 5xx | Everything is forbidden (RFC 9309, §2.3.1.4). |
+| Unreachable: transport error, file too large, redirect outside the origin or refused, rate-limited (repeated 429/503) | Everything is forbidden, without making the scan fail. |
+| Target unreachable, host not resolved or non-public address, maximum duration exceeded | Scan error, as for any request. |
 
-Les redirections de `robots.txt` sont suivies dans la limite du client (5 au plus, même origine) ; le fichier final est
-évalué avec les mêmes règles. Quand `robots.txt` conduit à tout interdire, ou refuse la page racine, le scan l'indique
-par un avertissement (« exploration interdite : ... ») dans la sortie du CLI et parmi les pages non explorées du
-rapport, au lieu de produire un rapport vide sans explication ; le code de sortie reste 0.
+The redirects of `robots.txt` are followed within the limit of the client (at most 5, same origin); the final file is
+evaluated with the same rules. When `robots.txt` leads to forbidding everything, or refuses the root page, the scan says
+so with a warning (« exploration interdite : ... ») in the CLI output and among the pages not crawled in the report,
+instead of producing an empty report with no explanation; the exit code stays 0.
 
-## 6. Résultats et niveau de confiance
+## 6. Results and confidence level
 
-La détection par version est par nature imparfaite (les distributions rétroportent les correctifs sans changer le
-numéro de version ; beaucoup de sites masquent leurs versions). Chaque résultat porte un niveau de confiance :
+Version-based detection is imperfect by nature (distributions backport fixes without changing the version number; many
+sites hide their versions). Each result carries a confidence level:
 
-| Niveau | Signification |
+| Level | Meaning |
 |---|---|
-| `confirmed` | Observé directement (ex. un en-tête manquant, un `/.git/HEAD` exposé). |
-| `probable` | Version détectée via une source fiable et comprise dans la plage affectée par la CVE. |
-| `possible` | Version déduite indirectement ou partiellement correspondante ; nécessite une vérification manuelle. |
+| `confirmed` | Directly observed (e.g. a missing header, an exposed `/.git/HEAD`). |
+| `probable` | Version detected through a reliable source and within the range affected by the CVE. |
+| `possible` | Version inferred indirectly or partially matching; requires manual verification. |
 
-Le rapport ne doit jamais présenter un résultat `possible` comme certain.
+The report must never present a `possible` result as certain.
 
-## 7. Sources de données
+## 7. Data sources
 
-| Source | Usage | Notes |
+| Source | Use | Notes |
 |---|---|---|
-| API NVD 2.0 | Fiches CVE, CVSS, applicabilité CPE | Clé API gratuite recommandée ; respecter les limites de débit ; cache local ; toutes les pages (10 au plus) ou résultat déclaré incomplet ; réponse bornée à 16 Mio. |
-| Catalogue CISA KEV | Indicateur « exploitée activement » | Flux JSON public ; mis en cache ; réponse bornée à 8 Mio. |
-| FIRST EPSS | Probabilité d'exploitation | API publique / CSV quotidien ; mis en cache ; réponse bornée à 1 Mio ; seules les valeurs de 0 à 1 sont retenues. |
-| Base de remédiation validée | Correctifs | Vit dans ce dépôt ; relue via des PR. |
+| NVD API 2.0 | CVE records, CVSS, CPE applicability | Free API key recommended; respect the rate limits; local cache; all pages (10 at most) or result declared incomplete; response capped at 16 MiB. |
+| CISA KEV catalog | "Actively exploited" indicator | Public JSON feed; cached; response capped at 8 MiB. |
+| FIRST EPSS | Probability of exploitation | Public API / daily CSV; cached; response capped at 1 MiB; only values from 0 to 1 are kept. |
+| Validated remediation knowledge base | Fixes | Lives in this repository; reviewed through PRs. |
 
-Tout doit fonctionner avec des sources gratuites et **aucun service payant** (contrainte du projet : 0 euro).
+Everything must work with free sources and **no paid service** (project constraint: 0 euros).
 
-## 8. Contraintes non fonctionnelles
+## 8. Non-functional constraints
 
-- Python 3.12+, fonctionne sous Windows, Linux et macOS.
-- Fonctionne hors ligne après un premier rafraîchissement du cache, pour les étapes de corrélation et de remédiation.
-- Aucune télémétrie. L'outil ne contacte rien d'autre que la cible et les sources de données ci-dessus (plus un
-  fournisseur d'IA uniquement si l'utilisateur l'active explicitement).
-- Aucun secret n'est jamais stocké dans le dépôt ; les clés API viennent de variables d'environnement.
+- Python 3.12+, works on Windows, Linux and macOS.
+- Works offline after a first cache refresh, for the correlation and remediation steps.
+- No telemetry. The tool contacts nothing other than the target and the data sources above (plus an AI provider only if
+  the user explicitly enables it).
+- No secret is ever stored in the repository; API keys come from environment variables.
 
-## 9. Feuille de route
+## 9. Roadmap
 
-Le MVP complet correspond aux jalons M1 à M6. M4 constitue une première version utilisable avec reconnaissance passive,
-corrélation CVE et remédiation. M5 ajoute les contrôles active-safe et M6 ajoute l'IA optionnelle. L'interface web, les
-plugins et les scans authentifiés restent post-MVP.
+The complete MVP corresponds to milestones M1 to M6. M4 is a first usable version with passive reconnaissance, CVE
+correlation and remediation. M5 adds the active-safe checks and M6 adds the optional AI. The web interface, plugins and
+authenticated scans remain post-MVP.
 
-| Jalon | Contenu |
+| Milestone | Content |
 |---|---|
-| **M0 - Documentation** | Ce jeu de documents de conception, relu et validé. |
-| **M1 - Squelette** | Structure du package, CLI (`patchwork scan <url>`), garde-fous de sécurité, CI (lint, types, tests). |
-| **M2 - Reconnaissance** | Collecte HTTP/TLS/cookies/en-têtes, détection des technologies, crawler borné. |
-| **M3 - CVE** | Clients NVD/KEV/EPSS avec cache, correspondance CPE, niveaux de confiance. |
-| **M4 - Remédiation et rapport** | Base de connaissances, rapports Markdown/HTML/JSON. |
-| **M5 - Contrôles active-safe** | Vérification de propriété et sondes de mauvaise configuration (`scan --mode active-safe`). |
-| **M6 - Couche IA optionnelle** | Fournisseur local Ollama (désactivé par défaut, expérimental sur machine CPU seul). Le fournisseur avec clé personnelle est reporté après M6, sur validation explicite et revue des conditions d'usage. |
-| **Post-MVP** | Interface web, système de plugins pour les contrôles, scans authentifiés, plus de couverture de la base. |
+| **M0 - Documentation** | This set of design documents, reviewed and validated. |
+| **M1 - Skeleton** | Package structure, CLI (`patchwork scan <url>`), security safeguards, CI (lint, types, tests). |
+| **M2 - Reconnaissance** | HTTP/TLS/cookie/header collection, technology detection, bounded crawler. |
+| **M3 - CVE** | NVD/KEV/EPSS clients with cache, CPE matching, confidence levels. |
+| **M4 - Remediation and report** | Knowledge base, Markdown/HTML/JSON reports. |
+| **M5 - Active-safe checks** | Proof of ownership and misconfiguration probes (`scan --mode active-safe`). |
+| **M6 - Optional AI layer** | Local Ollama provider (disabled by default, experimental on CPU-only machines). The provider with a personal key is postponed until after M6, subject to explicit validation and a review of the terms of use. |
+| **Post-MVP** | Web interface, plugin system for the checks, authenticated scans, more coverage of the knowledge base. |

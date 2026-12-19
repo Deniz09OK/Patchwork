@@ -45,7 +45,7 @@ LEVELS = ("major", "minor", "patch")
 # MAJEUR.MINEUR.CORRECTIF uniquement : pas de préfixe « v », de pré-version, de métadonnées
 # de build, de zéro non significatif ni de chiffres non ASCII.
 _SEMVER = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", re.ASCII)
-UNRELEASED = "## [Non publié]"
+UNRELEASED = "## [Unreleased]"
 _SECTION = re.compile(r"^## \[", re.MULTILINE)
 _DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", re.ASCII)
 
@@ -112,7 +112,7 @@ def changelog_versions(changelog: str) -> set[str]:
 
 
 def update_changelog(changelog: str, new_version: str, today: date) -> str:
-    """Publie la section « Non publié » sous la nouvelle version et en rouvre une vide."""
+    """Publie la section « Unreleased » sous la nouvelle version et en rouvre une vide."""
     parse_version(new_version)
     if new_version in changelog_versions(changelog):
         raise ReleaseError(f"Le journal des modifications contient déjà la version {new_version}.")
@@ -124,7 +124,7 @@ def update_changelog(changelog: str, new_version: str, today: date) -> str:
     body_end = following.start() if following else len(changelog)
     body = changelog[body_start:body_end]
     if not re.search(r"^\s*[-*] \S", body, re.MULTILINE):
-        raise ReleaseError("Aucune entrée dans « Non publié » : rien à publier.")
+        raise ReleaseError("Aucune entrée dans « Unreleased » : rien à publier.")
     heading = f"## [{new_version}] - {today.isoformat()}"
     published = f"{UNRELEASED}\n\n{heading}{body.rstrip()}\n\n"
     return changelog[:start] + published + changelog[body_end:].lstrip("\n")

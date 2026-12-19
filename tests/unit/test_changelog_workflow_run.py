@@ -32,7 +32,7 @@ needs_bash = pytest.mark.skipif(
     reason="Git Bash est introuvable sur ce poste Windows ; ces tests tournent sous Ubuntu en CI.",
 )
 
-CHANGELOG = "# Journal\n\n## [Non publié]\n\n## [0.4.0] - 2026-12-14\n\n### Ajouté\n\n- Ancienne.\n"
+CHANGELOG = "# Journal\n\n## [Unreleased]\n\n## [0.4.0] - 2026-12-14\n\n### Added\n\n- Ancienne.\n"
 
 
 def run_blocks() -> list[tuple[str, str]]:
@@ -215,7 +215,7 @@ def test_a_feature_commit_adds_exactly_one_entry_and_pushes_it(scenario: Scenari
     pushed = scenario.origin_head()
     assert pushed != head and scenario.git(scenario.origin, "rev-parse", f"{pushed}^") == head
     short = scenario.git(scenario.origin, "rev-parse", "--short=7", head)
-    assert scenario.show(pushed, "%s") == f"docs(changelog): consigne {short}"
+    assert scenario.show(pushed, "%s") == f"docs(changelog): record {short}"
     assert scenario.show(pushed, "%an|%ae") == "Alice Martin|alice@example.org"
     assert scenario.show(pushed, "%b").strip() == ""  # aucun trailer
     assert "Co-authored-by" not in scenario.show(pushed, "%B")
@@ -223,7 +223,7 @@ def test_a_feature_commit_adds_exactly_one_entry_and_pushes_it(scenario: Scenari
     assert names == "CHANGELOG.md"
     added = scenario.git(scenario.origin, "diff", "-U0", f"{pushed}^", pushed, "--", "CHANGELOG.md")
     plus = [line for line in added.splitlines() if line.startswith("+") and line[1:].strip()]
-    assert plus[1:] == ["+### Ajouté", "+- Ajoute un cas limite (#5)"]
+    assert plus[1:] == ["+### Added", "+- Ajoute un cas limite (#5)"]
 
 
 @needs_bash
@@ -240,14 +240,14 @@ def test_a_refused_push_is_retried_after_a_rebase_and_the_checks_run_again(
     assert result.stdout.count("Le journal ne contient que l'entrée attendue.") == 2
     pushed = scenario.origin_head()
     assert scenario.git(scenario.origin, "rev-parse", f"{pushed}^") == other
-    assert scenario.show(pushed, "%s").startswith("docs(changelog): consigne ")
+    assert scenario.show(pushed, "%s").startswith("docs(changelog): record ")
 
 
 @needs_bash
 def test_a_conflicting_rebase_pushes_nothing_and_fails(scenario: Scenario) -> None:
     scenario.head_feature()
     conflicting = CHANGELOG.replace(
-        "## [Non publié]\n\n", "## [Non publié]\n\n### Ajouté\n\n- Entrée concurrente (#6).\n\n"
+        "## [Unreleased]\n\n", "## [Unreleased]\n\n### Added\n\n- Entrée concurrente (#6).\n\n"
     )
     other = scenario.advance_origin("CHANGELOG.md", conflicting, "docs: entrée à la main (#6)")
 

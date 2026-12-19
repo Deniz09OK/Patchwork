@@ -1,193 +1,189 @@
-# Éthique, autorisation et garde-fous de sécurité
+# Ethics, authorization and security safeguards
 
-Patchwork envoie du trafic réseau vers des systèmes qui appartiennent à quelqu'un. Ce document définit comment l'outil
-s'assure que ce trafic est souhaité, et comment il limite les dégâts quand quelque chose tourne mal.
+English | [Français](fr/ethics-and-legal.md)
 
-> Ceci est un document d'ingénierie, pas un avis juridique. Les lois sur l'accès non autorisé aux systèmes
-> informatiques varient selon les pays (en France, par exemple, les articles 323-1 et suivants du Code pénal). En cas
-> de doute, obtenez une autorisation écrite du propriétaire du système avant de scanner.
+Patchwork sends network traffic to systems that belong to someone. This document defines how the tool makes sure that
+this traffic is wanted, and how it limits the damage when something goes wrong.
 
-## 1. Principes
+> This is an engineering document, not legal advice. Laws on unauthorized access to computer systems vary from country
+> to country (in France, for example, articles 323-1 and following of the Penal Code). When in doubt, obtain written
+> authorization from the owner of the system before scanning.
 
-1. **L'autorisation d'abord.** Ne scanner que des systèmes dont on est propriétaire ou pour lesquels on a une
-   autorisation écrite explicite.
-2. **Impact minimal.** Privilégier l'observation passive. Chaque requête doit se justifier par un résultat qu'elle
-   peut produire.
-3. **Échec fermé.** Si l'outil ne peut pas établir qu'un scan est autorisé, il ne scanne pas.
-4. **Être identifiable.** Le scanner s'annonce ; il ne masque ni ne falsifie jamais son identité.
-5. **Protéger les résultats.** Les résultats décrivent de vraies faiblesses. Ils restent sur la machine de
-   l'utilisateur par défaut.
+## 1. Principles
 
-## 2. Modèle d'autorisation
+1. **Authorization first.** Only scan systems that you own or for which you have explicit written authorization.
+2. **Minimal impact.** Prefer passive observation. Every request must be justified by a result that it can produce.
+3. **Fail closed.** If the tool cannot establish that a scan is authorized, it does not scan.
+4. **Be identifiable.** The scanner announces itself; it never hides or forges its identity.
+5. **Protect the results.** The results describe real weaknesses. They stay on the user's machine by default.
 
-### 2.1 Mode passif (par défaut)
+## 2. Authorization model
 
-Avant toute requête, la CLI exige une déclaration explicite de l'utilisateur :
+### 2.1 Passive mode (default)
+
+Before any request, the CLI requires an explicit declaration from the user:
 
 ```
 patchwork scan https://example.com --i-am-authorized
 ```
 
-Sans `--i-am-authorized`, la commande affiche l'avertissement légal et se termine avec une erreur. Le flag ne peut pas
-être défini depuis un fichier de configuration ni une variable d'environnement : c'est donc toujours une action
-consciente, à chaque exécution.
+Without `--i-am-authorized`, the command prints the legal warning and ends with an error. The flag cannot be set from a
+configuration file or an environment variable: it is therefore always a conscious action, on every run.
 
-### 2.2 Mode active-safe (opt-in)
+### 2.2 Active-safe mode (opt-in)
 
-Le mode actif exige en plus une **preuve de contrôle** de la cible, par l'une de ces méthodes :
+Active mode additionally requires a **proof of control** of the target, by one of these methods:
 
-| Méthode | Comment |
+| Method | How |
 |---|---|
-| Fichier | Servir `https://<hôte>/.well-known/patchwork-verify.txt` contenant le jeton affiché par `patchwork verify <hôte>`. |
-| Balise meta | Ajouter `<meta name="patchwork-verify" content="<jeton>">` à la page d'accueil. |
-| DNS TXT | Ajouter `patchwork-verify=<jeton>` comme enregistrement TXT de l'hôte (optionnel, jalon ultérieur). |
+| File | Serve `https://<host>/.well-known/patchwork-verify.txt` containing the token shown by `patchwork verify <host>`. |
+| Meta tag | Add `<meta name="patchwork-verify" content="<token>">` to the home page. |
+| DNS TXT | Not supported (may be considered later). |
 
-Le jeton est aléatoire, lié à l'hôte et valable un temps limité. L'outil refuse les sondes actives si la vérification
-échoue ou a expiré.
+The token is random, bound to the host and valid for a limited time. The tool refuses the active probes if the
+verification fails or has expired.
 
-**Défi local (`patchwork verify <url>`).** La commande crée un défi sans aucune requête réseau ni résolution DNS :
+**Local challenge (`patchwork verify <url>`).** The command creates a challenge with no network request and no DNS
+resolution:
 
-- l'argument est réduit à son **origine** (schéma, hôte, port) : chemin, requête, fragment et identifiants sont refusés ;
-  l'hôte est normalisé de façon déterministe (minuscules, IDN en ASCII, IP canonique, port explicite) et les écritures
-  d'adresses IP ambiguës (`127.1`, `0x7f000001`) sont refusées ;
-- le jeton est `secrets.token_urlsafe(32)` ; il est **affiché une seule fois** et n'est **jamais écrit en clair** :
-  `~/.patchwork/challenges.json` ne contient que son SHA-256, l'origine normalisée et les dates ;
-- un seul défi valide par origine (une nouvelle exécution remplace l'ancien) ; il expire au bout de **24 heures** ;
-- le fichier est écrit de façon atomique (fichier temporaire puis remplacement). Les droits restrictifs (`0600` pour le
-  fichier, `0700` pour le dossier) sont appliqués **sous POSIX uniquement** ; sous Windows ils ne sont pas garantis (la
-  commande le signale), ce qui est acceptable puisque le fichier ne contient jamais le jeton ;
-- un fichier absent est un état vide ; un fichier corrompu est mis de côté (`challenges.json.corrupt`) ; une entrée mal
-  formée ou incohérente (expiration prolongée, création dans le futur, hachage ou origine invalides) est ignorée.
+- the argument is reduced to its **origin** (scheme, host, port): path, query, fragment and credentials are refused; the
+  host is normalized deterministically (lowercase, IDN as ASCII, canonical IP, explicit port) and ambiguous IP address
+  notations (`127.1`, `0x7f000001`) are refused;
+- the token is `secrets.token_urlsafe(32)`; it is **shown only once** and is **never written in clear**:
+  `~/.patchwork/challenges.json` only contains its SHA-256, the normalized origin and the dates;
+- a single valid challenge per origin (a new run replaces the old one); it expires after **24 hours**;
+- the file is written atomically (temporary file then replacement). Restrictive permissions (`0600` for the file, `0700`
+  for the folder) are applied **on POSIX only**; on Windows they are not guaranteed (the command says so), which is
+  acceptable since the file never contains the token;
+- a missing file is an empty state; a corrupted file is set aside (`challenges.json.corrupt`); a malformed or
+  inconsistent entry (extended expiry, creation in the future, invalid hash or origin) is ignored.
 
-Le fichier d'état n'est pas une frontière de sécurité : il n'accorde rien à lui seul. Une preuve exige que le jeton
-soit publié **sur la cible**, ce qu'un fichier local falsifié ne permet pas.
+The state file is not a security boundary: it grants nothing by itself. A proof requires the token to be published **on
+the target**, which a forged local file cannot do.
 
-**Vérification distante (`patchwork verify <url> --check --i-am-authorized`).** Seule cette étape délivre une
-`OwnershipProof` ; elle est refaite à chaque usage (aucun état « vérifié » n'est conservé).
+**Remote verification (`patchwork verify <url> --check --i-am-authorized`).** Only this step issues an
+`OwnershipProof`; it is redone at every use (no "verified" state is kept).
 
-- `--i-am-authorized` est exigé : sans lui, aucune requête n'est envoyée (code 2). `--allow-private` n'est jamais
-  déduit : une cible privée sans lui est refusée ;
-- **deux requêtes au plus**, sans nouvelle tentative : le fichier `/.well-known/patchwork-verify.txt` (1 Kio au plus,
-  contenant uniquement le jeton, espaces et fins de ligne tolérés autour), puis, seulement si nécessaire, la page `/`
-  (64 Kio au plus) ; le fichier est prioritaire ;
-- la balise `<meta name="patchwork-verify" content="…">` n'est acceptée que dans le `<head>`, une seule fois, avec le
-  contenu exact ; une balise dans un commentaire, un script, un `<noscript>`, le corps de page ou dupliquée est refusée ;
-- HTTPS est obligatoire pour un hôte public ; HTTP n'est toléré que pour le loopback et les cibles privées autorisées
-  avec `--allow-private` ;
-- l'hôte est résolu **une seule fois** ; les adresses validées sont épinglées pour les requêtes et conservées dans la
-  preuve, pour que les futures sondes ne se connectent qu'à elles (pas de nouvelle résolution, donc pas de DNS
-  rebinding) ;
-- aucune redirection n'est suivie ; une redirection vers une autre origine est refusée et sa destination n'est jamais
-  contactée ;
-- seul le **loopback** est exempté de preuve : la preuve porte alors la méthode `loopback_exempt`, sans défi ni requête.
-  Une adresse privée non loopback n'est jamais exemptée ;
-- la comparaison se fait sur l'empreinte SHA-256 en temps constant ; le jeton n'est ni journalisé ni inclus dans un
-  message d'erreur ;
-- échec fermé : au moindre doute (réponse trop volumineuse, tronquée, redirection, défi absent, expiré ou expiré pendant
-  la vérification), aucune preuve n'est délivrée. DNS TXT n'est pas pris en charge.
+- `--i-am-authorized` is required: without it, no request is sent (code 2). `--allow-private` is never inferred: a
+  private target without it is refused;
+- **at most two requests**, with no retry: the file `/.well-known/patchwork-verify.txt` (1 KiB at most, containing only
+  the token, with spaces and line endings tolerated around it), then, only if needed, the page `/` (64 KiB at most); the
+  file takes priority;
+- the tag `<meta name="patchwork-verify" content="…">` is only accepted in the `<head>`, once, with the exact content; a
+  tag in a comment, a script, a `<noscript>`, the page body or duplicated is refused;
+- HTTPS is mandatory for a public host; HTTP is only tolerated for loopback and for the private targets allowed with
+  `--allow-private`;
+- the host is resolved **only once**; the validated addresses are pinned for the requests and kept in the proof, so that
+  the future probes only connect to them (no new resolution, hence no DNS rebinding);
+- no redirect is followed; a redirect to another origin is refused and its destination is never contacted;
+- only **loopback** is exempt from the proof: the proof then carries the method `loopback_exempt`, with no challenge and
+  no request. A private address that is not loopback is never exempt;
+- the comparison is made on the SHA-256 hash in constant time; the token is neither logged nor included in an error
+  message;
+- fail closed: at the slightest doubt (response too large, truncated, redirect, challenge missing, expired or expired
+  during the verification), no proof is issued. DNS TXT is not supported.
 
-**Client de sondes (`ActiveProbeClient`).** Il n'existe que pour une preuve valide et ne fait que trois requêtes
-possibles, choisies par identifiant (jamais par URL ou chemin) :
+**Probe client (`ActiveProbeClient`).** It exists only for a valid proof and only makes three possible requests, chosen
+by identifier (never by URL or path):
 
-| Identifiant | Requête |
+| Identifier | Request |
 |---|---|
 | `git-head` | `GET /.git/HEAD` |
 | `server-status` | `GET /server-status` |
 | `directory-listing` | `GET /` |
 
-- GET seulement, sans query string, sans redirection suivie (la destination n'est jamais contactée) ;
-- preuve refusée si elle n'a pas été délivrée par la vérification (sous-classe, objet imité, autorité remplacée) ou si
-  elle a expiré, y compris entre deux sondes ; une preuve ne vaut que pour son origine ;
-- seules les adresses épinglées par la preuve sont utilisées, sans nouvelle résolution DNS ; les adresses non publiques
-  exigent toujours `--allow-private` : l'exemption loopback de la vérification ne s'étend pas aux sondes ; HTTPS est
-  obligatoire pour un hôte public ;
-- corps lu en mémoire et coupé à **4 Kio**, jamais écrit sur disque ;
-- **12 requêtes au plus** pour l'ensemble des sondes, nouvelles tentatives comprises, avec le débit et la durée du
-  scan ; après 429/503 répétés (trois réponses), erreurs de connexion répétées, budget ou durée épuisés, toute sonde
-  suivante est refusée.
+- GET only, with no query string and no redirect followed (the destination is never contacted);
+- proof refused if it was not issued by the verification (subclass, imitated object, replaced authority) or if it has
+  expired, including between two probes; a proof is only valid for its origin;
+- only the addresses pinned by the proof are used, with no new DNS resolution; non-public addresses still require
+  `--allow-private`: the loopback exemption of the verification does not extend to the probes; HTTPS is mandatory for a
+  public host;
+- body read in memory and cut at **4 KiB**, never written to disk;
+- **at most 12 requests** for all the probes, retries included, with the rate and the duration of the scan; after
+  repeated 429/503 (three responses), repeated connection errors, or an exhausted budget or duration, any following probe
+  is refused.
 
-**Utilisation par `scan --mode active-safe`.** La preuve de propriété est vérifiée à chaque scan actif, avant la
-reconnaissance et toute sonde ; sans elle, la commande sort en code 2 sans autre requête que celles de la vérification
-(deux au plus, aucune pour le loopback). La reconnaissance et les sondes ne se connectent qu'aux adresses épinglées par la
-preuve. Le scan passif (défaut) ne crée jamais le client de sondes. Les sondes s'arrêtent à la première limitation de débit,
-série d'erreurs, expiration de la preuve ou durée dépassée.
+**Use by `scan --mode active-safe`.** The proof of ownership is verified at every active scan, before reconnaissance and
+any probe; without it, the command exits with code 2 with no request other than those of the verification (two at most,
+none for loopback). Reconnaissance and probes only connect to the addresses pinned by the proof. The passive scan
+(default) never creates the probe client. The probes stop at the first rate limit, series of errors, expiry of the proof
+or exceeded duration.
 
-**Interprétation des sondes (`exposure/interpret`).** Elle est locale : aucune requête, aucun élargissement du
-catalogue. Une exposition n'est `exposed` (confiance `confirmed`) que si une signature **structurelle** est
-directement observée ; un code 200, un mot dans le texte visible ou une page de documentation ne suffisent jamais.
+**Interpretation of the probes (`exposure/interpret`).** It is local: no request, no widening of the catalog. An
+exposure is only `exposed` (confidence `confirmed`) if a **structural** signature is directly observed; a 200 status, a
+word in the visible text or a documentation page is never enough.
 
-| Sonde | Signature retenue |
+| Probe | Signature kept |
 |---|---|
-| `git-head` | première ligne `ref: refs/<composants>` (composants valides, sans `..`), ou identifiant d'objet complet (40 ou 64 hexadécimaux) ; tout le fichier doit tenir sur cette ligne |
-| `server-status` | `<title>` « Apache Status » **et** `<h1>` « Apache Server Status for <hôte> [(via <ip>)] » |
-| `directory-listing` | nginx : title et h1 « Index of / » et lien `../` dans un `<pre>` ; Apache : title et h1 « Index of / » et lien de tri `?C=N;O=D` ; Python : title et h1 « Directory listing for / » et un `<ul>` ; IIS : title identique au h1 « hôte - / », liens et lignes `<dir>` ou date/heure dans un `<pre>` |
+| `git-head` | first line `ref: refs/<components>` (valid components, without `..`), or a full object identifier (40 or 64 hexadecimal characters); the whole file must fit on this line |
+| `server-status` | `<title>` "Apache Status" **and** `<h1>` "Apache Server Status for <host> [(via <ip>)]" |
+| `directory-listing` | nginx: title and h1 "Index of /" and a `../` link in a `<pre>`; Apache: title and h1 "Index of /" and the sort link `?C=N;O=D`; Python: title and h1 "Directory listing for /" and a `<ul>`; IIS: title identical to the h1 "host - /", links and `<dir>` or date/time lines in a `<pre>` |
 
-- 401/403 et 404/410 : `not_exposed` ; redirection (non suivie), statut inattendu, corps tronqué avant la fin de la
-  signature, contenu binaire, indécodable ou jeu de caractères non pris en charge : `inconclusive` ; 5xx ou sonde non
-  aboutie : `error` ;
-- les balises dans un commentaire, un script, un `<textarea>`, un `<template>`, un `<noscript>` ou un SVG, et un titre
-  situé après le `<body>`, sont ignorées ;
-- un résultat contient seulement le chemin fixe, le statut, le nom de la signature, un code de raison et l'indicateur de
-  troncature : jamais un extrait du corps, un nom de branche, un hôte ou un nom de fichier listé ;
-- limite connue : un listing Apache sans liens de tri, ou d'un autre serveur, n'est pas reconnu (faux négatif accepté
-  plutôt qu'un faux positif).
+- 401/403 and 404/410: `not_exposed`; redirect (not followed), unexpected status, body truncated before the end of the
+  signature, binary content, undecodable content or unsupported character set: `inconclusive`; 5xx or probe not
+  completed: `error`;
+- tags inside a comment, a script, a `<textarea>`, a `<template>`, a `<noscript>` or an SVG, and a title located after
+  the `<body>`, are ignored;
+- a result only contains the fixed path, the status, the name of the signature, a reason code and the truncation
+  indicator: never an excerpt of the body, a branch name, a host or a listed file name;
+- known limitation: an Apache listing without sort links, or a listing from another server, is not recognized (a false
+  negative is accepted rather than a false positive).
 
-### 2.3 Cibles de test locales
+### 2.3 Local test targets
 
-Les adresses de loopback et privées sont bloquées par défaut. Scanner une cible de labo locale (conteneur Docker, VM)
-nécessite `--allow-private`. La vérification de propriété est levée uniquement pour les cibles de loopback, puisque
-l'utilisateur contrôle la machine.
+Loopback and private addresses are blocked by default. Scanning a local lab target (Docker container, VM) requires
+`--allow-private`. The proof of ownership is lifted only for loopback targets, since the user controls the machine.
 
-## 3. Garde-fous techniques
+## 3. Technical safeguards
 
-Ils sont implémentés dans un unique module `safety`, par lequel tout appel réseau doit passer. Ils sont couverts par
-des tests et ne peuvent être désactivés ni par des plugins ni par la configuration.
+They are implemented in a single `safety` module, through which every network call must go. They are covered by tests
+and cannot be disabled by plugins or by configuration.
 
-- Plafonds stricts sur le débit, la concurrence, la profondeur, la durée et la taille des réponses (voir
-  [`scope.md`](scope.md#5-limites-strictes-appliquées-dans-le-code-jamais-configurables-au-dessus-du-plafond)).
-- Application de la même origine : les requêtes vers un hôte autre que la cible déclarée sont rejetées.
-- Blocage par défaut des adresses non publiques, sauf si `--allow-private` est activé. Même alors, le lien local, le
-  multicast, l'adresse non spécifiée, la plage réservée `240.0.0.0/4` et Teredo restent toujours refusés. La connexion
-  reste liée à l'adresse IP validée, sans résolution DNS incontrôlée, tout en conservant le nom initial pour `Host`, le
-  SNI et le certificat TLS. Chaque redirection est revalidée et ne peut pas changer d'origine (voir
-  [`scope.md`](scope.md#5-limites-strictes-appliquées-dans-le-code-jamais-configurables-au-dessus-du-plafond)).
-- Seules les méthodes `GET` et `HEAD` sont autorisées. Aucun corps de requête n'est envoyé à la cible dans le MVP.
-- Liste fixe et documentée de chemins pour les sondes active-safe. Aucune wordlist.
-- `User-Agent` identifiable.
-- Backoff automatique et arrêt sur 429/503 ou erreurs de connexion répétées.
-- Un arrêt d'urgence global : `Ctrl+C` interrompt immédiatement toutes les requêtes en cours.
+- Strict ceilings on rate, concurrency, depth, duration and response size (see
+  [`scope.md`](scope.md#5-strict-limits-enforced-in-the-code-never-configurable-above-the-ceiling)).
+- Same-origin enforcement: requests to a host other than the declared target are rejected.
+- Non-public addresses blocked by default, unless `--allow-private` is enabled. Even then, link-local, multicast, the
+  unspecified address, the reserved range `240.0.0.0/4` and Teredo remain always refused. The connection stays bound to
+  the validated IP address, with no uncontrolled DNS resolution, while keeping the original name for `Host`, the SNI and
+  the TLS certificate. Each redirect is revalidated and cannot change origin (see
+  [`scope.md`](scope.md#5-strict-limits-enforced-in-the-code-never-configurable-above-the-ceiling)).
+- Only the `GET` and `HEAD` methods are allowed. No request body is sent to the target in the MVP.
+- Fixed, documented list of paths for the active-safe probes. No wordlist.
+- Identifiable `User-Agent`.
+- Automatic backoff and stop on 429/503 or repeated connection errors.
 
-## 4. Traitement des résultats de scan
+`Ctrl+C` stops the scan (default Python behavior: the program is interrupted and the requests in progress are
+abandoned); there is no dedicated handling and no test for it yet.
 
-- Les rapports sont écrits localement dans un chemin choisi par l'utilisateur. Rien n'est envoyé en ligne.
-- L'outil n'a **aucune télémétrie** et ne contacte aucun serveur de l'auteur.
-- Les clés API (NVD, fournisseurs d'IA optionnels) sont lues uniquement depuis des variables d'environnement et ne
-  sont jamais écrites dans les rapports, les logs ou le cache.
-- Les logs évitent les corps de réponse et les valeurs de cookies. Les observations de reconnaissance ne conservent
-  jamais les valeurs de cookies, seulement leurs noms et attributs de sécurité. Les preuves dans les rapports montrent
-  les noms d'en-têtes et des valeurs nettoyées ; toute valeur ressemblant à un secret (jetons, ID de session, clés) est
-  masquée.
-- Si le scan expose par accident un secret de la cible (par exemple une clé API dans un fichier JavaScript public),
-  le rapport signale *qu'un secret existe et où*, et masque la valeur.
+## 4. Handling of scan results
 
-## 5. Usage prévu et usage interdit
+- Reports are written locally to a path chosen by the user. Nothing is sent online.
+- The tool has **no telemetry** and contacts no server of the author.
+- API keys (NVD, optional AI providers) are read only from environment variables and are never written to reports, logs
+  or the cache.
+- Logs avoid response bodies and cookie values. Reconnaissance observations never keep cookie values, only their names
+  and security attributes. The evidence in reports shows header names and sanitized values; any value that looks like a
+  secret (tokens, session IDs, keys) is masked.
+- If the scan accidentally exposes a secret of the target (for example an API key in a public JavaScript file), the
+  report states *that a secret exists and where*, and masks the value.
 
-**Prévu :** audit de ses propres sites, pentests autorisés et programmes de bug bounty dans le respect de leurs
-règles, labos et CTF, enseignement.
+## 5. Intended and prohibited use
 
-**Interdit :** scanner des systèmes tiers sans autorisation, utiliser l'outil pour préparer des attaques, retirer ou
-contourner les garde-fous de ce document pour scanner à grande échelle.
+**Intended:** audit of one's own sites, authorized pentests and bug bounty programs within their rules, labs and CTFs,
+teaching.
 
-Les forks qui retirent les garde-fous ne sont pas Patchwork et ne doivent pas utiliser son nom.
+**Prohibited:** scanning third-party systems without authorization, using the tool to prepare attacks, removing or
+bypassing the safeguards of this document to scan at large scale.
 
-## 6. Divulgation responsable lors de l'usage de Patchwork
+Forks that remove the safeguards are not Patchwork and must not use its name.
 
-Si un scan révèle une vulnérabilité sur un système qui ne vous appartient pas (par exemple pendant un bug bounty),
-suivez les règles du programme, signalez-la en privé au propriétaire et ne publiez pas de détails avant qu'elle soit
-corrigée. Pour signaler une vulnérabilité **dans Patchwork lui-même**, voir [`SECURITY.md`](../SECURITY.md).
+## 6. Responsible disclosure when using Patchwork
 
-## 7. Questions ouvertes
+If a scan reveals a vulnerability on a system that does not belong to you (for example during a bug bounty), follow the
+rules of the program, report it privately to the owner and do not publish details before it is fixed. To report a
+vulnerability **in Patchwork itself**, see [`SECURITY.md`](../SECURITY.md).
 
-- Faut-il gérer la vérification DNS TXT dès la première version ou plus tard.
-- Faut-il embarquer une liste blanche de cibles volontairement vulnérables connues (Juice Shop, démos DVWA hébergées)
-  qui sautent la vérification.
+## 7. Open questions
+
+- Whether to ship an allow list of known deliberately vulnerable targets (Juice Shop, hosted DVWA demos) that skip the
+  verification.

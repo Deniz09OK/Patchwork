@@ -17,7 +17,7 @@ sys.modules["release_tag_tool"] = release
 spec.loader.exec_module(release)
 
 PYPROJECT = '[project]\nname = "demo"\nversion = "{version}"\n'
-CHANGELOG = "# Journal\n\n## [Non publié]\n\n## [{version}] - 2026-12-14\n\n### Ajouté\n\n- x\n"
+CHANGELOG = "# Journal\n\n## [Unreleased]\n\n## [{version}] - 2026-12-14\n\n### Added\n\n- x\n"
 
 
 def git(cwd: Path, *args: str) -> str:
@@ -58,7 +58,7 @@ class Repo:
             PYPROJECT.format(version=version), encoding="utf-8"
         )
         (self.path / "CHANGELOG.md").write_text(
-            CHANGELOG.format(version=section) if section else "# Journal\n\n## [Non publié]\n",
+            CHANGELOG.format(version=section) if section else "# Journal\n\n## [Unreleased]\n",
             encoding="utf-8",
         )
 
@@ -70,7 +70,7 @@ class Repo:
     def promote(self, version: str = "0.5.0", section: str | None = "0.5.0") -> str:
         """develop reçoit la version, main la reçoit par un merge commit (promotion)."""
         self.write(version, section)
-        self.commit(f"chore(release): prépare la version {version} (#9)")
+        self.commit(f"chore(release): prepare version {version} (#9)")
         git(self.path, "switch", "-q", "main")
         git(
             self.path,

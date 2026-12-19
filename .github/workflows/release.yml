@@ -212,7 +212,7 @@ jobs:
             echo "::error::Fichiers modifiés inattendus : $changed"; exit 1
           fi
           git add CHANGELOG.md pyproject.toml uv.lock
-          git commit -m "chore(release): prépare la version $VERSION"
+          git commit -m "chore(release): prepare version $VERSION"
           uv run --no-project python tools/release.py assess --version "$VERSION" --branch HEAD --base origin/develop
           git push origin "release/v$VERSION"
 
@@ -223,8 +223,8 @@ jobs:
           VERSION: ${{ needs.plan.outputs.version }}
         run: |
           gh pr create --base develop --head "release/v$VERSION" \
-            --title "chore(release): prépare la version $VERSION" \
-            --body "Prépare la version $VERSION : pyproject.toml, uv.lock et CHANGELOG.md. À fusionner en squash dans develop après relecture ; la version rejoindra main lors de la prochaine promotion develop vers main. Aucun tag ni release publique n'est créé. Les vérifications automatiques ne se lancent pas sur une PR ouverte par ce workflow : fermer puis rouvrir la PR pour les déclencher (voir docs/versioning.md)."
+            --title "chore(release): prepare version $VERSION" \
+            --body "Prepares version $VERSION: pyproject.toml, uv.lock and CHANGELOG.md. Squash-merge into develop after review; the version reaches main at the next develop → main promotion. No tag or public release is created. Automatic checks do not run on a PR opened by this workflow: close and reopen the PR to trigger them (see docs/versioning.md)."
 
       - name: Rien à faire
         if: ${{ steps.decide.outputs.action == 'nothing-to-do' }}

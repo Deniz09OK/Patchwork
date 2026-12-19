@@ -1,34 +1,36 @@
-name: Proposer une fonctionnalité
-description: Un besoin, une idée d'amélioration ou une vérification à ajouter.
-title: "[Idée] "
+name: Propose a feature
+description: A need, an improvement idea or a check to add.
+title: "[Idea] "
 labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
       value: |
-        Merci pour votre idée.
+        **You can write in English or French. / Vous pouvez écrire en anglais ou en français.**
 
-        **Patchwork reste un outil de scan autorisé et non intrusif** : il détecte des technologies et des versions, puis corrèle des vulnérabilités connues, sans exploiter quoi que ce soit. Une proposition qui sort de ce cadre sera refusée. Lisez [`docs/ethics-and-legal.md`](https://github.com/Deniz09OK/Patchwork/blob/main/docs/ethics-and-legal.md) et [`docs/scope.md`](https://github.com/Deniz09OK/Patchwork/blob/main/docs/scope.md) avant de l'écrire.
+        Thank you for your idea.
 
-        N'incluez dans cette issue aucune cible réelle, adresse IP, clé d'API ni donnée personnelle.
+        **Patchwork remains an authorized, non-intrusive scanning tool**: it detects technologies and versions, then correlates known vulnerabilities, without exploiting anything. A proposal that goes beyond this scope will be rejected. Read [`docs/ethics-and-legal.md`](https://github.com/Deniz09OK/Patchwork/blob/main/docs/ethics-and-legal.md) and [`docs/scope.md`](https://github.com/Deniz09OK/Patchwork/blob/main/docs/scope.md) before writing it.
+
+        Do not include any real target, IP address, API key or personal data in this issue.
   - type: textarea
     id: need
     attributes:
-      label: Besoin
-      description: Quel problème voulez-vous résoudre, et dans quelle situation ?
+      label: Need
+      description: What problem do you want to solve, and in what situation?
     validations:
       required: true
   - type: textarea
     id: proposal
     attributes:
-      label: Proposition
-      description: Ce que Patchwork pourrait faire, du point de vue de l'utilisateur.
+      label: Proposal
+      description: What Patchwork could do, from the user's point of view.
     validations:
       required: true
   - type: textarea
     id: alternatives
     attributes:
-      label: Alternatives envisagées
-      description: Les autres solutions ou contournements que vous avez regardés.
+      label: Alternatives considered
+      description: The other solutions or workarounds you looked at.
     validations:
       required: false
