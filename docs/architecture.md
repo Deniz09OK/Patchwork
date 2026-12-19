@@ -84,9 +84,12 @@ rechecked against up-to-date documentation when the skeleton is built (M1).
 ```
 Patchwork/
 ├── README.md
+├── README.fr.md
 ├── LICENSE
 ├── CONTRIBUTING.md
+├── CONTRIBUTING.fr.md
 ├── SECURITY.md
+├── SECURITY.fr.md
 ├── CHANGELOG.md               # changelog, maintained by the Changelog develop workflow
 ├── pyproject.toml
 ├── uv.lock
@@ -103,7 +106,8 @@ Patchwork/
 │   ├── CODEOWNERS             # code owner of the repository
 │   ├── ISSUE_TEMPLATE/        # issue forms (bug, feature) and disabling of blank issues
 │   └── pull_request_template.md  # PR description template
-├── docs/                      # design documents (this folder)
+├── docs/                      # design documents, in English (this folder)
+│   └── fr/                    # French versions of the design documents
 ├── tools/                     # tooling scripts, outside the installed package
 │   ├── changelog.py           # automatic changelog entry
 │   ├── release.py             # computation and application of a version (SemVer)

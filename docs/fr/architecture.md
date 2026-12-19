@@ -87,9 +87,12 @@ dépendances doivent être revérifiés avec la documentation à jour lors de la
 ```
 Patchwork/
 ├── README.md
+├── README.fr.md
 ├── LICENSE
 ├── CONTRIBUTING.md
+├── CONTRIBUTING.fr.md
 ├── SECURITY.md
+├── SECURITY.fr.md
 ├── CHANGELOG.md               # journal des modifications, tenu par le workflow Changelog develop
 ├── pyproject.toml
 ├── uv.lock
@@ -106,7 +109,8 @@ Patchwork/
 │   ├── CODEOWNERS             # propriétaire du code du dépôt
 │   ├── ISSUE_TEMPLATE/        # formulaires d'issue (bug, fonctionnalité) et désactivation des issues vides
 │   └── pull_request_template.md  # modèle de description de PR
-├── docs/                      # documents de conception (ce dossier)
+├── docs/                      # documents de conception, en anglais
+│   └── fr/                    # versions françaises des documents de conception (ce dossier)
 ├── tools/                     # scripts d'outillage, hors du paquet installé
 │   ├── changelog.py           # entrée automatique du journal
 │   ├── release.py             # calcul et application d'une version (SemVer)
