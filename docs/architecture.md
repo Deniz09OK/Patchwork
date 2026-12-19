@@ -1,0 +1,479 @@
+# Architecture
+
+English | [Français](fr/architecture.md)
+
+## 1. Overview
+
+Patchwork is a pipeline of small independent steps. Each step receives typed data and produces typed data, which makes
+the steps testable in isolation and replaceable.
+
+```
+            +---------+    +-------------+    +-------------+    +--------------+    +----------+
+   URL  --> | safety  | -> |    recon    | -> | fingerprint | -> |  correlate   | -> | remediate| --> report
+  target    | (guard) |    | HTTP/TLS/   |    | techs +     |    | CPE -> CVE   |    | knowledge|    md/html/json
+            +---------+    | cookies/crawl|   | versions    |    | KEV, EPSS    |    | base     |
+                 |         +-------------+    +-------------+    +--------------+    | (+ AI ?) |
+                 |                                                                   +----------+
+                 +--> exposure (active-safe probes, structural signatures) --------------^
+```
+
+- **safety** controls all the traffic destined for the target: authorization flags, IP validation, rate limiting. No
+  other module contacts the target directly (see [`ethics-and-legal.md`](ethics-and-legal.md)).
+- **recon** collects the raw observations (responses, headers, certificates, bounded crawl). `ReconCollector` uses
+  exclusively `TargetClient` and the existing GET connection to produce the HTTP and TLS observations, without any
+  additional request. Cookies are limited to their names and security attributes, without keeping their values.
+  `BoundedCrawler` applies `robots.txt`, the same origin, and the configured depth and maximum number of pages. An error
+  specific to one page (redirect to another origin or to a non-public address, response too large, transport error,
+  redirect loop) only stops that branch: the destination is refused and never followed, the page is reported and the
+  observations already collected are kept. An error that concerns the scan (target unreachable or rate-limiting after
+  three attempts, maximum duration exceeded) stops the crawl, keeping its observations and marking it interrupted. An
+  error on the root page makes the scan fail, for lack of an observation to keep.
+- **safety/ownership** creates the local ownership challenges of the active-safe mode (random token, only the hash on
+  disk, one origin = one 24 h challenge) and defines `OwnershipProof`, the capability that only the verification can
+  produce; it makes no network request.
+- **safety/verification** (`verify_ownership`) verifies the publication of the token (`.well-known` file then meta tag,
+  at most two requests through `TargetClient`, with no redirect or retry), pins the validated addresses and issues the
+  `OwnershipProof`. It is called by `cli.py` for `patchwork verify` and for `scan --mode active-safe`.
+- **safety/probes** (`ActiveProbeClient`) is the client of the active probes: it can only be built from a valid
+  `OwnershipProof` and is only used by `ProbeId` (a closed catalog of three probes). It sends the probes and returns raw
+  `ProbeResponse` objects, without interpreting them: that is the role of **exposure/interpret** (see below). Only
+  `active.py`, the executor of the active-safe mode, imports it: the passive crawler cannot reach it. The catalog and the
+  shape of the responses live in `safety/catalog`, with no network code.
+- **exposure/interpret** locally interprets `ProbeResponse` objects that were already obtained (`exposed`,
+  `not_exposed`, `inconclusive`, `error`). It imports no client, no network module and no `logging` (checked by static
+  analysis) and only produces `ProbeResult` objects without any excerpt of the body.
+- **fingerprint** turns the observations into `Component(name, version, evidence, confidence)`. The engine covers 100
+  technologies: servers/proxies, languages, back-end and JS frameworks, CMSs, WordPress plugins, exposed tools and
+  infrastructure components. The evidence comes from headers, meta generator tags, script URLs, style sheet and image
+  URLs, attributes of the html tag and cookie names: never from the visible text of the page. Each technology has a
+  positive and a negative fixture. Only the technologies with a reviewed CPE table take part in the CVE correlation; a
+  signature alone is not enough to invent an NVD match.
+- **exposure** produces the only configuration results of today, and only in `active-safe` mode: the exposure of
+  `/.git/HEAD`, of `/server-status` and of the directory listing (the three probes of `safety/catalog`). An exposure is
+  only declared on an observed structural signature, never on a mere 200 status, and no excerpt of the body is kept. The
+  checks of security headers, cookie flags and TLS are not implemented yet: `recon` only keeps the observations. See
+  [`scope.md`](scope.md#3-in-scope-mvp) for the planned scope.
+- **correlate** associates the components with CVEs and enriches them (CVSS, KEV, EPSS).
+- **remediate** attaches a fix from the knowledge base to each result; the optional AI layer can adapt the wording.
+- **report** produces the results in Markdown, HTML and JSON.
+
+## 2. Tech stack
+
+| Need | Choice | Why |
+|---|---|---|
+| Language | Python 3.12+ | Fast iteration; rich ecosystem; accessible to contributors |
+| Packages / environment | `uv` + `pyproject.toml` | A single fast tool for dependencies, the venv and the lockfile |
+| CLI | `typer` | Typed, self-documenting CLI |
+| HTTP | `httpx` (async) | Timeouts, HTTP/2, easy to simulate |
+| Models / validation | `pydantic` v2 | Typed results, validation of the knowledge base schema |
+| HTML parsing | `beautifulsoup4` + `lxml` | Robust parsing for detection |
+| Version handling | `packaging` (+ in-house range logic) | Version comparison for CVE ranges |
+| Templates | `jinja2` | HTML/Markdown reports |
+| Cache | SQLite (`sqlite3` from the standard library) | Local cache with no dependency for NVD/KEV/EPSS |
+| Tests | `pytest`, `pytest-asyncio`, `respx`, `trustme` | HTTP simulation and ephemeral TLS certificates for local tests |
+| Lint / format | `ruff` | A single tool |
+| Types | `mypy --strict` on `src/` | Catch interface errors early |
+| Hooks | `pre-commit` | Same checks locally and in CI |
+| CI | GitHub Actions | Lint, types, tests on Linux + Windows |
+
+Everything above is free and open source. The exact versions are pinned in `uv.lock`; the dependency choices must be
+rechecked against up-to-date documentation when the skeleton is built (M1).
+
+## 3. Repository layout
+
+```
+Patchwork/
+├── README.md
+├── LICENSE
+├── CONTRIBUTING.md
+├── SECURITY.md
+├── CHANGELOG.md               # changelog, maintained by the Changelog develop workflow
+├── pyproject.toml
+├── uv.lock
+├── .python-version
+├── .gitignore
+├── .pre-commit-config.yaml
+├── .github/
+│   ├── workflows/             # GitHub Actions workflows
+│   │   ├── ci.yml             # lint, types, tests (Linux + Windows) on every PR and every push
+│   │   ├── changelog.yml      # changelog entry added after every merge into develop
+│   │   ├── release.yml        # preparation of a version: release branch and PR (manual trigger)
+│   │   └── tag.yml            # annotated tag vX.Y.Z created at the promotion to main
+│   ├── dependabot.yml         # weekly updates of the actions and uv dependencies, to develop
+│   ├── CODEOWNERS             # code owner of the repository
+│   ├── ISSUE_TEMPLATE/        # issue forms (bug, feature) and disabling of blank issues
+│   └── pull_request_template.md  # PR description template
+├── docs/                      # design documents (this folder)
+├── tools/                     # tooling scripts, outside the installed package
+│   ├── changelog.py           # automatic changelog entry
+│   ├── release.py             # computation and application of a version (SemVer)
+│   └── ai_eval.py             # offline evaluation of the AI layer
+├── src/patchwork/
+│   ├── __init__.py
+│   ├── __main__.py            # python -m patchwork
+│   ├── active.py              # execution of the active-safe mode probes
+│   ├── adapt.py               # local AI adaptation of the remediations, before the report is built
+│   ├── cli.py                 # typer entry point
+│   ├── config.py              # settings, default values, strict ceilings
+│   ├── models.py              # Component, Finding, Evidence, Report (pydantic)
+│   ├── safety/                # authorization, IP validation, rate limiter, HTTP gateway
+│   ├── recon/                 # HTTP/TLS collection, crawler
+│   ├── fingerprint/           # technology detection rules + engine
+│   ├── exposure/              # local interpretation of probe responses (exposed, not exposed, inconclusive)
+│   ├── cve/                   # NVD / KEV / EPSS clients, cache, CPE matching
+│   ├── remediation/           # knowledge base loader, schema, matcher, validation
+│   ├── ai/                    # provider abstraction (disabled, local Ollama; remote not implemented)
+│   └── report/                # renderers + templates
+├── knowledge/                 # remediation knowledge base (YAML), reviewed through PRs
+│   ├── cves/
+│   ├── config/
+│   └── components/
+└── tests/
+    ├── unit/
+    ├── integration/
+    └── fixtures/              # recorded NVD responses, sample HTTP responses
+```
+
+Basic rules: one responsibility per module; the steps communicate only through the types of `models.py`; all the traffic
+destined for the target goes through `safety/`.
+
+The `cve/` clients only contact the fixed, declared HTTPS origins of NVD, CISA KEV and FIRST EPSS. The `ai/` providers
+are disabled by default and limited to the chosen provider; Ollama is limited to loopback. A URL discovered in a
+response from the target can never become the origin of an external request.
+
+## 4. Main data models (sketch)
+
+```python
+class Confidence(StrEnum):
+    CONFIRMED
+    PROBABLE
+    POSSIBLE
+
+
+class Severity(StrEnum):
+    INFO
+    LOW
+    MEDIUM
+    HIGH
+    CRITICAL
+
+
+class Component:
+    name: str  # "nginx"
+    version: str | None  # "1.18.0"
+    cpe: str | None  # "cpe:2.3:a:f5:nginx:1.18.0:*:*:*:*:*:*:*"
+    evidence: list[Evidence]  # where it was seen (header, file, regex)
+    confidence: Confidence
+
+
+class Finding:
+    id: str  # "CVE-2021-23017" or "HDR-CSP-MISSING"
+    kind: Literal["cve", "config"]
+    title: str
+    severity: Severity
+    priority: int  # priority computed from KEV, EPSS and CVSS
+    cvss: float | None
+    kev: bool  # actively exploited
+    epss: float | None  # 0..1
+    component: Component | None
+    evidence: list[Evidence]
+    confidence: Confidence
+    remediation: Remediation | None
+
+
+class Remediation:
+    summary: str
+    steps: list[str]
+    snippets: list[Snippet]  # e.g. nginx / apache / express configuration
+    fixed_in: str | None  # "nginx >= 1.20.1"
+    references: list[str]
+    source: Literal["kb", "kb+ai"]
+```
+
+## 5. Remediation knowledge base
+
+The knowledge base is the heart of the project. It is **data, not code**: YAML files validated by a pydantic schema in
+CI. The identifiers and keys stay in English; the user-facing text is written in French in the repository, and may be
+translated later.
+
+```yaml
+# knowledge/config/hdr-csp-missing.yaml
+kind: config
+id: HDR-CSP-MISSING
+title: L'en-tête Content-Security-Policy est absent
+severity: medium
+cwe: [CWE-693]
+owasp: A05:2021
+summary: >
+  Aucun en-tête Content-Security-Policy n'a été renvoyé : le navigateur n'a donc aucune politique limitant
+  l'origine des scripts et des autres ressources chargées.
+steps:
+  - Commencer par une politique en mode report-only pour voir ce qui serait bloqué.
+  - Appliquer une politique restrictive une fois les violations corrigées.
+snippets:
+  - platform: nginx
+    code: |
+      add_header Content-Security-Policy "default-src 'self'" always;
+  - platform: apache
+    code: |
+      Header always set Content-Security-Policy "default-src 'self'"
+references:
+  - https://developer.mozilla.org/docs/Web/HTTP/CSP
+last_reviewed: 2026-12-01
+```
+
+Each file declares its type with `kind` (`cve`, `component` or `config`) and is located in the matching folder
+(`knowledge/cves/`, `knowledge/components/`, `knowledge/config/`), under the name `<lowercase identifier>.yaml`. A
+component rule adds `component`, `affected` (`version_start_*` / `version_end_*` bounds), `fixed_in` and `backport_risk`
+(an explicit choice: the version number announced by software packaged by a distribution does not prove the state of the
+fixes). The loader is deliberately strict: hardened `yaml.safe_load` (duplicate keys, anchors and aliases refused, 64 KiB
+per file, UTF-8), unknown fields refused, `https://` references only, control characters forbidden, component names
+limited to those that have a CPE table. The command `python -m patchwork.remediation.validate [folder]` validates the
+whole base (exit code 1 if an entry is invalid); it is run by the CI on Linux and Windows. An entry not reviewed for more
+than 365 days produces a non-blocking warning. The `knowledge/` folder is embedded in the installed package
+(`patchwork/knowledge`).
+
+Lookup order for a result: exact identifier (`CVE-...`, `HDR-...`) -> component rule (name + version range -> "upgrade to
+X") -> generic advice at the CWE level -> « pas encore de remédiation validée » (no validated remediation yet; explicit,
+never invented).
+
+The engine (`remediation/engine.py`, `RemediationEngine`) applies this order **without the CWE fallback or the AI**,
+which remain to be done: the exact CVE entry first, then the rule of the component whose range contains the detected
+version, otherwise « Pas encore de remédiation validée » (no component or CVE is completed by deduction). It loads the
+embedded base with `importlib.resources` (or the repository's one in development) and validates it on loading.
+`remediate_config(probe_id)` resolves an exposure observed by an active probe: the `ProbeId` is associated by a fixed
+table with a `config` entry (`EXP-GIT-HEAD`, `EXP-SERVER-STATUS`, `EXP-DIR-LISTING`), with no approximate matching;
+without a validated entry, the result is « pas encore de remédiation validée ». Guaranteed behaviors:
+
+- **Overlaps**: if two rules of the same component have overlapping ranges, the engine refuses the base with
+  `AmbiguousRulesError` (rule identifiers and component), without ever depending on the order of the files; disjoint
+  ranges are accepted (for example two branches of the same software).
+- **Confidence**: that of the result is propagated as is, never increased; a "possible" result is presented as « à
+  vérifier manuellement » (to be verified manually).
+- **Caveats** (`Remediation.caveats`): review date and entry not reviewed for more than 365 days; « Patchwork ne vérifie
+  pas les correctifs installés » (Patchwork does not verify the installed fixes) as soon as a fixed version is proposed;
+  possible backporting when `backport_risk` is true; for a component rule, the version fixes the cited advisories and
+  does not guarantee the absence of other vulnerabilities, and the rule states that it does not cite the CVE of the
+  result when that is the case.
+- The `config` entries are ignored (configuration checks are outside M4). Maintenance recommendations (end of support)
+  and configuration conditions are not represented by the current schema.
+
+Each entry requires `references` and `last_reviewed`. A CI job flags the entries older than a threshold.
+
+## 6. CVE correlation
+
+1. Normalize the component name into a CPE vendor/product pair (mapping table `_CPE_NAMES` in
+   `src/patchwork/cve/correlate.py`).
+2. Query the local cache; refresh from NVD if it is stale (respect the rate limits, use the API key if provided).
+3. Evaluate the NVD configurations against the detected version (see "Evaluation rules" below).
+4. Assign the confidence: that of the detected component, capped at `probable`. It is never increased by the
+   correlation; a `possible` result stays flagged as to be verified manually.
+5. Enrich with KEV and EPSS and compute a **priority**: KEV first, then EPSS, then CVSS.
+
+`severity` represents the technical severity and `priority` the recommended order of handling. The priority is `10000`
+if the CVE is in KEV, plus `EPSS × 1000` rounded, plus `CVSS × 10` rounded. The results are sorted by decreasing
+priority then by identifier. An unknown or non-standard version, or one outside the CPE table, does not produce a
+speculative match. The public responses are kept 24 h in a SQLite cache; the optional NVD key never enters the cache
+key.
+
+**Configuration evaluation rules.** The NVD configuration tree is kept (`AND`/`OR` operators). A node is evaluated as
+`matches`, `does not match` or `unknown`; only a configuration that entirely `matches` produces a result. Are `unknown`,
+hence never kept: another product or a platform ("running on"), a negation, an unhandled operator, a CPE edition,
+language or platform field (except the `open_source` software edition, used by NVD for nginx). The CPE version `-` means
+"not applicable" and never "all versions". A detected stable version does not match a pre-release or an update
+(`8.1.0:rc1`, `beta`, `sp1`). Accepted consequence: a CVE that only applies under a specific platform is ignored rather
+than assumed applicable.
+
+**Robustness of the public sources (NVD, KEV, EPSS).**
+
+- Bounded retries: at most 4 attempts, exponential backoff with jitter capped at 30 s, `Retry-After` honored (a value
+  above the cap abandons the source), no retry for client errors other than 429. A source that has exhausted its
+  attempts is no longer queried during the scan.
+- Rate: NVD is spaced by 6 s without an API key and by 0.6 s with a key (5 and 50 requests per 30 s); EPSS by 1 s between
+  two batches of 100 CVEs.
+- Response size: each response is read as a stream and refused as soon as it exceeds the ceiling of its source
+  (`max_response_bytes`, in decoded bytes: a compressed response does not bypass it). Ceilings: NVD 16 MiB, KEV 8 MiB,
+  EPSS 1 MiB, i.e. 4 to 100 times the sizes measured on 2026-12-17 (heaviest NVD response 2.06 MB for 225 CVEs, KEV feed
+  1.98 MB for 1850 entries, EPSS batch of 100 CVEs 9.3 KB). A `Content-Length` already above the ceiling is refused
+  without reading the body. The refusal behaves like an outage of the source: stale data possible with
+  `--allow-stale-cache`, never cached, never retried, without blocking the other requests.
+- NVD pagination: all the pages of a CPE are requested (`startIndex`), at most `MAX_PAGES` (10, i.e. 20,000 CVEs), each
+  one spaced like the other requests and cached under its own key. The envelope of each page (`totalResults`,
+  `startIndex`, `resultsPerPage`) must be present and consistent with the requested page, its content and the previous
+  pages. Otherwise (page ceiling reached, empty page while some are missing, negative or changing `totalResults`, missing
+  field), the component stays « non évalué » (not evaluated; code 3), with the mention « résultat incomplet » (incomplete
+  result) in the CLI output; no partial CVE is displayed as if it were complete, and the inconsistent page is not cached.
+- EPSS values: only a finite probability between 0 and 1 inclusive is kept; any other value (`nan`, `inf`, negative,
+  greater than 1, unreadable) is ignored for that CVE only.
+- Read order: fresh data from the cache, otherwise the network. The fallback to stale data only happens with
+  `--allow-stale-cache` and when the source is unavailable; the data is then always flagged as stale (retrieval date,
+  marker on each result).
+- Degradation: an outage of KEV or EPSS keeps the NVD correlations with the enrichment marked « indisponible »
+  (unavailable); an NVD outage (or an incomplete NVD result) on a component leaves it « non évalué » without preventing
+  the others. With no NVD data at all, the CVE scan fails (code 3) rather than announcing the absence of CVEs.
+- Isolation: the public clients have a fixed HTTPS origin, follow no redirect and import neither `safety` nor `recon`.
+  Only the detected product and version leave the machine, never the URL of the target.
+
+Known limitation: backported fixes (distribution packages) make the version-based matching produce false positives. The
+report states it for the components concerned instead of hiding it.
+
+## 6 bis. Report model and JSON export
+
+The report is a Pydantic model (`report/model.py`, `schema_version: 3`) built by `report/build.py`, the only boundary
+between the dataclasses of the pipeline and the report. `report/export.py` produces the JSON (sorted keys, 2-space
+indentation, UTF-8 without BOM, a single LF line ending) and the published JSON schemas
+`src/patchwork/report/schemas/report-v1.schema.json` and `report-v2.schema.json` (frozen), and `report-v3.schema.json`
+(embedded in the package; v3 is regenerated with `uv run python -m patchwork.report.export`). The CLI integration of the
+active mode will come next.
+
+**Version 2** (frozen, model `report/model_v2.py`). The passive reports were already part of it. It adds:
+
+- `scan.mode`: `passive` or `active-safe`;
+- `ownership`: `status` (`not_requested`, `verified` or `loopback_exempt`), `method` (`well-known`, `meta` or
+  `loopback`), normalized `origin`, `verified_at`, `expires_at` and `challenge_fingerprint` (12 characters, `null` for
+  loopback). Never the token, its full hash or the published content;
+- `probes`: `status` (`not_requested`, `completed`, `partial`), `max_requests` (global budget) and `results`, the three
+  probes of the catalog in the order of the catalog. Each result carries `id`, fixed `path`, `status_code`, `outcome`
+  (`exposed`, `not_exposed`, `inconclusive`, `error`), `confidence`, `signature`, `reason`, `truncated`,
+  `editorial_severity` and `remediation`. No response body, branch name, host or listed file name;
+- `data_quality`: `crawl_complete`, `cve_complete` and, for the probes, `requested`, `complete`, `budget_exhausted`,
+  `halted`, `not_run`, `errors` and `inconclusive`;
+- remediations of type `config` (`match: config`, `relation: direct`).
+
+In passive mode, `ownership` and `probes` are `not_requested` (`results` empty, `budget` and fields null): the absence of
+a probe is never a `not_exposed`. A probe that was not run or was stopped is an `error` with the reason `not_run`,
+`probes_halted`, `budget_exhausted` or `probe_failed` and a `null` status.
+
+The **editorial severity** (`editorial_severity`) is a field distinct from CVSS: `{level, basis: knowledge-base,
+entry_id}`, taken from the entry of the remediation knowledge base, non-null only for an exposure whose entry exists. The
+probes have no `cvss`, no `priority`, no `epss` and no `kev`. Consistency rules (checked by the model and, apart from
+derived computations, by the schema): `exposed` if and only if a signature of this probe is present, with the confidence
+`confirmed` and the reason `signature_observed`; `remediation` non-null if and only if `exposed`; `confidence` null for
+`inconclusive` and `error`; `status_code` null if and only if no response was obtained.
+
+**Version 3** (current). All the reports produced today are v3. It adds to v2, without changing any existing field, an
+`ai` block and, in each remediation, an `adaptation` block and a `source` of `kb` or `kb+ai`. The statuses and fields are
+described in [`docs/ai.md`](ai.md), section 11. Without AI, `ai.status` is `not_requested` and every remediation has
+`adaptation.status: not_requested`: the current CLI never requests AI. The Markdown and HTML renderings read these blocks
+(« Adaptation par IA » section and block under the remediation, described in `docs/ai.md`, section 12); without AI, their
+output does not change.
+
+**Choosing the schema.** A reader first reads `schema_version`: `1` -> `report-v1.schema.json`, `2` ->
+`report-v2.schema.json`, `3` -> `report-v3.schema.json`. Any other value (missing, `0`, `4`, string, boolean, float) is
+refused; `report.export.load_report` does so and raises `UnsupportedSchemaVersionError`. A report of one version is not
+valid against the schema of another. The v1 and v2 schemas and their models (`report/model_v1.py`, `report/model_v2.py`)
+are **frozen**: tests check the SHA-256 hash of the published schemas, the byte-for-byte re-reading of the reference
+reports (`tests/fixtures/report/v1/` and `v2/`) and that a v3 report is a v2 report plus only the new fields.
+
+**Active mode renderings.** The Markdown and HTML renderings show the mode (`passif` or `active-safe`) and, in the
+summary, the state of the proof of ownership and of the probes. In active mode, two sections are added after the
+summary:
+
+- *Preuve de propriété* (proof of ownership): status, method, origin, dates and short identifier of the challenge (12
+  characters, absent for loopback); never the token or its full hash;
+- *Sondes actives* (active probes): state, budget, data quality, then one card per probe (result, request, response,
+  confidence, signature, reason, truncation, editorial severity and direct remediation or explicit absence).
+
+Each state has a distinct label: `EXPOSÉ`, `non exposé`, `non concluant`, `ERREUR DU SERVEUR`, `SONDE INTERROMPUE`,
+`SONDE NON LANCÉE` (with the cause: probes halted or budget exhausted). A probe that was not run is never presented as «
+non exposée » (not exposed), and the warnings at the top of the report flag the partial probes, the exhausted budget and
+the halted probes. The editorial severity is always accompanied by « ce n'est pas un score CVSS » (this is not a CVSS
+score). Any text coming from the base or from the target stays escaped as before (the probe catalog passes on no response
+content).
+
+Contents: tool and version, scan (target, mode, limits, pages crawled, pages not crawled, interrupted crawl), components
+with evidence, confidence and remediation, CVE correlation (requested or not, complete or not, components not evaluated,
+state of each source: `fresh`, `stale` with its date, `unavailable` or `not_queried`), CVE findings and `generated_at`
+(injectable clock, UTC, `YYYY-MM-DDThh:mm:ssZ`; the review dates are `YYYY-MM-DD`).
+
+**Markdown and HTML renderings.** `report/view.py` computes the common view only once, in French (top warnings, source
+states, incomplete priorities, labels for direct, indirect, component or absent remediation, backporting and limits of
+the fixed versions, pages not crawled); `report/markdown.py` and `report/html.py` only format it with Jinja2 templates
+embedded in the package (`report/templates/`). Security rules: any data coming from the target, the CVEs or the base is
+external data and is escaped.
+
+- HTML: automatic escaping explicitly enabled, never `safe` or `Markup`, self-contained page (inline CSS, no script or
+  external resource), CSP `default-src 'none'` with the only style sheet allowed by its SHA-256 hash, `referrer`
+  disabled; only the validated HTTPS links are clickable (references of the base, without parenthesis, quote, space or
+  credentials) and the NVD links built from a valid `CVE-YYYY-NNNN` identifier, with `rel="noopener noreferrer"`. URLs
+  coming from the target are never links.
+- Markdown: any text is escaped by default (Jinja's `finalize`); it is reduced to one line (no heading, list, table or
+  separator injected), URLs and addresses are displayed as code (no automatic link), control and direction characters are
+  removed, and the code fences are longer than any run of backticks in the content. A text that begins with a list marker
+  (`-`, `+`, `1.`, `1)`) or a separator (`---`) is escaped: it creates neither a nested list nor a horizontal rule.
+- Text adapted by AI: displayed under the base text (unchanged), labeled as generated and to be verified; put on a single
+  line and without invisible or direction characters before escaping; a fallback only displays a closed label.
+
+Guarantees:
+
+- `kev` and `epss` are `null` when the information is unknown or the source is unavailable, never `false` or `0` by
+  default; `priority.complete` is false, with `missing_inputs`, when KEV or EPSS was missing.
+- `cvss` (base score and qualitative level) is `null` without a score: no severity is displayed as if it came from one.
+  The editorial severity of the remediation knowledge base only appears for the probes, under `editorial_severity`,
+  never mixed with a CVSS.
+- The URLs of the evidence, of the scan and of the errors lose credentials, query parameters and fragment; cookie values
+  are never collected; sequences that look like a secret are masked (`[masqué]`).
+- `remediation.relation`: `direct` (CVE entry or rule that cites it), `indirect` (component rule that does not cite the
+  CVE: to be verified, never presented as a remediation specific to that CVE), `component` or `none` (« Pas encore de
+  remédiation validée »). `manual_verification_required` is true for a "possible" confidence or an indirect remediation.
+  The caveats (backporting, scope of the advisories, old entry) are carried over into `caveats`.
+- **Schema version**: any change of the structure (addition, removal, renaming, change of type or of semantics)
+  increments `schema_version` and publishes a new `report-vN.schema.json` file; the old schemas stay published and a
+  report of version N stays valid against schema N. A reader refuses an unknown version.
+
+## 6 ter. Active scan (`scan --mode active-safe`)
+
+`cli.scan` chains: (1) validation of the options, of the origin of the target and of the destination of the reports,
+**before any request**; (2) ownership verification (`safety/verification`, at most two requests, none for loopback); (3)
+passive reconnaissance, with a resolver that only returns the addresses pinned by the proof; (4) probes
+(`active.run_probes` -> `safety/probes.ActiveProbeClient`); (5) optional CVE correlation; (6) v2 reports.
+
+- `active.py` is the only module outside `safety/` that knows the probe client; `cli.py` does not import it, and no path
+  of the catalog can be reached from the passive scan (static analysis and a test with a booby-trapped client).
+- `active.run_probes` translates each incident into a result: rate limiting, repeated errors, duration exceeded ->
+  `probe_failed` then `probes_halted` for the following probes; budget -> `budget_exhausted`; expired proof or refused
+  address -> `not_run` / `probes_halted`. No error text from the target is kept.
+- A probe without a conclusion (`inconclusive`, `error`) makes the scan partial: code `3`, report still written.
+
+## 6 quater. Local AI adaptation in the CLI
+
+`scan --ai local` (with `--format`) adds a step between the CVE correlation and the writing of the reports: `adapt.py`
+(the only module, with `report/build.py`, that imports `patchwork.ai`; `cli.py` does not import it) adapts each CVE and
+component remediation with the adaptation service, one after the other, then provides the results to `build_report`
+(`AIReportContext`). The settings (model, `--no-ai-cache`) are validated **before the scan** (code `2` if the model name
+is invalid). Details, degradation and limits: [`docs/ai.md`](ai.md), section 13.
+
+## 7. Error handling and logging
+
+- Network errors are results of the scan, not crashes: the report lists what could not be verified.
+- Structured logging (`logging`), without secrets or response bodies. `--verbose` increases the detail but never leaks
+  the keys.
+- Exit codes, usable in CI pipelines. In order of priority: `2` usage or authorization error, detected **before any
+  request** (incompatible options, reports destination refused, existing file without `--force`, `--fail-on` without
+  `--check-cve`); `3` runtime error or incomplete result (reconnaissance impossible, exploration interrupted, incomplete
+  CVE correlation or without NVD data, unreadable cache, invalid remediation knowledge base, report could not be
+  written); `1` `--fail-on` threshold reached or, with `--fail-on-exposure`, exposure confirmed by a probe, only if the
+  scan is complete; `0` otherwise. A partial scan (code `3`) therefore always takes precedence over the threshold,
+  because an incomplete result does not prove the absence of a more serious vulnerability.
+- Reports (`--format`, `--output`, `--force`): without `--format`, no file is written. The files have fixed names
+  (`patchwork-report.json`, `.md`, `.html`), independent of the target. Each file is written to a temporary file in the
+  same folder then replaced atomically; if a write fails, the files created by the call are removed and no temporary file
+  remains. Nothing is overwritten without `--force`, even with several formats (the check is done before the scan). The
+  reports are also written for a partial scan or a reached threshold, since they document the degraded state; they are
+  not written if the reconnaissance failed or if the CVE step crashed (unreadable cache, unhandled network error), for
+  lack of a reliable result. The code and remediation knowledge base folders are refused as a destination.
+
+## 8. Extensibility (post-MVP)
+
+The checks are small classes registered through an entry point, which makes it possible to add some without touching the
+core. Plugins always go through `safety/`; they cannot open their own connections.
+
+## 9. Decision log
+
+| Date | Decision | Reason |
+|---|---|---|
+| 2026-12-04 | Python 3.12+, MIT license | Fast MVP, large contributor base, simple license |
+| 2026-12-04 | No model training; deterministic base, optional AI | The correctness of the fixes matters more than fluency; budget of 0 euros |
+| 2026-12-04 | Passive by default, mandatory authorization flag | Legal and ethical safety |
+| 2026-12-04 | Documentation and commits in French, code in English | Author's choice |
+| 2026-12-04 | Ollama with `qwen3.5:4b-q4_K_M` as the initial local model | Apache 2.0, no API cost, multilingual; validation on a machine planned in M6 |
