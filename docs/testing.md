@@ -17,24 +17,31 @@ still. Tests are therefore part of the project's security, not an afterthought.
 | Level | Scope | Network | Run |
 |---|---|---|---|
 | Unit | One function/class (version comparison, CPE parsing, header parsing, knowledge base loader) | none | on every commit |
-| Component | One step with fixtures (detection engine on saved responses; correlation on saved NVD JSON) | simulated (`respx`) | on every commit |
+| Component | One step with fixtures (detection engine on saved responses; correlation on saved NVD JSON) | simulated (fake `httpx` transports) | on every commit |
 | Safety | The `safety` module against hostile inputs | simulated / local | on every commit |
 | Reference report (golden) | Full pipeline on fixtures -> comparison of the report with an expected file | simulated | on every commit |
-| Integration | Real scan of a local Docker lab target | localhost only | CI on PRs touching the scan, plus nightly |
+| Integration | Real scan of a local target served by the test itself (HTTP/TLS server on `127.0.0.1`) | localhost only | CI, on every push and PR to `develop` and `main`, with the rest of the suite |
 | Knowledge base validation | Every YAML in `knowledge/` is valid and respects its schema | none | on every commit |
 | Detection rules | The rules in `src/patchwork/fingerprint/` are code: each technology has a positive and a negative fixture, replayed by `tests/unit/test_fingerprint.py` (100 technologies) | none | on every commit |
 
 ## 3. Legal test targets
 
-Only these are used for integration tests:
+Only these are used as test targets:
 
 - **OWASP Juice Shop**, **DVWA**, **WebGoat**: deliberately vulnerable applications, run locally in Docker.
-- **Deliberately outdated images** of common components (old nginx, Apache, PHP, Python, WordPress, jQuery) in a
-  `docker-compose.test.yml`, bound to `127.0.0.1` only.
+- **Deliberately outdated images** of common components (old nginx, Apache, PHP, Python, WordPress, jQuery), run locally
+  in Docker and bound to `127.0.0.1` only (see the lab example in `README.md`).
 - HTB / CTF machines only if the rules of the platform allow it, and never in automated tests.
 
+These Docker targets are for manual checks (see section 8). The automated integration tests (`tests/integration/`,
+marker `integration`) do not use Docker: they start their own local HTTP servers on `127.0.0.1` (free port, `trustme`
+certificates when TLS is needed), and they run with the rest of the suite in the CI.
+
+Planned, not yet in place: a `docker-compose.test.yml` that starts the outdated images for automated integration tests,
+run in the CI with GitHub Actions service containers and a nightly run.
+
 Never test on third-party production sites, including "well-known" ones. Integration tests require `--allow-private` and
-run against `127.0.0.1`; the CI uses GitHub Actions service containers.
+run against `127.0.0.1`.
 
 ## 4. Fixtures
 
@@ -43,7 +50,7 @@ run against `127.0.0.1`; the CI uses GitHub Actions service containers.
   `extended-signatures.json` groups the signatures added after the initial core.
 - `tests/fixtures/nvd/`: reduced real responses of the NVD API for a few CVEs, plus hand-written edge cases (version
   ranges, missing CPE data).
-- `tests/fixtures/kev.json`, `epss.csv`: small samples.
+- `tests/fixtures/kev.json`, `epss.json`: small samples.
 - Failures of the public sources: the tests simulate 429, 5xx, `Retry-After`, network errors, and a fresh, stale and
   corrupted cache with fake transports (`tests/unit/test_cve_http.py`, `test_cve_service.py`); no automated test calls
   NVD, KEV or EPSS, and `test_cve_isolation.py` checks that no CVE client contacts the target.
@@ -155,21 +162,27 @@ run against `127.0.0.1`; the CI uses GitHub Actions service containers.
 - Every detection rule ships with at least one positive and one negative fixture.
 - The version range logic is tested with a table of cases (inclusive/exclusive bounds, pre-releases, unusual version
   formats).
-- A small **reference set** of known matches (component, version) -> expected list of CVEs is kept in
-  `tests/fixtures/benchmark.yaml`, and the matcher must reproduce it exactly. Changes to this file require a review.
+- Planned, not yet in place: a small **reference set** of known matches (component, version) -> expected list of CVEs,
+  to be kept in `tests/fixtures/benchmark.yaml`, which the matcher would have to reproduce exactly (changes to this file
+  would require a review). Today, the matcher is covered by the table of cases above and by two NVD fixtures for nginx
+  (`tests/fixtures/nvd/`).
 - Review of false positives: when a bug report shows a wrong match, a non-regression fixture is added before the fix.
 
 ## 7. Tools and thresholds
 
-- `pytest` (+ `pytest-asyncio`, `respx`), `coverage`.
+- `pytest` (+ `pytest-asyncio`, `trustme`), `coverage`. HTTP is simulated with fake `httpx` transports (for example
+  `RecordingTransport` in `tests/fakes.py`) and a fake DNS resolver (`FakeResolver`); the integration tests start real
+  local HTTP servers.
 - Coverage goal: **85%** overall, **100%** of the lines of `safety/`.
 - `ruff check` and `ruff format --check`, `mypy --strict src/`.
-- `pre-commit` runs the lint and the fast tests locally; the CI runs everything on Linux and Windows.
+- `pre-commit` runs `ruff check` (with `--fix`), `ruff format`, `mypy --strict src/` and the whole `pytest` suite
+  locally; the CI runs everything, integration tests included, on Ubuntu and Windows on every push and PR to `develop`
+  and `main` (no nightly run and no service container yet, see section 3).
 - A PR cannot be merged if a check fails.
 
 ```
 uv run pytest                      # unit + local integration + safety + golden
-uv run pytest -m integration       # local HTTP/TLS targets or Docker lab targets
+uv run pytest -m integration       # integration tests only (local HTTP/TLS servers)
 uv run ruff check . && uv run ruff format --check .
 uv run mypy src
 ```
@@ -179,4 +192,7 @@ uv run mypy src
 - Scan each lab target and read the report as a user would: are the fixes applicable?
 - Check the report against the NVD web page for three random CVEs.
 - Confirm that `--help`, the legal warning and the error messages are clear.
-- Review the list of dependencies and the output of `pip-audit` (Patchwork must not ship known vulnerable dependencies).
+- Review the list of dependencies and the output of a vulnerability audit such as `pip-audit` (Patchwork must not ship
+  known vulnerable dependencies). This check is manual: no audit tool is configured in the project and none runs in the
+  CI. Dependabot security alerts and security updates are enabled on the repository, and `.github/dependabot.yml` opens
+  weekly PRs to update the GitHub Actions and the `uv` dependencies.

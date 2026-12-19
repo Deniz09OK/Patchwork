@@ -42,7 +42,7 @@ Le mode actif exige en plus une **preuve de contrôle** de la cible, par l'une d
 |---|---|
 | Fichier | Servir `https://<hôte>/.well-known/patchwork-verify.txt` contenant le jeton affiché par `patchwork verify <hôte>`. |
 | Balise meta | Ajouter `<meta name="patchwork-verify" content="<jeton>">` à la page d'accueil. |
-| DNS TXT | Ajouter `patchwork-verify=<jeton>` comme enregistrement TXT de l'hôte (optionnel, jalon ultérieur). |
+| DNS TXT | Non pris en charge (pourra être étudié plus tard). |
 
 Le jeton est aléatoire, lié à l'hôte et valable un temps limité. L'outil refuse les sondes actives si la vérification
 échoue ou a expiré.
@@ -157,7 +157,9 @@ des tests et ne peuvent être désactivés ni par des plugins ni par la configur
 - Liste fixe et documentée de chemins pour les sondes active-safe. Aucune wordlist.
 - `User-Agent` identifiable.
 - Backoff automatique et arrêt sur 429/503 ou erreurs de connexion répétées.
-- Un arrêt d'urgence global : `Ctrl+C` interrompt immédiatement toutes les requêtes en cours.
+
+`Ctrl+C` arrête le scan (comportement par défaut de Python : le programme est interrompu et les requêtes en cours sont
+abandonnées) ; il n'y a pas encore de gestion dédiée ni de test.
 
 ## 4. Traitement des résultats de scan
 
@@ -190,6 +192,5 @@ corrigée. Pour signaler une vulnérabilité **dans Patchwork lui-même**, voir 
 
 ## 7. Questions ouvertes
 
-- Faut-il gérer la vérification DNS TXT dès la première version ou plus tard.
 - Faut-il embarquer une liste blanche de cibles volontairement vulnérables connues (Juice Shop, démos DVWA hébergées)
   qui sautent la vérification.
