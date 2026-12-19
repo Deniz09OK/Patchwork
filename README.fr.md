@@ -96,12 +96,12 @@ Chaque résultat affiche sa confiance, reprise de celle du composant détecté e
 
 ### Défi de propriété (préparation du mode active-safe)
 
-`patchwork verify https://exemple.org` crée un défi local de 24 h et affiche comment publier le jeton (fichier
+`patchwork verify https://example.org` crée un défi local de 24 h et affiche comment publier le jeton (fichier
 `/.well-known/patchwork-verify.txt` ou balise `<meta name="patchwork-verify">`). La commande ne fait **aucune requête** :
 elle prépare seulement le défi. Le jeton n'est affiché qu'une fois et seul son SHA-256 est conservé dans
 `~/.patchwork/challenges.json` ; sous Windows, les droits restrictifs du fichier ne sont pas garantis.
 
-Une fois le jeton publié, `patchwork verify https://exemple.org --check --i-am-authorized` vérifie la publication
+Une fois le jeton publié, `patchwork verify https://example.org --check --i-am-authorized` vérifie la publication
 (**deux requêtes au plus** : le fichier, puis la balise meta dans le `<head>` de `/`). Sans `--i-am-authorized`, rien
 n'est envoyé. HTTPS est obligatoire pour un hôte public ; une cible privée exige `--allow-private`. Seul le loopback est
 exempté (`loopback_exempt`, aucune requête). Les redirections ne sont jamais suivies. La commande confirme la preuve et
@@ -124,12 +124,12 @@ Déroulement du scan actif : vérification de propriété (au plus deux requête
 passive, sondes actives, corrélation CVE si `--check-cve`, rapports. Sans preuve valide, la commande sort en `2` : aucune
 reconnaissance, aucune sonde. La reconnaissance et les sondes ne se connectent qu'aux adresses épinglées par la preuve (aucune
 nouvelle résolution DNS). Les cibles de loopback sont exemptées de preuve, mais gardent `--allow-private` ; une adresse privée
-non loopback n'est jamais exemptée (HTTP toléré seulement pour elle avec `--allow-private`, HTTPS obligatoire pour un hôte
-public). Les sondes sont limitées à 12 requêtes au total, corps lus jusqu'à 4 Kio, et s'arrêtent à la première limitation
+non loopback n'est jamais exemptée ; avec `--allow-private`, HTTP est accepté pour une adresse privée, alors qu'un hôte
+public exige HTTPS. Les sondes sont limitées à 12 requêtes au total, corps lus jusqu'à 4 Kio, et s'arrêtent à la première limitation
 de débit (429/503), série d'erreurs, expiration de la preuve ou durée dépassée : les sondes restantes sont notées « non
 lancées » dans le rapport, jamais « non exposées ».
 
-Le rapport v2 contient la preuve (méthode, dates, identifiant court du défi ; jamais le jeton ni son empreinte complète), les
+Le rapport contient la preuve (méthode, dates, identifiant court du défi ; jamais le jeton ni son empreinte complète), les
 résultats des trois sondes (`exposed`, `not_exposed`, `inconclusive`, `error`), leur remédiation et la qualité des données.
 `--fail-on-exposure` fait sortir en `1` si au moins une exposition est confirmée ; sans lui, une exposition ne change jamais
 le code de sortie. Une exposition observée ne prouve pas qu'elle a été exploitée.
@@ -147,8 +147,8 @@ Les fichiers ont des noms fixes, sans lien avec la cible : `patchwork-report.jso
 `patchwork-report.html`. Le JSON est au format `schema_version: 3` et suit le schéma publié `src/patchwork/report/schemas/report-v3.schema.json` (les schémas v1 et v2 restent publiés, inchangés, pour les anciens rapports) ; le HTML est
 une page autonome sans script ni ressource externe. Aucun fichier n'est écrasé sans `--force` (la vérification se fait
 avant le scan, pour l'ensemble des formats demandés). Chaque fichier est écrit de façon atomique : un rapport n'est
-jamais à moitié écrit et aucun fichier temporaire ne subsiste après un échec. Les dossiers du code et de la base de
-remédiation sont refusés.
+jamais à moitié écrit et aucun fichier temporaire ne subsiste après un échec. `--output` refuse un dossier situé dans le
+code de Patchwork ou dans sa base de remédiation (`knowledge/`).
 
 `--fail-on low|medium|high|critical` (avec `--check-cve`) fait sortir avec le code `1` si un résultat a un score CVSS
 de base dont le niveau atteint le seuil (ordre : `low` < `medium` < `high` < `critical`). Un résultat sans score CVSS
@@ -215,8 +215,8 @@ patchwork ai status
    conteneur Docker isolé, exposé uniquement sur `127.0.0.1` et arrêté après le test. Docker sert aux cibles de
    laboratoire, pas à empaqueter la CLI, qui s'exécute nativement avec `uv`. Ne jamais utiliser une image de labo comme
    cible de production ni committer les résultats réels d'un scan.
-3. **Documentation continue et scope stable.** Chaque changement doit mettre à jour le README et les documents de
-   [`docs/`](docs/) qui décrivent son comportement, ses tests ou ses limites. La documentation reflète l'état réel du
+3. **Documentation continue et scope stable.** Chaque changement doit mettre à jour les deux README (anglais et
+   français) et les documents de [`docs/`](docs/) qui décrivent son comportement, ses tests ou ses limites. La documentation reflète l'état réel du
    code : ne pas annoncer une fonction absente ni élargir le périmètre au-delà du scope validé. Toute évolution du scope
    exige d'abord une mise à jour explicite de [`docs/scope.md`](docs/scope.md) et une revue dédiée.
 

@@ -122,12 +122,12 @@ How an active scan runs: ownership verification (at most two requests, **before*
 reconnaissance, active probes, CVE correlation if `--check-cve`, reports. Without a valid proof, the command exits with
 `2`: no reconnaissance, no probe. Reconnaissance and probes only connect to the addresses pinned by the proof (no new
 DNS resolution). Loopback targets are exempt from the proof, but keep `--allow-private`; a private address that is not
-loopback is never exempt (HTTP is tolerated only for it with `--allow-private`, HTTPS is required for a public host).
-Probes are limited to 12 requests in total, bodies are read up to 4 KiB, and they stop at the first rate limit
+loopback is never exempt; with `--allow-private`, HTTP is accepted for a private address, while a public host requires
+HTTPS. Probes are limited to 12 requests in total, bodies are read up to 4 KiB, and they stop at the first rate limit
 (429/503), series of errors, proof expiry or exceeded duration: the remaining probes are noted "not run" in the report,
 never "not exposed".
 
-The v2 report contains the proof (method, dates, short challenge identifier; never the token nor its full hash), the
+The report contains the proof (method, dates, short challenge identifier; never the token nor its full hash), the
 results of the three probes (`exposed`, `not_exposed`, `inconclusive`, `error`), their remediation and the data quality.
 `--fail-on-exposure` makes the command exit with `1` if at least one exposure is confirmed; without it, an exposure
 never changes the exit code. An observed exposure does not prove that it was exploited.
@@ -145,7 +145,8 @@ The files have fixed names, unrelated to the target: `patchwork-report.json`, `p
 `patchwork-report.html`. The JSON uses the `schema_version: 3` format and follows the published schema `src/patchwork/report/schemas/report-v3.schema.json` (the v1 and v2 schemas remain published, unchanged, for older reports); the HTML is
 a standalone page with no script or external resource. No file is overwritten without `--force` (the check is done
 before the scan, for all the requested formats). Each file is written atomically: a report is never half-written and no
-temporary file remains after a failure. The code and remediation knowledge base folders are refused.
+temporary file remains after a failure. `--output` refuses a folder located inside Patchwork's code or its remediation
+knowledge base (`knowledge/`).
 
 `--fail-on low|medium|high|critical` (with `--check-cve`) makes the command exit with code `1` if a result has a CVSS
 base score whose level reaches the threshold (order: `low` < `medium` < `high` < `critical`). A result with no CVSS
@@ -212,8 +213,8 @@ patchwork ai status
    container, exposed only on `127.0.0.1` and stopped after the test. Docker is for lab targets, not for packaging the
    CLI, which runs natively with `uv`. Never use a lab image as a production target nor commit the real results of a
    scan.
-3. **Continuous documentation and stable scope.** Every change must update the README and the documents in
-   [`docs/`](docs/) that describe its behavior, its tests or its limits. The documentation reflects the actual state of
+3. **Continuous documentation and stable scope.** Every change must update both READMEs (English and French)
+   and the documents in [`docs/`](docs/) that describe its behavior, its tests or its limits. The documentation reflects the actual state of
    the code: do not announce a missing feature nor widen the scope beyond the validated scope. Any change of scope
    first requires an explicit update of [`docs/scope.md`](docs/scope.md) and a dedicated review.
 

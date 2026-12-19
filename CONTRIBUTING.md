@@ -120,7 +120,7 @@ A PR is mergeable when:
   fixture and a negative fixture (a look-alike string that must not match) in `tests/fixtures/http/`
   (`<technology>-positive.json` and `-negative.json` for the core, one entry of `extended-signatures.json` for the
   others), replayed by `tests/unit/test_fingerprint.py`.
-- Documentation is updated when behavior, scope or limits change.
+- Documentation is updated, in both languages where both exist, when behavior, scope or limits change.
 
 ## Adding a remediation or a detection signature
 

@@ -16,7 +16,7 @@
 - [ ] The title follows the `type(scope): description` format (in English)
 - [ ] `ruff`, `mypy` and `pytest` pass locally
 - [ ] Tests added or updated
-- [ ] Documentation updated if the behavior, scope or limits change
+- [ ] Documentation updated (English and French where both exist) if the behavior, scope or limits change
 - [ ] No secrets, no data from a third-party system
 
 ## Notes

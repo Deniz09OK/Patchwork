@@ -123,7 +123,8 @@ Une PR est fusionnable quand :
   vient avec une fixture positive et une fixture négative (une chaîne ressemblante qui ne doit pas correspondre) dans
   `tests/fixtures/http/` (`<technologie>-positive.json` et `-negative.json` pour le noyau, une entrée de
   `extended-signatures.json` pour les autres), rejouées par `tests/unit/test_fingerprint.py`.
-- La documentation est mise à jour quand le comportement, le périmètre ou les limites changent.
+- La documentation est mise à jour, dans les deux langues quand elle existe dans les deux, si le comportement, le
+  périmètre ou les limites changent.
 
 ## Ajouter une remédiation ou une signature de détection
 
