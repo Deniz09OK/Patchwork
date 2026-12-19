@@ -12,7 +12,7 @@ strictes, volontairement. Lisez [`docs/fr/scope.md`](docs/fr/scope.md) et
 |---|---|
 | Code, identifiants, docstrings, noms de fichiers | Anglais |
 | Documentation (`README`, `SECURITY`, `CONTRIBUTING`) | Anglais et français (`*.md` en anglais, `*.fr.md` en français) |
-| Documentation de conception (`docs/`) | Anglais et français (`docs/*.md` en anglais, `docs/fr/*.md` en français) ; le document sur l'IA est encore uniquement en français |
+| Documentation de conception (`docs/`) | Anglais et français (`docs/*.md` en anglais, `docs/fr/*.md` en français) |
 | Journal des modifications (`CHANGELOG.md`) | Anglais (entrées jusqu'à la 0.5.0 en français) |
 | **Messages de commit** | **Anglais** |
 | **Titres et descriptions de PR** | **Anglais** |
