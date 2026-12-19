@@ -3,7 +3,7 @@ requires = ["hatchling>=1.33.0,<2"]
 build-backend = "hatchling.build"
 
 [project]
-name = "patchwork"
+name = "patchwork-scan"
 version = "0.5.0"
 description = "Authorized web stack vulnerability assessment with actionable remediation"
 readme = "README.md"
