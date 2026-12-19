@@ -182,13 +182,15 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1`.
 - `pre-commit` lance en local `ruff check` (avec `--fix`), `ruff format`, `mypy --strict src/` et toute la suite
   `pytest` ; la CI lance l'ensemble, tests d'intégration compris, sous Ubuntu et Windows à chaque push et PR vers
   `develop` et `main` (pas d'exécution nocturne ni de conteneur de service pour l'instant, voir la section 3).
-- Une PR ne peut pas être fusionnée si un contrôle échoue.
+- Une PR n'est fusionnée qu'avec une CI verte. La protection de `main` exige les deux checks
+  `Quality (ubuntu-latest)` et `Quality (windows-latest)` ; sur `develop`, qui n'a aucun check requis, c'est une règle de
+  contribution (voir `CONTRIBUTING.fr.md`).
 
 ```
 uv run pytest                      # unitaire + intégration locale + sécurité + golden
 uv run pytest -m integration       # tests d'intégration seulement (serveurs HTTP/TLS locaux)
 uv run ruff check . && uv run ruff format --check .
-uv run mypy src
+uv run mypy --strict src/
 ```
 
 ## 8. Vérifications manuelles avant une version

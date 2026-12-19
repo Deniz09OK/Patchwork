@@ -44,8 +44,7 @@ illegal. The authors accept no liability for misuse. Read [`docs/ethics-and-lega
 
 ## Documentation
 
-`docs/architecture.md`, `docs/versioning.md` and `docs/ai.md` are currently in French; English versions are in
-progress.
+`docs/ai.md` is currently in French; an English version is in progress.
 
 | Document | Contents |
 |---|---|

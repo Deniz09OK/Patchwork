@@ -46,7 +46,7 @@ Il n'existe pas de mode « agressif » et aucun n'est prévu.
      les stack traces ne sont pas recherchées ;
    - mauvaises configurations CORS (prévu, pas encore implémenté) : aucun contrôle n'existe.
 4. **Remédiation** (disponible) depuis une base de connaissances validée (voir
-   [`architecture.md`](../architecture.md#5-base-de-connaissances-de-remédiation)).
+   [`architecture.md`](architecture.md#5-base-de-connaissances-de-remédiation)).
 5. **Rapports** (disponible) en Markdown, HTML et JSON.
 
 ## 4. Hors périmètre (MVP)

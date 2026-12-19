@@ -12,7 +12,7 @@ strictes, volontairement. Lisez [`docs/fr/scope.md`](docs/fr/scope.md) et
 |---|---|
 | Code, identifiants, docstrings, noms de fichiers | Anglais |
 | Documentation (`README`, `SECURITY`, `CONTRIBUTING`) | Anglais et français (`*.md` en anglais, `*.fr.md` en français) |
-| Documentation de conception (`docs/`) | Anglais et français (`docs/*.md` en anglais, `docs/fr/*.md` en français) ; les documents d'architecture, de versionnage et d'IA sont encore uniquement en français |
+| Documentation de conception (`docs/`) | Anglais et français (`docs/*.md` en anglais, `docs/fr/*.md` en français) ; le document sur l'IA est encore uniquement en français |
 | Journal des modifications (`CHANGELOG.md`) | Anglais (entrées jusqu'à la 0.5.0 en français) |
 | **Messages de commit** | **Anglais** |
 | **Titres et descriptions de PR** | **Anglais** |
@@ -37,7 +37,7 @@ Deux branches sont permanentes :
 6. Supprimer la branche de travail après sa fusion.
 7. Ajouter une ligne au `CHANGELOG.md` sous « Unreleased » pour tout changement visible par un utilisateur. Les
    versions ne se modifient jamais à la main : elles passent par le workflow de release
-   ([`docs/versioning.md`](docs/versioning.md)).
+   ([`docs/fr/versioning.md`](docs/fr/versioning.md)).
 
 ### Noms de branches
 
