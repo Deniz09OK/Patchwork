@@ -1,99 +1,103 @@
-# Contribuer à Patchwork
+# Contributing to Patchwork
 
-Merci de votre aide. Patchwork est un outil de sécurité : les règles sur la sécurité, la justesse et la clarté sont
-strictes, volontairement. Lisez [`docs/scope.md`](docs/scope.md) et
-[`docs/ethics-and-legal.md`](docs/ethics-and-legal.md) avant de proposer des changements sur ce que fait l'outil.
+English | [Français](CONTRIBUTING.fr.md)
 
-## Langues
+Thank you for your help. Patchwork is a security tool: the rules on security, correctness and clarity are strict, on
+purpose. Read [`docs/scope.md`](docs/scope.md) and [`docs/ethics-and-legal.md`](docs/ethics-and-legal.md) before
+proposing changes to what the tool does.
 
-| Où | Langue |
+## Languages
+
+| Where | Language |
 |---|---|
-| Code, identifiants, docstrings, noms de fichiers | Anglais |
-| Documentation (`README.md`, `docs/`, `CONTRIBUTING.md`, `SECURITY.md`) | Français |
-| **Messages de commit** | **Français** |
-| **Titres et descriptions de PR** | **Français** |
-| Issues | Français ou anglais |
+| Code, identifiers, docstrings, file names | English |
+| Documentation (`README`, `SECURITY`, `CONTRIBUTING`) | English and French (`*.md` in English, `*.fr.md` in French) |
+| Design documentation (`docs/`) | French for now; English version in progress |
+| **Commit messages** | **English** |
+| **PR titles and descriptions** | **English** |
+| CLI messages and reports | English is the goal, still French today (migration planned) |
+| Issues | English or French |
 
 ## Workflow
 
-Deux branches sont permanentes :
+Two branches are permanent:
 
-- **`develop`** : branche d'intégration et branche par défaut du dépôt. Toutes les PR de travail la ciblent.
-- **`main`** : branche stable et protégée. Elle reçoit uniquement les changements validés de `develop` via une PR. Les
-  pushes directs, force-pushes et suppressions sont interdits.
+- **`develop`**: integration branch and the repository's default branch. All work PRs target it.
+- **`main`**: stable, protected branch. It only receives validated changes from `develop` through a PR. Direct pushes,
+  force-pushes and deletions are forbidden.
 
-1. Ne jamais commiter directement sur `develop` ou `main`. Créer une branche de travail depuis un `develop` à jour.
-2. Une branche = un sujet. Un commit = un changement logique.
-3. Ouvrir une pull request vers `develop`, remplir le template, attendre une CI verte.
-4. Fusion de la branche de travail en **squash** sur `develop` : le titre de la PR devient le commit, il doit donc
-   suivre le format de commit ci-dessous.
-5. Pour publier sur `main`, ouvrir une PR de `develop` vers `main` et la fusionner avec un **merge commit** afin de
-   conserver un historique commun entre les deux branches permanentes.
-6. Supprimer la branche de travail après sa fusion.
-7. Ajouter une ligne au `CHANGELOG.md` sous « Non publié » pour tout changement visible par un utilisateur. Les
-   versions ne se modifient jamais à la main : elles passent par le workflow de release
-   ([`docs/versioning.md`](docs/versioning.md)).
+1. Never commit directly to `develop` or `main`. Create a working branch from an up-to-date `develop`.
+2. One branch = one topic. One commit = one logical change.
+3. Open a pull request to `develop`, fill in the template, wait for a green CI.
+4. Merge the working branch into `develop` with **squash**: the PR title becomes the commit, so it must follow the
+   commit format below.
+5. To publish to `main`, open a PR from `develop` to `main` and merge it with a **merge commit** to keep a shared
+   history between the two permanent branches.
+6. Delete the working branch after it is merged.
+7. Add a line to `CHANGELOG.md` under « Non publié » (Unreleased) for any change visible to users. Versions are never
+   edited by hand: they go through the release workflow ([`docs/versioning.md`](docs/versioning.md)).
 
-### Noms de branches
+### Branch names
 
-`<type>/<description-courte>` : minuscules, tirets, sans accents, moins de 50 caractères. Le type correspond à celui
-des commits.
+`<type>/<short-description>`: lowercase, hyphens, no accents, fewer than 50 characters. The type is the same as that of
+the commits.
 
 ```
-docs/cadrage
+docs/scoping
 feat/safety-rate-limiter
 fix/cpe-version-range
 test/ssrf-redirect-cases
 ```
 
-### Messages de commit
+### Commit messages
 
-Conventional Commits, en français :
+Conventional Commits, in English:
 
 ```
 <type>(<scope>): <description>
 
-<corps optionnel : le pourquoi, pas le comment>
+<optional body: the why, not the how>
 ```
 
-- **Types** : `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`.
-- **Scopes** (un nom, en minuscules) : `safety`, `recon`, `fingerprint`, `checks`, `cve`, `remediation`, `ai`,
-  `report`, `cli`, `kb`, `deps`, `docs`, `ci`. Omettre le scope si le changement est vraiment transverse.
-- **Description** : 72 caractères maximum, minuscule initiale, verbe à l'infinitif ou à l'impératif cohérent avec
-  l'historique (`ajoute`, `corrige`, `supprime`), pas de point final.
-- **Corps** : seulement s'il apporte la raison du changement ; retour à la ligne à 100 caractères.
-- **Changement cassant** : `!` après le type/scope et un pied `BREAKING CHANGE:`.
-- **Issues** : dans le pied, jamais dans le titre : `Closes #12` ou `Refs #12`.
-- **Aucun** trailer `Co-Authored-By` et aucune mention d'outil d'IA dans les messages de commit ou les descriptions
-  de PR.
+- **Types**: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`.
+- **Scopes** (one name, in lowercase): `safety`, `recon`, `fingerprint`, `checks`, `cve`, `remediation`, `ai`,
+  `report`, `cli`, `kb`, `deps`, `docs`, `ci`. Omit the scope if the change is truly cross-cutting.
+- **Description**: 72 characters maximum, lowercase first letter, verb in the imperative (`add`, `fix`, `remove`), no
+  trailing period.
+- **Body**: only if it gives the reason for the change; wrap lines at 100 characters.
+- **Breaking change**: `!` after the type/scope and a `BREAKING CHANGE:` footer.
+- **Issues**: in the footer, never in the title: `Closes #12` or `Refs #12`.
+- **No** `Co-Authored-By` trailer and no mention of an AI tool in commit messages or PR descriptions.
 
-Exemples :
+Examples:
 
 ```
-docs(architecture): ajoute le schéma du pipeline
-feat(safety): bloque les adresses privées après résolution DNS
-fix(cve): corrige la comparaison des bornes de version exclusives
-test(safety): couvre les redirections vers une IP interne
-feat(kb): ajoute la remédiation pour l'en-tête CSP manquant
+docs(architecture): add the pipeline diagram
+feat(safety): block private addresses after DNS resolution
+fix(cve): fix the comparison of exclusive version bounds
+test(safety): cover redirects to an internal IP
+feat(kb): add the remediation for the missing CSP header
 ```
+
+The history before December 2026 contains commits in French: this is expected, and it is not rewritten.
 
 ### Pull requests
 
-- Cible : `develop` pour une branche de travail ; `main` uniquement pour une PR de promotion depuis `develop`.
-- Titre : même format qu'un commit (il devient le commit de squash sur `develop`).
-- Description en français, selon `.github/pull_request_template.md` : Contexte, Changements, Tests, Notes.
-- Garder les PR petites et relisables. Si une PR mélange `feat`, `refactor` et `docs`, la découper.
-- Lier l'issue avec `Closes #n` quand il y en a une.
+- Target: `develop` for a working branch; `main` only for a promotion PR from `develop`.
+- Title: same format as a commit, in English (it becomes the squash commit on `develop`).
+- Description in English, following `.github/pull_request_template.md`: Context, Changes, Tests, Notes.
+- Keep PRs small and reviewable. If a PR mixes `feat`, `refactor` and `docs`, split it.
+- Link the issue with `Closes #n` when there is one.
 
-## Dépendances et actions GitHub
+## Dependencies and GitHub Actions
 
-- Les actions des workflows sont épinglées par le SHA complet (40 caractères) du commit, avec la version exacte en commentaire : `uses: actions/checkout@<sha40> # v7.0.1`. Un tag est mutable, pas un SHA. Un test (`tests/unit/test_supply_chain_config.py`) échoue si une action n'est pas épinglée ainsi.
-- Dependabot (`.github/dependabot.yml`) propose chaque semaine, vers `develop`, les mises à jour des actions et des dépendances `uv`. Les mineures et correctifs sont regroupés en une PR par écosystème ; les titres sont de la forme `build(deps): ...`.
-- Les PR de Dependabot sont relues par le chef de projet, puis fusionnées en squash en conservant `dependabot[bot]` comme auteur du commit. Aucune fusion automatique.
+- Workflow actions are pinned by the full commit SHA (40 characters), with the exact version in a comment: `uses: actions/checkout@<sha40> # v7.0.1`. A tag is mutable, a SHA is not. A test (`tests/unit/test_supply_chain_config.py`) fails if an action is not pinned this way.
+- Dependabot (`.github/dependabot.yml`) proposes, every week and targeting `develop`, updates to the actions and to the `uv` dependencies. Minor and patch updates are grouped into one PR per ecosystem; titles have the form `build(deps): ...`.
+- Dependabot PRs are reviewed by the project lead, then merged with squash, keeping `dependabot[bot]` as the commit author. No automatic merge.
 
-## Environnement de développement
+## Development environment
 
-Prérequis : Python 3.12+, [`uv`](https://docs.astral.sh/uv/), Git, Docker (tests d'intégration uniquement).
+Prerequisites: Python 3.12+, [`uv`](https://docs.astral.sh/uv/), Git, Docker (integration tests only).
 
 ```
 uv sync
@@ -102,46 +106,44 @@ uv run pytest
 uv run coverage report --include="src/patchwork/safety/*" --fail-under=100
 ```
 
-## Niveau de qualité
+## Quality bar
 
-Une PR est fusionnable quand :
+A PR is mergeable when:
 
-- `ruff check`, `ruff format --check`, `mypy --strict src/` et `pytest` passent.
-- Tout nouveau comportement a des tests ; tout correctif de bug a un test de non-régression.
-- Les changements dans `safety/` gardent 100 % de couverture de lignes et incluent un test pour le nouveau garde-fou
-  ou la faiblesse corrigée.
-- Les changements de la base de connaissances (`knowledge/`) incluent des références et une date `last_reviewed` et
-  passent la validation du schéma.
-- Les règles de détection des technologies sont du code, pas des données : `src/patchwork/fingerprint/engine.py` pour
-  les 8 technologies du noyau, `src/patchwork/fingerprint/extended.py` pour les autres. Toute règle ajoutée ou modifiée
-  vient avec une fixture positive et une fixture négative (une chaîne ressemblante qui ne doit pas correspondre) dans
-  `tests/fixtures/http/` (`<technologie>-positive.json` et `-negative.json` pour le noyau, une entrée de
-  `extended-signatures.json` pour les autres), rejouées par `tests/unit/test_fingerprint.py`.
-- La documentation est mise à jour quand le comportement, le périmètre ou les limites changent.
+- `ruff check`, `ruff format --check`, `mypy --strict src/` and `pytest` pass.
+- Any new behavior has tests; any bug fix has a regression test.
+- Changes in `safety/` keep 100% line coverage and include a test for the new safeguard or the weakness that was fixed.
+- Changes to the knowledge base (`knowledge/`) include references and a `last_reviewed` date and pass schema
+  validation.
+- Technology detection rules are code, not data: `src/patchwork/fingerprint/engine.py` for the 8 core technologies,
+  `src/patchwork/fingerprint/extended.py` for the others. Any rule that is added or modified comes with a positive
+  fixture and a negative fixture (a look-alike string that must not match) in `tests/fixtures/http/`
+  (`<technology>-positive.json` and `-negative.json` for the core, one entry of `extended-signatures.json` for the
+  others), replayed by `tests/unit/test_fingerprint.py`.
+- Documentation is updated, in both languages where both exist, when behavior, scope or limits change.
 
-## Ajouter une remédiation ou une signature de détection
+## Adding a remediation or a detection signature
 
-Ce sont les contributions les plus simples et les plus utiles, mais elles ne se font pas au même endroit.
+These are the simplest and most useful contributions, but they are not made in the same place.
 
-- **Remédiation** : copiez un fichier YAML existant de `knowledge/`, remplissez chaque champ, citez des références
-  faisant autorité (avis des éditeurs, NVD, MDN, OWASP) et ajoutez des fixtures. Ne collez jamais un texte que vous ne
-  pouvez pas vérifier ; une remédiation inconnue vaut mieux qu'une remédiation fausse.
-- **Signature de détection** : ce n'est pas un fichier YAML mais du code dans `src/patchwork/fingerprint/`. Les
-  fixtures positive et négative à fournir sont décrites dans [« Niveau de qualité »](#niveau-de-qualité).
+- **Remediation**: copy an existing YAML file from `knowledge/`, fill in every field, cite authoritative references
+  (vendor advisories, NVD, MDN, OWASP) and add fixtures. Never paste text that you cannot verify; an unknown remediation
+  is better than a wrong one.
+- **Detection signature**: this is not a YAML file but code in `src/patchwork/fingerprint/`. The positive and negative
+  fixtures to provide are described in [“Quality bar”](#quality-bar).
 
-## Signaler un bug ou proposer une idée
+## Reporting a bug or suggesting an idea
 
-Ouvrez une [issue](https://github.com/Deniz09OK/Patchwork/issues/new/choose) avec l'un des deux formulaires (« Signaler un
-bug » ou « Proposer une fonctionnalité ») ; les issues vides sont désactivées. Une issue est publique : retirez de ce que
-vous collez toute cible, URL, adresse IP, clé d'API et donnée personnelle.
+Open an [issue](https://github.com/Deniz09OK/Patchwork/issues/new/choose) with one of the two forms (“Report a bug” or
+“Propose a feature”); blank issues are disabled. The forms are in English, but you can write in English or in French. An
+issue is public: remove from what you paste any target, URL, IP address, API key and personal data.
 
-## Sécurité
+## Security
 
-N'ouvrez pas d'issue publique pour des vulnérabilités de Patchwork lui-même. Voir [`SECURITY.md`](SECURITY.md).
-N'incluez jamais de secrets, de vrais résultats de scan de systèmes tiers ou de données clients dans les issues, PR
-ou fixtures.
+Do not open a public issue for vulnerabilities in Patchwork itself. See [`SECURITY.md`](SECURITY.md). Never include
+secrets, real scan results of third-party systems or customer data in issues, PRs or fixtures.
 
-## Code de conduite
+## Code of conduct
 
-Soyez respectueux et constructif. Le harcèlement et les abus ne sont pas tolérés. Le mainteneur peut supprimer des
-contenus et exclure des contributeurs qui ne respectent pas cette règle.
+Be respectful and constructive. Harassment and abuse are not tolerated. The maintainer may remove content and exclude
+contributors who do not follow this rule.

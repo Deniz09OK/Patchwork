@@ -92,7 +92,9 @@ def test_without_installed_metadata_the_version_is_explicitly_unknown(monkeypatc
     assert patchwork.__version__ == PYPROJECT_VERSION
 
 
-@pytest.mark.parametrize("name", ["README.md", "CONTRIBUTING.md"])
+@pytest.mark.parametrize(
+    "name", ["README.md", "README.fr.md", "CONTRIBUTING.md", "CONTRIBUTING.fr.md"]
+)
 def test_documentation_does_not_hardcode_the_current_version(name: str) -> None:
     text = (ROOT / name).read_text(encoding="utf-8")
 

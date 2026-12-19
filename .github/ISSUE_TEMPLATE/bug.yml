@@ -1,53 +1,55 @@
-name: Signaler un bug
-description: Patchwork se comporte autrement que prévu (erreur, résultat faux, plantage).
+name: Report a bug
+description: Patchwork does not behave as expected (error, wrong result, crash).
 title: "[Bug] "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Merci de prendre le temps de signaler ce bug.
+        **You can write in English or French. / Vous pouvez écrire en anglais ou en français.**
 
-        **Cette issue est publique. Avant de coller quoi que ce soit, retirez toute cible réelle (nom de domaine, URL), toute adresse IP, toute clé d'API ou jeton, et toute donnée personnelle.** Remplacez-les par des valeurs neutres : `https://example.org`, `192.0.2.1`, `<clé retirée>`. Si possible, reproduisez le problème sur une cible de laboratoire locale (voir [`docs/testing.md`](https://github.com/Deniz09OK/Patchwork/blob/main/docs/testing.md)).
+        Thank you for taking the time to report this bug.
 
-        **Une faille de sécurité dans Patchwork lui-même ne se signale pas ici** : utilisez le [signalement privé](https://github.com/Deniz09OK/Patchwork/security/advisories/new).
+        **This issue is public. Before pasting anything, remove any real target (domain name, URL), any IP address, any API key or token, and any personal data.** Replace them with neutral values: `https://example.org`, `192.0.2.1`, `<key removed>`. If possible, reproduce the problem on a local lab target (see [`docs/testing.md`](https://github.com/Deniz09OK/Patchwork/blob/main/docs/testing.md)).
+
+        **A security flaw in Patchwork itself must not be reported here**: use [private reporting](https://github.com/Deniz09OK/Patchwork/security/advisories/new).
   - type: checkboxes
     id: confirmations
     attributes:
       label: Confirmations
       options:
-        - label: J'avais l'autorisation de scanner la cible.
+        - label: I had permission to scan the target.
           required: true
-        - label: J'ai retiré de cette issue toute cible, URL, adresse IP, clé d'API et donnée personnelle.
+        - label: I removed from this issue any target, URL, IP address, API key and personal data.
           required: true
   - type: input
     id: version
     attributes:
-      label: Version de Patchwork
-      description: Sortie de `patchwork --version`.
+      label: Patchwork version
+      description: Output of `patchwork --version`.
       placeholder: patchwork 0.5.0
     validations:
       required: true
   - type: input
     id: os
     attributes:
-      label: Système d'exploitation
+      label: Operating system
       placeholder: Windows 11, Ubuntu 24.04, macOS 15...
     validations:
       required: true
   - type: input
     id: python
     attributes:
-      label: Version de Python
-      description: Sortie de `python --version`.
+      label: Python version
+      description: Output of `python --version`.
       placeholder: Python 3.12.4
     validations:
       required: true
   - type: textarea
     id: command
     attributes:
-      label: Commande lancée
-      description: La commande complète, avec ses options, mais avec une cible neutre (par exemple `https://example.org`).
+      label: Command run
+      description: The full command, with its options, but with a neutral target (for example `https://example.org`).
       render: shell
       placeholder: patchwork scan https://example.org --i-am-authorized
     validations:
@@ -55,22 +57,22 @@ body:
   - type: textarea
     id: expected
     attributes:
-      label: Comportement attendu
-      description: Ce que vous pensiez obtenir.
+      label: Expected behavior
+      description: What you expected to get.
     validations:
       required: true
   - type: textarea
     id: observed
     attributes:
-      label: Comportement observé
-      description: Ce qui s'est réellement passé, y compris le code de sortie si vous le connaissez.
+      label: Observed behavior
+      description: What actually happened, including the exit code if you know it.
     validations:
       required: true
   - type: textarea
     id: output
     attributes:
-      label: Sortie ou rapport
-      description: Sortie du terminal ou extrait du rapport, une fois nettoyés comme indiqué plus haut. Laissez vide s'il n'y en a pas.
+      label: Output or report
+      description: Terminal output or an excerpt of the report, cleaned as described above. Leave empty if there is none.
       render: text
     validations:
       required: false
