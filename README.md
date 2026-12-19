@@ -44,8 +44,6 @@ illegal. The authors accept no liability for misuse. Read [`docs/ethics-and-lega
 
 ## Documentation
 
-`docs/ai.md` is currently in French; an English version is in progress.
-
 | Document | Contents |
 |---|---|
 | [`docs/scope.md`](docs/scope.md) | What is in or out of scope, limits, roadmap |

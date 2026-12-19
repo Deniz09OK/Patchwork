@@ -15,7 +15,7 @@ La plupart des scanners s'arrêtent à « voici une liste de CVE ». L'objectif 
 > **Statut : pré-alpha, jalon M6 (IA locale optionnelle, expérimentale) implémenté.** Reconnaissance passive,
 > corrélation CVE, base de remédiation, rapports JSON, Markdown et HTML, mode `active-safe` (preuve de propriété et
 > trois sondes en lecture seule) et adaptation optionnelle des remédiations par un modèle Ollama local (désactivée par
-> défaut) sont disponibles. La conception est dans [`docs/`](docs/).
+> défaut) sont disponibles. La conception est dans [`docs/fr/`](docs/fr/).
 
 Les versions suivent le versionnage sémantique ; voir [`CHANGELOG.md`](CHANGELOG.md) et
 [`docs/fr/versioning.md`](docs/fr/versioning.md).
@@ -31,7 +31,7 @@ Les versions suivent le versionnage sémantique ; voir [`CHANGELOG.md`](CHANGELO
   (version cible, extrait de configuration).
 - Rapport : Markdown / HTML / JSON avec sévérité, priorité, preuve, niveau de confiance et correctif.
 - Couche IA optionnelle (désactivée par défaut, locale en priorité) pour adapter un correctif validé au contexte de
-  l'utilisateur. Voir [`docs/ai.md`](docs/ai.md).
+  l'utilisateur. Voir [`docs/fr/ai.md`](docs/fr/ai.md).
 
 ## Ce que l'outil ne fait volontairement pas
 
@@ -54,7 +54,7 @@ usage. Lisez [`docs/fr/ethics-and-legal.md`](docs/fr/ethics-and-legal.md).
 | [`docs/fr/ethics-and-legal.md`](docs/fr/ethics-and-legal.md) | Modèle d'autorisation et garde-fous de sécurité |
 | [`docs/fr/architecture.md`](docs/fr/architecture.md) | Pipeline, arborescence, modèles de données, stack |
 | [`docs/fr/testing.md`](docs/fr/testing.md) | Stratégie de test et cibles de test légales |
-| [`docs/ai.md`](docs/ai.md) | Couche IA optionnelle et politique de confidentialité |
+| [`docs/fr/ai.md`](docs/fr/ai.md) | Couche IA optionnelle et politique de confidentialité |
 | [`CONTRIBUTING.fr.md`](CONTRIBUTING.fr.md) | Workflow, conventions de commit et de PR |
 | [`SECURITY.fr.md`](SECURITY.fr.md) | Signaler une vulnérabilité de Patchwork lui-même |
 

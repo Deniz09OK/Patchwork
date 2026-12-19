@@ -1,5 +1,7 @@
 # Couche IA optionnelle
 
+[English](../ai.md) | Français
+
 Patchwork fonctionne entièrement sans aucun modèle d'IA. La couche IA est une **commodité optionnelle** qui peut
 adapter une remédiation validée au contexte de l'utilisateur. Elle n'est jamais obligatoire, jamais activée par
 défaut et jamais la source de vérité.
@@ -313,7 +315,7 @@ programmation, annulation, erreur de stockage du cache) **se propage** : elle n'
 ## 11. Rapport schéma v3 (M6, étape 4)
 
 Le rapport JSON courant est en `schema_version: 3` (`report-v3.schema.json`) ; les schémas et modèles v1 et v2 sont gelés
-(voir `docs/architecture.md`). `build_report` accepte un `AIReportContext` (fournisseur, modèle, et une fonction qui
+(voir `docs/fr/architecture.md`). `build_report` accepte un `AIReportContext` (fournisseur, modèle, et une fonction qui
 renvoie le résultat du service pour une remédiation et son composant) ; le CLI le fournit depuis l'étape 6 (section 13)
 quand `--ai local` est demandé, sinon `ai: not_requested`. Les rendus Markdown et HTML lisent ces blocs depuis l'étape 5
 (section 12). L'appelant adapte d'abord (le service est asynchrone), puis fournit les résultats ;
@@ -404,7 +406,7 @@ codes de sortie ne changent pas, et aucun fournisseur n'est créé.
 | Option | Effet |
 |---|---|
 | `--ai local` | active l'adaptation avec Ollama sur le loopback (seul fournisseur existant) ; **exige `--format`** (le texte adapté n'apparaît que dans les rapports) |
-| `--ai-model NOM` | nom du modèle Ollama (défaut `qwen3.5:4b-q4_K_M`) ; même format que `docs/ai.md` section 5 ; exige `--ai` |
+| `--ai-model NOM` | nom du modèle Ollama (défaut `qwen3.5:4b-q4_K_M`) ; même format que `docs/fr/ai.md` section 5 ; exige `--ai` |
 | `--no-ai-cache` | contourne le cache de 30 jours : ni lecture, ni écriture, et le fichier de cache n'est pas ouvert ; exige `--ai` |
 
 Les réglages sont validés **avant tout scan** (code `2` : option sans `--ai`, `--ai` sans `--format`, nom de modèle

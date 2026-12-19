@@ -158,7 +158,7 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1`.
 - Les valeurs ressemblant à des secrets sont masquées dans les rapports et les logs.
 - Un corpus d'attaques sur la sortie du modèle et les données du rapport est rejoué à chaque niveau, avec un
   fournisseur simulé et sans réseau (`tests/unit/test_ai_injection.py`, `test_ai_eval.py`, `tools/ai_eval.py`) ; voir
-  `docs/ai.md`, section 14.
+  `docs/fr/ai.md`, section 14.
 
 ## 6. Justesse de la détection et des CVE
 

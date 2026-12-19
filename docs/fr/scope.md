@@ -120,7 +120,7 @@ Règles de comportement :
 - **Backoff** : sur HTTP 429 ou 503, ainsi que sur les erreurs de connexion, le scanner applique une temporisation
   exponentielle bornée à 10 secondes et respecte l'en-tête `Retry-After` lorsqu'il est valide. Après trois échecs
   consécutifs, il s'arrête au lieu de réessayer de façon agressive.
-- **Pas de conservation du contenu de la cible** au-delà de ce que le rapport nécessite (voir [`ai.md`](../ai.md) pour
+- **Pas de conservation du contenu de la cible** au-delà de ce que le rapport nécessite (voir [`ai.md`](ai.md) pour
   ce qui peut quitter la machine).
 
 ### Respect de `robots.txt`

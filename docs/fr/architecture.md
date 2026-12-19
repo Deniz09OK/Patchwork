@@ -377,10 +377,10 @@ confiance `confirmed` et la raison `signature_observed` ; `remediation` non null
 
 **Version 3** (courante). Tous les rapports produits aujourd'hui sont en v3. Elle ajoute à la v2, sans modifier aucun
 champ existant, un bloc `ai` et, dans chaque remédiation, un bloc `adaptation` et une `source` `kb` ou `kb+ai`. Les
-statuts et champs sont décrits dans [`docs/ai.md`](../ai.md), section 11. Sans IA, `ai.status` vaut `not_requested` et toute
+statuts et champs sont décrits dans [`docs/fr/ai.md`](ai.md), section 11. Sans IA, `ai.status` vaut `not_requested` et toute
 remédiation a `adaptation.status: not_requested` : le CLI ne demande l'IA qu'avec `scan --ai local` (voir la section 6 quater), et elle
 est désactivée par défaut. Les rendus Markdown et HTML
-lisent ces blocs (section « Adaptation par IA » et bloc sous la remédiation, décrits dans `docs/ai.md`, section 12) ; sans
+lisent ces blocs (section « Adaptation par IA » et bloc sous la remédiation, décrits dans `docs/fr/ai.md`, section 12) ; sans
 IA, leur sortie ne change pas.
 
 **Choisir le schéma.** Un lecteur lit d'abord `schema_version` : `1` -> `report-v1.schema.json`, `2` ->
@@ -467,7 +467,7 @@ renseignés).
 (seul module, avec `report/build.py`, qui importe `patchwork.ai` ; `cli.py` ne l'importe pas) adapte chaque remédiation
 de CVE et de composant avec le service d'adaptation, l'une après l'autre, puis fournit les résultats à `build_report`
 (`AIReportContext`). Les réglages (modèle, `--no-ai-cache`) sont validés **avant le scan** (code `2` si le nom du modèle
-est invalide). Détails, dégradation et limites : [`docs/ai.md`](../ai.md), section 13.
+est invalide). Détails, dégradation et limites : [`docs/fr/ai.md`](ai.md), section 13.
 
 ## 7. Gestion des erreurs et journalisation
 
