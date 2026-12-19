@@ -1,0 +1,34 @@
+name: Proposer une fonctionnalité
+description: Un besoin, une idée d'amélioration ou une vérification à ajouter.
+title: "[Idée] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Merci pour votre idée.
+
+        **Patchwork reste un outil de scan autorisé et non intrusif** : il détecte des technologies et des versions, puis corrèle des vulnérabilités connues, sans exploiter quoi que ce soit. Une proposition qui sort de ce cadre sera refusée. Lisez [`docs/ethics-and-legal.md`](https://github.com/Deniz09OK/Patchwork/blob/main/docs/ethics-and-legal.md) et [`docs/scope.md`](https://github.com/Deniz09OK/Patchwork/blob/main/docs/scope.md) avant de l'écrire.
+
+        N'incluez dans cette issue aucune cible réelle, adresse IP, clé d'API ni donnée personnelle.
+  - type: textarea
+    id: need
+    attributes:
+      label: Besoin
+      description: Quel problème voulez-vous résoudre, et dans quelle situation ?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposition
+      description: Ce que Patchwork pourrait faire, du point de vue de l'utilisateur.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives envisagées
+      description: Les autres solutions ou contournements que vous avez regardés.
+    validations:
+      required: false
