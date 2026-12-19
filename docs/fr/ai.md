@@ -45,8 +45,9 @@ Les résultats de scan sont sensibles. Les données autorisées dans un prompt f
 | Indice de plateforme (ex. « nginx », « Apache », « Node/Express ») | Tout ce qui identifie l'utilisateur ou son organisation |
 
 Une étape de masquage construit le prompt à partir de champs typés, pas de texte brut, et des tests vérifient
-qu'aucune URL ni aucun hôte n'apparaît dans un prompt sortant. Pour les fournisseurs hébergés, la première utilisation
-affiche un avis listant exactement ce qui est envoyé.
+qu'aucune URL ni aucun hôte n'apparaît dans un prompt sortant. Prévu, pas encore en place (aucun fournisseur distant n'existe : voir les sections 4 et 13) :
+pour les fournisseurs hébergés, la première utilisation afficherait un avis listant exactement ce qui est
+envoyé.
 
 ## 4. Interface
 
@@ -61,7 +62,11 @@ accepté ; le fournisseur distant est **reporté après le jalon M6** et ne sera
 revue des conditions d'usage du fournisseur. Voir la section 13 pour les options
 réellement disponibles.
 
-- Les fournisseurs implémentent une petite interface unique (`adapt(entry: KBEntry, context: AdaptContext) -> str`).
+- Les fournisseurs implémentent une petite interface unique, `AIProvider` (`src/patchwork/ai/provider.py`) : un `name`,
+  un `kind` (`disabled`, `local` ou `remote`) et une méthode asynchrone `generate(prompt, *, max_output_bytes,
+  timeout_seconds) -> str`. Un fournisseur reçoit un `Prompt` déjà construit (ses textes `system` et `user`) et renvoie
+  le texte brut du modèle ; il ne voit jamais la requête d'origine (`AdaptationRequest`), et la sortie reste une
+  donnée non fiable tant que `validate_output` ne l'a pas acceptée.
 - Le fournisseur local parle à l'API HTTP d'Ollama sur `localhost` uniquement.
 - Les fournisseurs hébergés lisent leur clé dans une variable d'environnement (ex. `PATCHWORK_AI_API_KEY`) ; les clés
   ne sont jamais stockées dans des fichiers de configuration, rapports, logs ou cache.
@@ -122,8 +127,9 @@ ollama pull qwen3.5:4b-q4_K_M
 
 ## 8. Fondations livrées (M6, étape 1)
 
-Cette étape n'ajoute **aucun appel réseau, cache, rapport ni option de CLI** : seulement les briques sûres, dans
-`src/patchwork/ai/`, que rien d'autre n'importe encore.
+À la livraison de cette étape, elle n'ajoutait **aucun appel réseau, cache, rapport ni option de CLI** : seulement les
+briques sûres, dans `src/patchwork/ai/`, que rien d'autre n'importait encore. Le CLI utilise désormais ces modules (via
+`adapt.py` et `report/build.py`) : voir la section 13 (`scan --ai local`).
 
 | Module | Rôle |
 |---|---|
@@ -338,7 +344,7 @@ n'entre pas dans `data_quality`.
 
 | `status` | Sens | Champs |
 |---|---|---|
-| `not_requested` | l'IA n'est pas utilisée dans ce rapport (tous les rapports actuels) | tous `null` |
+| `not_requested` | l'IA n'est pas utilisée dans ce rapport (rapports produits sans `--ai`) | tous `null` |
 | `not_eligible` | l'IA est utilisée, mais la remédiation n'est ni de CVE ni de composant, ou n'existe pas (`none`, `config`) : rien n'a été envoyé | tous `null` |
 | `adapted` | texte généré et validé | `text` (`summary`, `steps`, `notes`), `from_cache` (booléen), `fallback_reason` et `warning` `null` |
 | `fallback` | le texte de la base est conservé | `fallback_reason` (`disabled`, `unsafe_input`, `unavailable`, `rejected`, `error`) et `warning` (texte fixe de cette raison), `text` et `from_cache` `null` |
@@ -368,9 +374,10 @@ celles du validateur de sortie (section 8) : résumé de 1 à 600 caractères, 1
 
 ## 12. Rendus Markdown et HTML (M6, étape 5)
 
-Les rendus lisent les blocs `ai` et `adaptation` du rapport v3. Aucune option de CLI n'est ajoutée : tant que le CLI ne
-fournit pas de résultats d'adaptation, tous les rapports sont sans IA. **Sans IA, les rendus sont identiques à ceux
-d'avant** (aucune ligne, section ni mention n'est ajoutée ; des tests comparent aux fichiers de référence existants).
+Les rendus lisent les blocs `ai` et `adaptation` du rapport v3. À la livraison de cette étape, aucune option de CLI
+n'était ajoutée : tant que le CLI ne fournissait pas de résultats d'adaptation, tous les rapports étaient sans IA. Le
+CLI les fournit désormais (`scan --ai local`, section 13). **Sans IA, les rendus sont identiques à ceux d'avant**
+(aucune ligne, section ni mention n'est ajoutée ; des tests comparent aux fichiers de référence existants).
 
 Avec IA, le rendu ajoute, et seulement alors :
 
@@ -378,7 +385,7 @@ Avec IA, le rendu ajoute, et seulement alors :
 |---|---|
 | Section « Adaptation par IA » (après « Sources de données ») | état (`terminée` ou `partielle`), fournisseur, modèle, compteurs (adaptables, adaptées, restées sur la base, non adaptables), **avertissements de repli** (les textes fixes du rapport) et rappel que la base reste la seule source de vérité |
 | Sous le texte de chaque remédiation adaptée | le texte de la base, **inchangé et affiché en premier**, puis un bloc « Texte adapté par l'IA : généré, à vérifier avant application » avec l'origine (`généré lors de ce scan` ou `relu depuis le cache local`), le résumé, les étapes, les notes et le rappel que ce texte ne remplace pas celui de la base |
-| Sous le texte de chaque remédiation en repli | « Texte de la base conservé : adaptation par IA non appliquée » et un **libellé fermé** de la cause (IA désactivée, donnée non envoyable, fournisseur indisponible ou réponse invalide, réponse rejetée, erreur de la couche IA) |
+| Sous le texte de chaque remédiation en repli | « Texte de la base conservé : adaptation par IA non appliquée » et un **libellé fermé** de la cause, l'un de ces cinq libellés fixes (liste exhaustive, pour les raisons `disabled`, `unsafe_input`, `unavailable`, `rejected` et `error` respectivement) : « IA désactivée », « une donnée de l'entrée ne pouvait pas être envoyée au modèle », « fournisseur d'IA indisponible ou réponse invalide », « réponse du modèle rejetée par les contrôles », « erreur de la couche IA » |
 | Remédiations non adaptables (aucune remédiation validée, exposition de configuration) | rien par remédiation ; elles sont comptées dans la section de synthèse |
 | « Limites de ce rapport » | une note : le texte adapté n'est pas issu de la base validée et reste à vérifier |
 
@@ -760,7 +767,7 @@ journal est le fichier passé à l'option, et les cas restants y sont ajoutés.
 
 **Format (JSON Lines, UTF-8).**
 
-- Ligne 1, l'en-tête : `type` (`header`), `version` (3), `fingerprint`, `dataset_digest`, `provider`, `model`,
+- Ligne 1, l'en-tête : `type` (`header`), `version` (4), `fingerprint`, `dataset_digest`, `provider`, `model`,
   `timeout_seconds`. L'empreinte est le SHA-256 du jeu de cas (`dataset_digest`, qui dépend de `--limit`), du
   fournisseur, du modèle, du délai et de la présence des textes (`--no-texts`).
 - Lignes suivantes, une par cas terminé : `{"type": "case", "result": {...}}`, où `result` est exactement l'entrée du

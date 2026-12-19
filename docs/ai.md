@@ -44,7 +44,8 @@ Scan results are sensitive. The data allowed in a prompt forms a strict allow li
 | Platform hint (e.g. "nginx", "Apache", "Node/Express") | Anything that identifies the user or their organization |
 
 A masking step builds the prompt from typed fields, not from raw text, and tests check that no URL or host appears in an
-outgoing prompt. For hosted providers, the first use displays a notice listing exactly what is sent.
+outgoing prompt. Planned, not yet in place (no remote provider exists: see sections 4 and 13): for hosted providers, the
+first use would display a notice listing exactly what is sent.
 
 ## 4. Interface
 
@@ -58,7 +59,11 @@ patchwork ai status                                                             
 the remote provider is **postponed until after milestone M6** and will only be added after explicit validation and a
 review of the provider's terms of use. See section 13 for the options that are actually available.
 
-- Providers implement a single small interface (`adapt(entry: KBEntry, context: AdaptContext) -> str`).
+- Providers implement a single small interface, `AIProvider` (`src/patchwork/ai/provider.py`): a `name`, a `kind`
+  (`disabled`, `local` or `remote`) and an asynchronous method `generate(prompt, *, max_output_bytes, timeout_seconds) ->
+  str`. A provider receives a `Prompt` that is already built (its `system` and `user` texts) and returns the raw text of
+  the model; it never sees the original request (`AdaptationRequest`), and the output stays untrusted data until
+  `validate_output` accepts it.
 - The local provider talks to the HTTP API of Ollama on `localhost` only.
 - Hosted providers read their key from an environment variable (e.g. `PATCHWORK_AI_API_KEY`); keys are never stored in
   configuration files, reports, logs or the cache.
@@ -113,8 +118,9 @@ Informed by the campaign of section 14.7 (measurements, not decisions):
 
 ## 8. Delivered foundations (M6, step 1)
 
-This step adds **no network call, cache, report or CLI option**: only the safe building blocks, in `src/patchwork/ai/`,
-which nothing else imports yet.
+When this step was delivered, it added **no network call, cache, report or CLI option**: only the safe building blocks,
+in `src/patchwork/ai/`, which nothing else imported yet. The CLI now uses these modules (through `adapt.py` and
+`report/build.py`): see section 13 (`scan --ai local`).
 
 | Module | Role |
 |---|---|
@@ -326,7 +332,7 @@ entered: the model refuses an inconsistent `ai` block. A fallback is not missing
 
 | `status` | Meaning | Fields |
 |---|---|---|
-| `not_requested` | the AI is not used in this report (all the current reports) | all `null` |
+| `not_requested` | the AI is not used in this report (reports produced without `--ai`) | all `null` |
 | `not_eligible` | the AI is used, but the remediation is neither a CVE nor a component one, or does not exist (`none`, `config`): nothing was sent | all `null` |
 | `adapted` | generated and validated text | `text` (`summary`, `steps`, `notes`), `from_cache` (boolean), `fallback_reason` and `warning` `null` |
 | `fallback` | the text of the base is kept | `fallback_reason` (`disabled`, `unsafe_input`, `unavailable`, `rejected`, `error`) and `warning` (fixed text of this reason), `text` and `from_cache` `null` |
@@ -356,9 +362,10 @@ the output validator (section 8): summary of 1 to 600 characters, 1 to 8 steps o
 
 ## 12. Markdown and HTML renderings (M6, step 5)
 
-The renderings read the `ai` and `adaptation` blocks of the v3 report. No CLI option is added: as long as the CLI does not
-provide adaptation results, all the reports are without AI. **Without AI, the renderings are identical to those of
-before** (no line, section or mention is added; tests compare with the existing reference files).
+The renderings read the `ai` and `adaptation` blocks of the v3 report. When this step was delivered, no CLI option was
+added: as long as the CLI did not provide adaptation results, all the reports were without AI. The CLI now provides them
+(`scan --ai local`, section 13). **Without AI, the renderings are identical to those of before** (no line, section or
+mention is added; tests compare with the existing reference files).
 
 With AI, the rendering adds, and only then:
 
@@ -366,7 +373,7 @@ With AI, the rendering adds, and only then:
 |---|---|
 | « Adaptation par IA » section (AI adaptation; after « Sources de données », data sources) | state (`terminée` or `partielle`, i.e. completed or partial), provider, model, counters (adaptable, adapted, kept on the base, not adaptable), **fallback warnings** (the fixed texts of the report) and a reminder that the base remains the only source of truth |
 | Under the text of each adapted remediation | the text of the base, **unchanged and displayed first**, then a block « Texte adapté par l'IA : généré, à vérifier avant application » (AI-adapted text: generated, to be verified before applying) with the origin (`généré lors de ce scan`, generated during this scan, or `relu depuis le cache local`, re-read from the local cache), the summary, the steps, the notes and the reminder that this text does not replace that of the base |
-| Under the text of each remediation in fallback | « Texte de la base conservé : adaptation par IA non appliquée » (base text kept: AI adaptation not applied) and a **closed label** of the cause (AI disabled, data that could not be sent, provider unavailable or invalid response, response rejected, error of the AI layer) |
+| Under the text of each remediation in fallback | « Texte de la base conservé : adaptation par IA non appliquée » (base text kept: AI adaptation not applied) and a **closed label** of the cause, one of these five fixed labels (exhaustive list, for the reasons `disabled`, `unsafe_input`, `unavailable`, `rejected` and `error` respectively): « IA désactivée » (AI disabled), « une donnée de l'entrée ne pouvait pas être envoyée au modèle » (a piece of data of the entry could not be sent to the model), « fournisseur d'IA indisponible ou réponse invalide » (AI provider unavailable or invalid response), « réponse du modèle rejetée par les contrôles » (model response rejected by the checks), « erreur de la couche IA » (error of the AI layer) |
 | Remediations that cannot be adapted (no validated remediation, configuration exposure) | nothing per remediation; they are counted in the summary section |
 | « Limites de ce rapport » (limits of this report) | a note: the adapted text does not come from the validated base and remains to be verified |
 
@@ -751,7 +758,7 @@ and the remaining cases are appended to it.
 
 **Format (JSON Lines, UTF-8).**
 
-- Line 1, the header: `type` (`header`), `version` (3), `fingerprint`, `dataset_digest`, `provider`, `model`,
+- Line 1, the header: `type` (`header`), `version` (4), `fingerprint`, `dataset_digest`, `provider`, `model`,
   `timeout_seconds`. The fingerprint is the SHA-256 of the case set (`dataset_digest`, which depends on `--limit`), of the
   provider, of the model, of the timeout and of the presence of the texts (`--no-texts`).
 - Following lines, one per finished case: `{"type": "case", "result": {...}}`, where `result` is exactly the entry of the
