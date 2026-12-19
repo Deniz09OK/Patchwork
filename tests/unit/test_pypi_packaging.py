@@ -1,0 +1,165 @@
+"""Métadonnées PyPI et README de pypi.org : analyse statique de pyproject.toml, aucun réseau.
+
+La construction réelle (wheel, sdist, METADATA) est vérifiée par le job « build » de
+``publish.yml`` ; ces tests protègent la configuration qui la pilote.
+"""
+
+import re
+import tomllib
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+ROOT = Path(__file__).parent.parent.parent
+PYPROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+PROJECT = PYPROJECT["project"]
+HOOK = PYPROJECT["tool"]["hatch"]["metadata"]["hooks"]["fancy-pypi-readme"]
+README = (ROOT / "README.md").read_text(encoding="utf-8")
+GITHUB = "https://github.com/Deniz09OK/Patchwork"
+LINK = re.compile(r"\]\(([^)\s]+)\)")
+
+
+def ci_job() -> dict[str, Any]:
+    workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text("utf-8"))
+    job: dict[str, Any] = workflow["jobs"]["quality"]
+    return job
+
+
+def ci_python_versions() -> set[str]:
+    return {
+        str(step["with"]["python-version"])
+        for step in ci_job()["steps"]
+        if "python-version" in step.get("with", {})
+    }
+
+
+def pypi_readme(text: str) -> str:
+    """Applique les substitutions du hook, dans l'ordre, comme hatch-fancy-pypi-readme."""
+    for substitution in HOOK["substitutions"]:
+        flags = re.IGNORECASE if substitution.get("ignore-case") else 0
+        text = re.sub(substitution["pattern"], substitution["replacement"], text, flags=flags)
+    return text
+
+
+# --- Construction ---------------------------------------------------------------------------------
+
+
+def test_the_readme_comes_from_the_fancy_pypi_readme_hook() -> None:
+    assert "readme" in PROJECT["dynamic"] and "readme" not in PROJECT
+    assert HOOK["content-type"] == "text/markdown"
+    assert HOOK["fragments"] == [{"path": "README.md"}]  # le README du dépôt, tel quel
+    assert any(
+        item.startswith("hatch-fancy-pypi-readme") for item in PYPROJECT["build-system"]["requires"]
+    )
+
+
+def test_every_build_requirement_has_a_bounded_range() -> None:
+    for requirement in PYPROJECT["build-system"]["requires"]:
+        assert ">=" in requirement and "<" in requirement, requirement
+
+
+def test_the_wheel_ships_the_knowledge_base_and_only_the_patchwork_package() -> None:
+    wheel = PYPROJECT["tool"]["hatch"]["build"]["targets"]["wheel"]
+
+    assert wheel["packages"] == ["src/patchwork"]
+    assert wheel["force-include"] == {"knowledge": "patchwork/knowledge"}
+
+
+# --- Métadonnées ----------------------------------------------------------------------------------
+
+
+def test_the_license_is_an_spdx_expression_and_there_is_no_license_classifier() -> None:
+    assert PROJECT["license"] == "MIT"
+    assert not [item for item in PROJECT["classifiers"] if item.startswith("License ::")]
+
+
+def test_the_python_classifiers_are_exactly_the_versions_tested_by_the_ci() -> None:
+    versions = {
+        item.rsplit(" :: ", 1)[1]
+        for item in PROJECT["classifiers"]
+        if re.fullmatch(r"Programming Language :: Python :: 3\.\d+", item)
+    }
+
+    assert versions == ci_python_versions()
+    assert "Programming Language :: Python :: 3 :: Only" in PROJECT["classifiers"]
+    assert PROJECT["requires-python"] == f">={min(ci_python_versions())}"
+
+
+def test_the_operating_system_classifiers_are_the_ones_tested_by_the_ci() -> None:
+    tested = {
+        "ubuntu-latest": "Operating System :: POSIX :: Linux",
+        "windows-latest": "Operating System :: Microsoft :: Windows",
+    }
+    declared = {item for item in PROJECT["classifiers"] if item.startswith("Operating System ::")}
+
+    assert declared == {tested[os] for os in ci_job()["strategy"]["matrix"]["os"]}
+
+
+def test_the_development_status_is_the_one_the_readme_announces() -> None:
+    assert "**Status: pre-alpha" in README
+    assert "Development Status :: 2 - Pre-Alpha" in PROJECT["classifiers"]
+    assert len([c for c in PROJECT["classifiers"] if c.startswith("Development Status")]) == 1
+
+
+def test_the_project_declares_a_console_security_tool() -> None:
+    classifiers = PROJECT["classifiers"]
+
+    assert "Environment :: Console" in classifiers and "Topic :: Security" in classifiers
+    assert any(item.startswith("Intended Audience ::") for item in classifiers)
+    assert PROJECT["keywords"] and all(word == word.lower() for word in PROJECT["keywords"])
+
+
+def test_the_project_urls_point_to_the_repository() -> None:
+    urls = PROJECT["urls"]
+
+    assert set(urls) == {"Homepage", "Documentation", "Changelog", "Issues", "Repository"}
+    assert all(value.startswith(f"{GITHUB}") for value in urls.values())
+    assert urls["Documentation"] == f"{GITHUB}/tree/main/docs"
+    assert urls["Changelog"] == f"{GITHUB}/blob/main/CHANGELOG.md"
+    assert urls["Issues"] == f"{GITHUB}/issues"
+
+
+# --- README affiché sur PyPI ----------------------------------------------------------------------
+
+
+def test_the_repository_readme_keeps_its_relative_links() -> None:
+    assert "](docs/scope.md)" in README and "](CHANGELOG.md)" in README
+    assert f"{GITHUB}/blob/main" not in README and f"{GITHUB}/tree/main" not in README
+
+
+def test_the_pypi_readme_has_no_relative_link_image_or_anchor_left() -> None:
+    links = LINK.findall(pypi_readme(README))
+    relative = [item for item in links if not re.match(r"https?://|mailto:", item)]
+
+    assert links and relative == []  # un lien relatif serait cassé sur pypi.org
+    assert "![" not in README, "une image relative serait cassée sur pypi.org : l'héberger"
+    assert not [item for item in LINK.findall(README) if item.startswith("#")]
+
+
+def test_files_are_rewritten_to_blob_links_and_folders_to_tree_links() -> None:
+    result = pypi_readme(
+        "[a](docs/scope.md) [b](docs/) [c](README.fr.md#titre) [d](https://example.org/x/) "
+        "[e](#ancre) [f](mailto:a@b.c) [g](docs/fr/) [h](LICENSE)"
+    )
+
+    assert result == (
+        f"[a]({GITHUB}/blob/main/docs/scope.md) [b]({GITHUB}/tree/main/docs/) "
+        f"[c]({GITHUB}/blob/main/README.fr.md#titre) [d](https://example.org/x/) "
+        f"[e](#ancre) [f](mailto:a@b.c) [g]({GITHUB}/tree/main/docs/fr/) "
+        f"[h]({GITHUB}/blob/main/LICENSE)"
+    )
+
+
+def test_every_rewritten_link_points_to_an_existing_file_or_folder() -> None:
+    rewritten = [
+        item
+        for item in LINK.findall(pypi_readme(README))
+        if re.match(rf"{GITHUB}/(blob|tree)/", item)
+    ]
+
+    assert len(rewritten) >= 10
+    for item in rewritten:
+        kind, path = re.fullmatch(rf"{GITHUB}/(blob|tree)/main/([^#?]*)", item).groups()  # type: ignore[union-attr]
+        target = ROOT / path
+        assert target.is_file() if kind == "blob" else target.is_dir(), item

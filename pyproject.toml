@@ -1,15 +1,39 @@
 [build-system]
-requires = ["hatchling>=1.33.0,<2"]
+requires = ["hatchling>=1.33.0,<2", "hatch-fancy-pypi-readme>=25.1,<26"]
 build-backend = "hatchling.build"
 
 [project]
 name = "patchwork-scan"
 version = "0.5.0"
 description = "Authorized web stack vulnerability assessment with actionable remediation"
-readme = "README.md"
+dynamic = ["readme"]  # README.md avec les liens relatifs réécrits : voir fancy-pypi-readme
 requires-python = ">=3.12"
-license = "MIT"
+license = "MIT"  # expression SPDX : aucun classifier « License :: » (hatchling refuse les deux)
 authors = [{ name = "Deniz Ok" }]
+keywords = [
+    "security",
+    "vulnerability",
+    "vulnerability-assessment",
+    "cve",
+    "remediation",
+    "web",
+    "scanner",
+    "cli",
+]
+# Classifiers honnêtes : uniquement ce que le projet affirme (README : « pre-alpha ») et ce que la
+# CI teste (Python 3.12 ; Ubuntu et Windows).
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Information Technology",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Security",
+]
 dependencies = [
     "httpx>=0.28,<1",
     "jinja2>=3.1,<4",
@@ -23,6 +47,10 @@ dependencies = [
 patchwork = "patchwork.cli:app"
 
 [project.urls]
+Homepage = "https://github.com/Deniz09OK/Patchwork"
+Documentation = "https://github.com/Deniz09OK/Patchwork/tree/main/docs"
+Changelog = "https://github.com/Deniz09OK/Patchwork/blob/main/CHANGELOG.md"
+Issues = "https://github.com/Deniz09OK/Patchwork/issues"
 Repository = "https://github.com/Deniz09OK/Patchwork"
 
 [dependency-groups]
@@ -46,6 +74,24 @@ packages = ["src/patchwork"]
 # La base de remédiation (données YAML) est embarquée dans le paquet installé.
 [tool.hatch.build.targets.wheel.force-include]
 "knowledge" = "patchwork/knowledge"
+
+# README affiché sur PyPI. Ses liens relatifs (docs/, README.fr.md, SECURITY.md...) y seraient
+# cassés : ils sont réécrits en liens absolus vers GitHub. Le README du dépôt garde ses liens
+# relatifs (le test de liens hors ligne continue de les vérifier). Les substitutions s'appliquent
+# dans l'ordre : les dossiers (lien qui se termine par « / ») d'abord, puis les fichiers.
+[tool.hatch.metadata.hooks.fancy-pypi-readme]
+content-type = "text/markdown"
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.fragments]]
+path = "README.md"
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '\]\(((?!https?://|#|mailto:)[^)\s]*/)\)'
+replacement = '](https://github.com/Deniz09OK/Patchwork/tree/main/\1)'
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '\]\(((?!https?://|#|mailto:|/)[^)\s]+)\)'
+replacement = '](https://github.com/Deniz09OK/Patchwork/blob/main/\1)'
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
