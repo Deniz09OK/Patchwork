@@ -14,8 +14,8 @@ from tests.unit.test_release import CHANGELOG, PYPROJECT, release
 
 LOCK = (
     '[[package]]\nname = "httpx"\nversion = "0.28.1"\n\n'
-    '[[package]]\nname = "patchwork"\nversion = "0.1.0"\nsource = { editable = "." }\n'
-)
+    '[[package]]\nname = "demo"\nversion = "0.1.0"\nsource = { editable = "." }\n'
+)  # « demo » : le nom de la distribution dans le pyproject.toml de ces tests
 VERSION = "0.2.0"
 BRANCH = f"release/v{VERSION}"
 
@@ -86,7 +86,11 @@ def make_release(
         "CHANGELOG.md",
         release.update_changelog(parent_log, version, date.fromisoformat(changelog_day or day)),
     )
-    write(repo, "uv.lock", release.set_lock_version(parent_lock, version))
+    write(
+        repo,
+        "uv.lock",
+        release.set_lock_version(parent_lock, version, release.read_project_name(parent_py)),
+    )
     for name, content in (extra or {}).items():
         write(repo, name, content)
     sha = commit(repo, f"chore(release): prepare version {version}", when=day)
@@ -377,17 +381,19 @@ def test_the_capability_command_fails_only_on_a_certain_denial() -> None:
 
 
 def test_only_the_project_version_changes_in_the_lock_file() -> None:
-    updated = release.set_lock_version(LOCK, "0.2.0")
+    updated = release.set_lock_version(LOCK, "0.2.0", "demo")
 
     changed = [
         (a, b) for a, b in zip(LOCK.splitlines(), updated.splitlines(), strict=True) if a != b
     ]
     assert changed == [('version = "0.1.0"', 'version = "0.2.0"')]
-    assert release.lock_version(updated) == "0.2.0" and 'version = "0.28.1"' in updated
+    assert release.lock_version(updated, "demo") == "0.2.0" and 'version = "0.28.1"' in updated
 
 
 def test_the_lock_file_without_the_project_or_with_a_bad_version_is_refused() -> None:
     with pytest.raises(release.ReleaseError, match="absent"):
-        release.set_lock_version('[[package]]\nname = "httpx"\nversion = "1"\n', "0.2.0")
+        release.set_lock_version('[[package]]\nname = "httpx"\nversion = "1"\n', "0.2.0", "demo")
+    with pytest.raises(release.ReleaseError, match="absent"):
+        release.set_lock_version(LOCK, "0.2.0", "patchwork")  # un autre nom n'est jamais deviné
     with pytest.raises(release.ReleaseError, match="Version invalide"):
-        release.set_lock_version(LOCK, "v0.2")
+        release.set_lock_version(LOCK, "v0.2", "demo")
