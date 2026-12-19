@@ -103,6 +103,7 @@ Patchwork/
 │   ├── workflows/             # workflows GitHub Actions
 │   │   ├── ci.yml             # lint, types, tests (Linux + Windows) sur chaque PR et chaque push
 │   │   ├── changelog.yml      # entrée du journal ajoutée après chaque fusion dans develop
+│   │   ├── publish.yml        # construction et contrôles du paquet PyPI ; publication à une release GitHub
 │   │   ├── release.yml        # préparation d'une version : branche et PR de release (déclenchement manuel)
 │   │   └── tag.yml            # tag annoté vX.Y.Z posé à la promotion sur main
 │   ├── dependabot.yml         # mises à jour hebdomadaires des actions et des dépendances uv, vers develop
@@ -113,6 +114,7 @@ Patchwork/
 │   └── fr/                    # versions françaises des documents de conception (ce dossier)
 ├── tools/                     # scripts d'outillage, hors du paquet installé
 │   ├── changelog.py           # entrée automatique du journal
+│   ├── check_dist.py          # contrôles de la wheel et du sdist construits, avant PyPI
 │   ├── release.py             # calcul et application d'une version (SemVer)
 │   └── ai_eval.py             # évaluation hors ligne de la couche IA
 ├── src/patchwork/
@@ -510,3 +512,4 @@ cœur. Les plugins passent toujours par `safety/` ; ils ne peuvent pas ouvrir le
 | 2026-12-04 | Ollama avec `qwen3.5:4b-q4_K_M` comme modèle local initial | Apache 2.0, aucun coût d'API, multilingue ; validation sur machine prévue en M6 |
 | 2026-12-17 | Documentation en anglais et en français ; commits, PR, messages du CLI et rapports en anglais (CLI et rapports : migration prévue) | Public français et international ; remplace la ligne de langue du 2026-12-04 |
 | 2026-12-19 | Journal des modifications en anglais (entrées jusqu'à la 0.5.0 en français) | Il est écrit à partir des titres de PR, qui sont en anglais ; remplace la ligne de langue du 2026-12-04 |
+| 2026-12-19 | Paquet publié sur PyPI sous le nom `patchwork-scan` ; la commande, l'import et le nom de l'outil restent `patchwork` | Le nom `patchwork` est pris sur PyPI par un autre projet ; publication par Trusted Publishing depuis une release GitHub, sans secret |

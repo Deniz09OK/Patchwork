@@ -86,6 +86,23 @@ def read_project_version(pyproject_text: str) -> str:
     return str(version)
 
 
+_DISTRIBUTION_NAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?")
+
+
+def read_project_name(pyproject_text: str) -> str:
+    """Nom de la distribution (``[project].name``), normalisé comme dans ``uv.lock`` (PEP 503).
+
+    C'est le nom que ``uv lock`` écrit dans ``[[package]]`` : il n'est jamais codé en dur ici.
+    """
+    try:
+        name = tomllib.loads(pyproject_text)["project"]["name"]
+    except (tomllib.TOMLDecodeError, KeyError, TypeError) as error:
+        raise ReleaseError("Nom introuvable dans la table [project] de pyproject.toml.") from error
+    if not isinstance(name, str) or not _DISTRIBUTION_NAME.fullmatch(name):
+        raise ReleaseError("Nom invalide dans la table [project] de pyproject.toml.")
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
 def set_project_version(pyproject_text: str, new_version: str) -> str:
     """Remplace la ligne ``version`` de la table [project], et elle seule."""
     parse_version(new_version)
@@ -142,7 +159,8 @@ def ensure_new(version: str, refs: Iterable[str], changelog: str) -> None:
         raise ReleaseError(f"La version {version} figure déjà dans CHANGELOG.md.")
 
 
-def lock_version(lock_text: str, package: str = "patchwork") -> str:
+def lock_version(lock_text: str, package: str) -> str:
+    """Version de ``package`` dans uv.lock ; le nom vient de ``read_project_name``."""
     packages = tomllib.loads(lock_text).get("package", [])
     versions = [item["version"] for item in packages if item.get("name") == package]
     if len(versions) != 1:
@@ -150,7 +168,7 @@ def lock_version(lock_text: str, package: str = "patchwork") -> str:
     return str(versions[0])
 
 
-def set_lock_version(lock_text: str, new_version: str, package: str = "patchwork") -> str:
+def set_lock_version(lock_text: str, new_version: str, package: str) -> str:
     """Remplace la ligne ``version`` du paquet du projet dans uv.lock, et elle seule."""
     parse_version(new_version)
     lines = lock_text.splitlines(keepends=True)
@@ -244,7 +262,11 @@ def assess_branch(
         "CHANGELOG.md": update_changelog(
             _file_at(parent, "CHANGELOG.md", cwd), version, date.fromisoformat(day)
         ),
-        "uv.lock": set_lock_version(_file_at(parent, "uv.lock", cwd), version),
+        "uv.lock": set_lock_version(
+            _file_at(parent, "uv.lock", cwd),
+            version,
+            read_project_name(_file_at(parent, "pyproject.toml", cwd)),
+        ),
     }
     for path, content in expected.items():
         if _file_at(branch, path, cwd) != content:
@@ -692,7 +714,7 @@ def run(arguments: Sequence[str], *, stdin: Iterable[str] = ()) -> str:
             lambda: assess_branch(version, branch=f"origin/release/v{version}"),
         )
     if options.command == "check-lock":
-        found = lock_version(_read(options.lock))
+        found = lock_version(_read(options.lock), read_project_name(_read(options.pyproject)))
         if found != version:
             raise ReleaseError(f"uv.lock indique {found} au lieu de {version} : relancer uv lock.")
         return f"uv.lock est à jour ({version})."

@@ -20,18 +20,46 @@ from patchwork.report.export import render_json
 from patchwork.safety.client import USER_AGENT
 
 ROOT = Path(__file__).parent.parent.parent
-PYPROJECT_VERSION = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"][
-    "version"
-]
+PROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+PYPROJECT_VERSION = PROJECT["version"]
+DISTRIBUTION = PROJECT["name"]
 SYNC_HINT = "Relancer « uv sync » si pyproject.toml vient de changer."
 
 
+def test_the_distribution_is_renamed_but_the_command_and_the_import_are_not() -> None:
+    # « patchwork » est pris sur PyPI par un autre projet : seule la distribution change de nom.
+    assert DISTRIBUTION == "patchwork-scan"
+    assert PROJECT["scripts"] == {"patchwork": "patchwork.cli:app"}
+    assert importlib.import_module("patchwork") is patchwork
+
+
 def test_the_package_metadata_match_pyproject() -> None:
-    assert importlib.metadata.version("patchwork") == PYPROJECT_VERSION, SYNC_HINT
+    assert importlib.metadata.version(DISTRIBUTION) == PYPROJECT_VERSION, SYNC_HINT
 
 
 def test_the_package_version_is_read_from_the_metadata() -> None:
-    assert patchwork.__version__ == importlib.metadata.version("patchwork") == PYPROJECT_VERSION
+    assert patchwork.__version__ == importlib.metadata.version(DISTRIBUTION) == PYPROJECT_VERSION
+
+
+def test_the_version_is_read_from_the_patchwork_scan_distribution_and_from_no_other(
+    monkeypatch,
+) -> None:
+    asked: list[str] = []
+
+    def only_patchwork_scan(name: str) -> str:
+        asked.append(name)
+        if name == "patchwork-scan":
+            return "9.9.9"
+        raise importlib.metadata.PackageNotFoundError(name)  # dont le projet « patchwork » de PyPI
+
+    monkeypatch.setattr(importlib.metadata, "version", only_patchwork_scan)
+    try:
+        assert importlib.reload(patchwork).__version__ == "9.9.9"
+        assert asked == ["patchwork-scan"]
+    finally:
+        monkeypatch.undo()
+        importlib.reload(patchwork)
+    assert patchwork.__version__ == PYPROJECT_VERSION
 
 
 def test_the_cli_option_reports_the_same_version() -> None:
@@ -63,7 +91,7 @@ def test_the_user_agent_carries_the_same_version() -> None:
 
 def test_the_lock_file_matches_pyproject() -> None:
     lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
-    versions = [item["version"] for item in lock["package"] if item["name"] == "patchwork"]
+    versions = [item["version"] for item in lock["package"] if item["name"] == DISTRIBUTION]
 
     assert versions == [PYPROJECT_VERSION]
 

@@ -9,6 +9,12 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-19
+
+### Added
+
+- Publish the package on PyPI as patchwork-scan (#89)
+
 ## [0.5.0] - 2026-12-17
 
 ### Added
