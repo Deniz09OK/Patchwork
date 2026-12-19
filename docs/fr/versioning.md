@@ -22,7 +22,8 @@ manuelle : il se fait en choisissant `major` dans le workflow de release, jamais
 
 La version est écrite **uniquement** dans `pyproject.toml` (`[project] version`). Le reste la lit :
 
-- `patchwork.__version__` vient des métadonnées du paquet installé (`importlib.metadata`) ;
+- `patchwork.__version__` vient des métadonnées du paquet installé, la distribution `patchwork-scan`
+  (`importlib.metadata` ; le nom est celui de `pyproject.toml`, voir « Publication sur PyPI ») ;
 - `patchwork --version`, le champ `tool.version` des rapports et le `User-Agent` utilisent `patchwork.__version__` ;
 - `uv.lock` contient la version du projet et est régénéré par `uv lock` ;
 - sans installation (ni wheel, ni mode éditable), la version vaut `0.0.0+unknown` plutôt qu'une valeur inventée.
@@ -112,14 +113,22 @@ Limites à connaître :
 4. Une PR ouverte à la main déclenche la CI normalement. Si la PR a été ouverte par le workflow (réglage activé), les
    vérifications automatiques ne se déclenchent pas (limite de GitHub) : **fermer puis rouvrir la PR** pour lancer la
    CI. Relire la PR, puis la fusionner en **squash** dans `develop`.
-5. `main` reçoit la version lors de la prochaine promotion `develop` -> `main` (merge commit). Ne jamais l'y fusionner
+5. **Version mineure seulement** (`X.Y.0`) : mettre à jour la ligne des versions prises en charge de `SECURITY.md` et de
+   `SECURITY.fr.md` (aujourd'hui « 0.5.x ») avec la nouvelle série mineure, dans une PR de documentation distincte vers
+   `develop` (la PR de release ne peut modifier que `CHANGELOG.md`, `pyproject.toml` et `uv.lock`), pour qu'elle arrive
+   sur `main` avec la même promotion.
+6. `main` reçoit la version lors de la prochaine promotion `develop` -> `main` (merge commit). Ne jamais l'y fusionner
    autrement. Le tag `vX.Y.Z` est posé **automatiquement** par le workflow `Tag release` dès que la promotion arrive sur
    `main` (voir « Tags des versions publiées ») : plus rien à lancer à la main.
-6. Supprimer la branche `release/vX.Y.Z`. Mettre à jour son dépôt local avec `uv sync`.
+7. Une fois le tag posé, publier la version sur PyPI (voir « Publication sur PyPI ») : sur GitHub, créer la release
+   `vX.Y.Z` à partir du tag, avec la section `## [X.Y.Z]` de `CHANGELOG.md` comme notes. Cela lance le workflow
+   **Publish** : approuver son job `publish` dans l'environnement `pypi`, puis vérifier la version sur pypi.org et avec
+   `pipx install patchwork-scan`.
+8. Supprimer la branche `release/vX.Y.Z`. Mettre à jour son dépôt local avec `uv sync`.
 
 Le workflow de release ne crée ni **tag** ni **release GitHub**. Le tag d'une version publiée est créé par le
 workflow `Tag release` à la promotion sur `main` (voir « Tags des versions publiées »). Aucune release GitHub n'est
-créée automatiquement.
+créée automatiquement : elle se crée à la main (étape 7), ce qui lance la publication sur PyPI.
 
 ### Niveau « auto »
 
@@ -242,6 +251,55 @@ fusionnés depuis, pas seulement le commit de la release. Procédure, **uniqueme
 Si le tag est posé sur un mauvais commit, le workflow ne le corrigera jamais : la décision (et toute suppression ou
 remplacement) revient à une action manuelle, volontaire et documentée. Une release GitHub éventuelle se crée ensuite à la
 main depuis le tag, sans automatisation.
+
+## Publication sur PyPI
+
+Le paquet est publié sur PyPI sous le nom **`patchwork-scan`** : le nom `patchwork` appartient à un autre projet. Seul le
+nom de la distribution change ; la commande (`patchwork`), le paquet importable (`patchwork`), le nom de l'outil dans
+les rapports et le nom du dépôt restent les mêmes. `pipx install patchwork-scan` ou `uv tool install patchwork-scan`
+installe la commande `patchwork`.
+
+Le workflow **Publish** (`.github/workflows/publish.yml`) a deux jobs :
+
+- **`build`**, à chaque pull request, à chaque push sur `develop` ou `main` et à chaque release : construit le sdist et la
+  wheel (`uv build`), puis les contrôle avec `twine check --strict` et `tools/check_dist.py` (nom et version des
+  métadonnées égaux à ceux de `pyproject.toml`, base de remédiation embarquée dans la wheel à l'identique de
+  `knowledge/`, seul le paquet `patchwork` dans la wheel, aucun lien relatif restant dans le README affiché sur PyPI).
+  Les fichiers sont déposés comme artefact `dist`. Un paquet cassé est donc détecté dans la PR, pas à la release. Sur une
+  release, le job refuse aussi une pré-release, un commit qui n'est pas sur `main` et un tag qui n'est pas `v` suivi de
+  la version de `pyproject.toml` ;
+- **`publish`**, uniquement quand une **release GitHub est publiée**, après `build` : envoie l'artefact `dist` sur PyPI.
+
+Il n'y a aucun déclenchement sur un tag : un tag poussé par `GITHUB_TOKEN` (le workflow `Tag release`) ne lance aucun
+autre workflow, la publication part donc de la release GitHub créée à la main.
+
+La publication utilise le **Trusted Publishing** (OpenID Connect) : aucun jeton, mot de passe ni secret PyPI nulle part.
+Le job `publish` s'exécute dans l'environnement `pypi` (relecteur requis) avec pour seule permission `id-token: write`,
+et ne récupère pas le dépôt. PyPI n'accepte l'envoi que depuis ce dépôt, ce fichier de workflow et cet environnement.
+Les tests hors ligne sont `test_pypi_packaging.py` (métadonnées, liens du README), `test_check_dist.py` et
+`test_publish_workflow.py` ; la vraie construction est contrôlée par le job `build`.
+
+### Prérequis du dépôt (une seule fois)
+
+- un compte PyPI avec authentification à deux facteurs ;
+- sur PyPI, un **pending publisher** (Account settings > Publishing) : projet `patchwork-scan`, propriétaire `Deniz09OK`,
+  dépôt `Patchwork`, workflow `publish.yml`, environnement `pypi`. La première publication crée le projet ;
+- sur GitHub, l'environnement `pypi` (Settings > Environments) avec un **relecteur requis** (le propriétaire).
+
+### Publier une version
+
+1. La version est sur `main` et son tag `vX.Y.Z` existe (étapes 1 à 6 de la procédure de release).
+2. Sur GitHub, **Releases > Draft a new release** : choisir le tag existant `vX.Y.Z`, titre `vX.Y.Z`, notes = la section
+   `## [X.Y.Z]` de `CHANGELOG.md`. **Ne pas** cocher « pre-release ». **Publish release**.
+3. Le workflow **Publish** démarre. Vérifier que `build` est vert, puis **approuver** le job `publish` quand GitHub
+   demande la relecture de l'environnement `pypi`.
+4. Vérifier <https://pypi.org/project/patchwork-scan/> (version, README, liens), puis `pipx install patchwork-scan` (ou
+   `pipx upgrade patchwork-scan`) et `patchwork --version`.
+
+Une version publiée sur PyPI **ne peut jamais être republiée**, même après suppression : rien n'est écrasé. En cas
+d'erreur, ne pas chercher à réutiliser le numéro : corriger sur `develop` et publier une nouvelle version **patch** (une
+version défectueuse peut être marquée *yanked* sur PyPI, ce qui la cache seulement aux installateurs). Le workflow ne
+saute jamais un fichier existant (`--skip-existing`).
 
 ## En cas d'échec et reprise
 

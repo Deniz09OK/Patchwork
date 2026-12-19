@@ -138,6 +138,11 @@ run against `127.0.0.1`.
   `test_version_consistency.py` (a single source of version); the installed wheel prints the right version. The release
   workflow is never executed by the tests; `test_release_resume.py` covers the resumption and the check of the PR
   creation setting with temporary Git repositories (no network, no real branch or PR).
+- PyPI package: `test_pypi_packaging.py` (metadata, classifiers limited to what the CI tests, relative links of the
+  README rewritten for pypi.org), `test_check_dist.py` (the checks of the built wheel and sdist, on fake distributions)
+  and `test_publish_workflow.py` (static analysis of `publish.yml`: triggers, `id-token: write` only on the publish job,
+  no secret, pinned actions). The real build and `twine check --strict` run in the `build` job of that workflow, which
+  never publishes outside a GitHub release.
 - Fixtures contain **no** real content from third-party sites and no secret; use lab targets or synthetic data.
 
 ## 5. Safety tests (must always pass)
