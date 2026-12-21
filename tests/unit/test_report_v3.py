@@ -1,4 +1,4 @@
-"""Rapport schema_version 3 : bloc ai, adaptation par remédiation, v1 et v2 gelés.
+"""Rapport (schema_version 3, repris à l'identique en 4) : bloc ai, adaptation, v1 et v2 gelés.
 
 Aucun vrai Ollama ni réseau : résultats d'adaptation construits à la main, ou produits par le vrai
 ``AdaptationService`` avec un fournisseur factice.
@@ -79,7 +79,7 @@ def text(path: Path) -> str:
     return path.read_bytes().decode("utf-8").replace("\r\n", "\n")
 
 
-def validator(version: int = 3) -> Draft202012Validator:
+def validator(version: int = 4) -> Draft202012Validator:
     schema = json.loads(text(schema_path(version)))
     Draft202012Validator.check_schema(schema)
     return Draft202012Validator(schema)
@@ -140,7 +140,7 @@ def test_ai_json_matches_the_golden_file(name: str) -> None:
 
 
 @pytest.mark.parametrize("name", list(AI_CASES))
-def test_ai_goldens_and_rendered_reports_validate_against_the_v3_schema(name: str) -> None:
+def test_ai_goldens_and_rendered_reports_validate_against_the_current_schema(name: str) -> None:
     document = data(AI_CASES[name]())
 
     validator().validate(document)
@@ -149,13 +149,13 @@ def test_ai_goldens_and_rendered_reports_validate_against_the_v3_schema(name: st
     assert isinstance(load_report(document), Report)
 
 
-def test_the_published_v3_schema_is_in_sync_with_the_model() -> None:
-    schema = json.loads(text(schema_path(3)))
+def test_the_published_current_schema_is_in_sync_with_the_model() -> None:
+    schema = json.loads(text(schema_path(4)))
 
-    assert schema == json_schema(3) == json_schema()
-    assert text(schema_path(3)) == render_schema(3)
-    assert schema_path(3).name == "report-v3.schema.json"
-    assert schema["properties"]["schema_version"]["const"] == 3
+    assert schema == json_schema(4) == json_schema()
+    assert text(schema_path(4)) == render_schema(4)
+    assert schema_path(4).name == "report-v4.schema.json"
+    assert schema["properties"]["schema_version"]["const"] == 4
     assert schema["additionalProperties"] is False and "ai" in schema["required"]
 
 
@@ -172,7 +172,7 @@ def test_existing_v2_reports_still_load_validate_and_round_trip_unchanged(name: 
     loaded = load_report(document)
     assert isinstance(loaded, ReportV2) and not isinstance(loaded, Report)
     assert render_json(loaded) == golden  # lecture puis écriture : octet pour octet
-    assert not validator(3).is_valid(document)  # un rapport v2 n'est pas valide en v3
+    assert not validator(4).is_valid(document)  # un rapport v2 n'est pas valide en v4
     assert not validator(2).is_valid(data(build(name)))  # et inversement
 
 
@@ -187,7 +187,7 @@ def test_the_v2_schema_file_is_unchanged_and_in_sync_with_the_frozen_model() -> 
 
 
 # Sans effet sur un rapport déjà en v2 : ne le rend pas incohérent.
-V2_UNCHANGED = {"previous schema version"}
+V2_UNCHANGED = {"older schema version"}
 
 
 @pytest.mark.parametrize("label", [item for item in V2_MUTATIONS if item not in V2_UNCHANGED])
@@ -203,7 +203,9 @@ def test_the_frozen_v2_model_and_schema_still_refuse_the_incoherent_v2_reports(l
 
 
 @pytest.mark.parametrize("name", list(ALL_CASES))
-def test_v3_is_the_v2_report_plus_the_new_fields_and_nothing_else(name: str) -> None:
+def test_the_current_report_is_the_v2_report_plus_the_new_fields_and_nothing_else(
+    name: str,
+) -> None:
     v2 = json.loads(text(GOLDEN / "v2" / f"{name}.json"))
     v3 = data(build(name))
 
@@ -215,7 +217,7 @@ def test_v3_is_the_v2_report_plus_the_new_fields_and_nothing_else(name: str) -> 
         return value
 
     stripped = strip({key: item for key, item in v3.items() if key != "ai"})
-    assert stripped == {**v2, "schema_version": 3}
+    assert stripped == {**v2, "schema_version": 4}
     for item in remediations(v3):
         assert item["source"] == "kb"  # sans IA, la source reste celle de la base
 
@@ -227,7 +229,7 @@ def test_v3_is_the_v2_report_plus_the_new_fields_and_nothing_else(name: str) -> 
 def test_a_report_without_ai_says_explicitly_that_ai_was_not_requested(name: str) -> None:
     document = data(build(name))
 
-    assert document["schema_version"] == 3
+    assert document["schema_version"] == 4
     assert document["ai"] == {
         "status": "not_requested",
         "provider": None,

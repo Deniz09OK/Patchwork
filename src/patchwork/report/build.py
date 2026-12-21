@@ -145,7 +145,7 @@ def build_report(
     ]
     findings = _findings(assessment, engine, ai)
     return Report(
-        schema_version=3,
+        schema_version=4,
         generated_at=_timestamp(clock()),
         tool=ToolInfo(name="patchwork", version=tool_version),
         scan=scan,

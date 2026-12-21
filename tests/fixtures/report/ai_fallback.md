@@ -1,6 +1,6 @@
 # Rapport Patchwork
 
-*Généré le 2026-12-05T10:00:00Z (UTC) par patchwork 0.1.0 ; format de rapport v3.*
+*Généré le 2026-12-05T10:00:00Z (UTC) par patchwork 0.1.0 ; format de rapport v4.*
 
 ## Avertissements sur la qualité des données
 

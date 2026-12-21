@@ -96,7 +96,7 @@ PENDING = frozenset(
         "src/patchwork/ai/redact.py",
         "src/patchwork/ai/service.py",
         "src/patchwork/ai/types.py",
-        "src/patchwork/report/model.py",
+        "src/patchwork/report/schemas/report-v4.schema.json",
         # A7: maintainer tools, workflows and the documents that quote them
         ".github/workflows/changelog.yml",
         ".github/workflows/release.yml",

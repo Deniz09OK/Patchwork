@@ -77,16 +77,21 @@ def test_published_schema_is_in_sync_with_the_model() -> None:
 def test_published_schema_is_versioned_and_packaged() -> None:
     schema = published_schema()
 
-    assert schema_path().name == "report-v3.schema.json"
+    assert schema_path().name == "report-v4.schema.json"
     assert schema["$schema"] == "https://json-schema.org/draft/2020-12/schema"
     assert schema["properties"]["schema_version"] == {
-        "const": 3,
+        "const": 4,
         "title": "Schema Version",
         "type": "integer",
     }
     assert "schema_version" in schema["required"]
     assert schema["additionalProperties"] is False
-    for name in ("report-v1.schema.json", "report-v2.schema.json", "report-v3.schema.json"):
+    for name in (
+        "report-v1.schema.json",
+        "report-v2.schema.json",
+        "report-v3.schema.json",
+        "report-v4.schema.json",
+    ):
         resource = importlib.resources.files("patchwork.report") / "schemas" / name
         assert resource.is_file()
 
@@ -95,8 +100,9 @@ def test_the_schema_rejects_invalid_reports() -> None:
     schema_validator = validator()
     good = json.loads(render_json(build("full")))
     mutations = {
-        "unknown schema version": lambda d: d.update(schema_version=4),
-        "previous schema version": lambda d: d.update(schema_version=2),
+        "unknown schema version": lambda d: d.update(schema_version=5),
+        "previous schema version": lambda d: d.update(schema_version=3),
+        "older schema version": lambda d: d.update(schema_version=2),
         "oldest schema version": lambda d: d.update(schema_version=1),
         "missing schema version": lambda d: d.pop("schema_version"),
         "extra field": lambda d: d.update(extra=1),
@@ -122,8 +128,8 @@ def test_the_schema_rejects_invalid_reports() -> None:
 def test_schema_version_policy_is_enforced_by_the_model() -> None:
     data = json.loads(render_json(build("minimal")))
 
-    assert Report.model_validate(data).schema_version == 3
-    for other in (1, 2, 4):
+    assert Report.model_validate(data).schema_version == 4
+    for other in (1, 2, 3, 5):
         with pytest.raises(ValidationError):
             Report.model_validate({**data, "schema_version": other})
     assert Report.model_validate_json(render_json(build("full"))) == build("full")
@@ -315,7 +321,7 @@ def test_scan_information_tool_and_limits() -> None:
     assert data["scan"]["limits"]["max_pages"] == 10
     assert data["scan"]["limits"]["max_depth"] == 1
     assert data["scan"]["allow_private"] is True
-    assert data["schema_version"] == 3
+    assert data["schema_version"] == 4
 
 
 # --- Sévérité et CVSS ------------------------------------------------------------------------
@@ -510,3 +516,5 @@ def test_schema_command_can_print_the_previous_version(capsysbinary) -> None:
     assert capsysbinary.readouterr().out.decode("utf-8") == render_schema(1)
     assert main(["2"]) == 0
     assert capsysbinary.readouterr().out.decode("utf-8") == render_schema(2)
+    assert main(["3"]) == 0
+    assert capsysbinary.readouterr().out.decode("utf-8") == render_schema(3)
