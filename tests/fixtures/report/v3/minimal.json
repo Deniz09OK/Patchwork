@@ -1,0 +1,129 @@
+{
+  "ai": {
+    "adapted": null,
+    "eligible": null,
+    "fallback": null,
+    "model": null,
+    "provider": null,
+    "status": "not_requested",
+    "warnings": []
+  },
+  "components": [
+    {
+      "confidence": "probable",
+      "cve_check": "not_requested",
+      "evidence": [
+        {
+          "detail": "nginx/1.18.0",
+          "source": "header:server",
+          "url": "https://lab.example/"
+        }
+      ],
+      "name": "nginx",
+      "remediation": {
+        "adaptation": {
+          "fallback_reason": null,
+          "from_cache": null,
+          "status": "not_requested",
+          "text": null,
+          "warning": null
+        },
+        "caveats": [
+          "La version indiquée corrige les avis cités ; elle ne garantit pas l'absence d'autres vulnérabilités.",
+          "Patchwork ne vérifie pas les correctifs installés : le numéro de version annoncé ne prouve pas l'état des correctifs.",
+          "Les distributions peuvent rétroporter des correctifs sans changer le numéro de version : vérifier l'état réel du paquet installé auprès de la distribution."
+        ],
+        "confidence": "probable",
+        "entry_id": "nginx-lt-1-20-1",
+        "fixed_in": [
+          "1.20.1"
+        ],
+        "manual_verification_required": false,
+        "match": "component",
+        "references": [
+          "https://example.com/advisory"
+        ],
+        "relation": "component",
+        "reviewed_on": "2026-12-01",
+        "snippets": [],
+        "source": "kb",
+        "status": "available",
+        "steps": [
+          "Mettre à jour."
+        ],
+        "summary": "Règle fictive nginx liée à CVE-2026-0001.",
+        "title": "Vulnérabilité fictive"
+      },
+      "version": "1.18.0"
+    }
+  ],
+  "cve_correlation": {
+    "complete": null,
+    "requested": false,
+    "sources": {
+      "epss": {
+        "stale_since": null,
+        "status": "not_queried"
+      },
+      "kev": {
+        "stale_since": null,
+        "status": "not_queried"
+      },
+      "nvd": {
+        "stale_since": null,
+        "status": "not_queried"
+      }
+    },
+    "unassessed_components": []
+  },
+  "data_quality": {
+    "crawl_complete": true,
+    "cve_complete": null,
+    "probes": {
+      "budget_exhausted": null,
+      "complete": null,
+      "errors": [],
+      "halted": null,
+      "inconclusive": [],
+      "not_run": [],
+      "requested": false
+    }
+  },
+  "findings": [],
+  "generated_at": "2026-12-05T10:00:00Z",
+  "ownership": {
+    "challenge_fingerprint": null,
+    "expires_at": null,
+    "method": null,
+    "origin": null,
+    "status": "not_requested",
+    "verified_at": null
+  },
+  "probes": {
+    "max_requests": null,
+    "results": [],
+    "status": "not_requested"
+  },
+  "scan": {
+    "allow_private": false,
+    "crawl_interrupted": false,
+    "limits": {
+      "max_concurrent_requests": 2,
+      "max_depth": 2,
+      "max_pages": 25,
+      "max_response_bytes": 2097152,
+      "request_timeout_seconds": 10.0,
+      "requests_per_second": 2.0,
+      "scan_duration_seconds": 300
+    },
+    "mode": "passive",
+    "pages_explored": 1,
+    "pages_not_explored": [],
+    "target": "https://lab.example/"
+  },
+  "schema_version": 3,
+  "tool": {
+    "name": "patchwork",
+    "version": "0.1.0"
+  }
+}

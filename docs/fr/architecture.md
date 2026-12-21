@@ -345,11 +345,11 @@ des faux positifs. Le rapport l'indique pour les composants concernés au lieu d
 
 ## 6 bis. Modèle de rapport et export JSON
 
-Le rapport est un modèle Pydantic (`report/model.py`, `schema_version: 3`) construit par `report/build.py`, seule
+Le rapport est un modèle Pydantic (`report/model.py`, `schema_version: 4`) construit par `report/build.py`, seule
 frontière entre les dataclasses du pipeline et le rapport. `report/export.py` produit le JSON (clés triées,
 indentation de 2 espaces, UTF-8 sans BOM, une seule fin de ligne LF) et les schémas JSON publiés
-`src/patchwork/report/schemas/report-v1.schema.json` et `report-v2.schema.json` (gelés), et `report-v3.schema.json`
-(embarqués dans le paquet ; le v3 se régénère avec `uv run python -m patchwork.report.export`). Le mode actif est
+`src/patchwork/report/schemas/report-v1.schema.json`, `report-v2.schema.json` et `report-v3.schema.json` (gelés), et
+`report-v4.schema.json` (embarqués dans le paquet ; le v4 se régénère avec `uv run python -m patchwork.report.export`). Le mode actif est
 intégré au CLI (`scan --mode active-safe`) : voir la section 6 ter.
 
 **Version 2** (gelée, modèle `report/model_v2.py`). Les rapports passifs en faisaient déjà partie. Elle ajoute :
@@ -377,7 +377,7 @@ calculs dérivés, par le schéma) : `exposed` si et seulement si une signature 
 confiance `confirmed` et la raison `signature_observed` ; `remediation` non nulle si et seulement si `exposed` ;
 `confidence` nulle pour `inconclusive` et `error` ; `status_code` nul si et seulement si aucune réponse n'a été obtenue.
 
-**Version 3** (courante). Tous les rapports produits aujourd'hui sont en v3. Elle ajoute à la v2, sans modifier aucun
+**Version 3.** Elle ajoute à la v2, sans modifier aucun
 champ existant, un bloc `ai` et, dans chaque remédiation, un bloc `adaptation` et une `source` `kb` ou `kb+ai`. Les
 statuts et champs sont décrits dans [`docs/fr/ai.md`](ai.md), section 11. Sans IA, `ai.status` vaut `not_requested` et toute
 remédiation a `adaptation.status: not_requested` : le CLI ne demande l'IA qu'avec `scan --ai local` (voir la section 6 quater), et elle
@@ -385,13 +385,18 @@ est désactivée par défaut. Les rendus Markdown et HTML
 lisent ces blocs (section « Adaptation par IA » et bloc sous la remédiation, décrits dans `docs/fr/ai.md`, section 12) ; sans
 IA, leur sortie ne change pas.
 
+**Version 4** (courante). Tous les rapports produits aujourd'hui sont en v4. La version 4 est la version 3 avec un nouveau
+numéro, et rien d'autre : les mêmes blocs, les mêmes champs, les mêmes règles. Les deux schémas publiés ne diffèrent que par
+la constante de `schema_version` et par le numéro de leur titre, et un rapport v3 dont le numéro est changé en 4 est un
+rapport v4 valide. Un consommateur qui exige `schema_version` 3 doit accepter 4.
+
 **Choisir le schéma.** Un lecteur lit d'abord `schema_version` : `1` -> `report-v1.schema.json`, `2` ->
-`report-v2.schema.json`, `3` -> `report-v3.schema.json`. Toute autre valeur (absente, `0`, `4`, chaîne, booléen,
-flottant) est refusée ; `report.export.load_report` le fait et lève `UnsupportedSchemaVersionError`. Un rapport d'une
-version n'est pas valide contre le schéma d'une autre. Les schémas v1 et v2 et leurs modèles (`report/model_v1.py`,
-`report/model_v2.py`) sont **gelés** : des tests vérifient l'empreinte SHA-256 des schémas publiés, la relecture octet
-pour octet des rapports de référence (`tests/fixtures/report/v1/` et `v2/`) et qu'un rapport v3 est un rapport v2 plus
-les seuls champs nouveaux.
+`report-v2.schema.json`, `3` -> `report-v3.schema.json`, `4` -> `report-v4.schema.json`. Toute autre valeur (absente,
+`0`, `5`, chaîne, booléen, flottant) est refusée ; `report.export.load_report` le fait et lève `UnsupportedSchemaVersionError`. Un rapport d'une
+version n'est pas valide contre le schéma d'une autre. Les schémas v1, v2 et v3 et leurs modèles (`report/model_v1.py`,
+`report/model_v2.py`, `report/model_v3.py`) sont **gelés** : des tests vérifient l'empreinte SHA-256 des schémas publiés,
+la relecture octet pour octet des rapports de référence (`tests/fixtures/report/v1/`, `v2/` et `v3/`), qu'un rapport v3
+est un rapport v2 plus les seuls champs nouveaux et qu'un rapport v4 est un rapport v3 dont le numéro est changé.
 
 **Rendus du mode actif.** Les rendus Markdown et HTML affichent le mode (`passif` ou `active-safe`) et, dans le résumé,
 l'état de la preuve de propriété et des sondes. En mode actif, deux sections s'ajoutent après le résumé :
@@ -453,7 +458,7 @@ Garanties :
 `cli.scan` enchaîne : (1) validation des options, de l'origine de la cible et de la destination des rapports, **avant
 toute requête** ; (2) vérification de propriété (`safety/verification`, au plus deux requêtes, aucune pour le loopback) ;
 (3) reconnaissance passive, avec un résolveur qui ne renvoie que les adresses épinglées par la preuve ; (4) sondes
-(`active.run_probes` -> `safety/probes.ActiveProbeClient`) ; (5) corrélation CVE éventuelle ; (6) rapports (v3, avec les blocs `ownership`, `probes` et `data_quality` du mode actif
+(`active.run_probes` -> `safety/probes.ActiveProbeClient`) ; (5) corrélation CVE éventuelle ; (6) rapports (v4, avec les blocs `ownership`, `probes` et `data_quality` du mode actif
 renseignés).
 
 - `active.py` est le seul module hors de `safety/` qui connaisse le client de sondes ; `cli.py` ne l'importe pas, et

@@ -85,7 +85,8 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1`.
   et une base de remédiation synthétique ; ils sont aussi validés contre le schéma publié. `tests/fixtures/report/v1/`
   conserve les anciens rapports v1, validés contre `report-v1.schema.json` d'origine (dont l'empreinte est vérifiée) ;
   `tests/fixtures/report/v2/` conserve les rapports v2 d'origine (schéma v2 : empreinte vérifiée, relecture et réécriture
-  octet pour octet) ; `ai_adapted`, `ai_mixed`, `ai_fallback` et `ai_no_eligible` sont les rapports v3 avec IA.
+  octet pour octet) ; `tests/fixtures/report/v3/` conserve les rapports v3 publiés par la 0.5.1 (schéma v3 : empreinte
+  vérifiée, mêmes contrôles) ; `ai_adapted`, `ai_mixed`, `ai_fallback` et `ai_no_eligible` sont les rapports avec IA.
   Les rendus actifs ont leurs propres fichiers `active_*.md` et `active_*.html` ;
   `tests/unit/test_report_render_active.py` vérifie les états de sondes, l'absence de jeton, la cohérence avec le JSON et
   un scénario hostile (remédiations de sondes piégées, origine piégée).
@@ -93,7 +94,9 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1`.
   dans tous les artefacts, et que le modèle et le schéma refusent les mêmes mutations incohérentes.
   `tests/unit/test_report_v3.py` (v3 : v1 et v2 gelés, v3 égal à v2 plus les seuls nouveaux champs, rapports sans IA, avec
   IA validée, avec repli, mixtes et sans remédiation éligible, aucune fuite de texte rejeté ou de message de serveur,
-  résultats falsifiés refusés, mutations du modèle et du schéma, isolation du CLI et des rendus). Aucun réseau ni Ollama ;
+  résultats falsifiés refusés, mutations du modèle et du schéma, isolation du CLI et des rendus).
+  `tests/unit/test_report_v4.py` vérifie que la v3 est gelée (empreinte du schéma, rapports relus octet pour octet, rapports
+  incohérents toujours refusés) et que la v4 est la v3 dont le numéro est changé (rapports de référence, schéma, modèle). Aucun réseau ni Ollama ;
   les garde-fous ont aussi été vérifiés par mutation (voir la PR).
   Les rendus Markdown et HTML y figurent aussi (`*.md`, `*.html`) ; les tests analysent le HTML (éléments et
   attributs autorisés, CSP, liens) et le Markdown (analyse CommonMark : ni HTML, ni image, ni lien non validé, titres
@@ -102,7 +105,7 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1`.
   avant le texte adapté, étiquette « généré, à vérifier », repli, rapport mixte, remédiations non adaptables, aucun texte
   rejeté ni message de serveur, texte adapté hostile échappé dans les deux formats, cohérence avec le JSON, mêmes
   garde-fous HTML) ; les garde-fous ont été vérifiés par mutation. Les régénérer volontairement : `PATCHWORK_UPDATE_GOLDEN=1 uv run pytest tests/unit/test_report.py`, puis relire
-  le diff. Le schéma courant (v3) se régénère avec `uv run python -m patchwork.report.export > src/patchwork/report/schemas/report-v3.schema.json` (les v1 et v2 ne se régénèrent jamais).
+  le diff. Le schéma courant (v4) se régénère avec `uv run python -m patchwork.report.export > src/patchwork/report/schemas/report-v4.schema.json` (les v1, v2 et v3 ne se régénèrent jamais).
 - IA locale dans le CLI (M6, étape 6) : `tests/unit/test_cli_ai.py` (options et validation avant scan, sans option IA rien
   ne change, IA réussie, repli pour indisponible, délai, connexion refusée, erreur de serveur, réponse rejetée ou hostile,
   arrêt après deux erreurs, cache utilisé, contourné ou en panne à l'ouverture, à la lecture et à l'écriture, erreurs

@@ -309,8 +309,8 @@ cancellation, cache storage error) **propagates**: it is never turned into a sil
 
 ## 11. Report schema v3 (M6, step 4)
 
-The current JSON report is in `schema_version: 3` (`report-v3.schema.json`); the v1 and v2 schemas and models are frozen
-(see `docs/architecture.md`). `build_report` accepts an `AIReportContext` (provider, model, and a function that returns
+The JSON report introduced in `schema_version: 3` (`report-v3.schema.json`; the current version 4 has the same structure) has
+these blocks; the v1, v2 and v3 schemas and models are frozen (see `docs/architecture.md`). `build_report` accepts an `AIReportContext` (provider, model, and a function that returns
 the result of the service for a remediation and its component); the CLI provides it since step 6 (section 13) when
 `--ai local` is requested, otherwise `ai: not_requested`. The Markdown and HTML renderings read these blocks since step 5
 (section 12). The caller adapts first (the service is asynchronous), then provides the results; no call to the provider

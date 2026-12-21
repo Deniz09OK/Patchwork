@@ -28,6 +28,7 @@ from patchwork.report.html import render_html
 from patchwork.report.markdown import render_markdown
 from patchwork.report.model import Report
 from patchwork.report.model_v1 import Report as ReportV1
+from patchwork.report.model_v3 import Report as ReportV3
 from patchwork.safety.catalog import ProbeId, ProbeResponse
 from patchwork.safety.ownership import ChallengeStore, Origin
 from tests.unit import report_cases as cases
@@ -51,7 +52,7 @@ def text(path: Path) -> str:
     return path.read_bytes().decode("utf-8").replace("\r\n", "\n")
 
 
-def validator(version: int = 3) -> Draft202012Validator:
+def validator(version: int = 4) -> Draft202012Validator:
     schema = json.loads(text(schema_path(version)))
     Draft202012Validator.check_schema(schema)
     return Draft202012Validator(schema)
@@ -76,7 +77,7 @@ def test_every_report_validates_against_the_published_schema_and_the_model(name:
 
     validator().validate(rendered)
     assert Report.model_validate(rendered) == build(name)
-    assert rendered["schema_version"] == 3
+    assert rendered["schema_version"] == 4
 
 
 @pytest.mark.parametrize("name", list(cases.ACTIVE_CASES))
@@ -420,8 +421,9 @@ MUTATIONS = {
     "data quality missing": ("active_partial", lambda d: d.pop("data_quality")),
     "remediation with an unknown match": (
         "active_verified", lambda d: probe_of(d, "git-head")["remediation"].update(match="similar")),
-    "unknown schema version": ("active_verified", lambda d: d.update(schema_version=4)),
-    "previous schema version": ("active_verified", lambda d: d.update(schema_version=2)),
+    "unknown schema version": ("active_verified", lambda d: d.update(schema_version=5)),
+    "previous schema version": ("active_verified", lambda d: d.update(schema_version=3)),
+    "older schema version": ("active_verified", lambda d: d.update(schema_version=2)),
     "oldest schema version": ("active_verified", lambda d: d.update(schema_version=1)),
     "extra top-level field": ("active_verified", lambda d: d.update(debug=True)),
 }  # fmt: skip
@@ -449,6 +451,10 @@ def test_the_model_rejects_every_incoherent_report(label: str) -> None:
 
     with pytest.raises(ValidationError):
         Report.model_validate(broken)
+    if label == "previous schema version":
+        # A current report numbered 3 is a valid version 3 report: the structure is the same.
+        assert type(load_report(broken)) is ReportV3
+        return
     with pytest.raises(
         UnsupportedSchemaVersionError if label == "unknown schema version" else ValidationError
     ):
@@ -550,7 +556,7 @@ def test_a_reader_picks_the_model_from_schema_version() -> None:
     [
         {},
         {"schema_version": 0},
-        {"schema_version": 4},
+        {"schema_version": 5},
         {"schema_version": 99},
         {"schema_version": "2"},
         {"schema_version": 2.0},

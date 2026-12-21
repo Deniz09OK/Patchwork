@@ -119,7 +119,7 @@ def test_without_ai_nothing_changes_and_the_report_says_ai_was_not_requested(
 
     data = document(tmp_path)
     assert result.exit_code == 0
-    assert data["schema_version"] == 3 and data["ai"]["status"] == "not_requested"
+    assert data["schema_version"] == 4 and data["ai"]["status"] == "not_requested"
     assert {item["adaptation"]["status"] for item in remediations(data)} == {"not_requested"}
     assert "Adaptation par IA" not in result.stderr and "Adaptation" not in result.stdout
 

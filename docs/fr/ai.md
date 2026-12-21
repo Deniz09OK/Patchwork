@@ -320,8 +320,8 @@ programmation, annulation, erreur de stockage du cache) **se propage** : elle n'
 
 ## 11. Rapport schéma v3 (M6, étape 4)
 
-Le rapport JSON courant est en `schema_version: 3` (`report-v3.schema.json`) ; les schémas et modèles v1 et v2 sont gelés
-(voir `docs/fr/architecture.md`). `build_report` accepte un `AIReportContext` (fournisseur, modèle, et une fonction qui
+Le rapport JSON introduit en `schema_version: 3` (`report-v3.schema.json` ; la version courante 4 a la même structure) a
+ces blocs ; les schémas et modèles v1, v2 et v3 sont gelés (voir `docs/fr/architecture.md`). `build_report` accepte un `AIReportContext` (fournisseur, modèle, et une fonction qui
 renvoie le résultat du service pour une remédiation et son composant) ; le CLI le fournit depuis l'étape 6 (section 13)
 quand `--ai local` est demandé, sinon `ai: not_requested`. Les rendus Markdown et HTML lisent ces blocs depuis l'étape 5
 (section 12). L'appelant adapte d'abord (le service est asynchrone), puis fournit les résultats ;

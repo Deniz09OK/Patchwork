@@ -339,11 +339,11 @@ report states it for the components concerned instead of hiding it.
 
 ## 6 bis. Report model and JSON export
 
-The report is a Pydantic model (`report/model.py`, `schema_version: 3`) built by `report/build.py`, the only boundary
+The report is a Pydantic model (`report/model.py`, `schema_version: 4`) built by `report/build.py`, the only boundary
 between the dataclasses of the pipeline and the report. `report/export.py` produces the JSON (sorted keys, 2-space
 indentation, UTF-8 without BOM, a single LF line ending) and the published JSON schemas
-`src/patchwork/report/schemas/report-v1.schema.json` and `report-v2.schema.json` (frozen), and `report-v3.schema.json`
-(embedded in the package; v3 is regenerated with `uv run python -m patchwork.report.export`). The active mode is
+`src/patchwork/report/schemas/report-v1.schema.json`, `report-v2.schema.json` and `report-v3.schema.json` (frozen), and
+`report-v4.schema.json` (embedded in the package; v4 is regenerated with `uv run python -m patchwork.report.export`). The active mode is
 integrated in the CLI (`scan --mode active-safe`): see section 6 ter.
 
 **Version 2** (frozen, model `report/model_v2.py`). The passive reports were already part of it. It adds:
@@ -371,7 +371,7 @@ derived computations, by the schema): `exposed` if and only if a signature of th
 `confirmed` and the reason `signature_observed`; `remediation` non-null if and only if `exposed`; `confidence` null for
 `inconclusive` and `error`; `status_code` null if and only if no response was obtained.
 
-**Version 3** (current). All the reports produced today are v3. It adds to v2, without changing any existing field, an
+**Version 3.** It adds to v2, without changing any existing field, an
 `ai` block and, in each remediation, an `adaptation` block and a `source` of `kb` or `kb+ai`. The statuses and fields are
 described in [`docs/ai.md`](ai.md), section 11. Without AI, `ai.status` is `not_requested` and every remediation has
 `adaptation.status: not_requested`: the CLI only requests AI with `scan --ai local` (see section 6 quater), and it is off
@@ -379,12 +379,18 @@ by default. The Markdown and HTML renderings read these blocks
 (« Adaptation par IA » section and block under the remediation, described in `docs/ai.md`, section 12); without AI, their
 output does not change.
 
+**Version 4** (current). All the reports produced today are v4. Version 4 is version 3 with a new number and nothing
+else: the same blocks, the same fields, the same rules. The two published schemas only differ by the constant of
+`schema_version` and by the number in their title, and a v3 report with its number changed to 4 is a valid v4 report.
+A consumer that requires `schema_version` 3 must accept 4.
+
 **Choosing the schema.** A reader first reads `schema_version`: `1` -> `report-v1.schema.json`, `2` ->
-`report-v2.schema.json`, `3` -> `report-v3.schema.json`. Any other value (missing, `0`, `4`, string, boolean, float) is
-refused; `report.export.load_report` does so and raises `UnsupportedSchemaVersionError`. A report of one version is not
-valid against the schema of another. The v1 and v2 schemas and their models (`report/model_v1.py`, `report/model_v2.py`)
-are **frozen**: tests check the SHA-256 hash of the published schemas, the byte-for-byte re-reading of the reference
-reports (`tests/fixtures/report/v1/` and `v2/`) and that a v3 report is a v2 report plus only the new fields.
+`report-v2.schema.json`, `3` -> `report-v3.schema.json`, `4` -> `report-v4.schema.json`. Any other value (missing, `0`,
+`5`, string, boolean, float) is refused; `report.export.load_report` does so and raises `UnsupportedSchemaVersionError`. A report of one version is not
+valid against the schema of another. The v1, v2 and v3 schemas and their models (`report/model_v1.py`,
+`report/model_v2.py`, `report/model_v3.py`) are **frozen**: tests check the SHA-256 hash of the published schemas, the
+byte-for-byte re-reading of the reference reports (`tests/fixtures/report/v1/`, `v2/` and `v3/`), that a v3 report is a
+v2 report plus only the new fields and that a v4 report is a v3 report with its number changed.
 
 **Active mode renderings.** The Markdown and HTML renderings show the mode (`passif` or `active-safe`) and, in the
 summary, the state of the proof of ownership and of the probes. In active mode, two sections are added after the
@@ -447,7 +453,7 @@ Guarantees:
 `cli.scan` chains: (1) validation of the options, of the origin of the target and of the destination of the reports,
 **before any request**; (2) ownership verification (`safety/verification`, at most two requests, none for loopback); (3)
 passive reconnaissance, with a resolver that only returns the addresses pinned by the proof; (4) probes
-(`active.run_probes` -> `safety/probes.ActiveProbeClient`); (5) optional CVE correlation; (6) reports (v3, with the `ownership`, `probes` and `data_quality` blocks of the active
+(`active.run_probes` -> `safety/probes.ActiveProbeClient`); (5) optional CVE correlation; (6) reports (v4, with the `ownership`, `probes` and `data_quality` blocks of the active
 mode filled).
 
 - `active.py` is the only module outside `safety/` that knows the probe client; `cli.py` does not import it, and no path
