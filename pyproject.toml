@@ -75,6 +75,12 @@ packages = ["src/patchwork"]
 [tool.hatch.build.targets.wheel.force-include]
 "knowledge" = "patchwork/knowledge"
 
+# The demo lab (images that are vulnerable on purpose, an old jQuery) and its recorded assets are not
+# part of the package: they would bloat the source distribution, and the old jQuery would trip the
+# dependency scanners of the users of patchwork-scan.
+[tool.hatch.build.targets.sdist]
+exclude = ["/demo", "/docs/demo"]
+
 # README affiché sur PyPI. Ses liens relatifs (docs/, README.fr.md, SECURITY.md...) y seraient
 # cassés : ils sont réécrits en liens absolus vers GitHub. Le README du dépôt garde ses liens
 # relatifs (le test de liens hors ligne continue de les vérifier). Les substitutions s'appliquent
