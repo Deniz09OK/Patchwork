@@ -1,277 +1,277 @@
-# Rapport Patchwork
+# Patchwork report
 
-*Généré le 2026-12-05T10:00:00Z (UTC) par patchwork 0.1.0 ; format de rapport v4.*
+*Generated on 2026-12-05T10:00:00Z (UTC) by patchwork 0.1.0; report format v4.*
 
-## Avertissements sur la qualité des données
+## Data quality warnings
 
-- **Attention** : Données NVD périmées (récupérées le 2026-12-02T12:00:00Z) : elles ont été utilisées faute de source disponible et ne sont pas à jour.
-- **Attention** : 2 résultat(s) à vérifier manuellement : confiance « possible » ou remédiation indirecte.
-- **Attention** : 1 résultat(s) sans remédiation validée dans la base : aucune n'est déduite.
-- **Attention** : 1 page(s) non explorée(s) : voir la section dédiée.
+- **Warning**: Stale NVD data (fetched on 2026-12-02T12:00:00Z): it was used for lack of an available source and is not up to date.
+- **Warning**: 2 result(s) to be verified manually: confidence is possible or remediation is indirect.
+- **Warning**: 1 result(s) without a validated remediation in the knowledge base: none is inferred.
+- **Warning**: 1 page(s) not explored: see the dedicated section.
 
-## Résumé du scan
+## Scan summary
 
-- Cible : `https://lab.example/app`
-- Mode : passif (requêtes GET et HEAD ordinaires)
-- Pages explorées : 2
-- Preuve de propriété : non demandée (mode passif)
-- Sondes actives : non demandées (mode passif) : aucune conclusion n'est tirée de leur absence
-- Limite : 2 requête(s) par seconde, 2 connexion(s) simultanée(s)
-- Limite : 10 page(s) au plus, profondeur 1
-- Limite : délai par requête 10 s, durée du scan 300 s, réponse limitée à 2097152 octets
-- Limite : adresses privées autorisées (laboratoire local)
+- Target: `https://lab.example/app`
+- Mode: passive (ordinary GET and HEAD requests)
+- Pages explored: 2
+- Proof of ownership: not requested (passive mode)
+- Active probes: not requested (passive mode): no conclusion is drawn from their absence
+- Limit: 2 request(s) per second, 2 simultaneous connection(s)
+- Limit: 10 page(s) at most, depth 1
+- Limit: timeout per request 10 s, scan duration 300 s, response limited to 2097152 bytes
+- Limit: private addresses allowed (local lab)
 
-## Sources de données
+## Data sources
 
-- NVD : données PÉRIMÉES, récupérées le 2026-12-02T12:00:00Z
-- CISA KEV : données fraîches
-- FIRST EPSS : données fraîches
+- NVD: STALE data, fetched on 2026-12-02T12:00:00Z
+- CISA KEV: fresh data
+- FIRST EPSS: fresh data
 
-## Adaptation par IA
+## AI adaptation
 
-- État : terminée : aucun repli
-- Fournisseur : `ollama`
-- Modèle : `qwen3.5:4b-q4_K_M`
-- Remédiations : 5 remédiation(s) adaptable(s) : 5 adaptée(s) par l'IA, 0 restée(s) sur le texte de la base ; 4 non adaptable(s) (aucune remédiation validée ou exposition de configuration)
-- Le texte adapté par IA est affiché sous le texte de la base de chaque remédiation concernée, signalé comme généré et à vérifier avant application. La base de remédiation reste la seule source de vérité.
+- State: completed: no fallback
+- Provider: `ollama`
+- Model: `qwen3.5:4b-q4_K_M`
+- Remediations: 5 adaptable remediation(s): 5 adapted by the AI, 0 kept on the knowledge base text; 4 not adaptable (no validated remediation or configuration exposure)
+- The AI-adapted text is shown under the knowledge base text of each remediation concerned, flagged as generated and to be verified before use. The remediation knowledge base remains the only source of truth.
 
-## Composants détectés
+## Detected components
 
 ### hugo 0.120.0
 
-- Confiance de la détection : probable
-- Corrélation CVE : pas de corrélation CVE possible (version ou technologie sans table CPE)
-- Preuves :
-  - header:x-generator sur `https://lab.example/` : `[masqué] [masqué]`
+- Detection confidence: probable
+- CVE correlation: no CVE correlation possible (version or technology without a CPE table)
+- Evidence:
+  - header:x-generator on `https://lab.example/`: `[masqué] [masqué]`
 
-**Pas encore de remédiation validée**
+**No validated remediation yet**
 
 - Pas encore de remédiation validée dans la base pour hugo 0.120.0. Aucune remédiation n'est déduite ni inventée : consulter les avis du projet ou de l'éditeur.
 
 ### jquery 3.4.1
 
-- Confiance de la détection : probable
-- Corrélation CVE : CVE évaluées
-- Preuves :
-  - html:asset-url sur `https://lab.example/page` : `https://cdn.example/jquery-3.4.1.min.js`
+- Detection confidence: probable
+- CVE correlation: CVEs assessed
+- Evidence:
+  - html:asset-url on `https://lab.example/page`: `https://cdn.example/jquery-3.4.1.min.js`
 
-**Remédiation de composant (sans CVE)**
+**Component remediation (no CVE)**
 
-- Remédiation : Vulnérabilité fictive
-- Résumé : Règle fictive jQuery liée à CVE-2026-0002.
-- Version(s) corrigée(s) selon la base : 3.5.0
-- Dernière relecture de l'entrée : 2026-12-01
-- Étapes :
+- Remediation: Vulnérabilité fictive
+- Summary: Règle fictive jQuery liée à CVE-2026-0002.
+- Fixed version(s) according to the knowledge base: 3.5.0
+- Last review of the entry: 2026-12-01
+- Steps:
   1. Mettre à jour.
-- Références :
+- References:
   - [https://example.com/advisory](https://example.com/advisory)
-- Mises en garde :
+- Caveats:
   - La version indiquée corrige les avis cités ; elle ne garantit pas l'absence d'autres vulnérabilités.
   - Patchwork ne vérifie pas les correctifs installés : le numéro de version annoncé ne prouve pas l'état des correctifs.
 
-**Texte adapté par l'IA : généré, à vérifier avant application**
+**AI-adapted text: generated, to be verified before use**
 
-- Origine : généré lors de ce scan
-- Résumé : Résumé adapté fictif.
-- Étapes :
+- Origin: generated during this scan
+- Summary: Résumé adapté fictif.
+- Steps:
   1. Première étape adaptée.
   2. Seconde étape adaptée.
-- Notes :
+- Notes:
   - Note à relire.
-- Texte généré par IA : il ne remplace pas le texte de la base ci-dessus, qui reste la seule source de vérité. Vérifier avant toute application.
+- AI-generated text: it does not replace the knowledge base text above, which remains the only source of truth. Verify before any use.
 
 ### nginx 1.18.0
 
-- Confiance de la détection : probable
-- Corrélation CVE : CVE évaluées
-- Preuves :
-  - header:server sur `https://lab.example/` : `nginx/1.18.0`
+- Detection confidence: probable
+- CVE correlation: CVEs assessed
+- Evidence:
+  - header:server on `https://lab.example/`: `nginx/1.18.0`
 
-**Remédiation de composant (sans CVE)**
+**Component remediation (no CVE)**
 
-- Remédiation : Vulnérabilité fictive
-- Résumé : Règle fictive nginx liée à CVE-2026-0001.
-- Version(s) corrigée(s) selon la base : 1.20.1
-- Dernière relecture de l'entrée : 2026-12-01
-- Étapes :
+- Remediation: Vulnérabilité fictive
+- Summary: Règle fictive nginx liée à CVE-2026-0001.
+- Fixed version(s) according to the knowledge base: 1.20.1
+- Last review of the entry: 2026-12-01
+- Steps:
   1. Mettre à jour.
-- Références :
+- References:
   - [https://example.com/advisory](https://example.com/advisory)
-- Mises en garde :
+- Caveats:
   - La version indiquée corrige les avis cités ; elle ne garantit pas l'absence d'autres vulnérabilités.
   - Patchwork ne vérifie pas les correctifs installés : le numéro de version annoncé ne prouve pas l'état des correctifs.
   - Les distributions peuvent rétroporter des correctifs sans changer le numéro de version : vérifier l'état réel du paquet installé auprès de la distribution.
 
-**Texte adapté par l'IA : généré, à vérifier avant application**
+**AI-adapted text: generated, to be verified before use**
 
-- Origine : généré lors de ce scan
-- Résumé : Résumé adapté fictif.
-- Étapes :
+- Origin: generated during this scan
+- Summary: Résumé adapté fictif.
+- Steps:
   1. Première étape adaptée.
   2. Seconde étape adaptée.
-- Notes :
+- Notes:
   - Note à relire.
-- Texte généré par IA : il ne remplace pas le texte de la base ci-dessus, qui reste la seule source de vérité. Vérifier avant toute application.
+- AI-generated text: it does not replace the knowledge base text above, which remains the only source of truth. Verify before any use.
 
-### php (version inconnue)
+### php (unknown version)
 
-- Confiance de la détection : possible (à vérifier manuellement)
-- Corrélation CVE : pas de corrélation CVE possible (version ou technologie sans table CPE)
-- Preuves :
-  - cookie:name sur `https://lab.example/` : `PHPSESSID`
+- Detection confidence: possible (to be verified manually)
+- CVE correlation: no CVE correlation possible (version or technology without a CPE table)
+- Evidence:
+  - cookie:name on `https://lab.example/`: `PHPSESSID`
 
-**Pas encore de remédiation validée** (à vérifier manuellement)
+**No validated remediation yet** (to be verified manually)
 
 - Pas encore de remédiation validée dans la base pour php. Aucune remédiation n'est déduite ni inventée : consulter les avis du projet ou de l'éditeur.
-- Mises en garde :
+- Caveats:
   - À vérifier manuellement avant application : la détection ou la corrélation n'est que « possible ».
 
 ### wordpress 5.8
 
-- Confiance de la détection : possible (à vérifier manuellement)
-- Corrélation CVE : CVE évaluées
-- Preuves :
-  - html:asset-path sur `https://lab.example/` : `/wp-content/`
+- Detection confidence: possible (to be verified manually)
+- CVE correlation: CVEs assessed
+- Evidence:
+  - html:asset-path on `https://lab.example/`: `/wp-content/`
 
-**Pas encore de remédiation validée** (à vérifier manuellement)
+**No validated remediation yet** (to be verified manually)
 
 - Pas encore de remédiation validée dans la base pour wordpress 5.8. Aucune remédiation n'est déduite ni inventée : consulter les avis du projet ou de l'éditeur.
-- Mises en garde :
+- Caveats:
   - À vérifier manuellement avant application : la détection ou la corrélation n'est que « possible ».
 
-## Vulnérabilités connues (CVE)
+## Known vulnerabilities (CVE)
 
-### CVE-2026-0001 sur nginx 1.18.0
+### CVE-2026-0001 on nginx 1.18.0
 
-- Confiance : probable
-- Score CVSS : 9.8 (niveau CVSS : critique)
-- Priorité : 11098
-- Exploitation active (KEV) : oui, activement exploitée (catalogue CISA KEV)
-- Probabilité d'exploitation (EPSS) : 0.900
-- Fiche : [CVE-2026-0001 sur la NVD](https://nvd.nist.gov/vuln/detail/CVE-2026-0001)
-- Description : Description fictive de CVE-2026-0001.
+- Confidence: probable
+- CVSS score: 9.8 (CVSS level: critical)
+- Priority: 11098
+- Active exploitation (KEV): yes, actively exploited (CISA KEV catalog)
+- Exploitation probability (EPSS): 0.900
+- Entry: [CVE-2026-0001 on the NVD](https://nvd.nist.gov/vuln/detail/CVE-2026-0001)
+- Description: Description fictive de CVE-2026-0001.
 
-**Remédiation propre à cette CVE**
+**Remediation specific to this CVE**
 
-- Remédiation : Vulnérabilité fictive
-- Résumé : Entrée fictive de CVE.
-- Version(s) corrigée(s) selon la base : 1.20.1
-- Dernière relecture de l'entrée : 2026-12-01
-- Étapes :
+- Remediation: Vulnérabilité fictive
+- Summary: Entrée fictive de CVE.
+- Fixed version(s) according to the knowledge base: 1.20.1
+- Last review of the entry: 2026-12-01
+- Steps:
   1. Mettre à jour.
-- Références :
+- References:
   - [https://example.com/advisory](https://example.com/advisory)
-- Mises en garde :
+- Caveats:
   - La version indiquée corrige les avis cités ; elle ne garantit pas l'absence d'autres vulnérabilités.
   - Patchwork ne vérifie pas les correctifs installés : le numéro de version annoncé ne prouve pas l'état des correctifs.
 
-**Texte adapté par l'IA : généré, à vérifier avant application**
+**AI-adapted text: generated, to be verified before use**
 
-- Origine : généré lors de ce scan
-- Résumé : Résumé adapté fictif.
-- Étapes :
+- Origin: generated during this scan
+- Summary: Résumé adapté fictif.
+- Steps:
   1. Première étape adaptée.
   2. Seconde étape adaptée.
-- Notes :
+- Notes:
   - Note à relire.
-- Texte généré par IA : il ne remplace pas le texte de la base ci-dessus, qui reste la seule source de vérité. Vérifier avant toute application.
+- AI-generated text: it does not replace the knowledge base text above, which remains the only source of truth. Verify before any use.
 
-### CVE-2026-0002 sur jquery 3.4.1
+### CVE-2026-0002 on jquery 3.4.1
 
-- Confiance : probable
-- Score CVSS : 7.5 (niveau CVSS : élevée)
-- Priorité : 575
-- Exploitation active (KEV) : non listée
-- Probabilité d'exploitation (EPSS) : 0.500
-- Fiche : [CVE-2026-0002 sur la NVD](https://nvd.nist.gov/vuln/detail/CVE-2026-0002)
-- Description : Description fictive de CVE-2026-0002.
+- Confidence: probable
+- CVSS score: 7.5 (CVSS level: high)
+- Priority: 575
+- Active exploitation (KEV): not listed
+- Exploitation probability (EPSS): 0.500
+- Entry: [CVE-2026-0002 on the NVD](https://nvd.nist.gov/vuln/detail/CVE-2026-0002)
+- Description: Description fictive de CVE-2026-0002.
 
-**Remédiation propre à cette CVE**
+**Remediation specific to this CVE**
 
-- Remédiation : Vulnérabilité fictive
-- Résumé : Règle fictive jQuery liée à CVE-2026-0002.
-- Version(s) corrigée(s) selon la base : 3.5.0
-- Dernière relecture de l'entrée : 2026-12-01
-- Étapes :
+- Remediation: Vulnérabilité fictive
+- Summary: Règle fictive jQuery liée à CVE-2026-0002.
+- Fixed version(s) according to the knowledge base: 3.5.0
+- Last review of the entry: 2026-12-01
+- Steps:
   1. Mettre à jour.
-- Références :
+- References:
   - [https://example.com/advisory](https://example.com/advisory)
-- Mises en garde :
+- Caveats:
   - La version indiquée corrige les avis cités ; elle ne garantit pas l'absence d'autres vulnérabilités.
   - Patchwork ne vérifie pas les correctifs installés : le numéro de version annoncé ne prouve pas l'état des correctifs.
 
-**Texte adapté par l'IA : généré, à vérifier avant application**
+**AI-adapted text: generated, to be verified before use**
 
-- Origine : généré lors de ce scan
-- Résumé : Résumé adapté fictif.
-- Étapes :
+- Origin: generated during this scan
+- Summary: Résumé adapté fictif.
+- Steps:
   1. Première étape adaptée.
   2. Seconde étape adaptée.
-- Notes :
+- Notes:
   - Note à relire.
-- Texte généré par IA : il ne remplace pas le texte de la base ci-dessus, qui reste la seule source de vérité. Vérifier avant toute application.
+- AI-generated text: it does not replace the knowledge base text above, which remains the only source of truth. Verify before any use.
 
-### CVE-2026-0003 sur wordpress 5.8
+### CVE-2026-0003 on wordpress 5.8
 
-- Confiance : possible (à vérifier manuellement)
-- Score CVSS : 4.0 (niveau CVSS : moyenne)
-- Priorité : 40
-- Exploitation active (KEV) : non listée
-- Probabilité d'exploitation (EPSS) : 0.010
-- Fiche : [CVE-2026-0003 sur la NVD](https://nvd.nist.gov/vuln/detail/CVE-2026-0003)
-- Description : Description fictive de CVE-2026-0003.
+- Confidence: possible (to be verified manually)
+- CVSS score: 4.0 (CVSS level: medium)
+- Priority: 40
+- Active exploitation (KEV): not listed
+- Exploitation probability (EPSS): 0.010
+- Entry: [CVE-2026-0003 on the NVD](https://nvd.nist.gov/vuln/detail/CVE-2026-0003)
+- Description: Description fictive de CVE-2026-0003.
 
-**Pas encore de remédiation validée** (à vérifier manuellement)
+**No validated remediation yet** (to be verified manually)
 
 - Pas encore de remédiation validée dans la base pour CVE-2026-0003 sur wordpress 5.8. Aucune remédiation n'est déduite ni inventée : consulter les avis du projet ou de l'éditeur.
-- Mises en garde :
+- Caveats:
   - À vérifier manuellement avant application : la détection ou la corrélation n'est que « possible ».
 
-### CVE-2099-0001 sur jquery 3.4.1
+### CVE-2099-0001 on jquery 3.4.1
 
-- Confiance : probable
-- Score CVSS : pas de score CVSS
-- Priorité : 0
-- Exploitation active (KEV) : non listée
-- Probabilité d'exploitation (EPSS) : aucun score publié
-- Fiche : [CVE-2099-0001 sur la NVD](https://nvd.nist.gov/vuln/detail/CVE-2099-0001)
-- Description : Description fictive de CVE-2099-0001.
+- Confidence: probable
+- CVSS score: no CVSS score
+- Priority: 0
+- Active exploitation (KEV): not listed
+- Exploitation probability (EPSS): no published score
+- Entry: [CVE-2099-0001 on the NVD](https://nvd.nist.gov/vuln/detail/CVE-2099-0001)
+- Description: Description fictive de CVE-2099-0001.
 
-**Remédiation indirecte : règle de composant qui ne cite pas cette CVE, à vérifier** (à vérifier manuellement)
+**Indirect remediation: component rule that does not cite this CVE, to be verified** (to be verified manually)
 
-- Remédiation : Vulnérabilité fictive
-- Résumé : Règle fictive jQuery liée à CVE-2026-0002.
-- Version(s) corrigée(s) selon la base : 3.5.0
-- Dernière relecture de l'entrée : 2026-12-01
-- Étapes :
+- Remediation: Vulnérabilité fictive
+- Summary: Règle fictive jQuery liée à CVE-2026-0002.
+- Fixed version(s) according to the knowledge base: 3.5.0
+- Last review of the entry: 2026-12-01
+- Steps:
   1. Mettre à jour.
-- Références :
+- References:
   - [https://example.com/advisory](https://example.com/advisory)
-- Mises en garde :
+- Caveats:
   - Cette règle de composant ne cite pas CVE-2099-0001 : la version indiquée corrige les avis cités (CVE-2026-0002) et ne garantit pas la correction de CVE-2099-0001.
   - La version indiquée corrige les avis cités ; elle ne garantit pas l'absence d'autres vulnérabilités.
   - Patchwork ne vérifie pas les correctifs installés : le numéro de version annoncé ne prouve pas l'état des correctifs.
 
-**Texte adapté par l'IA : généré, à vérifier avant application**
+**AI-adapted text: generated, to be verified before use**
 
-- Origine : généré lors de ce scan
-- Résumé : Résumé adapté fictif.
-- Étapes :
+- Origin: generated during this scan
+- Summary: Résumé adapté fictif.
+- Steps:
   1. Première étape adaptée.
   2. Seconde étape adaptée.
-- Notes :
+- Notes:
   - Note à relire.
-- Texte généré par IA : il ne remplace pas le texte de la base ci-dessus, qui reste la seule source de vérité. Vérifier avant toute application.
+- AI-generated text: it does not replace the knowledge base text above, which remains the only source of truth. Verify before any use.
 
-## Pages non explorées
+## Pages not explored
 
-- `https://lab.example/redir` : La redirection vers une autre origine est interdite.
+- `https://lab.example/redir`: La redirection vers une autre origine est interdite.
 
-## Limites de ce rapport
+## Limits of this report
 
-- Une correspondance par version est « probable » : elle ne prouve pas l'exploitabilité.
-- Une version corrigée indiquée ne prouve pas que le correctif est installé : les distributions peuvent rétroporter des correctifs sans changer le numéro de version, et Patchwork ne vérifie pas les correctifs installés.
-- Une remédiation de composant corrige les avis qu'elle cite ; elle ne garantit pas l'absence d'autres vulnérabilités.
-- La priorité combine KEV, EPSS et le score CVSS ; elle n'est pas un score de risque.
-- Les remédiations proviennent de la base validée du projet, relue par des humains ; aucune n'est déduite ni générée.
-- Le texte adapté par IA n'est pas issu de la base validée : il est généré à partir d'une entrée de la base et contrôlé par des règles strictes, mais aucune règle ne détecte un contresens exprimé en prose. Il reste à vérifier avant application.
+- A match by version is "probable": it does not prove exploitability.
+- A fixed version that is shown does not prove that the fix is installed: distributions can backport fixes without changing the version number, and Patchwork does not check the installed fixes.
+- A component remediation fixes the advisories it cites; it does not guarantee the absence of other vulnerabilities.
+- The priority combines KEV, EPSS and the CVSS score; it is not a risk score.
+- The remediations come from the validated knowledge base of the project, reviewed by humans; none is inferred or generated.
+- The AI-adapted text does not come from the validated knowledge base: it is generated from an entry of the knowledge base and checked by strict rules, but no rule detects a misinterpretation expressed in prose. It remains to be verified before use.

@@ -104,7 +104,7 @@ def test_engine_uses_the_knowledge_base_shipped_in_the_installed_wheel(
     assert REPOSITORY.resolve() not in root.parents
     assert data["schemas"] == [True, True]  # les deux schémas publiés sont dans la wheel
     assert data["entries"] == [10, 0]  # les dix entrées de la base, sans erreur
-    assert data["markdown"] == "# Rapport Patchwork"
+    assert data["markdown"] == "# Patchwork report"
     assert data["html"] == ["<!DOCTYPE html>", True, False]  # gabarits embarqués dans la wheel
     assert data["cve"] == ["cve", "CVE-2021-41773", ["2.4.51"]]
     assert data["rule"] == ["component", "jquery-lt-3-5-0", ["3.5.0"]]

@@ -383,11 +383,11 @@ Avec IA, le rendu ajoute, et seulement alors :
 
 | Élément | Contenu |
 |---|---|
-| Section « Adaptation par IA » (après « Sources de données ») | état (`terminée` ou `partielle`), fournisseur, modèle, compteurs (adaptables, adaptées, restées sur la base, non adaptables), **avertissements de repli** (les textes fixes du rapport) et rappel que la base reste la seule source de vérité |
-| Sous le texte de chaque remédiation adaptée | le texte de la base, **inchangé et affiché en premier**, puis un bloc « Texte adapté par l'IA : généré, à vérifier avant application » avec l'origine (`généré lors de ce scan` ou `relu depuis le cache local`), le résumé, les étapes, les notes et le rappel que ce texte ne remplace pas celui de la base |
-| Sous le texte de chaque remédiation en repli | « Texte de la base conservé : adaptation par IA non appliquée » et un **libellé fermé** de la cause, l'un de ces cinq libellés fixes (liste exhaustive, pour les raisons `disabled`, `unsafe_input`, `unavailable`, `rejected` et `error` respectivement) : « IA désactivée », « une donnée de l'entrée ne pouvait pas être envoyée au modèle », « fournisseur d'IA indisponible ou réponse invalide », « réponse du modèle rejetée par les contrôles », « erreur de la couche IA » |
+| Section « AI adaptation » (après « Data sources ») | état (`completed` ou `partial`), fournisseur, modèle, compteurs (adaptables, adaptées, restées sur la base, non adaptables), **avertissements de repli** (les textes fixes du rapport) et rappel que la base reste la seule source de vérité |
+| Sous le texte de chaque remédiation adaptée | le texte de la base, **inchangé et affiché en premier**, puis un bloc « AI-adapted text: generated, to be verified before use » avec l'origine (`generated during this scan` ou `read back from the local cache`), le résumé, les étapes, les notes et le rappel que ce texte ne remplace pas celui de la base |
+| Sous le texte de chaque remédiation en repli | « Knowledge base text kept: AI adaptation not applied » et un **libellé fermé** de la cause, l'un de ces cinq libellés fixes (liste exhaustive, pour les raisons `disabled`, `unsafe_input`, `unavailable`, `rejected` et `error` respectivement) : « AI disabled », « a piece of the input could not be sent to the model », « AI provider unavailable or invalid response », « model response rejected by the checks », « AI layer error » |
 | Remédiations non adaptables (aucune remédiation validée, exposition de configuration) | rien par remédiation ; elles sont comptées dans la section de synthèse |
-| « Limites de ce rapport » | une note : le texte adapté n'est pas issu de la base validée et reste à vérifier |
+| « Limits of this report » | une note : le texte adapté n'est pas issu de la base validée et reste à vérifier |
 
 Le rendu n'affiche **jamais** un texte rejeté, un message de serveur ou une erreur brute : le rapport ne les contient pas,
 et la vue n'utilise que des codes fermés et des libellés fixes. Les rendus n'importent pas le paquet `ai`.

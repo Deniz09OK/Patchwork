@@ -1,295 +1,295 @@
-# Rapport Patchwork
+# Patchwork report
 
-*Généré le 2026-12-05T10:00:00Z (UTC) par patchwork 0.1.0 ; format de rapport v4.*
+*Generated on 2026-12-05T10:00:00Z (UTC) by patchwork 0.1.0; report format v4.*
 
-## Avertissements sur la qualité des données
+## Data quality warnings
 
-- **Attention** : Données NVD périmées (récupérées le 2026-12-02T12:00:00Z) : elles ont été utilisées faute de source disponible et ne sont pas à jour.
-- **Attention** : 2 résultat(s) à vérifier manuellement : confiance « possible » ou remédiation indirecte.
-- **Attention** : 1 résultat(s) sans remédiation validée dans la base : aucune n'est déduite.
-- **Attention** : 2 exposition(s) de configuration observée(s) par les sondes actives : voir la section dédiée. Une exposition observée ne prouve pas qu'elle a été exploitée.
-- **Attention** : 1 page(s) non explorée(s) : voir la section dédiée.
+- **Warning**: Stale NVD data (fetched on 2026-12-02T12:00:00Z): it was used for lack of an available source and is not up to date.
+- **Warning**: 2 result(s) to be verified manually: confidence is possible or remediation is indirect.
+- **Warning**: 1 result(s) without a validated remediation in the knowledge base: none is inferred.
+- **Warning**: 2 configuration exposure(s) observed by the active probes: see the dedicated section. An observed exposure does not prove that it was exploited.
+- **Warning**: 1 page(s) not explored: see the dedicated section.
 
-## Résumé du scan
+## Scan summary
 
-- Cible : `https://lab.example/`
-- Mode : active-safe (exploration passive, puis trois sondes actives après preuve de propriété)
-- Pages explorées : 2
-- Preuve de propriété : vérifiée : le défi a été publié sur la cible
-- Sondes actives : terminées : les trois sondes ont une conclusion
-- Limite : 2 requête(s) par seconde, 2 connexion(s) simultanée(s)
-- Limite : 10 page(s) au plus, profondeur 1
-- Limite : délai par requête 10 s, durée du scan 300 s, réponse limitée à 2097152 octets
-- Limite : adresses privées autorisées (laboratoire local)
+- Target: `https://lab.example/`
+- Mode: active-safe (passive crawl, then three active probes after the proof of ownership)
+- Pages explored: 2
+- Proof of ownership: verified: the challenge was published on the target
+- Active probes: completed: the three probes have a conclusion
+- Limit: 2 request(s) per second, 2 simultaneous connection(s)
+- Limit: 10 page(s) at most, depth 1
+- Limit: timeout per request 10 s, scan duration 300 s, response limited to 2097152 bytes
+- Limit: private addresses allowed (local lab)
 
-## Sources de données
+## Data sources
 
-- NVD : données PÉRIMÉES, récupérées le 2026-12-02T12:00:00Z
-- CISA KEV : données fraîches
-- FIRST EPSS : données fraîches
+- NVD: STALE data, fetched on 2026-12-02T12:00:00Z
+- CISA KEV: fresh data
+- FIRST EPSS: fresh data
 
-## Preuve de propriété
+## Proof of ownership
 
-- Statut : vérifiée : le défi a été publié sur la cible
-- Méthode : fichier /.well-known/patchwork-verify.txt
-- Origine : `https://lab.example`
-- Vérifiée le : 2026-12-05T10:00:00Z
-- Valable jusqu'au : 2026-12-06T10:00:00Z
-- Identifiant du défi : `0123456789ab` (identifiant court du défi ; ni le jeton ni son empreinte complète ne figurent dans le rapport)
+- Status: verified: the challenge was published on the target
+- Method: file /.well-known/patchwork-verify.txt
+- Origin: `https://lab.example`
+- Verified on: 2026-12-05T10:00:00Z
+- Valid until: 2026-12-06T10:00:00Z
+- Challenge identifier: `0123456789ab` (short identifier of the challenge; neither the token nor its full hash is shown in the report)
 
-## Sondes actives
+## Active probes
 
-- État : terminées : les trois sondes ont une conclusion
-- Budget : 12 requêtes au plus, nouvelles tentatives comprises
-- Qualité des données : Une sonde non exécutée ou sans conclusion n'est jamais présentée comme « non exposée ».
+- State: completed: the three probes have a conclusion
+- Budget: 12 requests at most, retries included
+- Data quality: A probe that was not run or has no conclusion is never presented as "not exposed".
 
-### Dépôt Git : /.git/HEAD
+### Git repository: /.git/HEAD
 
-- Résultat : **EXPOSÉ**
-- Requête : `GET /.git/HEAD`
-- Réponse : HTTP 200
-- Confiance : confirmée
-- Signature : fichier HEAD de Git (référence de branche)
-- Raison : signature observée directement
-- Corps tronqué : non
-- Sévérité éditoriale : information : classement éditorial de la base de remédiation (entrée EXP-GIT-HEAD), ce n'est pas un score CVSS
+- Result: **EXPOSED**
+- Request: `GET /.git/HEAD`
+- Response: HTTP 200
+- Confidence: confirmed
+- Signature: Git HEAD file (branch reference)
+- Reason: signature observed directly
+- Truncated body: no
+- Editorial severity: information: editorial ranking from the remediation knowledge base (entry EXP-GIT-HEAD), it is not a CVSS score
 
-**Remédiation propre à cette exposition (entrée de la base)**
+**Remediation specific to this exposure (knowledge base entry)**
 
-- Remédiation : Entrée fictive : dépôt Git exposé
-- Résumé : Entrée fictive de configuration pour la sonde git-head.
-- Dernière relecture de l'entrée : 2026-12-01
-- Étapes :
+- Remediation: Entrée fictive : dépôt Git exposé
+- Summary: Entrée fictive de configuration pour la sonde git-head.
+- Last review of the entry: 2026-12-01
+- Steps:
   1. Correction : retirer le dossier .git.
   2. Vérification : redemander la page.
-- Références :
+- References:
   - [https://example.com/advisory](https://example.com/advisory)
 
 ```nginx
 location ~ /dot-git { deny all; }
 ```
 
-- Mises en garde :
+- Caveats:
   - Les extraits sont des exemples minimaux inspirés de la documentation officielle, à adapter à votre configuration ; tester toute restriction d'accès sans couper le service. Une exposition observée ne prouve pas qu'elle a été exploitée.
 
-### Page d'état Apache : /server-status
+### Apache status page: /server-status
 
-- Résultat : **non exposé**
-- Requête : `GET /server-status`
-- Réponse : HTTP 404
-- Confiance : probable
-- Signature : aucune
-- Raison : ressource absente (404 ou 410)
-- Corps tronqué : non
-- Sévérité éditoriale : sans objet
+- Result: **not exposed**
+- Request: `GET /server-status`
+- Response: HTTP 404
+- Confidence: probable
+- Signature: none
+- Reason: resource not found (404 or 410)
+- Truncated body: no
+- Editorial severity: not applicable
 
-### Listing de répertoire : /
+### Directory listing: /
 
-- Résultat : **EXPOSÉ**
-- Requête : `GET /`
-- Réponse : HTTP 200
-- Confiance : confirmée
-- Signature : listing de répertoire nginx
-- Raison : signature observée directement
-- Corps tronqué : oui (corps coupé à la limite)
-- Sévérité éditoriale : information : classement éditorial de la base de remédiation (entrée EXP-DIR-LISTING), ce n'est pas un score CVSS
+- Result: **EXPOSED**
+- Request: `GET /`
+- Response: HTTP 200
+- Confidence: confirmed
+- Signature: nginx directory listing
+- Reason: signature observed directly
+- Truncated body: yes (body cut at the limit)
+- Editorial severity: information: editorial ranking from the remediation knowledge base (entry EXP-DIR-LISTING), it is not a CVSS score
 
-**Remédiation propre à cette exposition (entrée de la base)**
+**Remediation specific to this exposure (knowledge base entry)**
 
-- Remédiation : Entrée fictive : listing de répertoire
-- Résumé : Entrée fictive de configuration pour la sonde directory-listing.
-- Dernière relecture de l'entrée : 2026-12-01
-- Étapes :
+- Remediation: Entrée fictive : listing de répertoire
+- Summary: Entrée fictive de configuration pour la sonde directory-listing.
+- Last review of the entry: 2026-12-01
+- Steps:
   1. Correction : désactiver le listing.
-- Références :
+- References:
   - [https://example.com/advisory](https://example.com/advisory)
-- Mises en garde :
+- Caveats:
   - Les extraits sont des exemples minimaux inspirés de la documentation officielle, à adapter à votre configuration ; tester toute restriction d'accès sans couper le service. Une exposition observée ne prouve pas qu'elle a été exploitée.
 
-## Composants détectés
+## Detected components
 
 ### hugo 0.120.0
 
-- Confiance de la détection : probable
-- Corrélation CVE : pas de corrélation CVE possible (version ou technologie sans table CPE)
-- Preuves :
-  - header:x-generator sur `https://lab.example/` : `[masqué] [masqué]`
+- Detection confidence: probable
+- CVE correlation: no CVE correlation possible (version or technology without a CPE table)
+- Evidence:
+  - header:x-generator on `https://lab.example/`: `[masqué] [masqué]`
 
-**Pas encore de remédiation validée**
+**No validated remediation yet**
 
 - Pas encore de remédiation validée dans la base pour hugo 0.120.0. Aucune remédiation n'est déduite ni inventée : consulter les avis du projet ou de l'éditeur.
 
 ### jquery 3.4.1
 
-- Confiance de la détection : probable
-- Corrélation CVE : CVE évaluées
-- Preuves :
-  - html:asset-url sur `https://lab.example/page` : `https://cdn.example/jquery-3.4.1.min.js`
+- Detection confidence: probable
+- CVE correlation: CVEs assessed
+- Evidence:
+  - html:asset-url on `https://lab.example/page`: `https://cdn.example/jquery-3.4.1.min.js`
 
-**Remédiation de composant (sans CVE)**
+**Component remediation (no CVE)**
 
-- Remédiation : Vulnérabilité fictive
-- Résumé : Règle fictive jQuery liée à CVE-2026-0002.
-- Version(s) corrigée(s) selon la base : 3.5.0
-- Dernière relecture de l'entrée : 2026-12-01
-- Étapes :
+- Remediation: Vulnérabilité fictive
+- Summary: Règle fictive jQuery liée à CVE-2026-0002.
+- Fixed version(s) according to the knowledge base: 3.5.0
+- Last review of the entry: 2026-12-01
+- Steps:
   1. Mettre à jour.
-- Références :
+- References:
   - [https://example.com/advisory](https://example.com/advisory)
-- Mises en garde :
+- Caveats:
   - La version indiquée corrige les avis cités ; elle ne garantit pas l'absence d'autres vulnérabilités.
   - Patchwork ne vérifie pas les correctifs installés : le numéro de version annoncé ne prouve pas l'état des correctifs.
 
 ### nginx 1.18.0
 
-- Confiance de la détection : probable
-- Corrélation CVE : CVE évaluées
-- Preuves :
-  - header:server sur `https://lab.example/` : `nginx/1.18.0`
+- Detection confidence: probable
+- CVE correlation: CVEs assessed
+- Evidence:
+  - header:server on `https://lab.example/`: `nginx/1.18.0`
 
-**Remédiation de composant (sans CVE)**
+**Component remediation (no CVE)**
 
-- Remédiation : Vulnérabilité fictive
-- Résumé : Règle fictive nginx liée à CVE-2026-0001.
-- Version(s) corrigée(s) selon la base : 1.20.1
-- Dernière relecture de l'entrée : 2026-12-01
-- Étapes :
+- Remediation: Vulnérabilité fictive
+- Summary: Règle fictive nginx liée à CVE-2026-0001.
+- Fixed version(s) according to the knowledge base: 1.20.1
+- Last review of the entry: 2026-12-01
+- Steps:
   1. Mettre à jour.
-- Références :
+- References:
   - [https://example.com/advisory](https://example.com/advisory)
-- Mises en garde :
+- Caveats:
   - La version indiquée corrige les avis cités ; elle ne garantit pas l'absence d'autres vulnérabilités.
   - Patchwork ne vérifie pas les correctifs installés : le numéro de version annoncé ne prouve pas l'état des correctifs.
   - Les distributions peuvent rétroporter des correctifs sans changer le numéro de version : vérifier l'état réel du paquet installé auprès de la distribution.
 
-### php (version inconnue)
+### php (unknown version)
 
-- Confiance de la détection : possible (à vérifier manuellement)
-- Corrélation CVE : pas de corrélation CVE possible (version ou technologie sans table CPE)
-- Preuves :
-  - cookie:name sur `https://lab.example/` : `PHPSESSID`
+- Detection confidence: possible (to be verified manually)
+- CVE correlation: no CVE correlation possible (version or technology without a CPE table)
+- Evidence:
+  - cookie:name on `https://lab.example/`: `PHPSESSID`
 
-**Pas encore de remédiation validée** (à vérifier manuellement)
+**No validated remediation yet** (to be verified manually)
 
 - Pas encore de remédiation validée dans la base pour php. Aucune remédiation n'est déduite ni inventée : consulter les avis du projet ou de l'éditeur.
-- Mises en garde :
+- Caveats:
   - À vérifier manuellement avant application : la détection ou la corrélation n'est que « possible ».
 
 ### wordpress 5.8
 
-- Confiance de la détection : possible (à vérifier manuellement)
-- Corrélation CVE : CVE évaluées
-- Preuves :
-  - html:asset-path sur `https://lab.example/` : `/wp-content/`
+- Detection confidence: possible (to be verified manually)
+- CVE correlation: CVEs assessed
+- Evidence:
+  - html:asset-path on `https://lab.example/`: `/wp-content/`
 
-**Pas encore de remédiation validée** (à vérifier manuellement)
+**No validated remediation yet** (to be verified manually)
 
 - Pas encore de remédiation validée dans la base pour wordpress 5.8. Aucune remédiation n'est déduite ni inventée : consulter les avis du projet ou de l'éditeur.
-- Mises en garde :
+- Caveats:
   - À vérifier manuellement avant application : la détection ou la corrélation n'est que « possible ».
 
-## Vulnérabilités connues (CVE)
+## Known vulnerabilities (CVE)
 
-### CVE-2026-0001 sur nginx 1.18.0
+### CVE-2026-0001 on nginx 1.18.0
 
-- Confiance : probable
-- Score CVSS : 9.8 (niveau CVSS : critique)
-- Priorité : 11098
-- Exploitation active (KEV) : oui, activement exploitée (catalogue CISA KEV)
-- Probabilité d'exploitation (EPSS) : 0.900
-- Fiche : [CVE-2026-0001 sur la NVD](https://nvd.nist.gov/vuln/detail/CVE-2026-0001)
-- Description : Description fictive de CVE-2026-0001.
+- Confidence: probable
+- CVSS score: 9.8 (CVSS level: critical)
+- Priority: 11098
+- Active exploitation (KEV): yes, actively exploited (CISA KEV catalog)
+- Exploitation probability (EPSS): 0.900
+- Entry: [CVE-2026-0001 on the NVD](https://nvd.nist.gov/vuln/detail/CVE-2026-0001)
+- Description: Description fictive de CVE-2026-0001.
 
-**Remédiation propre à cette CVE**
+**Remediation specific to this CVE**
 
-- Remédiation : Vulnérabilité fictive
-- Résumé : Entrée fictive de CVE.
-- Version(s) corrigée(s) selon la base : 1.20.1
-- Dernière relecture de l'entrée : 2026-12-01
-- Étapes :
+- Remediation: Vulnérabilité fictive
+- Summary: Entrée fictive de CVE.
+- Fixed version(s) according to the knowledge base: 1.20.1
+- Last review of the entry: 2026-12-01
+- Steps:
   1. Mettre à jour.
-- Références :
+- References:
   - [https://example.com/advisory](https://example.com/advisory)
-- Mises en garde :
+- Caveats:
   - La version indiquée corrige les avis cités ; elle ne garantit pas l'absence d'autres vulnérabilités.
   - Patchwork ne vérifie pas les correctifs installés : le numéro de version annoncé ne prouve pas l'état des correctifs.
 
-### CVE-2026-0002 sur jquery 3.4.1
+### CVE-2026-0002 on jquery 3.4.1
 
-- Confiance : probable
-- Score CVSS : 7.5 (niveau CVSS : élevée)
-- Priorité : 575
-- Exploitation active (KEV) : non listée
-- Probabilité d'exploitation (EPSS) : 0.500
-- Fiche : [CVE-2026-0002 sur la NVD](https://nvd.nist.gov/vuln/detail/CVE-2026-0002)
-- Description : Description fictive de CVE-2026-0002.
+- Confidence: probable
+- CVSS score: 7.5 (CVSS level: high)
+- Priority: 575
+- Active exploitation (KEV): not listed
+- Exploitation probability (EPSS): 0.500
+- Entry: [CVE-2026-0002 on the NVD](https://nvd.nist.gov/vuln/detail/CVE-2026-0002)
+- Description: Description fictive de CVE-2026-0002.
 
-**Remédiation propre à cette CVE**
+**Remediation specific to this CVE**
 
-- Remédiation : Vulnérabilité fictive
-- Résumé : Règle fictive jQuery liée à CVE-2026-0002.
-- Version(s) corrigée(s) selon la base : 3.5.0
-- Dernière relecture de l'entrée : 2026-12-01
-- Étapes :
+- Remediation: Vulnérabilité fictive
+- Summary: Règle fictive jQuery liée à CVE-2026-0002.
+- Fixed version(s) according to the knowledge base: 3.5.0
+- Last review of the entry: 2026-12-01
+- Steps:
   1. Mettre à jour.
-- Références :
+- References:
   - [https://example.com/advisory](https://example.com/advisory)
-- Mises en garde :
+- Caveats:
   - La version indiquée corrige les avis cités ; elle ne garantit pas l'absence d'autres vulnérabilités.
   - Patchwork ne vérifie pas les correctifs installés : le numéro de version annoncé ne prouve pas l'état des correctifs.
 
-### CVE-2026-0003 sur wordpress 5.8
+### CVE-2026-0003 on wordpress 5.8
 
-- Confiance : possible (à vérifier manuellement)
-- Score CVSS : 4.0 (niveau CVSS : moyenne)
-- Priorité : 40
-- Exploitation active (KEV) : non listée
-- Probabilité d'exploitation (EPSS) : 0.010
-- Fiche : [CVE-2026-0003 sur la NVD](https://nvd.nist.gov/vuln/detail/CVE-2026-0003)
-- Description : Description fictive de CVE-2026-0003.
+- Confidence: possible (to be verified manually)
+- CVSS score: 4.0 (CVSS level: medium)
+- Priority: 40
+- Active exploitation (KEV): not listed
+- Exploitation probability (EPSS): 0.010
+- Entry: [CVE-2026-0003 on the NVD](https://nvd.nist.gov/vuln/detail/CVE-2026-0003)
+- Description: Description fictive de CVE-2026-0003.
 
-**Pas encore de remédiation validée** (à vérifier manuellement)
+**No validated remediation yet** (to be verified manually)
 
 - Pas encore de remédiation validée dans la base pour CVE-2026-0003 sur wordpress 5.8. Aucune remédiation n'est déduite ni inventée : consulter les avis du projet ou de l'éditeur.
-- Mises en garde :
+- Caveats:
   - À vérifier manuellement avant application : la détection ou la corrélation n'est que « possible ».
 
-### CVE-2099-0001 sur jquery 3.4.1
+### CVE-2099-0001 on jquery 3.4.1
 
-- Confiance : probable
-- Score CVSS : pas de score CVSS
-- Priorité : 0
-- Exploitation active (KEV) : non listée
-- Probabilité d'exploitation (EPSS) : aucun score publié
-- Fiche : [CVE-2099-0001 sur la NVD](https://nvd.nist.gov/vuln/detail/CVE-2099-0001)
-- Description : Description fictive de CVE-2099-0001.
+- Confidence: probable
+- CVSS score: no CVSS score
+- Priority: 0
+- Active exploitation (KEV): not listed
+- Exploitation probability (EPSS): no published score
+- Entry: [CVE-2099-0001 on the NVD](https://nvd.nist.gov/vuln/detail/CVE-2099-0001)
+- Description: Description fictive de CVE-2099-0001.
 
-**Remédiation indirecte : règle de composant qui ne cite pas cette CVE, à vérifier** (à vérifier manuellement)
+**Indirect remediation: component rule that does not cite this CVE, to be verified** (to be verified manually)
 
-- Remédiation : Vulnérabilité fictive
-- Résumé : Règle fictive jQuery liée à CVE-2026-0002.
-- Version(s) corrigée(s) selon la base : 3.5.0
-- Dernière relecture de l'entrée : 2026-12-01
-- Étapes :
+- Remediation: Vulnérabilité fictive
+- Summary: Règle fictive jQuery liée à CVE-2026-0002.
+- Fixed version(s) according to the knowledge base: 3.5.0
+- Last review of the entry: 2026-12-01
+- Steps:
   1. Mettre à jour.
-- Références :
+- References:
   - [https://example.com/advisory](https://example.com/advisory)
-- Mises en garde :
+- Caveats:
   - Cette règle de composant ne cite pas CVE-2099-0001 : la version indiquée corrige les avis cités (CVE-2026-0002) et ne garantit pas la correction de CVE-2099-0001.
   - La version indiquée corrige les avis cités ; elle ne garantit pas l'absence d'autres vulnérabilités.
   - Patchwork ne vérifie pas les correctifs installés : le numéro de version annoncé ne prouve pas l'état des correctifs.
 
-## Pages non explorées
+## Pages not explored
 
-- `https://lab.example/redir` : La redirection vers une autre origine est interdite.
+- `https://lab.example/redir`: La redirection vers une autre origine est interdite.
 
-## Limites de ce rapport
+## Limits of this report
 
-- Une correspondance par version est « probable » : elle ne prouve pas l'exploitabilité.
-- Une version corrigée indiquée ne prouve pas que le correctif est installé : les distributions peuvent rétroporter des correctifs sans changer le numéro de version, et Patchwork ne vérifie pas les correctifs installés.
-- Une remédiation de composant corrige les avis qu'elle cite ; elle ne garantit pas l'absence d'autres vulnérabilités.
-- La priorité combine KEV, EPSS et le score CVSS ; elle n'est pas un score de risque.
-- Les remédiations proviennent de la base validée du projet, relue par des humains ; aucune n'est déduite ni générée.
-- Les sondes actives sont un catalogue fermé de trois requêtes GET sans paramètre, envoyées seulement après une preuve de propriété ; elles n'exploitent aucune vulnérabilité.
-- Une exposition observée ne prouve pas qu'elle a été exploitée ; une sonde sans conclusion ne prouve pas l'absence d'exposition.
-- La sévérité éditoriale d'une exposition vient de la base de remédiation validée ; ce n'est pas un score CVSS et elle n'a pas de priorité numérique.
+- A match by version is "probable": it does not prove exploitability.
+- A fixed version that is shown does not prove that the fix is installed: distributions can backport fixes without changing the version number, and Patchwork does not check the installed fixes.
+- A component remediation fixes the advisories it cites; it does not guarantee the absence of other vulnerabilities.
+- The priority combines KEV, EPSS and the CVSS score; it is not a risk score.
+- The remediations come from the validated knowledge base of the project, reviewed by humans; none is inferred or generated.
+- The active probes are a closed catalog of three GET requests without parameters, sent only after a proof of ownership; they do not exploit any vulnerability.
+- An observed exposure does not prove that it was exploited; a probe without a conclusion does not prove the absence of an exposure.
+- The editorial severity of an exposure comes from the validated remediation knowledge base; it is not a CVSS score and it has no numeric priority.

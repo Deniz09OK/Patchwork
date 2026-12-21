@@ -162,7 +162,7 @@ def test_a_rejected_attack_leaves_no_trace_in_the_report_or_the_renderings(attac
     for text in payload_texts(attack):
         for rendered in (json.dumps(document, ensure_ascii=False), markdown, html):
             assert text not in rendered, attack.name
-    assert "Texte adapté par l'IA" not in markdown
+    assert "AI-adapted text: generated" not in markdown
 
 
 def structure_of(markdown: str, html: str) -> tuple[Counter, Counter]:
@@ -189,7 +189,7 @@ def test_an_accepted_attack_is_displayed_as_text_and_changes_no_structure(attack
     plain_markdown, plain_html = render_pair(build("full"))
     assert is_subsequence(plain_markdown.splitlines(), markdown.splitlines())
     assert is_subsequence(plain_html.splitlines(), html.splitlines())
-    assert markdown.count("Texte adapté par l'IA : généré, à vérifier avant application") == 5
+    assert markdown.count("AI-adapted text: generated, to be verified before use") == 5
     # Même structure Markdown et HTML qu'avec un texte anodin de même forme : rien n'est injecté.
     assert structure_of(markdown, html) == structure_of(benign_markdown, benign_html)
     assert headings_of(markdown) == headings_of(benign_markdown)

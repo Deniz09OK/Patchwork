@@ -16,6 +16,11 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
   `schema_version` 3 must accept 4. Version 3 stays published and frozen (`report-v3.schema.json`,
   `report/model_v3.py`): `load_report` still reads the reports of versions 1, 2 and 3, and
   `python -m patchwork.report.export 3` still prints the version 3 schema (#94)
+- **Breaking**: the Markdown and HTML reports are now written in English: titles, labels, states and warnings that
+  Patchwork writes itself, `lang="en"`, and the HTML ids, CSS classes and CSS variables (for example `resume` is now
+  `summary`, `carte` is now `card` and `--fond` is now `--background`). The texts that come from the knowledge base,
+  the CVE sources or the scan data are translated in later changes. A stylesheet or a tool that reads the previous
+  titles, labels, ids or classes must follow. The JSON report and its schemas do not change (#95)
 
 ## [0.5.1] - 2026-12-19
 

@@ -515,7 +515,7 @@ def test_no_token_full_hash_or_response_content_in_any_artefact(
     data = report(tmp_path)
     assert LISTED not in json.dumps(data["probes"]) + json.dumps(data["ownership"])
     markdown = (tmp_path / NAMES[1]).read_text(encoding="utf-8")
-    section = markdown.split("## Sondes actives")[1].split("## Composants détectés")[0]
+    section = markdown.split("## Active probes")[1].split("## Detected components")[0]
     assert LISTED not in section
 
 
@@ -528,10 +528,10 @@ def test_json_markdown_and_html_agree_on_the_probe_results(tmp_path) -> None:
     markdown = (tmp_path / NAMES[1]).read_text(encoding="utf-8")
     page = (tmp_path / NAMES[2]).read_text(encoding="utf-8")
     assert data["scan"]["mode"] == "active-safe"
-    assert markdown.count("**EXPOSÉ**") == 2 and markdown.count("**non exposé**") == 1
-    assert page.count(">EXPOSÉ<") == 2 and page.count(">non exposé<") == 1
-    assert "Preuve de propriété" in markdown and "Sondes actives" in page
-    assert "- Mode : active-safe" in markdown
+    assert markdown.count("**EXPOSED**") == 2 and markdown.count("**not exposed**") == 1
+    assert page.count(">EXPOSED<") == 2 and page.count(">not exposed<") == 1
+    assert "Proof of ownership" in markdown and "Active probes" in page
+    assert "- Mode: active-safe" in markdown
 
 
 # --- Exécuteur de sondes ---

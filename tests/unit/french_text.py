@@ -36,8 +36,13 @@ _STRONG_WORDS = frozenset(
     "sondes composant composants dossier avertissement erreur donnees exemple invalide invalides "
     "requis requise requises injoignable interdit interdite interdits fournisseur compteurs "
     "origine champ champs texte textes ressource ressources obligatoire attendu attendue "
-    "inattendu inattendue trop tous tout toute toutes mais donc ainsi selon moins".split()
+    "inattendu inattendue trop tous tout toute toutes mais donc ainsi selon moins "
+    "faible faibles moyenne moyennes critique critiques inconnu inconnue inconnus inconnues "
+    "indisponible indisponibles objet contenu binaire concluant concluante concluantes "
+    "profondeur niveau".split()
 )
+# Short joining words that no word count can recognize: French when they are the whole text.
+_STANDALONE_WORDS = frozenset({"et", "ou", "non", "oui"})
 # Weak words are also English words or fragments ("sans-serif", "pour", "par", "et al.").
 # They only count together with other French words.
 _WEAK_WORDS = frozenset("sans pour par en et ou ne pas sur au aux".split())
@@ -81,6 +86,8 @@ def looks_french(text: str) -> bool:
     """
     cleaned = _LANGUAGE_NAME.sub(" ", text)
     if _ACCENTS.search(cleaned) or _ELISION.search(cleaned):
+        return True
+    if cleaned.strip().lower() in _STANDALONE_WORDS:
         return True
     if _reads_french([word.lower() for word in _WORD.findall(cleaned)]):
         return True

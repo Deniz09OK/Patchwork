@@ -256,7 +256,7 @@ yet; explicit, never invented).
 The engine (`remediation/engine.py`, `RemediationEngine`) applies this order **without the CWE fallback**, which is not
 implemented (the `cwe` field of an entry is only metadata), and **without the AI**: the optional AI adaptation exists,
 but outside the engine, in `adapt.py` (see section 6 quater). The engine looks for the exact CVE entry first, then the
-rule of the component whose range contains the detected version, otherwise « Pas encore de remédiation validée » (no
+rule of the component whose range contains the detected version, otherwise « No validated remediation yet » (no
 component or CVE is completed by deduction). It loads the
 embedded base with `importlib.resources` (or the repository's one in development) and validates it on loading.
 `remediate_config(probe_id)` resolves an exposure observed by an active probe: the `ProbeId` is associated by a fixed
@@ -328,8 +328,8 @@ than assumed applicable.
 - Read order: fresh data from the cache, otherwise the network. The fallback to stale data only happens with
   `--allow-stale-cache` and when the source is unavailable; the data is then always flagged as stale (retrieval date,
   marker on each result).
-- Degradation: an outage of KEV or EPSS keeps the NVD correlations with the enrichment marked « indisponible »
-  (unavailable); an NVD outage (or an incomplete NVD result) on a component leaves it « non évalué » without preventing
+- Degradation: an outage of KEV or EPSS keeps the NVD correlations with the enrichment marked « UNAVAILABLE »;
+  an NVD outage (or an incomplete NVD result) on a component leaves it « not assessed » without preventing
   the others. With no NVD data at all, the CVE scan fails (code 3) rather than announcing the absence of CVEs.
 - Isolation: the public clients have a fixed HTTPS origin, follow no redirect and import neither `safety` nor `recon`.
   Only the detected product and version leave the machine, never the URL of the target.
@@ -376,7 +376,7 @@ derived computations, by the schema): `exposed` if and only if a signature of th
 described in [`docs/ai.md`](ai.md), section 11. Without AI, `ai.status` is `not_requested` and every remediation has
 `adaptation.status: not_requested`: the CLI only requests AI with `scan --ai local` (see section 6 quater), and it is off
 by default. The Markdown and HTML renderings read these blocks
-(« Adaptation par IA » section and block under the remediation, described in `docs/ai.md`, section 12); without AI, their
+(« AI adaptation » section and block under the remediation, described in `docs/ai.md`, section 12); without AI, their
 output does not change.
 
 **Version 4** (current). All the reports produced today are v4. Version 4 is version 3 with a new number and nothing
@@ -392,20 +392,19 @@ valid against the schema of another. The v1, v2 and v3 schemas and their models 
 byte-for-byte re-reading of the reference reports (`tests/fixtures/report/v1/`, `v2/` and `v3/`), that a v3 report is a
 v2 report plus only the new fields and that a v4 report is a v3 report with its number changed.
 
-**Active mode renderings.** The Markdown and HTML renderings show the mode (`passif` or `active-safe`) and, in the
+**Active mode renderings.** The Markdown and HTML renderings show the mode (`passive` or `active-safe`) and, in the
 summary, the state of the proof of ownership and of the probes. In active mode, two sections are added after the
 summary:
 
-- *Preuve de propriété* (proof of ownership): status, method, origin, dates and short identifier of the challenge (12
+- *Proof of ownership*: status, method, origin, dates and short identifier of the challenge (12
   characters, absent for loopback); never the token or its full hash;
-- *Sondes actives* (active probes): state, budget, data quality, then one card per probe (result, request, response,
+- *Active probes*: state, budget, data quality, then one card per probe (result, request, response,
   confidence, signature, reason, truncation, editorial severity and direct remediation or explicit absence).
 
-Each state has a distinct label: `EXPOSÉ`, `non exposé`, `non concluant`, `ERREUR DU SERVEUR`, `SONDE INTERROMPUE`,
-`SONDE NON LANCÉE` (with the cause: probes halted or budget exhausted). A probe that was not run is never presented as «
-non exposée » (not exposed), and the warnings at the top of the report flag the partial probes, the exhausted budget and
-the halted probes. The editorial severity is always accompanied by « ce n'est pas un score CVSS » (this is not a CVSS
-score). Any text coming from the base or from the target stays escaped as before (the probe catalog passes on no response
+Each state has a distinct label: `EXPOSED`, `not exposed`, `inconclusive`, `SERVER ERROR`, `PROBE INTERRUPTED`,
+`PROBE NOT RUN` (with the cause: probes halted or budget exhausted). A probe that was not run is never presented as
+« not exposed », and the warnings at the top of the report flag the partial probes, the exhausted budget and
+the halted probes. The editorial severity is always accompanied by « it is not a CVSS score ». Any text coming from the base or from the target stays escaped as before (the probe catalog passes on no response
 content).
 
 Contents: tool and version, scan (target, mode, limits, pages crawled, pages not crawled, interrupted crawl), components
@@ -413,7 +412,7 @@ with evidence, confidence and remediation, CVE correlation (requested or not, co
 state of each source: `fresh`, `stale` with its date, `unavailable` or `not_queried`), CVE findings and `generated_at`
 (injectable clock, UTC, `YYYY-MM-DDThh:mm:ssZ`; the review dates are `YYYY-MM-DD`).
 
-**Markdown and HTML renderings.** `report/view.py` computes the common view only once, in French (top warnings, source
+**Markdown and HTML renderings.** `report/view.py` computes the common view only once, in English (top warnings, source
 states, incomplete priorities, labels for direct, indirect, component or absent remediation, backporting and limits of
 the fixed versions, pages not crawled); `report/markdown.py` and `report/html.py` only format it with Jinja2 templates
 embedded in the package (`report/templates/`). Security rules: any data coming from the target, the CVEs or the base is

@@ -97,7 +97,7 @@ def test_installed_cli_writes_the_three_formats_outside_the_repository(
     assert data["cve_correlation"]["requested"] is False
     markdown = (out / NAMES[1]).read_text(encoding="utf-8")
     html = (out / NAMES[2]).read_text(encoding="utf-8")
-    assert markdown.startswith("# Rapport Patchwork\n")
+    assert markdown.startswith("# Patchwork report\n")
     assert html.startswith("<!DOCTYPE html>") and "<script" not in html
     assert "Content-Security-Policy" in html
 

@@ -1,101 +1,101 @@
-# Rapport Patchwork
+# Patchwork report
 
-*Généré le 2026-12-05T10:00:00Z (UTC) par patchwork 0.1.0 ; format de rapport v4.*
+*Generated on 2026-12-05T10:00:00Z (UTC) by patchwork 0.1.0; report format v4.*
 
-## Avertissements sur la qualité des données
+## Data quality warnings
 
-- **Attention** : La corrélation CVE n'a pas été demandée : ce rapport n'évalue aucune vulnérabilité connue et l'absence de résultat ne signifie pas l'absence de vulnérabilité.
+- **Warning**: CVE correlation was not requested: this report does not assess any known vulnerability and the absence of a result does not mean the absence of a vulnerability.
 
-## Résumé du scan
+## Scan summary
 
-- Cible : `http://127.0.0.1:8080/`
-- Mode : active-safe (exploration passive, puis trois sondes actives après preuve de propriété)
-- Pages explorées : 1
-- Preuve de propriété : preuve levée : cible de loopback, aucune requête de vérification
-- Sondes actives : terminées : les trois sondes ont une conclusion
-- Limite : 2 requête(s) par seconde, 2 connexion(s) simultanée(s)
-- Limite : 25 page(s) au plus, profondeur 2
-- Limite : délai par requête 10 s, durée du scan 300 s, réponse limitée à 2097152 octets
-- Limite : adresses privées autorisées (laboratoire local)
+- Target: `http://127.0.0.1:8080/`
+- Mode: active-safe (passive crawl, then three active probes after the proof of ownership)
+- Pages explored: 1
+- Proof of ownership: proof waived: loopback target, no verification request
+- Active probes: completed: the three probes have a conclusion
+- Limit: 2 request(s) per second, 2 simultaneous connection(s)
+- Limit: 25 page(s) at most, depth 2
+- Limit: timeout per request 10 s, scan duration 300 s, response limited to 2097152 bytes
+- Limit: private addresses allowed (local lab)
 
-## Preuve de propriété
+## Proof of ownership
 
-- Statut : preuve levée : cible de loopback, aucune requête de vérification
-- Méthode : exemption loopback (aucun défi)
-- Origine : `http://127.0.0.1:8080`
-- Vérifiée le : 2026-12-05T10:00:00Z
-- Valable jusqu'au : 2026-12-06T10:00:00Z
+- Status: proof waived: loopback target, no verification request
+- Method: loopback exemption (no challenge)
+- Origin: `http://127.0.0.1:8080`
+- Verified on: 2026-12-05T10:00:00Z
+- Valid until: 2026-12-06T10:00:00Z
 
-## Sondes actives
+## Active probes
 
-- État : terminées : les trois sondes ont une conclusion
-- Budget : 12 requêtes au plus, nouvelles tentatives comprises
-- Qualité des données : Une sonde non exécutée ou sans conclusion n'est jamais présentée comme « non exposée ».
+- State: completed: the three probes have a conclusion
+- Budget: 12 requests at most, retries included
+- Data quality: A probe that was not run or has no conclusion is never presented as "not exposed".
 
-### Dépôt Git : /.git/HEAD
+### Git repository: /.git/HEAD
 
-- Résultat : **non exposé**
-- Requête : `GET /.git/HEAD`
-- Réponse : HTTP 403
-- Confiance : probable
-- Signature : aucune
-- Raison : accès refusé par le serveur (401 ou 403)
-- Corps tronqué : non
-- Sévérité éditoriale : sans objet
+- Result: **not exposed**
+- Request: `GET /.git/HEAD`
+- Response: HTTP 403
+- Confidence: probable
+- Signature: none
+- Reason: access refused by the server (401 or 403)
+- Truncated body: no
+- Editorial severity: not applicable
 
-### Page d'état Apache : /server-status
+### Apache status page: /server-status
 
-- Résultat : **non exposé**
-- Requête : `GET /server-status`
-- Réponse : HTTP 404
-- Confiance : probable
-- Signature : aucune
-- Raison : ressource absente (404 ou 410)
-- Corps tronqué : non
-- Sévérité éditoriale : sans objet
+- Result: **not exposed**
+- Request: `GET /server-status`
+- Response: HTTP 404
+- Confidence: probable
+- Signature: none
+- Reason: resource not found (404 or 410)
+- Truncated body: no
+- Editorial severity: not applicable
 
-### Listing de répertoire : /
+### Directory listing: /
 
-- Résultat : **non exposé**
-- Requête : `GET /`
-- Réponse : HTTP 200
-- Confiance : possible (à vérifier manuellement)
-- Signature : aucune
-- Raison : réponse complète sans la signature attendue
-- Corps tronqué : non
-- Sévérité éditoriale : sans objet
+- Result: **not exposed**
+- Request: `GET /`
+- Response: HTTP 200
+- Confidence: possible (to be verified manually)
+- Signature: none
+- Reason: complete response without the expected signature
+- Truncated body: no
+- Editorial severity: not applicable
 
-## Composants détectés
+## Detected components
 
 ### nginx 1.18.0
 
-- Confiance de la détection : probable
-- Corrélation CVE : corrélation CVE non demandée
-- Preuves :
-  - header:server sur `https://lab.example/` : `nginx/1.18.0`
+- Detection confidence: probable
+- CVE correlation: CVE correlation not requested
+- Evidence:
+  - header:server on `https://lab.example/`: `nginx/1.18.0`
 
-**Remédiation de composant (sans CVE)**
+**Component remediation (no CVE)**
 
-- Remédiation : Vulnérabilité fictive
-- Résumé : Règle fictive nginx liée à CVE-2026-0001.
-- Version(s) corrigée(s) selon la base : 1.20.1
-- Dernière relecture de l'entrée : 2026-12-01
-- Étapes :
+- Remediation: Vulnérabilité fictive
+- Summary: Règle fictive nginx liée à CVE-2026-0001.
+- Fixed version(s) according to the knowledge base: 1.20.1
+- Last review of the entry: 2026-12-01
+- Steps:
   1. Mettre à jour.
-- Références :
+- References:
   - [https://example.com/advisory](https://example.com/advisory)
-- Mises en garde :
+- Caveats:
   - La version indiquée corrige les avis cités ; elle ne garantit pas l'absence d'autres vulnérabilités.
   - Patchwork ne vérifie pas les correctifs installés : le numéro de version annoncé ne prouve pas l'état des correctifs.
   - Les distributions peuvent rétroporter des correctifs sans changer le numéro de version : vérifier l'état réel du paquet installé auprès de la distribution.
 
-## Limites de ce rapport
+## Limits of this report
 
-- Une correspondance par version est « probable » : elle ne prouve pas l'exploitabilité.
-- Une version corrigée indiquée ne prouve pas que le correctif est installé : les distributions peuvent rétroporter des correctifs sans changer le numéro de version, et Patchwork ne vérifie pas les correctifs installés.
-- Une remédiation de composant corrige les avis qu'elle cite ; elle ne garantit pas l'absence d'autres vulnérabilités.
-- La priorité combine KEV, EPSS et le score CVSS ; elle n'est pas un score de risque.
-- Les remédiations proviennent de la base validée du projet, relue par des humains ; aucune n'est déduite ni générée.
-- Les sondes actives sont un catalogue fermé de trois requêtes GET sans paramètre, envoyées seulement après une preuve de propriété ; elles n'exploitent aucune vulnérabilité.
-- Une exposition observée ne prouve pas qu'elle a été exploitée ; une sonde sans conclusion ne prouve pas l'absence d'exposition.
-- La sévérité éditoriale d'une exposition vient de la base de remédiation validée ; ce n'est pas un score CVSS et elle n'a pas de priorité numérique.
+- A match by version is "probable": it does not prove exploitability.
+- A fixed version that is shown does not prove that the fix is installed: distributions can backport fixes without changing the version number, and Patchwork does not check the installed fixes.
+- A component remediation fixes the advisories it cites; it does not guarantee the absence of other vulnerabilities.
+- The priority combines KEV, EPSS and the CVSS score; it is not a risk score.
+- The remediations come from the validated knowledge base of the project, reviewed by humans; none is inferred or generated.
+- The active probes are a closed catalog of three GET requests without parameters, sent only after a proof of ownership; they do not exploit any vulnerability.
+- An observed exposure does not prove that it was exploited; a probe without a conclusion does not prove the absence of an exposure.
+- The editorial severity of an exposure comes from the validated remediation knowledge base; it is not a CVSS score and it has no numeric priority.

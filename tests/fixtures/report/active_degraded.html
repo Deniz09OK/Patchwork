@@ -1,253 +1,253 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; style-src &#39;sha256-y5hire7WYBzEgryrnmYWHnqBXD/CI0WkVbmABAnElJY=&#39;; img-src &#39;none&#39;; script-src &#39;none&#39;; connect-src &#39;none&#39;; font-src &#39;none&#39;; frame-src &#39;none&#39;; object-src &#39;none&#39;; base-uri &#39;none&#39;; form-action &#39;none&#39;">
+<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; style-src &#39;sha256-umFkwXNC+L6CNG0SfOZMtrzM8kejehS8MehnhRiKrvQ=&#39;; img-src &#39;none&#39;; script-src &#39;none&#39;; connect-src &#39;none&#39;; font-src &#39;none&#39;; frame-src &#39;none&#39;; object-src &#39;none&#39;; base-uri &#39;none&#39;; form-action &#39;none&#39;">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Rapport Patchwork : http://127.0.0.1:8080</title>
+<title>Patchwork report: http://127.0.0.1:8080</title>
 <style>
-:root { color-scheme: light dark; --fond: #ffffff; --texte: #1b1f24; --discret: #57606a; --bord: #d0d7de; --carte: #f6f8fa; --alerte: #9a6700; --alerte-fond: #fff8c5; --danger: #cf222e; --ok: #1a7f37; }
-@media (prefers-color-scheme: dark) { :root { --fond: #0d1117; --texte: #e6edf3; --discret: #9198a1; --bord: #30363d; --carte: #161b22; --alerte: #d29922; --alerte-fond: #272115; --danger: #ff7b72; --ok: #3fb950; } }
+:root { color-scheme: light dark; --background: #ffffff; --text: #1b1f24; --muted: #57606a; --border: #d0d7de; --card: #f6f8fa; --alert: #9a6700; --alert-background: #fff8c5; --danger: #cf222e; --ok: #1a7f37; }
+@media (prefers-color-scheme: dark) { :root { --background: #0d1117; --text: #e6edf3; --muted: #9198a1; --border: #30363d; --card: #161b22; --alert: #d29922; --alert-background: #272115; --danger: #ff7b72; --ok: #3fb950; } }
 * { box-sizing: border-box; }
-body { margin: 0 auto; max-width: 62rem; padding: 1.5rem 1rem 3rem; background: var(--fond); color: var(--texte); font: 16px/1.55 system-ui, sans-serif; }
+body { margin: 0 auto; max-width: 62rem; padding: 1.5rem 1rem 3rem; background: var(--background); color: var(--text); font: 16px/1.55 system-ui, sans-serif; }
 h1, h2, h3 { line-height: 1.25; }
-h2 { margin-top: 2.2rem; padding-bottom: .3rem; border-bottom: 1px solid var(--bord); }
+h2 { margin-top: 2.2rem; padding-bottom: .3rem; border-bottom: 1px solid var(--border); }
 code, pre { font-family: ui-monospace, monospace; font-size: .9em; overflow-wrap: anywhere; }
-pre { padding: .8rem; background: var(--carte); border: 1px solid var(--bord); border-radius: 6px; overflow-x: auto; white-space: pre-wrap; }
+pre { padding: .8rem; background: var(--card); border: 1px solid var(--border); border-radius: 6px; overflow-x: auto; white-space: pre-wrap; }
 a { color: inherit; text-decoration: underline; }
-.discret { color: var(--discret); }
-.alertes { padding: .6rem 1rem; background: var(--alerte-fond); border: 1px solid var(--alerte); border-radius: 6px; }
-.alertes li { margin: .3rem 0; }
-.carte { margin: 1rem 0; padding: .8rem 1rem; background: var(--carte); border: 1px solid var(--bord); border-radius: 6px; }
-.carte h3 { margin-top: 0; }
-.etiquette { display: inline-block; padding: 0 .5rem; border: 1px solid var(--bord); border-radius: 1rem; font-size: .85em; }
-.verifier, .stale, .unavailable, .incomplete { border-color: var(--alerte); color: var(--alerte); font-weight: 600; }
+.muted { color: var(--muted); }
+.alerts { padding: .6rem 1rem; background: var(--alert-background); border: 1px solid var(--alert); border-radius: 6px; }
+.alerts li { margin: .3rem 0; }
+.card { margin: 1rem 0; padding: .8rem 1rem; background: var(--card); border: 1px solid var(--border); border-radius: 6px; }
+.card h3 { margin-top: 0; }
+.badge { display: inline-block; padding: 0 .5rem; border: 1px solid var(--border); border-radius: 1rem; font-size: .85em; }
+.verify, .stale, .unavailable, .incomplete { border-color: var(--alert); color: var(--alert); font-weight: 600; }
 .direct { border-color: var(--ok); color: var(--ok); }
-.indirect { border-color: var(--alerte); color: var(--alerte); font-weight: 600; }
+.indirect { border-color: var(--alert); color: var(--alert); font-weight: 600; }
 .none { border-color: var(--danger); color: var(--danger); }
-.sonde-exposed { border-color: var(--danger); color: var(--danger); font-weight: 600; }
-.sonde-not_exposed { border-color: var(--ok); color: var(--ok); }
-.sonde-inconclusive, .sonde-error { border-color: var(--alerte); color: var(--alerte); font-weight: 600; }
+.probe-exposed { border-color: var(--danger); color: var(--danger); font-weight: 600; }
+.probe-not_exposed { border-color: var(--ok); color: var(--ok); }
+.probe-inconclusive, .probe-error { border-color: var(--alert); color: var(--alert); font-weight: 600; }
 dl { display: grid; grid-template-columns: max-content 1fr; gap: .2rem 1rem; margin: .5rem 0; }
-dt { color: var(--discret); }
+dt { color: var(--muted); }
 dd { margin: 0; overflow-wrap: anywhere; }
 @media (max-width: 40rem) { dl { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
 <header>
-<h1>Rapport Patchwork</h1>
-<p class="discret">Généré le 2026-12-05T10:00:00Z (UTC) par patchwork 0.1.0 ; format de rapport v4.</p>
+<h1>Patchwork report</h1>
+<p class="muted">Generated on 2026-12-05T10:00:00Z (UTC) by patchwork 0.1.0; report format v4.</p>
 </header>
 <main>
-<section aria-labelledby="avertissements">
-<h2 id="avertissements">Avertissements sur la qualité des données</h2>
-<ul class="alertes">
-<li><strong>Attention</strong> : CISA KEV indisponible : l&#39;exploitation active n&#39;a pas pu être vérifiée.</li>
-<li><strong>Attention</strong> : FIRST EPSS indisponible : les probabilités d&#39;exploitation sont inconnues.</li>
-<li><strong>Attention</strong> : Composants non évalués faute de données NVD : wordpress 5.8. L&#39;absence de CVE affichée ne les concerne pas.</li>
-<li><strong>Attention</strong> : 1 résultat(s) avec une priorité incomplète : KEV ou EPSS manquait, la valeur est un minorant.</li>
-<li><strong>Attention</strong> : Sondes actives partielles : pas de conclusion pour Dépôt Git : /.git/HEAD, Page d&#39;état Apache : /server-status, Listing de répertoire : /. L&#39;exposition correspondante est inconnue, jamais « non exposée ».</li>
-<li><strong>Attention</strong> : Budget de requêtes des sondes épuisé : certaines sondes n&#39;ont pas été lancées.</li>
-<li><strong>Attention</strong> : L&#39;exploration s&#39;est arrêtée avant la fin (erreur du scan) : les résultats sont partiels.</li>
-<li><strong>Attention</strong> : 1 page(s) non explorée(s) : voir la section dédiée.</li>
+<section aria-labelledby="warnings">
+<h2 id="warnings">Data quality warnings</h2>
+<ul class="alerts">
+<li><strong>Warning</strong>: CISA KEV unavailable: active exploitation could not be verified.</li>
+<li><strong>Warning</strong>: FIRST EPSS unavailable: the exploitation probabilities are unknown.</li>
+<li><strong>Warning</strong>: Components not assessed for lack of NVD data: wordpress 5.8. The absence of CVEs shown does not apply to them.</li>
+<li><strong>Warning</strong>: 1 result(s) with an incomplete priority: KEV or EPSS was missing, the value is a lower bound.</li>
+<li><strong>Warning</strong>: Partial active probes: no conclusion for Git repository: /.git/HEAD, Apache status page: /server-status, Directory listing: /. The corresponding exposure is unknown, never &#34;not exposed&#34;.</li>
+<li><strong>Warning</strong>: Probe request budget exhausted: some probes were not run.</li>
+<li><strong>Warning</strong>: The crawl stopped before the end (scan error): the results are partial.</li>
+<li><strong>Warning</strong>: 1 page(s) not explored: see the dedicated section.</li>
 </ul>
 </section>
-<section aria-labelledby="resume">
-<h2 id="resume">Résumé du scan</h2>
+<section aria-labelledby="summary">
+<h2 id="summary">Scan summary</h2>
 <dl>
-<dt>Cible</dt><dd><code>http://127.0.0.1:8080</code></dd>
-<dt>Mode</dt><dd>active-safe (exploration passive, puis trois sondes actives après preuve de propriété)</dd>
-<dt>Pages explorées</dt><dd>1</dd>
-<dt>Preuve de propriété</dt><dd>vérifiée : le défi a été publié sur la cible</dd>
-<dt>Sondes actives</dt><dd>partielles : au moins une sonde n&#39;a pas de conclusion</dd>
-<dt>Limites</dt><dd>2 requête(s) par seconde, 2 connexion(s) simultanée(s) ; 25 page(s) au plus, profondeur 2 ; délai par requête 10 s, durée du scan 300 s, réponse limitée à 2097152 octets ; adresses privées autorisées (laboratoire local)</dd>
+<dt>Target</dt><dd><code>http://127.0.0.1:8080</code></dd>
+<dt>Mode</dt><dd>active-safe (passive crawl, then three active probes after the proof of ownership)</dd>
+<dt>Pages explored</dt><dd>1</dd>
+<dt>Proof of ownership</dt><dd>verified: the challenge was published on the target</dd>
+<dt>Active probes</dt><dd>partial: at least one probe has no conclusion</dd>
+<dt>Limits</dt><dd>2 request(s) per second, 2 simultaneous connection(s); 25 page(s) at most, depth 2; timeout per request 10 s, scan duration 300 s, response limited to 2097152 bytes; private addresses allowed (local lab)</dd>
 </dl>
 </section>
 <section aria-labelledby="sources">
-<h2 id="sources">Sources de données</h2>
+<h2 id="sources">Data sources</h2>
 <ul>
-<li><span class="etiquette fresh">NVD : données fraîches</span></li>
-<li><span class="etiquette unavailable">CISA KEV : INDISPONIBLE</span></li>
-<li><span class="etiquette unavailable">FIRST EPSS : INDISPONIBLE</span></li>
+<li><span class="badge fresh">NVD: fresh data</span></li>
+<li><span class="badge unavailable">CISA KEV: UNAVAILABLE</span></li>
+<li><span class="badge unavailable">FIRST EPSS: UNAVAILABLE</span></li>
 </ul>
 </section>
-<section aria-labelledby="propriete">
-<h2 id="propriete">Preuve de propriété</h2>
+<section aria-labelledby="ownership">
+<h2 id="ownership">Proof of ownership</h2>
 <dl>
-<dt>Statut</dt><dd>vérifiée : le défi a été publié sur la cible</dd>
-<dt>Méthode</dt><dd>fichier /.well-known/patchwork-verify.txt</dd>
-<dt>Origine</dt><dd><code>http://127.0.0.1:8080</code></dd>
-<dt>Vérifiée le</dt><dd>2026-12-05T10:00:00Z</dd>
-<dt>Valable jusqu'au</dt><dd>2026-12-06T10:00:00Z</dd>
-<dt>Identifiant du défi</dt><dd><code>0123456789ab</code> (identifiant court du défi ; ni le jeton ni son empreinte complète ne figurent dans le rapport)</dd>
+<dt>Status</dt><dd>verified: the challenge was published on the target</dd>
+<dt>Method</dt><dd>file /.well-known/patchwork-verify.txt</dd>
+<dt>Origin</dt><dd><code>http://127.0.0.1:8080</code></dd>
+<dt>Verified on</dt><dd>2026-12-05T10:00:00Z</dd>
+<dt>Valid until</dt><dd>2026-12-06T10:00:00Z</dd>
+<dt>Challenge identifier</dt><dd><code>0123456789ab</code> (short identifier of the challenge; neither the token nor its full hash is shown in the report)</dd>
 </dl>
 </section>
-<section aria-labelledby="sondes">
-<h2 id="sondes">Sondes actives</h2>
+<section aria-labelledby="probes">
+<h2 id="probes">Active probes</h2>
 <dl>
-<dt>État</dt><dd>partielles : au moins une sonde n&#39;a pas de conclusion</dd>
-<dt>Budget</dt><dd>12 requêtes au plus, nouvelles tentatives comprises</dd>
+<dt>State</dt><dd>partial: at least one probe has no conclusion</dd>
+<dt>Budget</dt><dd>12 requests at most, retries included</dd>
 </dl>
 <ul>
-<li>Une sonde non exécutée ou sans conclusion n&#39;est jamais présentée comme « non exposée ».</li>
-<li>Budget de requêtes épuisé : les sondes suivantes n&#39;ont pas été lancées.</li>
-<li>Sondes non lancées : Listing de répertoire : /.</li>
-<li>Sondes en erreur ou interrompues : Page d&#39;état Apache : /server-status, Listing de répertoire : /.</li>
-<li>Sondes non concluantes : Dépôt Git : /.git/HEAD.</li>
+<li>A probe that was not run or has no conclusion is never presented as &#34;not exposed&#34;.</li>
+<li>Request budget exhausted: the following probes were not run.</li>
+<li>Probes not run: Directory listing: /.</li>
+<li>Probes in error or interrupted: Apache status page: /server-status, Directory listing: /.</li>
+<li>Inconclusive probes: Git repository: /.git/HEAD.</li>
 </ul>
-<article class="carte">
-<h3>Dépôt Git : /.git/HEAD</h3>
-<p><span class="etiquette sonde-inconclusive">non concluant</span></p>
+<article class="card">
+<h3>Git repository: /.git/HEAD</h3>
+<p><span class="badge probe-inconclusive">inconclusive</span></p>
 <dl>
-<dt>Requête</dt><dd><code>GET /.git/HEAD</code></dd>
-<dt>Réponse</dt><dd>HTTP 302</dd>
-<dt>Confiance</dt><dd>aucune conclusion</dd>
-<dt>Signature</dt><dd>aucune</dd>
-<dt>Raison</dt><dd>redirection non suivie : la réponse finale n&#39;a pas été observée</dd>
-<dt>Corps tronqué</dt><dd>non</dd>
-<dt>Sévérité éditoriale</dt><dd>sans objet</dd>
+<dt>Request</dt><dd><code>GET /.git/HEAD</code></dd>
+<dt>Response</dt><dd>HTTP 302</dd>
+<dt>Confidence</dt><dd>no conclusion</dd>
+<dt>Signature</dt><dd>none</dd>
+<dt>Reason</dt><dd>redirect not followed: the final response was not observed</dd>
+<dt>Truncated body</dt><dd>no</dd>
+<dt>Editorial severity</dt><dd>not applicable</dd>
 </dl>
 </article>
-<article class="carte">
-<h3>Page d&#39;état Apache : /server-status</h3>
-<p><span class="etiquette sonde-error">ERREUR DU SERVEUR (aucune conclusion)</span></p>
+<article class="card">
+<h3>Apache status page: /server-status</h3>
+<p><span class="badge probe-error">SERVER ERROR (no conclusion)</span></p>
 <dl>
-<dt>Requête</dt><dd><code>GET /server-status</code></dd>
-<dt>Réponse</dt><dd>HTTP 500</dd>
-<dt>Confiance</dt><dd>aucune conclusion</dd>
-<dt>Signature</dt><dd>aucune</dd>
-<dt>Raison</dt><dd>erreur du serveur (5xx)</dd>
-<dt>Corps tronqué</dt><dd>non</dd>
-<dt>Sévérité éditoriale</dt><dd>sans objet</dd>
+<dt>Request</dt><dd><code>GET /server-status</code></dd>
+<dt>Response</dt><dd>HTTP 500</dd>
+<dt>Confidence</dt><dd>no conclusion</dd>
+<dt>Signature</dt><dd>none</dd>
+<dt>Reason</dt><dd>server error (5xx)</dd>
+<dt>Truncated body</dt><dd>no</dd>
+<dt>Editorial severity</dt><dd>not applicable</dd>
 </dl>
 </article>
-<article class="carte">
-<h3>Listing de répertoire : /</h3>
-<p><span class="etiquette sonde-error">SONDE NON LANCÉE (budget de requêtes épuisé)</span></p>
+<article class="card">
+<h3>Directory listing: /</h3>
+<p><span class="badge probe-error">PROBE NOT RUN (request budget exhausted)</span></p>
 <dl>
-<dt>Requête</dt><dd><code>GET /</code></dd>
-<dt>Réponse</dt><dd>aucune réponse obtenue</dd>
-<dt>Confiance</dt><dd>aucune conclusion</dd>
-<dt>Signature</dt><dd>aucune</dd>
-<dt>Raison</dt><dd>budget de requêtes épuisé avant cette sonde</dd>
-<dt>Corps tronqué</dt><dd>non</dd>
-<dt>Sévérité éditoriale</dt><dd>sans objet</dd>
+<dt>Request</dt><dd><code>GET /</code></dd>
+<dt>Response</dt><dd>no response obtained</dd>
+<dt>Confidence</dt><dd>no conclusion</dd>
+<dt>Signature</dt><dd>none</dd>
+<dt>Reason</dt><dd>request budget exhausted before this probe</dd>
+<dt>Truncated body</dt><dd>no</dd>
+<dt>Editorial severity</dt><dd>not applicable</dd>
 </dl>
 </article>
 </section>
-<section aria-labelledby="composants">
-<h2 id="composants">Composants détectés</h2>
-<article class="carte">
+<section aria-labelledby="components">
+<h2 id="components">Detected components</h2>
+<article class="card">
 <h3>nginx 1.18.0</h3>
 <dl>
-<dt>Confiance de la détection</dt><dd>probable</dd>
-<dt>Corrélation CVE</dt><dd>CVE évaluées</dd>
+<dt>Detection confidence</dt><dd>probable</dd>
+<dt>CVE correlation</dt><dd>CVEs assessed</dd>
 </dl>
-<p>Preuves :</p>
+<p>Evidence:</p>
 <ul>
-<li>header:server sur <code>https://lab.example/</code> : <code>nginx/1.18.0</code></li>
+<li>header:server on <code>https://lab.example/</code>: <code>nginx/1.18.0</code></li>
 </ul>
-<p><span class="etiquette component">Remédiation de composant (sans CVE)</span></p>
+<p><span class="badge component">Component remediation (no CVE)</span></p>
 <dl>
-<dt>Remédiation</dt><dd>Vulnérabilité fictive</dd>
-<dt>Résumé</dt><dd>Règle fictive nginx liée à CVE-2026-0001.</dd>
-<dt>Version(s) corrigée(s) selon la base</dt><dd>1.20.1</dd>
-<dt>Dernière relecture</dt><dd>2026-12-01</dd>
+<dt>Remediation</dt><dd>Vulnérabilité fictive</dd>
+<dt>Summary</dt><dd>Règle fictive nginx liée à CVE-2026-0001.</dd>
+<dt>Fixed version(s) according to the knowledge base</dt><dd>1.20.1</dd>
+<dt>Last review</dt><dd>2026-12-01</dd>
 </dl>
-<p>Étapes :</p>
+<p>Steps:</p>
 <ol>
 <li>Mettre à jour.</li>
 </ol>
-<p>Références :</p>
+<p>References:</p>
 <ul>
 <li><a href="https://example.com/advisory" rel="noopener noreferrer">https://example.com/advisory</a></li>
 </ul>
-<p>Mises en garde :</p>
+<p>Caveats:</p>
 <ul>
 <li>La version indiquée corrige les avis cités ; elle ne garantit pas l&#39;absence d&#39;autres vulnérabilités.</li>
 <li>Patchwork ne vérifie pas les correctifs installés : le numéro de version annoncé ne prouve pas l&#39;état des correctifs.</li>
 <li>Les distributions peuvent rétroporter des correctifs sans changer le numéro de version : vérifier l&#39;état réel du paquet installé auprès de la distribution.</li>
 </ul>
 </article>
-<article class="carte">
+<article class="card">
 <h3>wordpress 5.8</h3>
 <dl>
-<dt>Confiance de la détection</dt><dd>possible (à vérifier manuellement)</dd>
-<dt>Corrélation CVE</dt><dd>CVE non évaluées (NVD indisponible)</dd>
+<dt>Detection confidence</dt><dd>possible (to be verified manually)</dd>
+<dt>CVE correlation</dt><dd>CVEs not assessed (NVD unavailable)</dd>
 </dl>
-<p>Preuves :</p>
+<p>Evidence:</p>
 <ul>
-<li>html:asset-path sur <code>https://lab.example/</code> : <code>/wp-content/</code></li>
+<li>html:asset-path on <code>https://lab.example/</code>: <code>/wp-content/</code></li>
 </ul>
-<p><span class="etiquette none">Pas encore de remédiation validée</span> <span class="etiquette verifier">à vérifier manuellement</span></p>
+<p><span class="badge none">No validated remediation yet</span> <span class="badge verify">to be verified manually</span></p>
 <p>Pas encore de remédiation validée dans la base pour wordpress 5.8. Aucune remédiation n&#39;est déduite ni inventée : consulter les avis du projet ou de l&#39;éditeur.</p>
-<p>Mises en garde :</p>
+<p>Caveats:</p>
 <ul>
 <li>À vérifier manuellement avant application : la détection ou la corrélation n&#39;est que « possible ».</li>
 </ul>
 </article>
 </section>
 <section aria-labelledby="cve">
-<h2 id="cve">Vulnérabilités connues (CVE)</h2>
-<article class="carte">
-<h3>CVE-2026-0001 sur nginx 1.18.0</h3>
+<h2 id="cve">Known vulnerabilities (CVE)</h2>
+<article class="card">
+<h3>CVE-2026-0001 on nginx 1.18.0</h3>
 <dl>
-<dt>Confiance</dt><dd>probable</dd>
-<dt>Score CVSS</dt><dd>9.8 (niveau CVSS : critique)</dd>
-<dt>Priorité</dt><dd>98 (incomplète : FIRST EPSS et CISA KEV manquant) <span class="etiquette incomplete">priorité incomplète</span></dd>
-<dt>Exploitation active (KEV)</dt><dd>inconnu (source CISA KEV indisponible)</dd>
-<dt>Probabilité d'exploitation (EPSS)</dt><dd>inconnu (source FIRST EPSS indisponible)</dd>
-<dt>Fiche</dt><dd><a href="https://nvd.nist.gov/vuln/detail/CVE-2026-0001" rel="noopener noreferrer">CVE-2026-0001 sur la NVD</a></dd>
+<dt>Confidence</dt><dd>probable</dd>
+<dt>CVSS score</dt><dd>9.8 (CVSS level: critical)</dd>
+<dt>Priority</dt><dd>98 (incomplete: FIRST EPSS and CISA KEV missing) <span class="badge incomplete">incomplete priority</span></dd>
+<dt>Active exploitation (KEV)</dt><dd>unknown (CISA KEV source unavailable)</dd>
+<dt>Exploitation probability (EPSS)</dt><dd>unknown (FIRST EPSS source unavailable)</dd>
+<dt>Entry</dt><dd><a href="https://nvd.nist.gov/vuln/detail/CVE-2026-0001" rel="noopener noreferrer">CVE-2026-0001 on the NVD</a></dd>
 <dt>Description</dt><dd>Description fictive de CVE-2026-0001.</dd>
 </dl>
-<p><span class="etiquette direct">Remédiation propre à cette CVE</span></p>
+<p><span class="badge direct">Remediation specific to this CVE</span></p>
 <dl>
-<dt>Remédiation</dt><dd>Vulnérabilité fictive</dd>
-<dt>Résumé</dt><dd>Entrée fictive de CVE.</dd>
-<dt>Version(s) corrigée(s) selon la base</dt><dd>1.20.1</dd>
-<dt>Dernière relecture</dt><dd>2026-12-01</dd>
+<dt>Remediation</dt><dd>Vulnérabilité fictive</dd>
+<dt>Summary</dt><dd>Entrée fictive de CVE.</dd>
+<dt>Fixed version(s) according to the knowledge base</dt><dd>1.20.1</dd>
+<dt>Last review</dt><dd>2026-12-01</dd>
 </dl>
-<p>Étapes :</p>
+<p>Steps:</p>
 <ol>
 <li>Mettre à jour.</li>
 </ol>
-<p>Références :</p>
+<p>References:</p>
 <ul>
 <li><a href="https://example.com/advisory" rel="noopener noreferrer">https://example.com/advisory</a></li>
 </ul>
-<p>Mises en garde :</p>
+<p>Caveats:</p>
 <ul>
 <li>La version indiquée corrige les avis cités ; elle ne garantit pas l&#39;absence d&#39;autres vulnérabilités.</li>
 <li>Patchwork ne vérifie pas les correctifs installés : le numéro de version annoncé ne prouve pas l&#39;état des correctifs.</li>
 </ul>
 </article>
 </section>
-<section aria-labelledby="non-evalues">
-<h2 id="non-evalues">Composants non évalués</h2>
+<section aria-labelledby="unassessed">
+<h2 id="unassessed">Components not assessed</h2>
 <ul>
 <li>wordpress 5.8</li>
 </ul>
 </section>
 <section aria-labelledby="pages">
-<h2 id="pages">Pages non explorées</h2>
-<p><span class="etiquette incomplete">exploration interrompue</span> Les résultats sont partiels.</p>
+<h2 id="pages">Pages not explored</h2>
+<p><span class="badge incomplete">crawl interrupted</span> The results are partial.</p>
 <ul>
-<li><code>http://127.0.0.1:8080/b</code> : ReadError : https://x.example/y réinitialisée (a interrompu l'exploration)</li>
+<li><code>http://127.0.0.1:8080/b</code>: ReadError : https://x.example/y réinitialisée (interrupted the crawl)</li>
 </ul>
 </section>
-<section aria-labelledby="limites">
-<h2 id="limites">Limites de ce rapport</h2>
+<section aria-labelledby="limits">
+<h2 id="limits">Limits of this report</h2>
 <ul>
-<li>Une correspondance par version est « probable » : elle ne prouve pas l&#39;exploitabilité.</li>
-<li>Une version corrigée indiquée ne prouve pas que le correctif est installé : les distributions peuvent rétroporter des correctifs sans changer le numéro de version, et Patchwork ne vérifie pas les correctifs installés.</li>
-<li>Une remédiation de composant corrige les avis qu&#39;elle cite ; elle ne garantit pas l&#39;absence d&#39;autres vulnérabilités.</li>
-<li>La priorité combine KEV, EPSS et le score CVSS ; elle n&#39;est pas un score de risque.</li>
-<li>Les remédiations proviennent de la base validée du projet, relue par des humains ; aucune n&#39;est déduite ni générée.</li>
-<li>Les sondes actives sont un catalogue fermé de trois requêtes GET sans paramètre, envoyées seulement après une preuve de propriété ; elles n&#39;exploitent aucune vulnérabilité.</li>
-<li>Une exposition observée ne prouve pas qu&#39;elle a été exploitée ; une sonde sans conclusion ne prouve pas l&#39;absence d&#39;exposition.</li>
-<li>La sévérité éditoriale d&#39;une exposition vient de la base de remédiation validée ; ce n&#39;est pas un score CVSS et elle n&#39;a pas de priorité numérique.</li>
+<li>A match by version is &#34;probable&#34;: it does not prove exploitability.</li>
+<li>A fixed version that is shown does not prove that the fix is installed: distributions can backport fixes without changing the version number, and Patchwork does not check the installed fixes.</li>
+<li>A component remediation fixes the advisories it cites; it does not guarantee the absence of other vulnerabilities.</li>
+<li>The priority combines KEV, EPSS and the CVSS score; it is not a risk score.</li>
+<li>The remediations come from the validated knowledge base of the project, reviewed by humans; none is inferred or generated.</li>
+<li>The active probes are a closed catalog of three GET requests without parameters, sent only after a proof of ownership; they do not exploit any vulnerability.</li>
+<li>An observed exposure does not prove that it was exploited; a probe without a conclusion does not prove the absence of an exposure.</li>
+<li>The editorial severity of an exposure comes from the validated remediation knowledge base; it is not a CVSS score and it has no numeric priority.</li>
 </ul>
 </section>
 </main>

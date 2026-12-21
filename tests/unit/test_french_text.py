@@ -17,6 +17,16 @@ FRENCH = [
     "le fichier doit etre encode en UTF-8",
     "Rapport Patchwork : {}",
     "Sondes non lancees : {}.",
+    # Single words and short phrases without an accent.
+    "faible",
+    "moyenne",
+    "critique",
+    "contenu binaire",
+    "sans objet",
+    "inconnu (source CISA KEV indisponible)",
+    "{} page(s) au plus, profondeur {}",
+    " et ",
+    "non",
     # A half-translated message: one French sentence in a text that is mostly English.
     "Autorisation explicite requise. Utilisez --i-am-authorized only if you own the target.",
 ]
