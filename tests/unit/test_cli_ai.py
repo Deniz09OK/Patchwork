@@ -39,7 +39,7 @@ GOOD = raw(
         "notes": ["Texte généré : à relire avant application."],
     }
 )
-ADAPTED_HEADING = "Texte adapté par l'IA : généré, à vérifier avant application"
+ADAPTED_HEADING = "AI-adapted text: generated, to be verified before use"
 ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")  # séquences de couleur de rich
 
 
@@ -213,7 +213,7 @@ def test_a_successful_adaptation_is_published_next_to_the_untouched_kb_text(
     assert data["ai"]["adapted"] == data["ai"]["eligible"] >= 2
     assert kb_text(data) == kb_text(plain)  # le texte de la base est identique, mot pour mot
     assert report(tmp_path, 1).count(ADAPTED_HEADING) == data["ai"]["adapted"]
-    assert report(tmp_path, 2).count("Texte adapté par l&#39;IA") == data["ai"]["adapted"]
+    assert report(tmp_path, 2).count("AI-adapted text: generated") == data["ai"]["adapted"]
     assert "Adaptation par IA locale demandée" in result.stderr
     assert f"{data['ai']['adapted']} remédiation(s) adaptée(s), 0 restée(s)" in result.stderr
     assert "Avertissement" not in result.stderr
@@ -309,8 +309,8 @@ def test_a_failing_ai_keeps_the_kb_text_warns_and_never_changes_the_exit_code(
         report(tmp_path, 2),
     ):
         assert SECRET not in text and "9.9.9" not in text and "Traceback" not in text
-    assert "Texte adapté par l'IA" not in report(tmp_path, 1)
-    assert "Texte de la base conservé" in report(tmp_path, 1)
+    assert "AI-adapted text: generated" not in report(tmp_path, 1)
+    assert "Knowledge base text kept" in report(tmp_path, 1)
 
 
 def test_the_provider_is_given_up_after_two_consecutive_errors(scan, tmp_path, monkeypatch) -> None:

@@ -51,15 +51,17 @@ def test_a_passive_report_says_so_and_has_no_active_section(name: str) -> None:
     markdown = render_markdown(report)
     html = inspect(render_html(report))
 
-    assert "- Mode : passif (requêtes GET et HEAD ordinaires)" in markdown
-    assert "- Preuve de propriété : non demandée (mode passif)" in markdown
-    assert "- Sondes actives : non demandées (mode passif)" in markdown
+    assert "- Mode: passive (ordinary GET and HEAD requests)" in markdown
+    assert "- Proof of ownership: not requested (passive mode)" in markdown
+    assert "- Active probes: not requested (passive mode)" in markdown
     for rendered in (
         headings(markdown, "h2"),
         [text for tag, text in html.headings if tag == "h2"],
     ):
-        assert "Preuve de propriété" not in rendered and "Sondes actives" not in rendered
-    assert "non exposé" not in markdown.lower() and "non exposé" not in " ".join(html.text).lower()
+        assert "Proof of ownership" not in rendered and "Active probes" not in rendered
+    assert (
+        "not exposed" not in markdown.lower() and "not exposed" not in " ".join(html.text).lower()
+    )
 
 
 @pytest.mark.parametrize("name", ACTIVE)
@@ -67,9 +69,9 @@ def test_an_active_report_says_so_and_shows_both_sections_in_order(name: str) ->
     report = build(name)
     markdown = render_markdown(report)
     html = inspect(render_html(report))
-    expected = ["Résumé du scan", "Preuve de propriété", "Sondes actives", "Composants détectés"]
+    expected = ["Scan summary", "Proof of ownership", "Active probes", "Detected components"]
 
-    assert "- Mode : active-safe (exploration passive, puis trois sondes actives" in markdown
+    assert "- Mode: active-safe (passive crawl, then three active probes" in markdown
     for found in (headings(markdown, "h2"), [text for tag, text in html.headings if tag == "h2"]):
         positions = [found.index(item) for item in expected]
         assert positions == sorted(positions)
@@ -84,12 +86,12 @@ def test_verified_ownership_is_shown_with_the_short_fingerprint_only() -> None:
     html_text = " ".join(inspect(render_html(build("active_verified"))).text)
 
     for rendered in (markdown, html_text):
-        assert "vérifiée : le défi a été publié sur la cible" in rendered
-        assert "fichier /.well-known/patchwork-verify.txt" in rendered
+        assert "verified: the challenge was published on the target" in rendered
+        assert "file /.well-known/patchwork-verify.txt" in rendered
         assert "https://lab.example" in rendered
         assert "2026-12-05T10:00:00Z" in rendered and "2026-12-06T10:00:00Z" in rendered
         assert cases.FINGERPRINT in rendered
-        assert "ni le jeton ni son empreinte complète ne figurent dans le rapport" in rendered
+        assert "neither the token nor its full hash is shown in the report" in rendered
 
 
 def test_loopback_exemption_is_explicit_and_has_no_challenge_identifier() -> None:
@@ -97,9 +99,9 @@ def test_loopback_exemption_is_explicit_and_has_no_challenge_identifier() -> Non
     html_text = " ".join(inspect(render_html(build("active_loopback"))).text)
 
     for rendered in (markdown, html_text):
-        assert "preuve levée : cible de loopback, aucune requête de vérification" in rendered
-        assert "exemption loopback (aucun défi)" in rendered
-        assert "Identifiant du défi" not in rendered
+        assert "proof waived: loopback target, no verification request" in rendered
+        assert "loopback exemption (no challenge)" in rendered
+        assert "Challenge identifier" not in rendered
 
 
 def test_no_token_or_full_fingerprint_reaches_any_rendering(tmp_path: Path) -> None:
@@ -119,21 +121,21 @@ def test_no_token_or_full_fingerprint_reaches_any_rendering(tmp_path: Path) -> N
 
 def test_probe_cards_show_every_field_and_the_direct_remediation() -> None:
     markdown = render_markdown(build("active_verified"))
-    git = probe_section(markdown, "Dépôt Git : /.git/HEAD")
+    git = probe_section(markdown, "Git repository: /.git/HEAD")
 
-    assert "- Résultat : **EXPOSÉ**" in git
-    assert "- Requête : `GET /.git/HEAD`" in git and "- Réponse : HTTP 200" in git
-    assert "- Confiance : confirmée" in git
-    assert "- Signature : fichier HEAD de Git (référence de branche)" in git
-    assert "- Raison : signature observée directement" in git
-    assert "- Corps tronqué : non" in git
-    assert "**Remédiation propre à cette exposition (entrée de la base)**" in git
+    assert "- Result: **EXPOSED**" in git
+    assert "- Request: `GET /.git/HEAD`" in git and "- Response: HTTP 200" in git
+    assert "- Confidence: confirmed" in git
+    assert "- Signature: Git HEAD file (branch reference)" in git
+    assert "- Reason: signature observed directly" in git
+    assert "- Truncated body: no" in git
+    assert "**Remediation specific to this exposure (knowledge base entry)**" in git
     assert "Entrée fictive : dépôt Git exposé" in git
-    listing = probe_section(markdown, "Listing de répertoire : /")
-    assert "- Corps tronqué : oui (corps coupé à la limite)" in listing
-    clean = probe_section(markdown, "Page d'état Apache : /server-status")
-    assert "- Résultat : **non exposé**" in clean and "- Réponse : HTTP 404" in clean
-    assert "- Confiance : probable" in clean and "Remédiation" not in clean
+    listing = probe_section(markdown, "Directory listing: /")
+    assert "- Truncated body: yes (body cut at the limit)" in listing
+    clean = probe_section(markdown, "Apache status page: /server-status")
+    assert "- Result: **not exposed**" in clean and "- Response: HTTP 404" in clean
+    assert "- Confidence: probable" in clean and "Remediation" not in clean
 
 
 def test_editorial_severity_is_labelled_and_never_confused_with_cvss() -> None:
@@ -141,33 +143,31 @@ def test_editorial_severity_is_labelled_and_never_confused_with_cvss() -> None:
     html_text = " ".join(inspect(render_html(build("active_verified"))).text)
 
     for rendered in (markdown, html_text):
-        assert "information : classement éditorial de la base de remédiation" in rendered
-        assert "(entrée EXP-GIT-HEAD)" in rendered
-        assert "ce n'est pas un score CVSS" in rendered
-    git = probe_section(markdown, "Dépôt Git : /.git/HEAD")
-    assert (
-        "CVSS" in git.split("Sévérité éditoriale")[1].split("\n")[0]
-    )  # seulement pour la négation
-    assert "Score CVSS" not in git and "Priorité" not in git and "EPSS" not in git
+        assert "information: editorial ranking from the remediation knowledge base" in rendered
+        assert "(entry EXP-GIT-HEAD)" in rendered
+        assert "it is not a CVSS score" in rendered
+    git = probe_section(markdown, "Git repository: /.git/HEAD")
+    assert "CVSS" in git.split("Editorial severity")[1].split("\n")[0]  # seulement pour la négation
+    assert "CVSS score:" not in git and "Priority" not in git and "EPSS" not in git
 
 
 def test_an_exposure_without_a_validated_entry_says_so_and_has_no_classification() -> None:
     report = build("active_verified", RemediationEngine([], clock=cases.clock))
     markdown = render_markdown(report)
-    git = probe_section(markdown, "Dépôt Git : /.git/HEAD")
+    git = probe_section(markdown, "Git repository: /.git/HEAD")
 
-    assert "**Pas encore de remédiation validée**" in git
-    assert "aucun classement dans la base (pas de remédiation validée)" in git
-    assert "exposition(s) sans remédiation validée dans la base" in markdown
+    assert "**No validated remediation yet**" in git
+    assert "no ranking in the knowledge base (no validated remediation)" in git
+    assert "exposure(s) without a validated remediation in the knowledge base" in markdown
 
 
 STATES = {
     "active_partial": [
-        "SONDE INTERROMPUE",
-        "SONDE NON LANCÉE (sondes arrêtées)",
-        "SONDE NON LANCÉE",
+        "PROBE INTERRUPTED",
+        "PROBE NOT RUN (probes halted)",
+        "PROBE NOT RUN",
     ],
-    "active_degraded": ["non concluant", "ERREUR DU SERVEUR", "SONDE NON LANCÉE (budget"],
+    "active_degraded": ["inconclusive", "SERVER ERROR", "PROBE NOT RUN (request budget"],
 }
 
 
@@ -181,7 +181,7 @@ def test_unexecuted_interrupted_inconclusive_and_budget_states_are_explicit(name
         assert label in markdown and label in html_text
     assert "not_exposed" not in markdown and "not_exposed" not in html_text
     for item in build_view(report).probes.items:
-        assert "non exposé" != item.outcome_label.lower()
+        assert "not exposed" != item.outcome_label.lower()
         assert f"**{item.outcome_label}**" in markdown
 
 
@@ -193,30 +193,28 @@ def test_a_probe_that_did_not_run_is_never_shown_as_not_exposed() -> None:
         for probe in build_view(report).probes.items:
             card = probe_section(markdown, probe.title)
             source = next(item for item in data["probes"]["results"] if item["id"] == probe.id)
-            assert ("**non exposé**" in card) == (source["outcome"] == "not_exposed")
+            assert ("**not exposed**" in card) == (source["outcome"] == "not_exposed")
             if source["reason"] in {"not_run", "probes_halted", "budget_exhausted"}:
-                assert "non exposé" not in card.replace("« non exposée »", "")
-                assert "SONDE NON LANCÉE" in card
+                assert "not exposed" not in card.replace('"not exposed"', "")
+                assert "PROBE NOT RUN" in card
 
 
 def test_every_error_reason_has_a_distinct_label_that_is_not_a_clean_result() -> None:
     assert len(set(ERROR_LABELS.values())) == len(ERROR_LABELS)
-    assert not any("non exposé" in label.lower() for label in ERROR_LABELS.values())
+    assert not any("not exposed" in label.lower() for label in ERROR_LABELS.values())
 
 
 def test_data_quality_and_budget_are_reported() -> None:
     degraded = render_markdown(build("active_degraded"))
     partial = render_markdown(build("active_partial"))
 
-    assert "Budget de requêtes épuisé : les sondes suivantes n'ont pas été lancées." in degraded
-    assert "Sondes non lancées : Listing de répertoire : /." in degraded
-    assert "Sondes non concluantes : Dépôt Git : /.git/HEAD." in degraded
-    assert (
-        "Sondes arrêtées avant la fin (limitation de débit, erreurs répétées ou durée)." in partial
-    )
-    assert "- Budget : 12 requêtes au plus, nouvelles tentatives comprises" in partial
-    top = partial.split("## Résumé du scan")[0]
-    assert "Sondes actives partielles" in top and "jamais « non exposée »" in top
+    assert "Request budget exhausted: the following probes were not run." in degraded
+    assert "Probes not run: Directory listing: /." in degraded
+    assert "Inconclusive probes: Git repository: /.git/HEAD." in degraded
+    assert "Probes halted before the end (rate limiting, repeated errors or duration)." in partial
+    assert "- Budget: 12 requests at most, retries included" in partial
+    top = partial.split("## Scan summary")[0]
+    assert "Partial active probes" in top and 'never "not exposed"' in top
 
 
 # --- Cohérence JSON, Markdown, HTML ---
@@ -249,9 +247,9 @@ def test_json_markdown_and_html_tell_the_same_probe_story(name: str) -> None:
     counts = {outcome: 0 for outcome in ("exposed", "not_exposed", "inconclusive", "error")}
     for item in data["probes"]["results"]:
         counts[item["outcome"]] += 1
-    assert markdown.count("**EXPOSÉ**") == counts["exposed"]
-    assert markdown.count("**non exposé**") == counts["not_exposed"]
-    assert markdown.count("**non concluant**") == counts["inconclusive"]
+    assert markdown.count("**EXPOSED**") == counts["exposed"]
+    assert markdown.count("**not exposed**") == counts["not_exposed"]
+    assert markdown.count("**inconclusive**") == counts["inconclusive"]
     ownership = data["ownership"]
     assert (ownership["challenge_fingerprint"] is None) == (cases.FINGERPRINT not in markdown)
 
@@ -265,21 +263,21 @@ def test_hostile_remediations_of_probes_cannot_change_the_structure() -> None:
     html = inspect(render_html(report))
 
     expected = [
-        "Avertissements sur la qualité des données",
-        "Résumé du scan",
-        "Sources de données",
-        "Preuve de propriété",
-        "Sondes actives",
-        "Composants détectés",
-        "Vulnérabilités connues (CVE)",
-        "Pages non explorées",
-        "Limites de ce rapport",
+        "Data quality warnings",
+        "Scan summary",
+        "Data sources",
+        "Proof of ownership",
+        "Active probes",
+        "Detected components",
+        "Known vulnerabilities (CVE)",
+        "Pages not explored",
+        "Limits of this report",
     ]
     assert headings(markdown, "h2") == expected
     assert [text for tag, text in html.headings if tag == "h2"] == expected
     for found in (headings(markdown, "h3"), [text for tag, text in html.headings if tag == "h3"]):
         assert "Faux titre" not in " ".join(found)
-        assert "Dépôt Git : /.git/HEAD" in found and "Listing de répertoire : /" in found
+        assert "Git repository: /.git/HEAD" in found and "Directory listing: /" in found
     assert "<script>" not in render_html(report) and "javascript:alert(1)" in markdown
     hrefs = [href for href, _ in html.links]
     assert not any("onmouseover" in href or "(" in href for href in hrefs)

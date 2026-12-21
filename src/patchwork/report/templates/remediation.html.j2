@@ -1,19 +1,19 @@
-<p><span class="etiquette {{ remediation.relation }}">{{ remediation.relation_label }}</span>{% if remediation.manual_verification %} <span class="etiquette verifier">à vérifier manuellement</span>{% endif %}</p>
+<p><span class="badge {{ remediation.relation }}">{{ remediation.relation_label }}</span>{% if remediation.manual_verification %} <span class="badge verify">to be verified manually</span>{% endif %}</p>
 {% if remediation.available %}
 <dl>
 {% if remediation.title %}
-<dt>Remédiation</dt><dd>{{ remediation.title }}</dd>
+<dt>Remediation</dt><dd>{{ remediation.title }}</dd>
 {% endif %}
-<dt>Résumé</dt><dd>{{ remediation.summary }}</dd>
+<dt>Summary</dt><dd>{{ remediation.summary }}</dd>
 {% if remediation.fixed_in %}
-<dt>Version(s) corrigée(s) selon la base</dt><dd>{{ remediation.fixed_in|join(", ") }}</dd>
+<dt>Fixed version(s) according to the knowledge base</dt><dd>{{ remediation.fixed_in|join(", ") }}</dd>
 {% endif %}
 {% if remediation.reviewed_on %}
-<dt>Dernière relecture</dt><dd>{{ remediation.reviewed_on }}</dd>
+<dt>Last review</dt><dd>{{ remediation.reviewed_on }}</dd>
 {% endif %}
 </dl>
 {% if remediation.steps %}
-<p>Étapes :</p>
+<p>Steps:</p>
 <ol>
 {% for step in remediation.steps %}
 <li>{{ step }}</li>
@@ -21,7 +21,7 @@
 </ol>
 {% endif %}
 {% if remediation.references %}
-<p>Références :</p>
+<p>References:</p>
 <ul>
 {% for reference in remediation.references %}
 <li>{% if reference.url %}<a href="{{ reference.url }}" rel="noopener noreferrer">{{ reference.label }}</a>{% else %}<code>{{ reference.label }}</code>{% endif %}</li>
@@ -35,7 +35,7 @@
 <p>{{ remediation.summary }}</p>
 {% endif %}
 {% if remediation.caveats %}
-<p>Mises en garde :</p>
+<p>Caveats:</p>
 <ul>
 {% for caveat in remediation.caveats %}
 <li>{{ caveat }}</li>
@@ -44,30 +44,30 @@
 {% endif %}
 {% if remediation.adaptation %}
 {% set adaptation = remediation.adaptation %}
-<article class="carte">
+<article class="card">
 {% if adaptation.text %}
-<p><span class="etiquette verifier">{{ adaptation.heading }}</span></p>
+<p><span class="badge verify">{{ adaptation.heading }}</span></p>
 <dl>
-<dt>Origine</dt><dd>{{ adaptation.origin_label }}</dd>
-<dt>Résumé</dt><dd>{{ adaptation.text.summary }}</dd>
+<dt>Origin</dt><dd>{{ adaptation.origin_label }}</dd>
+<dt>Summary</dt><dd>{{ adaptation.text.summary }}</dd>
 </dl>
-<p>Étapes :</p>
+<p>Steps:</p>
 <ol>
 {% for step in adaptation.text.steps %}
 <li>{{ step }}</li>
 {% endfor %}
 </ol>
 {% if adaptation.text.notes %}
-<p>Notes :</p>
+<p>Notes:</p>
 <ul>
 {% for note in adaptation.text.notes %}
 <li>{{ note }}</li>
 {% endfor %}
 </ul>
 {% endif %}
-<p class="discret">{{ adaptation.notice }}</p>
+<p class="muted">{{ adaptation.notice }}</p>
 {% else %}
-<p><span class="etiquette incomplete">{{ adaptation.heading }}</span> ({{ adaptation.fallback_label }}).</p>
+<p><span class="badge incomplete">{{ adaptation.heading }}</span> ({{ adaptation.fallback_label }}).</p>
 {% endif %}
 </article>
 {% endif %}

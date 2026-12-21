@@ -40,7 +40,7 @@ def content_security_policy(environment: Environment) -> str:
     normalized = source.replace("\r\n", "\n").replace("\r", "\n")
     match = _STYLE.search(normalized)
     if match is None:
-        raise RuntimeError("La feuille de style intégrée est introuvable dans le gabarit.")
+        raise RuntimeError("The embedded style sheet was not found in the template.")
     digest = base64.b64encode(hashlib.sha256(match.group(1).encode("utf-8")).digest()).decode()
     return (
         "default-src 'none'; "

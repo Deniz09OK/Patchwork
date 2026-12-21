@@ -44,13 +44,6 @@ ALLOWED_TEXT: dict[str, tuple[str, ...]] = {
 # Remove a file as soon as it is migrated; never add one.
 PENDING = frozenset(
     {
-        # A2: report rendering
-        "src/patchwork/report/html.py",
-        "src/patchwork/report/view.py",
-        "src/patchwork/report/templates/remediation.html.j2",
-        "src/patchwork/report/templates/remediation.md.j2",
-        "src/patchwork/report/templates/report.html.j2",
-        "src/patchwork/report/templates/report.md.j2",
         # A3: fixed texts that end up in the report data
         "src/patchwork/fingerprint/extended.py",
         "src/patchwork/remediation/engine.py",
@@ -113,7 +106,7 @@ PENDING = frozenset(
         "docs/testing.md",
     }
 )
-MAX_PENDING = 59
+MAX_PENDING = 53
 
 
 def audit(

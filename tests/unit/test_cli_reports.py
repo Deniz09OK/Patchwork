@@ -600,8 +600,8 @@ def test_console_summary_matches_the_three_files(scan, tmp_path) -> None:
         heading = f"{component['name']} {component['version']}"
         assert f"### {heading}" in markdown and heading in headings.items
     for finding_id in console_cves:
-        assert f"### {finding_id} sur" in markdown
-        assert any(item.startswith(f"{finding_id} sur") for item in headings.items)
+        assert f"### {finding_id} on" in markdown
+        assert any(item.startswith(f"{finding_id} on") for item in headings.items)
     assert data["tool"]["name"] == "patchwork"
     assert "SECRET" not in json.dumps(data) + markdown + html  # paramètre de requête retiré
 

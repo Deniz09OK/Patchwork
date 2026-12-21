@@ -221,13 +221,13 @@ def test_html_structure_is_not_modified_by_external_text() -> None:
     headings = [text for tag, text in inspector.headings if tag == "h2"]
 
     assert headings == [
-        "Avertissements sur la qualité des données",
-        "Résumé du scan",
-        "Sources de données",
-        "Composants détectés",
-        "Vulnérabilités connues (CVE)",
-        "Pages non explorées",
-        "Limites de ce rapport",
+        "Data quality warnings",
+        "Scan summary",
+        "Data sources",
+        "Detected components",
+        "Known vulnerabilities (CVE)",
+        "Pages not explored",
+        "Limits of this report",
     ]
     assert not any("Faux titre" in text for _, text in inspector.headings)
 
@@ -280,11 +280,11 @@ def test_hostile_markdown_cannot_change_the_report_structure() -> None:
         if token.type == "heading_open"
     ]
 
-    assert headings[0] == "Rapport Patchwork"
+    assert headings[0] == "Patchwork report"
     assert "Faux titre" not in " ".join(headings)
     assert [heading for heading in headings if heading.startswith("CVE-")] == [
-        "CVE-2026-0666 sur nginx 1.18.0",
-        'CVE-2026-0667"><script>alert(1)</script> sur '
+        "CVE-2026-0666 on nginx 1.18.0",
+        'CVE-2026-0667"><script>alert(1)</script> on '
         '<script>alert(1)</script> 1.0"><img src=x onerror=alert(1)>',
     ]
     assert "javascript:alert(1)" in rendered  # présent comme texte (échappé ou en code)
@@ -301,7 +301,7 @@ def test_hostile_markdown_text_round_trips_as_plain_text() -> None:
     texts = [plain(token) for token in tokens if token.type == "inline"]
     expected = " ".join(cases.HOSTILE_DESCRIPTION.split())
 
-    assert f"Description : {expected}" in texts
+    assert f"Description: {expected}" in texts
 
 
 def test_code_fences_are_longer_than_any_backtick_run_in_their_content() -> None:
@@ -424,28 +424,28 @@ def test_json_markdown_and_html_tell_the_same_story(name: str) -> None:
 
     assert md_headings == html_headings
     component_headings = [
-        f"{c['name']} {c['version']}" if c["version"] else f"{c['name']} (version inconnue)"
+        f"{c['name']} {c['version']}" if c["version"] else f"{c['name']} (unknown version)"
         for c in data["components"]
     ]
     finding_headings = [
-        f"{f['id']} sur {f['component']['name']} {f['component']['version']}"
+        f"{f['id']} on {f['component']['name']} {f['component']['version']}"
         for f in data["findings"]
     ]
     assert md_headings == component_headings + finding_headings
 
     for finding in data["findings"]:
         priority = finding["priority"]
-        incomplete = f"{priority['value']} (incomplète"
+        incomplete = f"{priority['value']} (incomplete"
         for rendered in (markdown, html_text):
             assert (incomplete in rendered) == (not priority["complete"]) or (
                 incomplete in rendered
             )
             for version in finding["remediation"]["fixed_in"]:
                 assert version in rendered
-        assert (f"Priorité : {incomplete}" in markdown) == (not priority["complete"])
+        assert (f"Priority: {incomplete}" in markdown) == (not priority["complete"])
         assert (incomplete in html_text) == (not priority["complete"])
     for status in data["cve_correlation"]["sources"].values():
-        marker = {"stale": "PÉRIMÉES", "unavailable": "INDISPONIBLE"}.get(status["status"])
+        marker = {"stale": "STALE", "unavailable": "UNAVAILABLE"}.get(status["status"])
         for rendered in (markdown, html_text):
             if marker:
                 assert marker in rendered
@@ -457,8 +457,8 @@ def test_json_markdown_and_html_tell_the_same_story(name: str) -> None:
     for issue in data["scan"]["pages_not_explored"]:
         for rendered in (markdown, html_text):
             assert issue["url"] in rendered and issue["message"] in rendered
-    assert ("L'exploration a été interrompue" in markdown) == data["scan"]["crawl_interrupted"]
-    assert ("exploration interrompue" in html_text) == data["scan"]["crawl_interrupted"]
+    assert ("The crawl was interrupted" in markdown) == data["scan"]["crawl_interrupted"]
+    assert ("crawl interrupted" in html_text) == data["scan"]["crawl_interrupted"]
 
 
 @pytest.mark.parametrize("name", RENDERED)
@@ -480,47 +480,45 @@ def test_each_remediation_relation_has_a_distinct_visible_label() -> None:
     html_text = " ".join(inspect(render_html(build("full"))).text)
 
     for label in (
-        "Remédiation propre à cette CVE",
-        "Remédiation indirecte : règle de composant qui ne cite pas cette CVE, à vérifier",
-        "Remédiation de composant (sans CVE)",
-        "Pas encore de remédiation validée",
+        "Remediation specific to this CVE",
+        "Indirect remediation: component rule that does not cite this CVE, to be verified",
+        "Component remediation (no CVE)",
+        "No validated remediation yet",
     ):
         assert label in " ".join(html_text.split())
-        assert label.split(" : ")[0] in markdown
+        assert label.split(": ")[0] in markdown
 
 
 def test_presentation_never_turns_an_editorial_severity_into_cvss() -> None:
     for rendered in (render_markdown(build("full")), render_html(build("full"))):
-        assert "sévérité" not in rendered.lower()
-        assert "pas de score CVSS" in rendered  # CVE sans score : aucun niveau affiché
-        assert "niveau CVSS : critique" in rendered
+        assert "severity" not in rendered.lower()
+        assert "no CVSS score" in rendered  # CVE sans score : aucun niveau affiché
+        assert "CVSS level: critical" in rendered
 
 
 def test_degraded_and_stale_states_are_visible_at_the_top_of_the_report() -> None:
     degraded = render_markdown(build("degraded"))
     stale = render_markdown(build("full"))
 
-    assert degraded.index("Avertissements sur la qualité des données") < degraded.index(
-        "Résumé du scan"
-    )
+    assert degraded.index("Data quality warnings") < degraded.index("Scan summary")
     for expected in (
-        "CISA KEV indisponible",
-        "FIRST EPSS indisponible",
-        "Composants non évalués faute de données NVD : wordpress 5.8",
-        "priorité incomplète",
-        "résultats sont partiels",
+        "CISA KEV unavailable",
+        "FIRST EPSS unavailable",
+        "Components not assessed for lack of NVD data: wordpress 5.8",
+        "incomplete priority",
+        "results are partial",
     ):
         assert expected in degraded
-    assert "incomplète : FIRST EPSS et CISA KEV manquant" in degraded
-    assert "Données NVD périmées (récupérées le 2026-12-02T12:00:00Z)" in stale
-    assert "à vérifier manuellement" in stale
+    assert "incomplete: FIRST EPSS and CISA KEV missing" in degraded
+    assert "Stale NVD data (fetched on 2026-12-02T12:00:00Z)" in stale
+    assert "to be verified manually" in stale
     assert "rétroporter" in stale
 
 
 def test_report_without_cve_correlation_says_so_prominently() -> None:
     markdown = render_markdown(build("minimal"))
 
-    assert "La corrélation CVE n'a pas été demandée" in markdown.split("## Résumé du scan")[0]
+    assert "CVE correlation was not requested" in markdown.split("## Scan summary")[0]
 
 
 # --- Garde-fous de code -----------------------------------------------------------------------
@@ -574,5 +572,5 @@ def test_csp_requires_the_embedded_stylesheet() -> None:
 
     environment = Environment(loader=DictLoader({html_module.TEMPLATE: "<html></html>"}))
 
-    with pytest.raises(RuntimeError, match="feuille de style"):
+    with pytest.raises(RuntimeError, match="style sheet"):
         html_module.content_security_policy(environment)
