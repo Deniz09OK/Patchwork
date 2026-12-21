@@ -9,6 +9,14 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking**: the JSON report is now in `schema_version: 4` (`report-v4.schema.json`). Version 4 is version 3
+  with a new number and nothing else: the same blocks, the same fields, the same rules. A consumer that requires
+  `schema_version` 3 must accept 4. Version 3 stays published and frozen (`report-v3.schema.json`,
+  `report/model_v3.py`): `load_report` still reads the reports of versions 1, 2 and 3, and
+  `python -m patchwork.report.export 3` still prints the version 3 schema (#94)
+
 ## [0.5.1] - 2026-12-19
 
 ### Added
