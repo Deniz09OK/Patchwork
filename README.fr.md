@@ -110,7 +110,7 @@ uniquement ces services publics (jamais la cible) et utilise le cache local `~/.
 Une clé NVD facultative peut être fournie avec la variable d'environnement `NVD_API_KEY`. Une correspondance reste
 **probable** : elle ne prouve pas l'exploitabilité et doit être confirmée sur une cible que vous êtes autorisé à tester.
 Chaque résultat affiche sa confiance, reprise de celle du composant détecté et plafonnée à « probable » ; un résultat
-« possible » est signalé comme à vérifier manuellement.
+« possible » est signalé par la mention « to be verified manually ».
 
 ### Défi de propriété (préparation du mode active-safe)
 
@@ -144,8 +144,8 @@ reconnaissance, aucune sonde. La reconnaissance et les sondes ne se connectent q
 nouvelle résolution DNS). Les cibles de loopback sont exemptées de preuve, mais gardent `--allow-private` ; une adresse privée
 non loopback n'est jamais exemptée ; avec `--allow-private`, HTTP est accepté pour une adresse privée, alors qu'un hôte
 public exige HTTPS. Les sondes sont limitées à 12 requêtes au total, corps lus jusqu'à 4 Kio, et s'arrêtent à la première limitation
-de débit (429/503), série d'erreurs, expiration de la preuve ou durée dépassée : les sondes restantes sont notées « non
-lancées » dans le rapport, jamais « non exposées ».
+de débit (429/503), série d'erreurs, expiration de la preuve ou durée dépassée : les sondes restantes sont notées « PROBE
+NOT RUN » dans le rapport, jamais « not exposed ».
 
 Le rapport contient la preuve (méthode, dates, identifiant court du défi ; jamais le jeton ni son empreinte complète), les
 résultats des trois sondes (`exposed`, `not_exposed`, `inconclusive`, `error`), leur remédiation et la qualité des données.

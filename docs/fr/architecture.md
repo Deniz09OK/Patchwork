@@ -259,7 +259,7 @@ versions -> « passer à X ») -> conseil générique au niveau CWE (non implém
 Le moteur (`remediation/engine.py`, `RemediationEngine`) applique cet ordre **sans le repli CWE**, qui n'est pas
 implémenté (le champ `cwe` d'une entrée n'est qu'une métadonnée), et **sans l'IA** : l'adaptation optionnelle par IA
 existe, mais hors du moteur, dans `adapt.py` (voir la section 6 quater). Le moteur cherche l'entrée de CVE exacte d'abord,
-puis la règle du composant dont la plage contient la version détectée, sinon « Pas encore de remédiation validée »
+puis la règle du composant dont la plage contient la version détectée, sinon « No validated remediation yet »
 (aucun composant ni CVE n'est complété par déduction). Il charge la base
 embarquée avec `importlib.resources` (ou celle du dépôt en développement) et la valide au chargement.
 `remediate_config(probe_id)` résout une exposition observée par une sonde active : le `ProbeId` est associé par une
@@ -271,7 +271,7 @@ Comportements garantis :
   base avec `AmbiguousRulesError` (identifiants des règles et composant), sans jamais dépendre de l'ordre des
   fichiers ; les plages disjointes sont acceptées (par exemple deux branches d'un même logiciel).
 - **Confiance** : celle du résultat est propagée telle quelle, jamais augmentée ; un résultat « possible » est
-  présenté comme « à vérifier manuellement ».
+  présenté comme « to be verified manually ».
 - **Mises en garde** (`Remediation.caveats`) : date de relecture et entrée non relue depuis plus de 365 jours ;
   « Patchwork ne vérifie pas les correctifs installés » dès qu'une version corrigée est proposée ; rétroportage possible
   quand `backport_risk` est vrai ; pour une règle de composant, la version corrige les avis cités et ne garantit pas
@@ -334,8 +334,8 @@ ignorée plutôt que supposée applicable.
 - Ordre de lecture : donnée fraîche du cache, sinon réseau. Le repli sur une donnée périmée n'a lieu qu'avec
   `--allow-stale-cache` et lorsque la source est indisponible ; la donnée est alors toujours signalée comme périmée
   (date de récupération, marqueur sur chaque résultat).
-- Dégradation : une panne de KEV ou d'EPSS conserve les corrélations NVD avec l'enrichissement marqué « indisponible » ;
-  une panne NVD (ou un résultat NVD incomplet) sur un composant le laisse « non évalué » sans empêcher les autres.
+- Dégradation : une panne de KEV ou d'EPSS conserve les corrélations NVD avec l'enrichissement marqué « UNAVAILABLE » ;
+  une panne NVD (ou un résultat NVD incomplet) sur un composant le laisse « not assessed » sans empêcher les autres.
   Sans aucune donnée NVD, le scan CVE échoue (code 3) plutôt que d'annoncer l'absence de CVE.
 - Isolation : les clients publics ont une origine HTTPS fixe, ne suivent aucune redirection et n'importent ni `safety`
   ni `recon`. Seuls le produit et la version détectés quittent la machine, jamais l'URL de la cible.
@@ -382,7 +382,7 @@ champ existant, un bloc `ai` et, dans chaque remédiation, un bloc `adaptation` 
 statuts et champs sont décrits dans [`docs/fr/ai.md`](ai.md), section 11. Sans IA, `ai.status` vaut `not_requested` et toute
 remédiation a `adaptation.status: not_requested` : le CLI ne demande l'IA qu'avec `scan --ai local` (voir la section 6 quater), et elle
 est désactivée par défaut. Les rendus Markdown et HTML
-lisent ces blocs (section « Adaptation par IA » et bloc sous la remédiation, décrits dans `docs/fr/ai.md`, section 12) ; sans
+lisent ces blocs (section « AI adaptation » et bloc sous la remédiation, décrits dans `docs/fr/ai.md`, section 12) ; sans
 IA, leur sortie ne change pas.
 
 **Version 4** (courante). Tous les rapports produits aujourd'hui sont en v4. La version 4 est la version 3 avec un nouveau
@@ -398,18 +398,18 @@ version n'est pas valide contre le schéma d'une autre. Les schémas v1, v2 et v
 la relecture octet pour octet des rapports de référence (`tests/fixtures/report/v1/`, `v2/` et `v3/`), qu'un rapport v3
 est un rapport v2 plus les seuls champs nouveaux et qu'un rapport v4 est un rapport v3 dont le numéro est changé.
 
-**Rendus du mode actif.** Les rendus Markdown et HTML affichent le mode (`passif` ou `active-safe`) et, dans le résumé,
+**Rendus du mode actif.** Les rendus Markdown et HTML affichent le mode (`passive` ou `active-safe`) et, dans le résumé,
 l'état de la preuve de propriété et des sondes. En mode actif, deux sections s'ajoutent après le résumé :
 
-- *Preuve de propriété* : statut, méthode, origine, dates et identifiant court du défi (12 caractères, absent pour le
+- *Proof of ownership* : statut, méthode, origine, dates et identifiant court du défi (12 caractères, absent pour le
   loopback) ; jamais le jeton ni son empreinte complète ;
-- *Sondes actives* : état, budget, qualité des données, puis une fiche par sonde (résultat, requête, réponse, confiance,
+- *Active probes* : état, budget, qualité des données, puis une fiche par sonde (résultat, requête, réponse, confiance,
   signature, raison, troncature, sévérité éditoriale et remédiation directe ou absence explicite).
 
-Chaque état a un libellé distinct : `EXPOSÉ`, `non exposé`, `non concluant`, `ERREUR DU SERVEUR`, `SONDE INTERROMPUE`,
-`SONDE NON LANCÉE` (avec la cause : sondes arrêtées ou budget épuisé). Une sonde non exécutée n'est jamais présentée
-comme « non exposée », et les avertissements en tête du rapport signalent les sondes partielles, le budget épuisé et les
-sondes arrêtées. La sévérité éditoriale est toujours accompagnée de « ce n'est pas un score CVSS ». Tout texte venant de
+Chaque état a un libellé distinct : `EXPOSED`, `not exposed`, `inconclusive`, `SERVER ERROR`, `PROBE INTERRUPTED`,
+`PROBE NOT RUN` (avec la cause : sondes arrêtées ou budget épuisé). Une sonde non exécutée n'est jamais présentée
+comme « not exposed », et les avertissements en tête du rapport signalent les sondes partielles, le budget épuisé et les
+sondes arrêtées. La sévérité éditoriale est toujours accompagnée de « it is not a CVSS score ». Tout texte venant de
 la base ou de la cible reste échappé comme avant (le catalogue de sondes ne transmet aucun contenu de réponse).
 
 Contenu : outil et version, scan (cible, mode, limites, pages explorées, pages non explorées, exploration interrompue),
@@ -417,7 +417,7 @@ composants avec preuves, confiance et remédiation, corrélation CVE (demandée 
 évalués, état de chaque source : `fresh`, `stale` avec sa date, `unavailable` ou `not_queried`), findings CVE et
 `generated_at` (horloge injectable, UTC, `AAAA-MM-JJThh:mm:ssZ` ; les dates de relecture sont `AAAA-MM-JJ`).
 
-**Rendus Markdown et HTML.** `report/view.py` calcule une seule fois, en français, la vue commune (avertissements en
+**Rendus Markdown et HTML.** `report/view.py` calcule une seule fois, en anglais, la vue commune (avertissements en
 tête, états des sources, priorités incomplètes, libellés de remédiation directe, indirecte, de composant ou absente,
 rétroportage et limites des versions corrigées, pages non explorées) ; `report/markdown.py` et `report/html.py` ne
 font que la mettre en forme avec des gabarits Jinja2 embarqués dans le paquet (`report/templates/`). Règles de

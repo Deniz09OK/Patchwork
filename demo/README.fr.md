@@ -73,10 +73,10 @@ attaqué. Le laboratoire le montre deux fois :
   n'est chargé, donc la requête reçoit un 403.
 
 Le rapport le dit. Chaque CVE porte un niveau de confiance : `confiance : probable` dans le terminal,
-`Confiance : probable` dans les rapports Markdown et HTML. Pour une correspondance par version, `probable` est
-le niveau maximal (jamais `confirmée`) ; `possible (à vérifier manuellement)` signale une détection faible. La
-section « Limites de ce rapport » précise : « Une correspondance par version est « probable » : elle ne prouve
-pas l'exploitabilité. », et qu'une distribution peut avoir rétroporté le correctif sans changer le numéro de
+`Confidence: probable` dans les rapports Markdown et HTML. Pour une correspondance par version, `probable` est
+le niveau maximal (jamais `confirmed`) ; `possible (to be verified manually)` signale une détection faible. La
+section « Limits of this report » précise : « A match by version is "probable": it does not prove
+exploitability. », et qu'une distribution peut avoir rétroporté le correctif sans changer le numéro de
 version, ce que Patchwork ne voit pas. Vérifiez chaque résultat avant d'agir.
 
 ## Vérifier les invariants
