@@ -27,7 +27,7 @@ ALLOWED_CAPABILITIES: frozenset[str] = frozenset()
 
 APACHE_ROOT = '"/usr/local/apache2/htdocs"'
 ALLOWED_BLOCKS = {("Directory", APACHE_ROOT), ("Location", '"/server-status"')}
-JQUERY = DEMO / "targets" / "apache" / "htdocs" / "site" / "js" / "jquery-3.4.1.min.js"
+JQUERY = DEMO / "targets" / "shared" / "site" / "js" / "jquery-3.4.1.min.js"
 # SHA-256 of the original jQuery 3.4.1 file (code.jquery.com, identical to the npm package).
 JQUERY_SHA256 = "0925e8ad7bd971391a8b1e98be8e87a6971919eb5b60c196485941c3c1df089a"
 JQUERY_HEADER = (
@@ -178,9 +178,10 @@ def nginx_problems(conf: str) -> list[str]:
 # --- The lab folder -------------------------------------------------------------------------
 
 
-def _build_directory(root: Path, build: object) -> Path:
-    context = build.get("context") if isinstance(build, dict) else build
-    return root / str(context)
+def _dockerfile(root: Path, build: object) -> Path:
+    if isinstance(build, dict):
+        return root / str(build.get("context", ".")) / str(build.get("dockerfile", "Dockerfile"))
+    return root / str(build) / "Dockerfile"
 
 
 def lab_problems(root: Path) -> list[str]:
@@ -192,7 +193,7 @@ def lab_problems(root: Path) -> list[str]:
     problems = compose_problems(compose)
     for name, service in (compose.get("services") or {}).items():
         if isinstance(service, dict) and "build" in service:
-            dockerfile = _build_directory(root, service["build"]) / "Dockerfile"
+            dockerfile = _dockerfile(root, service["build"])
             if not dockerfile.is_file():
                 problems.append(f"{name}: {dockerfile.name} not found")
                 continue
@@ -214,12 +215,33 @@ def test_the_demo_lab_follows_every_rule() -> None:
 
 
 def test_the_published_jquery_is_the_original_file() -> None:
-    raw = JQUERY.read_bytes().replace(
-        b"\r\n", b"\n"
-    )  # a Windows checkout may convert the line ends
+    raw = JQUERY.read_bytes()  # the exact bytes: demo/.gitattributes keeps Git from touching them
 
     assert raw.decode("utf-8").startswith(JQUERY_HEADER)
     assert hashlib.sha256(raw).hexdigest() == JQUERY_SHA256
+
+
+def test_the_two_targets_share_one_page_and_one_jquery_file() -> None:
+    compose = yaml.safe_load(_text(DEMO / "compose.yaml"))
+    contexts = {name: service["build"]["context"] for name, service in compose["services"].items()}
+
+    assert contexts == {"apache-lab": "./targets", "nginx-lab": "./targets"}
+    for name in ("apache", "nginx"):
+        assert "COPY shared/site/" in _text(DEMO / "targets" / name / "Dockerfile")
+    assert sorted(DEMO.rglob("jquery*.js")) == [JQUERY]
+
+
+def test_the_lab_files_keep_lf_line_endings_whatever_the_git_settings() -> None:
+    attributes = _text(DEMO / ".gitattributes")
+
+    assert "* text eol=lf" in attributes.splitlines()
+    assert "*.js -text" in attributes.splitlines()
+    crlf = [
+        str(path.relative_to(DEMO))
+        for path in DEMO.rglob("*")
+        if path.is_file() and path.suffix != ".js" and b"\r\n" in path.read_bytes()
+    ]
+    assert crlf == []
 
 
 def test_the_site_page_loads_jquery_by_its_versioned_name() -> None:

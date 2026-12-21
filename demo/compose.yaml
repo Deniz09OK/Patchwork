@@ -11,7 +11,9 @@ name: patchwork-demo
 
 services:
   apache-lab:
-    build: ./targets/apache
+    build:
+      context: ./targets
+      dockerfile: apache/Dockerfile
     image: patchwork-demo/apache-lab:2.4.49
     ports:
       - "127.0.0.1:8081:8081"
@@ -33,7 +35,9 @@ services:
       start_period: 2s
 
   nginx-lab:
-    build: ./targets/nginx
+    build:
+      context: ./targets
+      dockerfile: nginx/Dockerfile
     image: patchwork-demo/nginx-lab:1.18.0
     ports:
       - "127.0.0.1:8082:8082"

@@ -102,7 +102,10 @@ if target == "apache":
     for probe in ("git-head", "server-status", "directory-listing"):
         check(probes.get(probe) == "exposed", f"probe {probe}: exposed")
 else:
+    check(set(components) == {"nginx", "jquery"}, "exactly two components: nginx and jquery")
     check(components.get("nginx", {}).get("version") == "1.18.0", "nginx 1.18.0 is detected")
+    check(components.get("jquery", {}).get("version") == "3.4.1", "jquery 3.4.1 is detected")
+    check("CVE-2020-11023" in findings, "CVE-2020-11023 is reported for jquery")
     check(direct_remediation("CVE-2021-23017"), "CVE-2021-23017 has a remediation of the base")
     for probe in ("git-head", "directory-listing"):
         check(probes.get(probe) == "exposed", f"probe {probe}: exposed")

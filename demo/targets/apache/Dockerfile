@@ -4,8 +4,9 @@
 # The base image is pinned by the digest of its multi-architecture index.
 FROM httpd:2.4.49-alpine@sha256:5ab66b22a482ae8ddceece0f0228d294fcf53549376d0dd8e9c96b30e0ab8c48
 
-COPY lab.conf /usr/local/apache2/conf/lab.conf
-COPY htdocs/ /usr/local/apache2/htdocs/
+# The build context is demo/targets/ (see compose.yaml): the page and jQuery are shared with nginx.
+COPY apache/lab.conf /usr/local/apache2/conf/lab.conf
+COPY shared/site/ /usr/local/apache2/htdocs/site/
 
 # - lab.conf is normalized to LF (a Windows checkout may have converted it);
 # - the default "Listen 80" is replaced by "Listen 8081", which lab.conf declares;

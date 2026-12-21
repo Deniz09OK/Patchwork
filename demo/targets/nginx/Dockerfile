@@ -4,8 +4,10 @@
 # The base image is pinned by the digest of its multi-architecture index.
 FROM nginx:1.18.0-alpine@sha256:93baf2ec1bfefd04d29eb070900dd5d79b0f79863653453397e55a5b663a6cb1
 
-COPY nginx.conf /etc/nginx/nginx.conf
-COPY html/ /usr/share/nginx/html/
+# The build context is demo/targets/ (see compose.yaml): the page and jQuery are shared with Apache.
+COPY nginx/nginx.conf /etc/nginx/nginx.conf
+COPY nginx/html/ /usr/share/nginx/html/
+COPY shared/site/ /usr/share/nginx/html/site/
 
 # - nginx.conf is normalized to LF (a Windows checkout may have converted it);
 # - the default pages are removed, so that the site root shows a directory listing;
