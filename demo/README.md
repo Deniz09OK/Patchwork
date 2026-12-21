@@ -15,11 +15,12 @@ on purpose, that give a readable report.
 
 | Service | Base image (pinned by the digest of its multi-architecture index) | Address | What Patchwork finds |
 |---|---|---|---|
-| `apache-lab` | `httpd:2.4.49-alpine` (`sha256:5ab66b22…`) | <http://127.0.0.1:8081> | Apache 2.4.49 with its CVEs (CVE-2021-41773 and CVE-2021-42013 are in CISA KEV); jQuery 3.4.1 on `/site/`; an exposed `/server-status`, an exposed `/.git/HEAD` and a directory listing |
-| `nginx-lab` | `nginx:1.18.0-alpine` (`sha256:93baf2ec…`) | <http://127.0.0.1:8082> | nginx 1.18.0 with its CVEs; an exposed `/.git/HEAD` and a directory listing; no `/server-status` (the probe reports "not exposed") |
+| `nginx-lab` | `nginx:1.18.0-alpine` (`sha256:93baf2ec…`) | <http://127.0.0.1:8082> | nginx 1.18.0 and jQuery 3.4.1 (on `/site/`) with their CVEs; an exposed `/.git/HEAD` and a directory listing; no `/server-status` (the probe reports "not exposed"). The shortest report: the one of the demo |
+| `apache-lab` | `httpd:2.4.49-alpine` (`sha256:5ab66b22…`) | <http://127.0.0.1:8081> | Apache 2.4.49 and jQuery 3.4.1 (on `/site/`) with dozens of CVEs, several of them in CISA KEV (CVE-2021-41773 and CVE-2021-42013 among them); an exposed `/server-status`, an exposed `/.git/HEAD` and a directory listing |
 
-`/.git/HEAD` is a synthetic file of one line (`ref: refs/heads/main`), not a repository. jQuery 3.4.1 is the
-original file of the jQuery project, unchanged, with its license header.
+Both targets serve the same page and the same jQuery file (`demo/targets/shared/site/`). `/.git/HEAD` is a
+synthetic file of one line (`ref: refs/heads/main`), not a repository. jQuery 3.4.1 is the original file of the
+jQuery project, unchanged, with its license header.
 
 ## Safety measures
 
@@ -58,6 +59,24 @@ patchwork scan http://127.0.0.1:8082 --i-am-authorized --allow-private --mode ac
 - `--check-cve` contacts the public NVD, CISA KEV and FIRST EPSS services. Use `apache-lab`
   (`http://127.0.0.1:8081`) for a much longer list of CVEs.
 
+## Always verify: a match is by version
+
+Patchwork reads versions (a `Server` header, the name of a script file) and compares them with public data. A
+CVE in the report is a candidate to verify, never a proof that the server can be attacked. The lab shows it
+twice:
+
+- **CVE-2023-44487** (HTTP/2 Rapid Reset) is reported for nginx 1.18.0, but this lab does not enable HTTP/2
+  (`listen 8082;` has no `http2`): the attack cannot happen here.
+- **CVE-2021-41773** (path traversal) is reported for Apache 2.4.49, and it really is in CISA KEV, but this lab
+  cannot be attacked that way: the configuration denies access to `/` and no CGI module is loaded, so the
+  request gets a 403.
+
+The report tells you so. Every CVE has a confidence level. For a match by version it is `probable`, the
+highest level such a match can reach (it is never `confirmed`); `possible` marks a weak detection and comes
+with a note to verify it manually. The limits section at the end of the report adds that a match by version
+does not prove exploitability, and that a distribution may have backported the fix without changing the
+version number, which Patchwork cannot see. Check each finding before acting on it.
+
 ## Check the invariants
 
 ```
@@ -86,6 +105,6 @@ docker image rm patchwork-demo/apache-lab:2.4.49 patchwork-demo/nginx-lab:1.18.0
   `NVD_API_KEY` environment variable. It never goes in this folder.
 - **The results change.** NVD, CISA KEV and FIRST EPSS evolve every day: new CVEs appear and scores move. Do
   not expect the same numbers as in a screenshot.
-- **Windows.** The scripts need LF line endings. With `core.autocrlf=true`, Git converts them to CRLF when it
-  checks the files out and `check.sh` fails: clone with `git config --global core.autocrlf input` or work from
-  WSL. The configuration files of the lab are normalized to LF when the images are built.
+- **Windows.** `demo/.gitattributes` forces LF line endings for the files of the lab, so a plain clone works
+  with the default settings of Git for Windows (`core.autocrlf=true`): `check.sh` runs in Git Bash or in WSL.
+  The configuration files are also normalized to LF when the images are built.

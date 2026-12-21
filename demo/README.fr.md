@@ -15,11 +15,12 @@ obsolètes et mal configurés volontairement, qui donnent un rapport lisible.
 
 | Service | Image de base (épinglée par le digest de son index multi-architecture) | Adresse | Ce que Patchwork trouve |
 |---|---|---|---|
-| `apache-lab` | `httpd:2.4.49-alpine` (`sha256:5ab66b22…`) | <http://127.0.0.1:8081> | Apache 2.4.49 et ses CVE (CVE-2021-41773 et CVE-2021-42013 sont dans CISA KEV) ; jQuery 3.4.1 sur `/site/` ; un `/server-status` exposé, un `/.git/HEAD` exposé et un listing de répertoire |
-| `nginx-lab` | `nginx:1.18.0-alpine` (`sha256:93baf2ec…`) | <http://127.0.0.1:8082> | nginx 1.18.0 et ses CVE ; un `/.git/HEAD` exposé et un listing de répertoire ; pas de `/server-status` (la sonde répond « non exposé ») |
+| `nginx-lab` | `nginx:1.18.0-alpine` (`sha256:93baf2ec…`) | <http://127.0.0.1:8082> | nginx 1.18.0 et jQuery 3.4.1 (sur `/site/`) avec leurs CVE ; un `/.git/HEAD` exposé et un listing de répertoire ; pas de `/server-status` (la sonde répond « non exposé »). Le rapport le plus court : celui de la démonstration |
+| `apache-lab` | `httpd:2.4.49-alpine` (`sha256:5ab66b22…`) | <http://127.0.0.1:8081> | Apache 2.4.49 et jQuery 3.4.1 (sur `/site/`) avec des dizaines de CVE, dont plusieurs dans CISA KEV (CVE-2021-41773 et CVE-2021-42013 notamment) ; un `/server-status` exposé, un `/.git/HEAD` exposé et un listing de répertoire |
 
-`/.git/HEAD` est un fichier synthétique d'une ligne (`ref: refs/heads/main`), pas un dépôt. jQuery 3.4.1 est le
-fichier d'origine du projet jQuery, inchangé, avec son en-tête de licence.
+Les deux cibles servent la même page et le même fichier jQuery (`demo/targets/shared/site/`). `/.git/HEAD` est un
+fichier synthétique d'une ligne (`ref: refs/heads/main`), pas un dépôt. jQuery 3.4.1 est le fichier d'origine du
+projet jQuery, inchangé, avec son en-tête de licence.
 
 ## Mesures de sécurité
 
@@ -59,6 +60,25 @@ patchwork scan http://127.0.0.1:8082 --i-am-authorized --allow-private --mode ac
 - `--check-cve` contacte les services publics NVD, CISA KEV et FIRST EPSS. Utilisez `apache-lab`
   (`http://127.0.0.1:8081`) pour une liste de CVE beaucoup plus longue.
 
+## Toujours vérifier : une correspondance se fait par version
+
+Patchwork lit des versions (un en-tête `Server`, le nom d'un fichier de script) et les compare à des données
+publiques. Une CVE dans le rapport est un candidat à vérifier, jamais la preuve que le serveur peut être
+attaqué. Le laboratoire le montre deux fois :
+
+- **CVE-2023-44487** (HTTP/2 Rapid Reset) remonte pour nginx 1.18.0, alors que ce laboratoire n'active pas
+  HTTP/2 (`listen 8082;` n'a pas de `http2`) : l'attaque ne peut pas avoir lieu ici.
+- **CVE-2021-41773** (traversée de chemin) remonte pour Apache 2.4.49, et elle figure bien dans CISA KEV, mais
+  ce laboratoire ne peut pas être attaqué ainsi : la configuration refuse l'accès à `/` et aucun module CGI
+  n'est chargé, donc la requête reçoit un 403.
+
+Le rapport le dit. Chaque CVE porte un niveau de confiance : `confiance : probable` dans le terminal,
+`Confiance : probable` dans les rapports Markdown et HTML. Pour une correspondance par version, `probable` est
+le niveau maximal (jamais `confirmée`) ; `possible (à vérifier manuellement)` signale une détection faible. La
+section « Limites de ce rapport » précise : « Une correspondance par version est « probable » : elle ne prouve
+pas l'exploitabilité. », et qu'une distribution peut avoir rétroporté le correctif sans changer le numéro de
+version, ce que Patchwork ne voit pas. Vérifiez chaque résultat avant d'agir.
+
 ## Vérifier les invariants
 
 ```
@@ -88,6 +108,7 @@ docker image rm patchwork-demo/apache-lab:2.4.49 patchwork-demo/nginx-lab:1.18.0
   lit dans la variable d'environnement `NVD_API_KEY`. Elle ne va jamais dans ce dossier.
 - **Les résultats changent.** NVD, CISA KEV et FIRST EPSS évoluent chaque jour : de nouvelles CVE apparaissent
   et les scores bougent. Ne vous attendez pas aux mêmes chiffres qu'une capture d'écran.
-- **Windows.** Les scripts exigent des fins de ligne LF. Avec `core.autocrlf=true`, Git les convertit en CRLF à
-  l'extraction et `check.sh` échoue : clonez avec `git config --global core.autocrlf input` ou travaillez
-  depuis WSL. Les fichiers de configuration du laboratoire sont normalisés en LF à la construction des images.
+- **Windows.** `demo/.gitattributes` force les fins de ligne LF pour les fichiers du laboratoire : un simple
+  clone fonctionne avec les réglages par défaut de Git pour Windows (`core.autocrlf=true`), et `check.sh` se
+  lance dans Git Bash ou dans WSL. Les fichiers de configuration sont aussi normalisés en LF à la construction
+  des images.
