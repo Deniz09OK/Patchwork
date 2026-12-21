@@ -10,11 +10,11 @@ migration is done in separate pull requests; until a file is migrated it is list
   are byte-for-byte what 0.5.x published, and older reports must stay readable.
 
 What is scanned (see ``french_text.ZONES``): the Python sources, the Jinja templates, the JSON
-schemas, the knowledge base, ``tools/``, the workflows and issue templates, and the English
-documents. The tests, the French documents (``*.fr.md``, ``docs/fr/``) and the code comments and
-docstrings are not part of the rule. The detector is a safety net, not a proof: it can miss a
-very short French text without accented letters. The translation pull requests are checked with
-``tools/compare.py``.
+schemas, the knowledge base, ``tools/``, the demo lab, the workflows and issue templates, and the
+English documents. The tests, the French documents (``*.fr.md``, ``docs/fr/``) and the code
+comments and docstrings are not part of the rule. The detector is a safety net, not a proof: it can
+miss a very short French text without accented letters. The translation pull requests are checked
+with ``tools/compare.py``.
 """
 
 from pathlib import Path

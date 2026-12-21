@@ -1,0 +1,59 @@
+# Patchwork demo lab.
+#
+# WARNING: these images are OUTDATED AND VULNERABLE ON PURPOSE. They are published on 127.0.0.1
+# only. Never expose them on a network, never run them on a server, never change a port below
+# to anything but "127.0.0.1:...". See README.md.
+#
+#   docker compose -f demo/compose.yaml up -d --build --wait
+#   docker compose -f demo/compose.yaml down
+
+name: patchwork-demo
+
+services:
+  apache-lab:
+    build:
+      context: ./targets
+      dockerfile: apache/Dockerfile
+    image: patchwork-demo/apache-lab:2.4.49
+    ports:
+      - "127.0.0.1:8081:8081"
+    user: "65534:65534"
+    read_only: true
+    tmpfs:
+      - /usr/local/apache2/logs:mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 128m
+    pids_limit: 256
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 2s
+
+  nginx-lab:
+    build:
+      context: ./targets
+      dockerfile: nginx/Dockerfile
+    image: patchwork-demo/nginx-lab:1.18.0
+    ports:
+      - "127.0.0.1:8082:8082"
+    user: "65534:65534"
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 64m
+    pids_limit: 64
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8082/"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 2s
