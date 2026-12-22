@@ -570,7 +570,7 @@ def assert_everything_forbidden(result: CrawlResult, requests: list[httpx.Reques
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("status", "expected"),
-    [(500, "HTTP 500"), (502, "HTTP 502"), (503, "limite le débit")],
+    [(500, "HTTP 500"), (502, "HTTP 502"), (503, "is rate limiting")],
 )
 async def test_robots_5xx_forbids_everything_and_warns(status: int, expected: str) -> None:
     result, requests = await crawl_result(robots_site(lambda r: response("", status=status)))

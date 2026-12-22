@@ -210,7 +210,7 @@ async def test_connection_errors_are_retried_then_reported(tmp_path) -> None:
         sleeper=other_sleeper,
         jitter=lambda: 1.0,
     )
-    with pytest.raises(PublicDataError, match="injoignable"):
+    with pytest.raises(PublicDataError, match="unreachable"):
         await failing.known_exploited()
     assert len(broken.requests) == http_module.MAX_ATTEMPTS
     await failing.aclose()
@@ -452,7 +452,7 @@ async def test_no_data_at_all_is_an_error_even_when_stale_is_allowed(tmp_path) -
         allow_stale=True,
     )
 
-    with pytest.raises(PublicDataError, match="injoignable"):
+    with pytest.raises(PublicDataError, match="unreachable"):
         await client.known_exploited()
     assert client.stale_since is None
     await client.aclose()
@@ -519,7 +519,7 @@ async def test_a_response_without_content_length_is_cut_as_soon_as_it_exceeds_th
     cache = SQLiteCache(tmp_path / "cache.sqlite3")
     client = KEVClient(cache, transport=transport, sleeper=RecordingSleeper())
 
-    with pytest.raises(PublicDataError, match=r"kev.*trop volumineuse.*1000 octets") as error:
+    with pytest.raises(PublicDataError, match=r"kev.*too large.*1000 bytes") as error:
         await client.known_exploited()
 
     assert error.value.source == "kev"
@@ -543,7 +543,7 @@ async def test_a_content_length_above_the_cap_is_refused_before_reading_the_body
     cache = SQLiteCache(tmp_path / "cache.sqlite3")
     client = KEVClient(cache, transport=transport, sleeper=RecordingSleeper())
 
-    with pytest.raises(PublicDataError, match=r"kev.*1001 octets.*1000 octets"):
+    with pytest.raises(PublicDataError, match=r"kev.*1001 bytes.*1000 bytes"):
         await client.known_exploited()
 
     assert consumed == []  # aucun octet du corps n'a été lu
@@ -572,7 +572,7 @@ async def test_the_cap_applies_to_the_decompressed_size(tmp_path, monkeypatch) -
     response = httpx.Response(200, headers={"Content-Encoding": "gzip"}, content=bomb)
     client = kev_client(tmp_path, scripted(response), RecordingSleeper())
 
-    with pytest.raises(PublicDataError, match="trop volumineuse"):
+    with pytest.raises(PublicDataError, match="too large"):
         await client.known_exploited()
     await client.aclose()
 
@@ -611,7 +611,7 @@ async def test_an_oversized_response_is_an_error_when_stale_data_is_not_allowed(
     big = httpx.Response(200, content=oversized())
     client = KEVClient(cache, transport=scripted(big), sleeper=RecordingSleeper())
 
-    with pytest.raises(PublicDataError, match="trop volumineuse"):
+    with pytest.raises(PublicDataError, match="too large"):
         await client.known_exploited()
     assert client.stale_since is None
     await client.aclose()
@@ -637,7 +637,7 @@ async def test_an_oversized_response_neither_retries_nor_blocks_the_source(
         clock=lambda: 100.0,
     )
 
-    with pytest.raises(PublicDataError, match="trop volumineuse"):
+    with pytest.raises(PublicDataError, match="too large"):
         await client.vulnerabilities("cpe:2.3:a:f5:nginx:1.18.0:*:*:*:*:*:*:*")
     # Une réponse trop grosse est propre à une requête : la source reste utilisable.
     assert await client.vulnerabilities("cpe:2.3:a:php:php:7.4.3:*:*:*:*:*:*:*") == ()
@@ -678,7 +678,7 @@ async def test_an_unreadable_compressed_body_is_a_source_error_that_names_the_so
     client = KEVClient(cache, transport=transport, sleeper=RecordingSleeper())
 
     with pytest.raises(
-        PublicDataError, match=r"kev a renvoyé un corps illisible \(DecodingError\)"
+        PublicDataError, match=r"kev returned an unreadable body \(DecodingError\)"
     ) as error:
         await client.known_exploited()
 
@@ -705,7 +705,7 @@ async def test_an_unreadable_compressed_body_neither_retries_nor_blocks_the_sour
         clock=lambda: 100.0,
     )
 
-    with pytest.raises(PublicDataError, match="corps illisible"):
+    with pytest.raises(PublicDataError, match="unreadable body"):
         await client.vulnerabilities("cpe:2.3:a:f5:nginx:1.18.0:*:*:*:*:*:*:*")
     # Une réponse illisible est propre à une requête : la source reste utilisable.
     assert await client.vulnerabilities("cpe:2.3:a:php:php:7.4.3:*:*:*:*:*:*:*") == ()
@@ -746,7 +746,7 @@ async def test_an_unreadable_compressed_body_is_an_error_when_stale_data_is_not_
     now[0] += 3 * DAY
     client = KEVClient(cache, transport=scripted(corrupt_gzip()), sleeper=RecordingSleeper())
 
-    with pytest.raises(PublicDataError, match="corps illisible"):
+    with pytest.raises(PublicDataError, match="unreadable body"):
         await client.known_exploited()
     assert client.stale_since is None
     await client.aclose()

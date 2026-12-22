@@ -47,10 +47,7 @@ ALLOWED_TEXT: dict[str, tuple[str, ...]] = {
 PENDING = frozenset(
     {
         # A5b: messages of the lower layers
-        "src/patchwork/cve/http.py",
-        "src/patchwork/cve/nvd.py",
         "src/patchwork/exposure/interpret.py",
-        "src/patchwork/recon/crawler.py",
         "src/patchwork/remediation/loader.py",
         "src/patchwork/remediation/schema.py",
         "src/patchwork/remediation/validate.py",
@@ -78,7 +75,7 @@ PENDING = frozenset(
         "docs/testing.md",
     }
 )
-MAX_PENDING = 26
+MAX_PENDING = 23
 
 
 def audit(

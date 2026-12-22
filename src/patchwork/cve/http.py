@@ -176,7 +176,7 @@ class PublicDataClient:
                     if response.status_code == httpx.codes.OK:
                         return await self._read_bounded(response)
                     failure = PublicDataError(
-                        f"{self.source} a répondu HTTP {response.status_code}.",
+                        f"{self.source} answered HTTP {response.status_code}.",
                         source=self.source,
                     )
                     if not _is_retryable(response.status_code):
@@ -184,7 +184,7 @@ class PublicDataClient:
                     retry_after = parse_retry_after(response.headers.get("retry-after"))
             except httpx.TransportError as error:
                 failure = PublicDataError(
-                    f"{self.source} est injoignable ({type(error).__name__}).",
+                    f"{self.source} is unreachable ({type(error).__name__}).",
                     source=self.source,
                 )
             except httpx.DecodingError as error:
@@ -192,7 +192,7 @@ class PublicDataClient:
                 # compressé corrompu est une réponse invalide : source indisponible pour cette
                 # requête, sans nouvelle tentative et sans mise en cache.
                 raise PublicDataError(
-                    f"{self.source} a renvoyé un corps illisible ({type(error).__name__}).",
+                    f"{self.source} returned an unreadable body ({type(error).__name__}).",
                     source=self.source,
                 ) from error
             if attempt == MAX_ATTEMPTS:
@@ -218,8 +218,8 @@ class PublicDataClient:
         announced = _announced_length(response)
         if announced is not None and announced > limit:
             raise PublicDataError(
-                f"{self.source} a renvoyé une réponse trop volumineuse : {announced} octets "
-                f"annoncés, plafond de {limit} octets.",
+                f"{self.source} returned a response that is too large: {announced} bytes "
+                f"announced, limit of {limit} bytes.",
                 source=self.source,
             )
         body = bytearray()
@@ -227,8 +227,7 @@ class PublicDataClient:
             body += chunk
             if len(body) > limit:
                 raise PublicDataError(
-                    f"{self.source} a renvoyé une réponse trop volumineuse "
-                    f"(plafond : {limit} octets).",
+                    f"{self.source} returned a response that is too large (limit: {limit} bytes).",
                     source=self.source,
                 )
         return body.decode(response.encoding or "utf-8", errors="replace")
@@ -250,11 +249,11 @@ class PublicDataClient:
             value = json.loads(payload)
         except ValueError as error:
             raise PublicDataError(
-                f"{self.source} a renvoyé une réponse JSON invalide.", source=self.source
+                f"{self.source} returned an invalid JSON response.", source=self.source
             ) from error
         if not isinstance(value, dict):
             raise PublicDataError(
-                f"{self.source} a renvoyé une réponse JSON inattendue.", source=self.source
+                f"{self.source} returned an unexpected JSON response.", source=self.source
             )
         if check is not None:
             check(value)
