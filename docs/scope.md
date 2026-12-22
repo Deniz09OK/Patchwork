@@ -137,7 +137,7 @@ consult `robots.txt`.
 
 The redirects of `robots.txt` are followed within the limit of the client (at most 5, same origin); the final file is
 evaluated with the same rules. When `robots.txt` leads to forbidding everything, or refuses the root page, the scan says
-so with a warning (« exploration interdite : ... ») in the CLI output and among the pages not crawled in the report,
+so with a warning ("crawling forbidden: ...") in the CLI output and among the pages not crawled in the report,
 instead of producing an empty report with no explanation; the exit code stays 0.
 
 ## 6. Results and confidence level
