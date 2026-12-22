@@ -30,7 +30,7 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
 - **Breaking**: the remediation knowledge base is now written in English: the titles, summaries, steps and snippet
   comments of its entries change in the reports (and the example path and address inside two snippets). Identifiers,
   versions, ranges, references, severities and review dates do not change. A tool that looks for the previous texts
-  must follow
+  must follow (#97)
 
 ## [0.5.1] - 2026-12-19
 
