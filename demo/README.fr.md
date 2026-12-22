@@ -72,7 +72,7 @@ attaqué. Le laboratoire le montre deux fois :
   ce laboratoire ne peut pas être attaqué ainsi : la configuration refuse l'accès à `/` et aucun module CGI
   n'est chargé, donc la requête reçoit un 403.
 
-Le rapport le dit. Chaque CVE porte un niveau de confiance : `confiance : probable` dans le terminal,
+Le rapport le dit. Chaque CVE porte un niveau de confiance : `confidence: probable` dans le terminal,
 `Confidence: probable` dans les rapports Markdown et HTML. Pour une correspondance par version, `probable` est
 le niveau maximal (jamais `confirmed`) ; `possible (to be verified manually)` signale une détection faible. La
 section « Limits of this report » précise : « A match by version is "probable": it does not prove

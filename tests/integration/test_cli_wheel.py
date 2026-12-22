@@ -86,7 +86,7 @@ def test_installed_cli_writes_the_three_formats_outside_the_repository(
     assert sorted(path.name for path in out.iterdir()) == sorted(NAMES)
     assert REPOSITORY.resolve() not in out.resolve().parents
     assert "nginx — 1.18.0" in first.stdout and "jquery — 3.4.1" in first.stdout
-    assert "Rapport écrit" in first.stderr
+    assert "Report written" in first.stderr
 
     data = json.loads((out / NAMES[0]).read_text(encoding="utf-8"))
     Draft202012Validator(json.loads(schema_path().read_bytes())).validate(data)
@@ -102,7 +102,7 @@ def test_installed_cli_writes_the_three_formats_outside_the_repository(
     assert "Content-Security-Policy" in html
 
     assert again.returncode == 2  # rien n'est écrasé sans --force
-    assert "existe déjà" in again.stderr
+    assert "already exists" in again.stderr
     assert forced.returncode == 0
     assert sorted(path.name for path in out.iterdir()) == sorted(NAMES)
 

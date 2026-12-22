@@ -222,7 +222,7 @@ def test_the_default_mode_is_passive_and_never_touches_the_probe_catalogue(monke
     assert data["scan"]["mode"] == "passive"
     assert data["ownership"]["status"] == "not_requested"
     assert data["probes"] == {"status": "not_requested", "max_requests": None, "results": []}
-    assert "Sonde" not in result.stdout
+    assert "Probe" not in result.stdout
 
 
 def test_an_explicit_passive_mode_behaves_like_the_default() -> None:
@@ -394,7 +394,7 @@ def test_an_exposed_lab_reports_three_confirmed_exposures_without_changing_the_e
         assert item["editorial_severity"]["level"] == "info"
     assert data["data_quality"]["probes"]["complete"] is True
     Draft202012Validator(json.loads(schema_path().read_bytes())).validate(data)
-    assert "Sonde git-head — exposed" in result.stdout
+    assert "Probe git-head — exposed" in result.stdout
 
 
 def test_fail_on_exposure_returns_1_only_when_asked_and_an_exposure_is_confirmed(tmp_path) -> None:
@@ -457,7 +457,7 @@ def test_throttling_stops_the_probes_cleanly_and_the_report_is_still_written(tmp
     assert data["probes"]["status"] == "partial"
     assert data["data_quality"]["probes"]["halted"] is True
     assert "not_exposed" not in json.dumps(data["probes"])
-    assert "limitation de débit" in result.stderr
+    assert "rate limiting" in result.stderr
 
 
 def test_a_server_error_is_an_error_not_a_clean_result(tmp_path) -> None:

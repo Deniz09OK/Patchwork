@@ -41,8 +41,8 @@ from patchwork.report.build import AIReportContext
 # Erreurs de stockage prévues : rien d'autre n'est absorbé.
 STORAGE_ERRORS = (sqlite3.Error, OSError)
 CACHE_WARNING = (
-    "le cache local de l'IA est inutilisable (lecture ou écriture impossible) : il n'est pas "
-    "utilisé pour la suite du scan, qui continue."
+    "the local AI cache is unusable (it cannot be read or written): it is not "
+    "used for the rest of the scan, which continues."
 )
 Pair = tuple[Remediation, Component]
 
@@ -181,19 +181,20 @@ async def adapt_remediations(
 
 def status_lines(cache_path: Path) -> tuple[str, ...]:
     """État de la couche IA, sans aucune requête (``patchwork ai status``)."""
-    cache = f"{cache_path} ({'présent' if cache_path.exists() else 'absent'})"
+    cache = f"{cache_path} ({'present' if cache_path.exists() else 'absent'})"
     return (
-        "Couche IA optionnelle : désactivée par défaut ; aucun scan n'y recourt sans --ai local.",
-        f"Fournisseur local : Ollama sur une adresse de bouclage seulement ({DEFAULT_BASE_URL}).",
-        f"Modèle par défaut : {DEFAULT_MODEL} (--ai-model pour un autre nom). Patchwork ne "
-        "télécharge jamais de modèle : l'installer soi-même avec « ollama pull ».",
-        f"Cache des textes adaptés : {cache}, valable {CACHE_TTL_SECONDS // 86_400} jours ; "
-        "--no-ai-cache le contourne.",
-        f"Limites : {DEFAULT_TIMEOUT_SECONDS:g} s par appel, sortie de {MAX_RAW_BYTES // 1024} Kio "
-        f"au plus ; après {FAILURE_LIMIT} erreurs consécutives, le fournisseur n'est plus appelé.",
-        "Repli : si l'IA est indisponible ou rejetée, le texte de la base est conservé, avec un "
-        "avertissement, sans changer le code de sortie.",
-        "Fournisseur distant : non disponible.",
-        "Cette commande n'envoie aucune requête : elle ne vérifie ni qu'Ollama tourne, ni que le "
-        "modèle est installé.",
+        "Optional AI layer: off by default; no scan uses it without --ai local.",
+        f"Local provider: Ollama on a loopback address only ({DEFAULT_BASE_URL}).",
+        f"Default model: {DEFAULT_MODEL} (--ai-model for another name). Patchwork never "
+        'downloads a model: install it yourself with "ollama pull".',
+        f"Cache of adapted texts: {cache}, valid {CACHE_TTL_SECONDS // 86_400} days; "
+        "--no-ai-cache bypasses it.",
+        f"Limits: {DEFAULT_TIMEOUT_SECONDS:g} s per call, output of at most "
+        f"{MAX_RAW_BYTES // 1024} KiB; after {FAILURE_LIMIT} consecutive errors, the provider is "
+        "no longer called.",
+        "Fallback: if the AI is unavailable or rejected, the knowledge-base text is kept, with "
+        "a warning, without changing the exit code.",
+        "Remote provider: not available.",
+        "This command sends no request: it checks neither that Ollama is running nor that the "
+        "model is installed.",
     )

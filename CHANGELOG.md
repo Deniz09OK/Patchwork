@@ -31,6 +31,11 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
   comments of its entries change in the reports (and the example path and address inside two snippets). Identifiers,
   versions, ranges, references, severities and review dates do not change. A tool that looks for the previous texts
   must follow (#97)
+- **Breaking**: the command line messages are now written in English: the legal warning and the authorization refusal,
+  usage errors, progress lines, warnings, the console summary of a scan, the ownership challenge of `patchwork verify`
+  and `patchwork ai status`. A script that reads the previous messages must follow. Exit codes, options and output
+  streams do not change. Messages coming from the network, safety, CVE and AI layers are still in French, so a line can
+  mix both languages for now (#99)
 
 ### Fixed
 

@@ -121,7 +121,7 @@ def test_without_ai_nothing_changes_and_the_report_says_ai_was_not_requested(
     assert result.exit_code == 0
     assert data["schema_version"] == 4 and data["ai"]["status"] == "not_requested"
     assert {item["adaptation"]["status"] for item in remediations(data)} == {"not_requested"}
-    assert "Adaptation par IA" not in result.stderr and "Adaptation" not in result.stdout
+    assert "AI adaptation" not in result.stderr and "adaptation" not in result.stdout.lower()
 
 
 def test_console_output_is_identical_with_and_without_ai_on_stdout(
@@ -151,7 +151,7 @@ def test_ai_options_without_ai_are_refused_before_any_scan(scan, arguments) -> N
     result = runner.invoke(app, [*BASE, "--format", "json", *arguments])
 
     assert result.exit_code == 2
-    assert "n'ont de sens qu'avec --ai" in result.output
+    assert "only make sense with --ai" in result.output
     assert scan.collect_calls == 0
 
 
@@ -161,7 +161,7 @@ def test_ai_without_a_report_format_is_refused_before_any_scan(scan, monkeypatch
     result = runner.invoke(app, [*BASE, "--ai", "local"])
 
     assert result.exit_code == 2
-    assert "--ai n'a de sens qu'avec --format" in result.output
+    assert "--ai only makes sense with --format" in result.output
     assert scan.collect_calls == 0
 
 
@@ -170,7 +170,7 @@ def test_an_invalid_model_name_is_refused_before_any_scan(scan, model) -> None:
     result = run("--ai-model", model)
 
     assert result.exit_code == 2
-    assert "Réglage de l'IA refusé" in result.output and "modèle" in result.output
+    assert "AI setting refused" in result.output and "modèle" in result.output
     assert scan.collect_calls == 0
 
 
@@ -214,9 +214,9 @@ def test_a_successful_adaptation_is_published_next_to_the_untouched_kb_text(
     assert kb_text(data) == kb_text(plain)  # le texte de la base est identique, mot pour mot
     assert report(tmp_path, 1).count(ADAPTED_HEADING) == data["ai"]["adapted"]
     assert report(tmp_path, 2).count("AI-adapted text: generated") == data["ai"]["adapted"]
-    assert "Adaptation par IA locale demandée" in result.stderr
-    assert f"{data['ai']['adapted']} remédiation(s) adaptée(s), 0 restée(s)" in result.stderr
-    assert "Avertissement" not in result.stderr
+    assert "Local AI adaptation requested" in result.stderr
+    assert f"{data['ai']['adapted']} remediation(s) adapted, 0 kept" in result.stderr
+    assert "Warning" not in result.stderr
 
 
 def test_the_model_option_is_passed_to_the_provider_and_the_report(
@@ -300,7 +300,7 @@ def test_a_failing_ai_keeps_the_kb_text_warns_and_never_changes_the_exit_code(
     assert data["ai"]["status"] == "partial" and data["ai"]["adapted"] == 0
     assert data["ai"]["warnings"] == [FALLBACK_WARNINGS[reason]]
     assert kb_text(data) == kb_text(plain)
-    assert f"Avertissement : {FALLBACK_WARNINGS[reason]}" in result.stderr
+    assert f"Warning: {FALLBACK_WARNINGS[reason]}" in result.stderr
     for text in (
         result.stdout,
         result.stderr,
@@ -463,7 +463,7 @@ def test_a_storage_failure_of_the_cache_warns_and_the_scan_goes_on(
 
     data = document(tmp_path)
     assert result.exit_code == 0
-    assert result.stderr.count(f"Avertissement : {CACHE_WARNING}") == 1
+    assert result.stderr.count(f"Warning: {CACHE_WARNING}") == 1
     assert stats.calls == 1  # après la première panne, le cache n'est plus touché
     assert data["ai"]["status"] == "completed" and data["ai"]["fallback"] == 0
     assert len(provider.calls) >= 1
@@ -482,7 +482,7 @@ def test_a_cache_that_cannot_be_opened_warns_and_the_scan_goes_on(
     result = run()
 
     assert result.exit_code == 0
-    assert result.stderr.count(f"Avertissement : {CACHE_WARNING}") == 1
+    assert result.stderr.count(f"Warning: {CACHE_WARNING}") == 1
     assert document(tmp_path)["ai"]["status"] == "completed"
 
 
@@ -545,7 +545,7 @@ def test_the_report_statuses_are_consistent_with_the_console(scan, tmp_path, mon
     assert ai["eligible"] == len(adapted) + len(fallback)
     assert all(item["source"] == "kb+ai" for item in adapted)
     assert all(item["source"] == "kb" for item in fallback)
-    assert f"{len(adapted)} remédiation(s) adaptée(s), {len(fallback)} restée(s)" in result.stderr
+    assert f"{len(adapted)} remediation(s) adapted, {len(fallback)} kept" in result.stderr
     assert adapted and fallback  # un rapport mixte : les deux statuts coexistent
 
 
@@ -563,7 +563,7 @@ def test_a_scan_without_any_component_calls_no_provider_and_reports_zero_adaptat
     ai = document(tmp_path)["ai"]
     assert result.exit_code == 0 and provider.calls == []
     assert (ai["status"], ai["eligible"], ai["adapted"], ai["fallback"]) == ("completed", 0, 0, 0)
-    assert "0 remédiation(s) adaptée(s), 0 restée(s)" in result.stderr
+    assert "0 remediation(s) adapted, 0 kept" in result.stderr
 
 
 # --- patchwork ai status ---
@@ -582,19 +582,19 @@ def test_ai_status_describes_the_layer_without_sending_any_request(monkeypatch) 
 
     assert result.exit_code == 0
     for expected in (
-        "désactivée par défaut",
+        "off by default",
         "--ai local",
-        "adresse de bouclage",
+        "loopback address",
         DEFAULT_MODEL,
-        "ne télécharge jamais",
-        "30 jours",
+        "never downloads",
+        "30 days",
         "--no-ai-cache",
         "60 s",
-        "8 Kio",
-        "2 erreurs consécutives",
-        "texte de la base est conservé",
-        "Fournisseur distant : non disponible",
-        "n'envoie aucune requête",
+        "8 KiB",
+        "2 consecutive errors",
+        "knowledge-base text is kept",
+        "Remote provider: not available",
+        "sends no request",
     ):
         assert expected in result.stdout, expected
 
@@ -605,7 +605,7 @@ def test_ai_status_reports_whether_the_cache_file_exists(monkeypatch, tmp_path) 
 
     assert "(absent)" in runner.invoke(app, ["ai", "status"]).stdout
     path.write_bytes(b"")
-    assert "(présent)" in runner.invoke(app, ["ai", "status"]).stdout
+    assert "(present)" in runner.invoke(app, ["ai", "status"]).stdout
 
 
 def test_the_ai_group_shows_its_help_without_arguments() -> None:

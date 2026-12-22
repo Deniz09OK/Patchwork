@@ -99,11 +99,11 @@ async def test_exposures_are_listed_and_do_not_make_the_run_incomplete(fake) -> 
 @pytest.mark.parametrize(
     ("error", "message"),
     [
-        (RepeatedThrottleError("x"), "limitation de débit"),
-        (RepeatedConnectionError("x"), "injoignable"),
-        (TimeoutError(), "durée maximale"),
-        (httpx.ReadError("secret-content"), "erreur réseau"),
-        (InvalidTargetError("secret-content"), "règles de sécurité"),
+        (RepeatedThrottleError("x"), "rate limiting"),
+        (RepeatedConnectionError("x"), "unreachable"),
+        (TimeoutError(), "maximum scan duration"),
+        (httpx.ReadError("secret-content"), "network error"),
+        (InvalidTargetError("secret-content"), "safety rules"),
     ],
 )
 async def test_an_incident_stops_the_following_probes(fake, error, message) -> None:
@@ -125,7 +125,7 @@ async def test_an_exhausted_budget_is_reported_as_such(fake) -> None:
         Reason.BUDGET_EXHAUSTED,
         Reason.PROBES_HALTED,
     ]
-    assert result.problems == ("budget de requêtes épuisé",)
+    assert result.problems == ("request budget exhausted",)
 
 
 @pytest.mark.asyncio
@@ -159,7 +159,7 @@ async def test_an_expired_proof_at_the_start_sends_nothing() -> None:
     result = await run_probes(proof(), allow_private=False, clock=late)
 
     assert [item.reason for item in result.results] == [Reason.NOT_RUN] * 3
-    assert result.problems == ("preuve de propriété expirée",) and result.incomplete
+    assert result.problems == ("ownership proof expired",) and result.incomplete
 
 
 @pytest.mark.asyncio
@@ -169,7 +169,7 @@ async def test_a_private_address_without_allow_private_sends_nothing() -> None:
     )
 
     assert [item.reason for item in result.results] == [Reason.NOT_RUN] * 3
-    assert result.problems == ("requête refusée par les règles de sécurité",)
+    assert result.problems == ("request refused by the safety rules",)
 
 
 @pytest.mark.asyncio
@@ -188,7 +188,7 @@ async def test_allow_private_never_unlocks_always_blocked_ranges_for_probes(addr
     )
 
     assert [item.reason for item in result.results] == [Reason.NOT_RUN] * 3
-    assert result.problems == ("requête refusée par les règles de sécurité",)
+    assert result.problems == ("request refused by the safety rules",)
 
 
 @pytest.mark.asyncio

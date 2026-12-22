@@ -46,12 +46,6 @@ ALLOWED_TEXT: dict[str, tuple[str, ...]] = {
 # Remove a file as soon as it is migrated; never add one.
 PENDING = frozenset(
     {
-        # A5a: CLI messages
-        "src/patchwork/active.py",
-        "src/patchwork/adapt.py",
-        "src/patchwork/cli.py",
-        "src/patchwork/report/files.py",
-        "src/patchwork/safety/authorization.py",
         # A5b: messages of the lower layers
         "src/patchwork/cve/http.py",
         "src/patchwork/cve/nvd.py",
@@ -90,7 +84,7 @@ PENDING = frozenset(
         "docs/testing.md",
     }
 )
-MAX_PENDING = 37
+MAX_PENDING = 32
 
 
 def audit(

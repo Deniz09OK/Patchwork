@@ -110,7 +110,7 @@ def test_without_format_no_file_is_created_and_console_is_unchanged(scan, tmp_pa
 
     assert plain.exit_code == 0
     assert listing(tmp_path) == []
-    assert "nginx — 1.18.0 — confiance : probable" in plain.stdout
+    assert "nginx — 1.18.0 — confidence: probable" in plain.stdout
     assert "CVE-2021-23017" in plain.stdout
 
 
@@ -120,8 +120,8 @@ def test_console_output_is_identical_with_or_without_reports(scan, tmp_path) -> 
 
     assert with_reports.exit_code == 0
     assert with_reports.stdout == without.stdout
-    assert "Rapport écrit :" in with_reports.stderr
-    assert "Rapport écrit :" not in without.stderr
+    assert "Report written:" in with_reports.stderr
+    assert "Report written:" not in without.stderr
 
 
 # --- Formats, noms et dossier ------------------------------------------
@@ -146,7 +146,7 @@ def test_repeatable_format_option_writes_fixed_file_names(
 
     assert result.exit_code == 0
     assert listing(tmp_path / "out") == expected
-    assert result.stderr.count("Rapport écrit :") == len(expected)
+    assert result.stderr.count("Report written:") == len(expected)
 
 
 def test_file_names_do_not_depend_on_the_target(scan, tmp_path) -> None:
@@ -220,8 +220,8 @@ def test_invalid_option_combinations_are_usage_errors(scan, tmp_path, arguments)
 
 
 def test_usage_messages_explain_the_problem(scan) -> None:
-    assert "--output et --force n'ont de sens qu'avec --format" in run("--force").output
-    assert "--fail-on n'a de sens qu'avec --check-cve" in run("--fail-on", "low").output
+    assert "--output and --force only make sense with --format" in run("--force").output
+    assert "--fail-on only makes sense with --check-cve" in run("--fail-on", "low").output
 
 
 def test_authorization_is_still_required_first(scan) -> None:
@@ -244,7 +244,7 @@ def test_existing_files_are_never_overwritten_by_default_and_nothing_is_scanned(
     result = run("--format", "json", "--format", "html", "--output", str(out))
 
     assert result.exit_code == 2
-    assert "existe déjà" in result.output and "--force" in result.output
+    assert "already exists" in result.output and "--force" in result.output
     assert scan.collect_calls == 0
     assert (out / NAMES[2]).read_text(encoding="utf-8") == "ancien contenu"
     assert listing(out) == [NAMES[2]]  # même le JSON n'a pas été créé
@@ -289,7 +289,7 @@ def test_the_code_and_the_knowledge_base_are_never_report_destinations(scan, dir
     result = run("--format", "json", "--output", str(directory))
 
     assert result.exit_code == 2
-    assert "appartient au code ou à la base" in result.output
+    assert "belongs to the code or to the knowledge base" in result.output
     assert sorted(path.name for path in directory.iterdir()) == before
 
 
@@ -307,7 +307,7 @@ def test_permission_error_is_a_clean_failure_without_leftovers(scan, tmp_path, m
     result = run("--format", "json", "--format", "html", "--output", str(out))
 
     assert result.exit_code == 3
-    assert "Impossible d'écrire le rapport" in result.output
+    assert "Could not write the report" in result.output
     assert "Traceback" not in result.output
     assert isinstance(result.exception, SystemExit)
     assert listing(out) == []  # ni rapport ni fichier temporaire
@@ -356,7 +356,7 @@ def test_invalid_output_path_is_a_clean_failure(scan, tmp_path) -> None:
     result = run("--format", "json", "--output", str(blocker / "sous-dossier"))
 
     assert result.exit_code == 3
-    assert "Impossible d'écrire le rapport" in result.output
+    assert "Could not write the report" in result.output
     assert "Traceback" not in result.output
 
 
@@ -368,7 +368,7 @@ def test_a_file_appearing_after_the_check_is_never_overwritten(tmp_path) -> None
     (tmp_path / NAMES[0]).write_text("apparu entre-temps", encoding="utf-8")
     report = Report.model_validate(json.loads(_minimal_json()))
 
-    with pytest.raises(ReportWriteError, match="existe déjà"):
+    with pytest.raises(ReportWriteError, match="already exists"):
         write_reports(report, plan)
 
     assert (tmp_path / NAMES[0]).read_text(encoding="utf-8") == "apparu entre-temps"
@@ -396,7 +396,7 @@ def test_unusable_knowledge_base_stops_before_the_scan(scan, tmp_path, monkeypat
     result = run("--format", "json", "--output", str(tmp_path / "out"))
 
     assert result.exit_code == 3
-    assert "Base de remédiation inutilisable" in result.output
+    assert "Unusable remediation knowledge base" in result.output
     assert scan.collect_calls == 0
     assert not (tmp_path / "out").exists()
 
@@ -460,7 +460,7 @@ def test_fail_on_without_any_finding_or_component_succeeds(scan, monkeypatch) ->
 
     assert result.exit_code == 0
     assert scan.assess_calls == 0
-    assert "Aucune technologie détectée." in result.stdout
+    assert "No technology detected." in result.stdout
 
 
 def test_incomplete_scan_has_priority_over_the_threshold_and_still_writes_reports(
@@ -587,7 +587,7 @@ def test_console_summary_matches_the_three_files(scan, tmp_path) -> None:
     headings = Headings()
     headings.feed(html)
     console_components = [
-        line.split(" — ")[0:2] for line in result.stdout.splitlines() if " — confiance :" in line
+        line.split(" — ")[0:2] for line in result.stdout.splitlines() if " — confidence:" in line
         and not line.startswith("CVE-")
     ]  # fmt: skip
     console_cves = [
