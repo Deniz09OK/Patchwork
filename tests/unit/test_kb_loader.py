@@ -51,8 +51,8 @@ def test_duplicate_keys_are_rejected(tmp_path: Path) -> None:
     found = messages(path)
 
     assert len(found) == 1
-    assert "clé dupliquée" in found[0]
-    assert "ligne 3" in found[0]
+    assert "duplicate key" in found[0]
+    assert "line 3" in found[0]
 
 
 def test_anchors_and_aliases_are_rejected(tmp_path: Path) -> None:
@@ -63,8 +63,8 @@ def test_anchors_and_aliases_are_rejected(tmp_path: Path) -> None:
     )
     anchored = write_text(tmp_path, "steps: &etapes [a]\n", "anchored.yaml")
 
-    assert "interdites" in messages(aliased)[0]
-    assert "interdites" in messages(anchored)[0]
+    assert "forbidden" in messages(aliased)[0]
+    assert "forbidden" in messages(anchored)[0]
 
 
 def test_merge_keys_are_rejected(tmp_path: Path) -> None:
@@ -76,25 +76,25 @@ def test_merge_keys_are_rejected(tmp_path: Path) -> None:
 def test_python_object_tags_are_not_constructed(tmp_path: Path) -> None:
     path = write_text(tmp_path, "kind: !!python/object/apply:os.getcwd []\n")
 
-    assert "YAML invalide" in messages(path)[0]
+    assert "invalid YAML" in messages(path)[0]
 
 
 def test_multiple_documents_are_rejected(tmp_path: Path) -> None:
     path = write_text(tmp_path, "kind: cve\n---\nkind: cve\n")
 
-    assert "YAML invalide" in messages(path)[0]
+    assert "invalid YAML" in messages(path)[0]
 
 
 @pytest.mark.parametrize("text", ["", "- a\n- b\n", "juste du texte\n", "42\n"])
 def test_document_must_be_a_mapping(tmp_path: Path, text: str) -> None:
-    assert "objet YAML" in messages(write_text(tmp_path, text))[0]
+    assert "YAML object" in messages(write_text(tmp_path, text))[0]
 
 
 def test_syntax_errors_report_the_position(tmp_path: Path) -> None:
     found = messages(write_text(tmp_path, "kind: cve\nsteps: [a, b\nid: x\n"))
 
-    assert "YAML invalide" in found[0]
-    assert "ligne" in found[0]
+    assert "invalid YAML" in found[0]
+    assert "line" in found[0]
 
 
 def test_bom_and_invalid_utf8_are_rejected(tmp_path: Path) -> None:
@@ -110,7 +110,7 @@ def test_bom_and_invalid_utf8_are_rejected(tmp_path: Path) -> None:
 def test_oversized_files_are_rejected_before_parsing(tmp_path: Path) -> None:
     path = write_text(tmp_path, "a: " + "x" * MAX_FILE_BYTES + "\n")
 
-    assert "trop volumineux" in messages(path)[0]
+    assert "too large" in messages(path)[0]
 
 
 def test_symbolic_links_are_rejected(tmp_path: Path) -> None:
@@ -121,14 +121,14 @@ def test_symbolic_links_are_rejected(tmp_path: Path) -> None:
     except (OSError, NotImplementedError):
         pytest.skip("liens symboliques indisponibles sur ce poste")
 
-    assert "liens symboliques" in messages(link)[0]
+    assert "symbolic links" in messages(link)[0]
 
 
 def test_unreadable_path_is_a_clean_error(tmp_path: Path) -> None:
-    assert "lecture impossible" in messages(tmp_path / "absent.yaml")[0]
+    assert "cannot be read" in messages(tmp_path / "absent.yaml")[0]
     directory = tmp_path / "dossier.yaml"
     directory.mkdir()
-    assert "lecture impossible" in messages(directory)[0]
+    assert "cannot be read" in messages(directory)[0]
 
 
 def test_schema_errors_are_translated_and_sorted(tmp_path: Path) -> None:
@@ -138,9 +138,9 @@ def test_schema_errors_are_translated_and_sorted(tmp_path: Path) -> None:
     found = messages(path)
 
     assert found == sorted(found)
-    assert "references : champ obligatoire manquant" in found
-    assert "typo : champ inconnu" in found
-    assert any(line.startswith("severity : ") for line in found)
+    assert "references: required field missing" in found
+    assert "typo: unknown field" in found
+    assert any(line.startswith("severity: ") for line in found)
     assert not any("Field required" in line for line in found)
 
 
@@ -149,7 +149,7 @@ def test_custom_validator_messages_lose_the_pydantic_prefix(tmp_path: Path) -> N
 
     found = messages(path)
 
-    assert any("fixed_in ne doit pas appartenir" in line for line in found)
+    assert any("fixed_in must not belong" in line for line in found)
     assert not any("Value error" in line for line in found)
 
 
@@ -157,7 +157,7 @@ def test_unknown_or_missing_kind_is_reported_in_french(tmp_path: Path) -> None:
     unknown = write_entry(tmp_path, "cves", cve_entry(kind="cwe"), "unknown.yaml")
     missing = write_entry(tmp_path, "cves", without(cve_entry(), "kind"), "missing.yaml")
 
-    assert "type d'entrée (kind) inconnu" in messages(unknown)[0]
+    assert "unknown entry type (kind)" in messages(unknown)[0]
     assert "kind" in messages(missing)[0]
 
 
@@ -178,7 +178,7 @@ def test_default_root_prefers_the_packaged_base(tmp_path: Path, monkeypatch) -> 
 
 
 def test_unhashable_keys_are_a_yaml_error(tmp_path: Path) -> None:
-    assert "YAML invalide" in messages(write_text(tmp_path, "[a, b]: c\n"))[0]
+    assert "invalid YAML" in messages(write_text(tmp_path, "[a, b]: c\n"))[0]
 
 
 def test_yaml_errors_without_position_are_still_described() -> None:

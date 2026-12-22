@@ -488,7 +488,7 @@ def test_invalid_base_is_refused_with_its_errors(tmp_path: Path) -> None:
 
 
 def test_missing_base_directory_is_refused(tmp_path: Path) -> None:
-    with pytest.raises(KnowledgeBaseError, match="dossier introuvable"):
+    with pytest.raises(KnowledgeBaseError, match="directory not found"):
         RemediationEngine.from_knowledge_base(tmp_path / "absent", clock=lambda: TODAY)
 
 

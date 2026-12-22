@@ -593,5 +593,5 @@ def test_every_failure_reason_is_an_error_without_response(reason) -> None:
 
 @pytest.mark.parametrize("reason", [Reason.SIGNATURE_OBSERVED, Reason.NOT_FOUND, Reason.TRUNCATED])
 def test_a_response_reason_cannot_describe_a_failed_probe(reason) -> None:
-    with pytest.raises(ValueError, match="Raison d'échec"):
+    with pytest.raises(ValueError, match="Unknown failure reason"):
         failed(ProbeId.GIT_HEAD, reason)

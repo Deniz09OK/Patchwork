@@ -58,21 +58,19 @@ def validate_knowledge_base(
     warnings: list[Issue] = []
     entries: list[LoadedEntry] = []
     if not root.is_dir():
-        return ValidationResult((), (Issue(root.as_posix(), "dossier introuvable"),), ())
+        return ValidationResult((), (Issue(root.as_posix(), "directory not found"),), ())
 
     for file in sorted(path for path in root.rglob("*") if path.is_file() or path.is_symlink()):
         relative = file.relative_to(root).as_posix()
         if file.suffix == ".yml":
-            errors.append(Issue(relative, "l'extension doit être .yaml"))
+            errors.append(Issue(relative, "the extension must be .yaml"))
             continue
         if file.suffix != ".yaml":
             continue  # README, .gitkeep... : ignorés
         parts = file.relative_to(root).parts
         if len(parts) != 2 or parts[0] not in KIND_DIRECTORIES.values():
             expected = ", ".join(sorted(KIND_DIRECTORIES.values()))
-            errors.append(
-                Issue(relative, f"emplacement inattendu : dossiers autorisés : {expected}")
-            )
+            errors.append(Issue(relative, f"unexpected location: allowed directories: {expected}"))
             continue
         try:
             entry = load_entry_file(file)
@@ -86,8 +84,8 @@ def validate_knowledge_base(
             warnings.append(
                 Issue(
                     relative,
-                    f"entrée non relue depuis {age} jours "
-                    f"(dernière relecture : {entry.last_reviewed.isoformat()})",
+                    f"entry not reviewed for {age} days "
+                    f"(last review: {entry.last_reviewed.isoformat()})",
                 )
             )
         entries.append(LoadedEntry(relative, entry))
@@ -116,13 +114,13 @@ def _entry_problems(
     directory, filename = parts
     if KIND_DIRECTORIES[entry.kind] != directory:
         problems.append(
-            f"une entrée de type « {entry.kind} » doit être dans le dossier "
+            f'an entry of type "{entry.kind}" must be in the directory '
             f"{KIND_DIRECTORIES[entry.kind]}/"
         )
     if filename != f"{entry.id.lower()}.yaml":
-        problems.append(f"le fichier doit s'appeler {entry.id.lower()}.yaml")
+        problems.append(f"the file must be named {entry.id.lower()}.yaml")
     if entry.last_reviewed > today:
-        problems.append(f"last_reviewed est dans le futur ({entry.last_reviewed.isoformat()})")
+        problems.append(f"last_reviewed is in the future ({entry.last_reviewed.isoformat()})")
     if isinstance(entry, ComponentEntry) and entry.component not in components:
         problems.append(_unknown_component(entry.component, components))
     if isinstance(entry, CVEEntry):
@@ -135,9 +133,8 @@ def _entry_problems(
 
 
 def _unknown_component(name: str, components: frozenset[str]) -> str:
-    return (
-        f"composant inconnu : {name!r} (composants corrélables : {', '.join(sorted(components))})"
-    )
+    correlable = ", ".join(sorted(components))
+    return f"unknown component: {name!r} (components that can be correlated: {correlable})"
 
 
 def _duplicate_ids(entries: list[LoadedEntry]) -> list[Issue]:
@@ -149,7 +146,7 @@ def _duplicate_ids(entries: list[LoadedEntry]) -> list[Issue]:
             issues.append(
                 Issue(
                     item.path,
-                    f"identifiant {item.entry.id!r} déjà utilisé par {first_seen[identifier]}",
+                    f"identifier {item.entry.id!r} already used by {first_seen[identifier]}",
                 )
             )
         else:
@@ -160,20 +157,21 @@ def _duplicate_ids(entries: list[LoadedEntry]) -> list[Issue]:
 def main(argv: Sequence[str] | None = None, *, today: date | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m patchwork.remediation.validate",
-        description="Valide la base de remédiation (fichiers YAML).",
+        description="Validate the remediation knowledge base (YAML files).",
     )
     parser.add_argument(
         "root",
         nargs="?",
         type=Path,
         default=None,
-        help="dossier de la base (par défaut : la base du paquet ou du dépôt)",
+        help="knowledge base directory (default: the one of the package or of the repository)",
     )
     parser.add_argument(
         "--max-age-days",
         type=int,
         default=STALE_AFTER_DAYS,
-        help=f"âge au-delà duquel une entrée non relue est signalée (défaut : {STALE_AFTER_DAYS})",
+        help="age beyond which an entry that was not reviewed is reported "
+        f"(default: {STALE_AFTER_DAYS})",
     )
     arguments = parser.parse_args(argv)
     root = default_knowledge_root() if arguments.root is None else arguments.root
@@ -183,16 +181,16 @@ def main(argv: Sequence[str] | None = None, *, today: date | None = None) -> int
         max_age_days=arguments.max_age_days,
     )
     for warning in result.warnings:
-        print(f"Avertissement : {warning.path} : {warning.message}", file=sys.stderr)
+        print(f"Warning: {warning.path}: {warning.message}", file=sys.stderr)
     for error in result.errors:
-        print(f"Erreur : {error.path} : {error.message}", file=sys.stderr)
+        print(f"Error: {error.path}: {error.message}", file=sys.stderr)
     if not result.valid:
         print(
-            f"Base de remédiation invalide : {len(result.errors)} erreur(s).",
+            f"Invalid remediation knowledge base: {len(result.errors)} error(s).",
             file=sys.stderr,
         )
         return 1
-    print(f"Base de remédiation valide : {len(result.entries)} entrée(s).")
+    print(f"Valid remediation knowledge base: {len(result.entries)} entry(ies).")
     return 0
 
 
