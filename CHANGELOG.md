@@ -36,7 +36,7 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
 
 - Correct the knowledge base against its sources: the jQuery component rule now warns that distributions can backport
   fixes (Debian did for both advisories), the nginx CVE-2021-23017 entry states that only configurations using the
-  `resolver` directive are affected, and the Drupal entry says which 8.x branches its advisory calls unsupported
+  `resolver` directive are affected, and the Drupal entry says which 8.x branches its advisory calls unsupported (#98)
 
 ## [0.5.1] - 2026-12-19
 
