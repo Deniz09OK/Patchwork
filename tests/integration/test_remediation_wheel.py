@@ -119,4 +119,4 @@ def test_engine_uses_the_knowledge_base_shipped_in_the_installed_wheel(
         "directory-listing": ["config", "EXP-DIR-LISTING", ["nginx", "apache", "iis"], 5],
     }
     assert data["none"][0] == "none"
-    assert data["none"][1].startswith("Pas encore de remédiation")
+    assert data["none"][1].startswith("No validated remediation yet")

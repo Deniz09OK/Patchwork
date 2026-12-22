@@ -2242,6 +2242,6 @@
     "data_quality",
     "ai"
   ],
-  "title": "Rapport Patchwork (schema_version 4)",
+  "title": "Patchwork report (schema_version 4)",
   "type": "object"
 }

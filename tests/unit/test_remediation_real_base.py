@@ -80,7 +80,7 @@ def test_each_real_cve_entry_is_used(cve_id: str, name: str, version: str, fixed
     assert result.references and result.steps and result.title
     assert result.reviewed_on == REVIEWED
     assert SCOPE_CAVEAT in result.caveats and VERSION_CAVEAT in result.caveats
-    assert not any("non relue" in caveat for caveat in result.caveats)
+    assert not any("not reviewed" in caveat for caveat in result.caveats)
     assert result.confidence is Confidence.PROBABLE
 
 
@@ -111,10 +111,10 @@ def test_real_component_rules_apply_with_their_scope_warning(
     assert result.match is RemediationMatch.COMPONENT
     assert result.entry_id == rule_id
     assert result.fixed_in == (fixed,)
-    assert "ne garantit pas l'absence d'autres vulnérabilités" in SCOPE_CAVEAT
+    assert "does not guarantee the absence of other vulnerabilities" in SCOPE_CAVEAT
     assert SCOPE_CAVEAT in result.caveats
     assert "avis de sécurité précis" in result.summary
-    assert not any("ne cite pas" in caveat for caveat in result.caveats)
+    assert not any("does not cite" in caveat for caveat in result.caveats)
     assert (
         BACKPORT_CAVEAT not in result.caveats
     )  # Express et jQuery ne sont pas packagés par les distributions
@@ -124,7 +124,7 @@ def test_a_rule_states_when_it_does_not_cite_the_finding_cve() -> None:
     result = real_engine().remediate(finding("CVE-2099-0001", "jquery", "3.4.1"))
 
     assert result.match is RemediationMatch.COMPONENT
-    notice = next(caveat for caveat in result.caveats if "ne cite pas" in caveat)
+    notice = next(caveat for caveat in result.caveats if "does not cite" in caveat)
     assert "CVE-2099-0001" in notice
     assert "CVE-2020-11022, CVE-2020-11023" in notice
 
@@ -174,7 +174,7 @@ def test_components_whose_rules_were_removed_have_an_explicit_missing_remediatio
 
     for result in (for_cve, for_component):
         assert result.match is RemediationMatch.NONE
-        assert result.summary.startswith("Pas encore de remédiation validée")
+        assert result.summary.startswith("No validated remediation yet")
         assert f"{name} {version}" in result.summary
         assert not result.available
 
@@ -186,8 +186,8 @@ def test_real_entries_are_flagged_when_they_get_old() -> None:
     rule = real_engine(old).remediate(finding("CVE-2099-0001", "express", "4.17.1"))
 
     for result in (cve, rule):
-        notice = next(caveat for caveat in result.caveats if "non relue" in caveat)
-        assert "366 jours" in notice and "2026-12-05" in notice
+        notice = next(caveat for caveat in result.caveats if "not reviewed" in caveat)
+        assert "366 days" in notice and "2026-12-05" in notice
 
 
 def test_real_results_are_deterministic() -> None:

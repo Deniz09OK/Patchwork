@@ -70,7 +70,7 @@ location ~ /dot-git { deny all; }
 ```
 
 - Caveats:
-  - Les extraits sont des exemples minimaux inspirés de la documentation officielle, à adapter à votre configuration ; tester toute restriction d'accès sans couper le service. Une exposition observée ne prouve pas qu'elle a été exploitée.
+  - The snippets are minimal examples inspired by the official documentation, to be adapted to your configuration; test any access restriction without cutting off the service. An observed exposure does not prove that it was exploited.
 
 ### Apache status page: /server-status
 
@@ -104,7 +104,7 @@ location ~ /dot-git { deny all; }
 - References:
   - [https://example.com/advisory](https://example.com/advisory)
 - Caveats:
-  - Les extraits sont des exemples minimaux inspirés de la documentation officielle, à adapter à votre configuration ; tester toute restriction d'accès sans couper le service. Une exposition observée ne prouve pas qu'elle a été exploitée.
+  - The snippets are minimal examples inspired by the official documentation, to be adapted to your configuration; test any access restriction without cutting off the service. An observed exposure does not prove that it was exploited.
 
 ## Detected components
 
@@ -113,11 +113,11 @@ location ~ /dot-git { deny all; }
 - Detection confidence: probable
 - CVE correlation: no CVE correlation possible (version or technology without a CPE table)
 - Evidence:
-  - header:x-generator on `https://lab.example/`: `[masqué] [masqué]`
+  - header:x-generator on `https://lab.example/`: `[masked] [masked]`
 
 **No validated remediation yet**
 
-- Pas encore de remédiation validée dans la base pour hugo 0.120.0. Aucune remédiation n'est déduite ni inventée : consulter les avis du projet ou de l'éditeur.
+- No validated remediation yet in the knowledge base for hugo 0.120.0. No remediation is deduced or invented: consult the advisories of the project or of the vendor.
 
 ### jquery 3.4.1
 
@@ -137,8 +137,8 @@ location ~ /dot-git { deny all; }
 - References:
   - [https://example.com/advisory](https://example.com/advisory)
 - Caveats:
-  - La version indiquée corrige les avis cités ; elle ne garantit pas l'absence d'autres vulnérabilités.
-  - Patchwork ne vérifie pas les correctifs installés : le numéro de version annoncé ne prouve pas l'état des correctifs.
+  - The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.
+  - Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.
 
 ### nginx 1.18.0
 
@@ -158,9 +158,9 @@ location ~ /dot-git { deny all; }
 - References:
   - [https://example.com/advisory](https://example.com/advisory)
 - Caveats:
-  - La version indiquée corrige les avis cités ; elle ne garantit pas l'absence d'autres vulnérabilités.
-  - Patchwork ne vérifie pas les correctifs installés : le numéro de version annoncé ne prouve pas l'état des correctifs.
-  - Les distributions peuvent rétroporter des correctifs sans changer le numéro de version : vérifier l'état réel du paquet installé auprès de la distribution.
+  - The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.
+  - Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.
+  - Distributions can backport fixes without changing the version number: check the actual state of the installed package with the distribution.
 
 ### php (unknown version)
 
@@ -171,9 +171,9 @@ location ~ /dot-git { deny all; }
 
 **No validated remediation yet** (to be verified manually)
 
-- Pas encore de remédiation validée dans la base pour php. Aucune remédiation n'est déduite ni inventée : consulter les avis du projet ou de l'éditeur.
+- No validated remediation yet in the knowledge base for php. No remediation is deduced or invented: consult the advisories of the project or of the vendor.
 - Caveats:
-  - À vérifier manuellement avant application : la détection ou la corrélation n'est que « possible ».
+  - To be verified manually before applying: the detection or the correlation is rated only as possible.
 
 ### wordpress 5.8
 
@@ -184,9 +184,9 @@ location ~ /dot-git { deny all; }
 
 **No validated remediation yet** (to be verified manually)
 
-- Pas encore de remédiation validée dans la base pour wordpress 5.8. Aucune remédiation n'est déduite ni inventée : consulter les avis du projet ou de l'éditeur.
+- No validated remediation yet in the knowledge base for wordpress 5.8. No remediation is deduced or invented: consult the advisories of the project or of the vendor.
 - Caveats:
-  - À vérifier manuellement avant application : la détection ou la corrélation n'est que « possible ».
+  - To be verified manually before applying: the detection or the correlation is rated only as possible.
 
 ## Known vulnerabilities (CVE)
 
@@ -211,8 +211,8 @@ location ~ /dot-git { deny all; }
 - References:
   - [https://example.com/advisory](https://example.com/advisory)
 - Caveats:
-  - La version indiquée corrige les avis cités ; elle ne garantit pas l'absence d'autres vulnérabilités.
-  - Patchwork ne vérifie pas les correctifs installés : le numéro de version annoncé ne prouve pas l'état des correctifs.
+  - The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.
+  - Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.
 
 ### CVE-2026-0002 on jquery 3.4.1
 
@@ -235,8 +235,8 @@ location ~ /dot-git { deny all; }
 - References:
   - [https://example.com/advisory](https://example.com/advisory)
 - Caveats:
-  - La version indiquée corrige les avis cités ; elle ne garantit pas l'absence d'autres vulnérabilités.
-  - Patchwork ne vérifie pas les correctifs installés : le numéro de version annoncé ne prouve pas l'état des correctifs.
+  - The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.
+  - Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.
 
 ### CVE-2026-0003 on wordpress 5.8
 
@@ -250,9 +250,9 @@ location ~ /dot-git { deny all; }
 
 **No validated remediation yet** (to be verified manually)
 
-- Pas encore de remédiation validée dans la base pour CVE-2026-0003 sur wordpress 5.8. Aucune remédiation n'est déduite ni inventée : consulter les avis du projet ou de l'éditeur.
+- No validated remediation yet in the knowledge base for CVE-2026-0003 on wordpress 5.8. No remediation is deduced or invented: consult the advisories of the project or of the vendor.
 - Caveats:
-  - À vérifier manuellement avant application : la détection ou la corrélation n'est que « possible ».
+  - To be verified manually before applying: the detection or the correlation is rated only as possible.
 
 ### CVE-2099-0001 on jquery 3.4.1
 
@@ -275,9 +275,9 @@ location ~ /dot-git { deny all; }
 - References:
   - [https://example.com/advisory](https://example.com/advisory)
 - Caveats:
-  - Cette règle de composant ne cite pas CVE-2099-0001 : la version indiquée corrige les avis cités (CVE-2026-0002) et ne garantit pas la correction de CVE-2099-0001.
-  - La version indiquée corrige les avis cités ; elle ne garantit pas l'absence d'autres vulnérabilités.
-  - Patchwork ne vérifie pas les correctifs installés : le numéro de version annoncé ne prouve pas l'état des correctifs.
+  - This component rule does not cite CVE-2099-0001: the indicated version fixes the cited advisories (CVE-2026-0002) and does not guarantee that CVE-2099-0001 is fixed.
+  - The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.
+  - Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.
 
 ## Pages not explored
 

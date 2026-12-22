@@ -502,11 +502,11 @@ def test_the_builder_refuses_half_active_inputs_and_duplicate_probes() -> None:
     base = cases.minimal()
     engine = cases.engine()
 
-    with pytest.raises(ValueError, match="à la fois"):
+    with pytest.raises(ValueError, match="requires both"):
         build_report(engine=engine, ownership=cases.proof(), **base)
-    with pytest.raises(ValueError, match="à la fois"):
+    with pytest.raises(ValueError, match="requires both"):
         build_report(engine=engine, probe_results=[], **base)
-    with pytest.raises(ValueError, match="double"):
+    with pytest.raises(ValueError, match="Duplicate result"):
         build_report(
             engine=engine,
             ownership=cases.proof(),
@@ -569,5 +569,5 @@ def test_a_reader_picks_the_model_from_schema_version() -> None:
     ],
 )
 def test_a_reader_refuses_an_unknown_or_malformed_version(document: Any) -> None:
-    with pytest.raises(UnsupportedSchemaVersionError, match="non prise en charge"):
+    with pytest.raises(UnsupportedSchemaVersionError, match="Unsupported report version"):
         load_report(document)

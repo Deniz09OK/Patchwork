@@ -91,9 +91,9 @@
 - References:
   - [https://example.com/advisory](https://example.com/advisory)
 - Caveats:
-  - La version indiquée corrige les avis cités ; elle ne garantit pas l'absence d'autres vulnérabilités.
-  - Patchwork ne vérifie pas les correctifs installés : le numéro de version annoncé ne prouve pas l'état des correctifs.
-  - Les distributions peuvent rétroporter des correctifs sans changer le numéro de version : vérifier l'état réel du paquet installé auprès de la distribution.
+  - The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.
+  - Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.
+  - Distributions can backport fixes without changing the version number: check the actual state of the installed package with the distribution.
 
 ## Limits of this report
 
