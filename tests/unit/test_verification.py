@@ -740,9 +740,9 @@ def test_error_messages_do_not_expose_what_the_target_returned() -> None:
         RefusalReason.NOT_PROVEN, (("fichier .well-known", Outcome.MISMATCH),)
     )
 
-    assert "ne correspond pas au défi" in str(error)
+    assert "does not match the challenge" in str(error)
     assert "fichier .well-known" in str(error)
-    assert str(VerificationRefused(RefusalReason.NO_CHALLENGE)).startswith("Vérification refusée")
+    assert str(VerificationRefused(RefusalReason.NO_CHALLENGE)).startswith("Verification refused")
 
 
 # --- Aucune preuve sans vérification ---
@@ -788,7 +788,7 @@ async def test_allow_private_never_unlocks_always_blocked_ranges_for_verify(
     store = setup_store(tmp_path, "https://lab.example")
     transport = served({FILE_PATH: TOKEN})
 
-    with pytest.raises(NonPublicAddressError, match="--allow-private ne"):
+    with pytest.raises(NonPublicAddressError, match="--allow-private does not"):
         await verify(
             store,
             transport,

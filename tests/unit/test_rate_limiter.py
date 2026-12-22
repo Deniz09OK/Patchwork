@@ -26,5 +26,5 @@ async def test_rate_limiter_spaces_requests_with_a_simulated_clock() -> None:
 
 
 def test_rate_limiter_rejects_a_non_positive_rate() -> None:
-    with pytest.raises(ValueError, match="strictement positif"):
+    with pytest.raises(ValueError, match="strictly positive"):
         AsyncRateLimiter(0)

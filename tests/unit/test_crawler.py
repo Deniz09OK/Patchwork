@@ -161,7 +161,7 @@ async def test_cross_origin_redirect_stops_only_that_branch_and_is_reported() ->
     assert [(error.url, error.fatal) for error in result.errors] == [
         ("https://example.com/bad", False)
     ]
-    assert "autre origine" in result.errors[0].message
+    assert "another origin" in result.errors[0].message
     assert not result.interrupted
     # La destination est refusée, jamais suivie ni contactée.
     assert {request.headers["host"] for request in requests} == {"example.com"}
@@ -201,7 +201,7 @@ async def test_response_too_large_stops_only_that_branch() -> None:
         "https://example.com/b",
     ]
     assert [error.url for error in result.errors] == ["https://example.com/bad"]
-    assert "taille maximale" in result.errors[0].message
+    assert "maximum allowed size" in result.errors[0].message
     assert not result.interrupted
 
 
@@ -293,7 +293,7 @@ async def test_unreachable_target_mid_crawl_stops_the_crawl_and_keeps_observatio
     assert [(error.url, error.fatal) for error in result.errors] == [
         ("https://example.com/bad", True)
     ]
-    assert "injoignable" in result.errors[0].message
+    assert "unreachable" in result.errors[0].message
     # /b n'est pas contactée : on n'insiste pas auprès d'une cible qui ne répond plus.
     assert "/b" not in [request.url.path for request in requests]
 
@@ -360,7 +360,7 @@ async def test_root_cross_origin_redirect_fails_the_scan() -> None:
             return response("")
         return httpx.Response(302, headers={"Location": "https://other.test/"})
 
-    with pytest.raises(RedirectPolicyError, match="autre origine"):
+    with pytest.raises(RedirectPolicyError, match="another origin"):
         await crawl_result(handler)
 
 
@@ -686,7 +686,7 @@ async def test_unreachable_target_while_loading_robots_still_fails_the_scan() ->
 
 class UnresolvableResolver(HostResolver):
     async def resolve(self, host: str, port: int) -> tuple[str, ...]:
-        raise InvalidTargetError(f"Impossible de résoudre l'hôte {host!r}.")
+        raise InvalidTargetError(f"Cannot resolve the host {host!r}.")
 
 
 async def crawl_with_resolver(resolver: HostResolver) -> list[httpx.Request]:
@@ -707,7 +707,7 @@ async def crawl_with_resolver(resolver: HostResolver) -> list[httpx.Request]:
 
 @pytest.mark.asyncio
 async def test_unresolvable_host_while_loading_robots_fails_the_scan() -> None:
-    with pytest.raises(InvalidTargetError, match="résoudre"):
+    with pytest.raises(InvalidTargetError, match="resolve"):
         await crawl_with_resolver(UnresolvableResolver())
 
 

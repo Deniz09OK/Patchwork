@@ -148,12 +148,12 @@ class HostResolver:
         try:
             results = await loop.getaddrinfo(host, port, type=socket.SOCK_STREAM)
         except socket.gaierror as error:
-            raise InvalidTargetError(f"Impossible de résoudre l'hôte {host!r}.") from error
+            raise InvalidTargetError(f"Cannot resolve the host {host!r}.") from error
 
         # typeshed type l'hôte d'une sockaddr en ``str | int`` : pour TCP c'est toujours un ``str``.
         addresses = tuple(dict.fromkeys(str(result[4][0]) for result in results))
         if not addresses:
-            raise InvalidTargetError(f"Aucune adresse trouvée pour l'hôte {host!r}.")
+            raise InvalidTargetError(f"No address found for the host {host!r}.")
         return addresses
 
 
@@ -172,14 +172,14 @@ class TargetPolicy:
             username = url.username
             password = url.password
         except (TypeError, ValueError, httpx.InvalidURL) as error:
-            raise InvalidTargetError("L'URL de la cible est invalide.") from error
+            raise InvalidTargetError("The target URL is invalid.") from error
 
         if scheme not in ALLOWED_SCHEMES:
-            raise InvalidTargetError("Seules les URL HTTP et HTTPS sont autorisées.")
+            raise InvalidTargetError("Only HTTP and HTTPS URLs are allowed.")
         if not host:
-            raise InvalidTargetError("L'URL de la cible doit contenir un nom d'hôte.")
+            raise InvalidTargetError("The target URL must contain a host name.")
         if username or password:
-            raise InvalidTargetError("Les identifiants dans l'URL de la cible sont interdits.")
+            raise InvalidTargetError("Credentials in the target URL are forbidden.")
         return url
 
     async def resolve_public_address(self, url: httpx.URL) -> str:
@@ -192,33 +192,33 @@ class TargetPolicy:
     def validate_addresses(self, host: str, addresses: Iterable[str]) -> None:
         checked = tuple(addresses)
         if not checked:
-            raise InvalidTargetError(f"Aucune adresse trouvée pour l'hôte {host!r}.")
+            raise InvalidTargetError(f"No address found for the host {host!r}.")
 
         for address in checked:
             try:
                 parsed = ipaddress.ip_address(address)
             except ValueError as error:
-                raise InvalidTargetError(f"Adresse IP invalide pour l'hôte {host!r}.") from error
+                raise InvalidTargetError(f"Invalid IP address for the host {host!r}.") from error
             blocked = always_blocked_network(parsed)
             if blocked is not None:
                 raise NonPublicAddressError(
-                    f"L'hôte {host!r} résout vers l'adresse non publique {address!r} "
-                    f"(plage {blocked}, toujours interdite) : "
-                    "--allow-private ne lève pas ce blocage."
+                    f"The host {host!r} resolves to the non-public address {address!r} "
+                    f"(range {blocked}, always forbidden): "
+                    "--allow-private does not lift this block."
                 )
             if not self.allow_private and not is_public_address(parsed):
                 raise NonPublicAddressError(
-                    f"L'hôte {host!r} résout vers l'adresse non publique {address!r}."
+                    f"The host {host!r} resolves to the non-public address {address!r}."
                 )
 
     def validate_redirect(self, current: httpx.URL, location: str) -> httpx.URL:
         try:
             target = self.validate_url(current.join(location))
         except (InvalidTargetError, httpx.InvalidURL, ValueError) as error:
-            raise RedirectPolicyError("La redirection contient une URL invalide.") from error
+            raise RedirectPolicyError("The redirect contains an invalid URL.") from error
 
         if origin(current) != origin(target):
-            raise RedirectPolicyError("La redirection vers une autre origine est interdite.")
+            raise RedirectPolicyError("A redirect to another origin is forbidden.")
         return target
 
 
@@ -229,7 +229,7 @@ def effective_port(url: httpx.URL) -> int:
     try:
         return DEFAULT_PORTS[url.scheme]
     except KeyError as error:
-        raise InvalidTargetError("Seules les URL HTTP et HTTPS sont autorisées.") from error
+        raise InvalidTargetError("Only HTTP and HTTPS URLs are allowed.") from error
 
 
 def origin(url: httpx.URL) -> tuple[str, str, int]:

@@ -237,7 +237,7 @@ async def test_redirect_loop_is_stopped() -> None:
         lambda request: httpx.Response(302, headers={"Location": "/loop"})
     )
     async with client_with(transport, (PUBLIC_IP,)) as client:
-        with pytest.raises(RedirectPolicyError, match="maximal"):
+        with pytest.raises(RedirectPolicyError, match="maximum number of redirects"):
             await client.get("https://example.com/loop")
 
     assert len(transport.requests) == 6
@@ -314,7 +314,7 @@ async def test_repeated_throttled_responses_stop_the_request() -> None:
         delays.append(delay)
 
     async with client_with(transport, (PUBLIC_IP,), sleeper=sleep) as client:
-        with pytest.raises(RepeatedThrottleError, match="trois réponses"):
+        with pytest.raises(RepeatedThrottleError, match="three consecutive 429/503 responses"):
             await client.get("https://example.com")
 
     assert delays == [1.0, 2.0]
@@ -385,7 +385,7 @@ async def test_repeated_connection_errors_stop_the_request() -> None:
         delays.append(delay)
 
     async with client_with(transport, (PUBLIC_IP,), sleeper=sleep) as client:
-        with pytest.raises(RepeatedConnectionError, match="trois tentatives"):
+        with pytest.raises(RepeatedConnectionError, match="three attempts"):
             await client.get("https://example.com")
 
     assert delays == [1.0, 2.0]
@@ -400,7 +400,7 @@ async def test_scan_deadline_is_shared_across_requests() -> None:
     async with client_with(transport, (PUBLIC_IP,), clock=lambda: now[0]) as client:
         await client.get("https://example.com")
         now[0] = 301.0
-        with pytest.raises(TimeoutError, match="durée maximale du scan"):
+        with pytest.raises(TimeoutError, match="maximum scan duration"):
             await client.get("https://example.com")
 
     assert len(transport.requests) == 1
@@ -415,7 +415,7 @@ async def test_a_single_attempt_forbids_retrying_a_throttled_response() -> None:
         delays.append(delay)
 
     async with client_with(transport, (PUBLIC_IP,), sleeper=sleep) as client:
-        with pytest.raises(RepeatedThrottleError, match="aucune nouvelle tentative"):
+        with pytest.raises(RepeatedThrottleError, match="no further attempt"):
             await client.get("https://example.com", max_attempts=1)
 
     assert delays == []
@@ -430,7 +430,7 @@ async def test_a_single_attempt_forbids_retrying_a_failed_connection() -> None:
     transport = RecordingTransport(refuse)
 
     async with client_with(transport, (PUBLIC_IP,)) as client:
-        with pytest.raises(RepeatedConnectionError, match="aucune nouvelle tentative"):
+        with pytest.raises(RepeatedConnectionError, match="no further attempt"):
             await client.head("https://example.com", max_attempts=1)
 
     assert len(transport.requests) == 1
@@ -452,7 +452,7 @@ async def test_a_single_attempt_forbids_retrying_a_failed_connection() -> None:
 async def test_allow_private_never_unlocks_always_blocked_ranges(address: str) -> None:
     transport = RecordingTransport(lambda request: httpx.Response(200))
     async with client_with(transport, (address,), allow_private=True) as client:
-        with pytest.raises(NonPublicAddressError, match="--allow-private ne"):
+        with pytest.raises(NonPublicAddressError, match="--allow-private does not"):
             await client.get("https://example.com")
 
     assert transport.requests == []

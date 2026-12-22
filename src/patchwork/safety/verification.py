@@ -77,22 +77,22 @@ class Outcome(StrEnum):
 
 
 _OUTCOME_TEXT = {
-    Outcome.ABSENT: "rien n'est publié",
-    Outcome.MISMATCH: "un contenu est publié mais ne correspond pas au défi",
-    Outcome.REDIRECT: "redirection non suivie (la preuve doit être servie directement)",
-    Outcome.REDIRECT_CROSS_ORIGIN: "redirection vers une autre origine refusée (non contactée)",
-    Outcome.TOO_LARGE: "réponse trop volumineuse",
-    Outcome.NOT_IN_HEAD: "balise trouvée hors de l'en-tête <head> : ignorée",
-    Outcome.AMBIGUOUS: "balise dupliquée ou mal formée : refusée",
-    Outcome.ERROR: "erreur réseau ou réponse inexploitable",
+    Outcome.ABSENT: "nothing is published",
+    Outcome.MISMATCH: "content is published but does not match the challenge",
+    Outcome.REDIRECT: "redirect not followed (the proof must be served directly)",
+    Outcome.REDIRECT_CROSS_ORIGIN: "redirect to another origin refused (not contacted)",
+    Outcome.TOO_LARGE: "response too large",
+    Outcome.NOT_IN_HEAD: "tag found outside the <head> element: ignored",
+    Outcome.AMBIGUOUS: "duplicated or malformed tag: refused",
+    Outcome.ERROR: "network error or unusable response",
 }
 _REASON_TEXT = {
-    RefusalReason.NO_CHALLENGE: "aucun défi valide pour cette origine (absent ou expiré) : "
-    "lancer d'abord patchwork verify <url>",
-    RefusalReason.EXPIRED: "le défi a expiré pendant la vérification",
-    RefusalReason.INSECURE_SCHEME: "HTTPS est obligatoire pour un hôte public",
-    RefusalReason.NOT_PROVEN: "le jeton du défi n'a pas été trouvé sur la cible",
-    RefusalReason.UNAVAILABLE: "la cible n'a pas pu être interrogée",
+    RefusalReason.NO_CHALLENGE: "no valid challenge for this origin (missing or expired): "
+    "run patchwork verify <url> first",
+    RefusalReason.EXPIRED: "the challenge expired during the verification",
+    RefusalReason.INSECURE_SCHEME: "HTTPS is mandatory for a public host",
+    RefusalReason.NOT_PROVEN: "the challenge token was not found on the target",
+    RefusalReason.UNAVAILABLE: "the target could not be queried",
 }
 
 
@@ -102,8 +102,8 @@ class VerificationRefused(Exception):
     def __init__(
         self, reason: RefusalReason, attempts: tuple[tuple[str, Outcome], ...] = ()
     ) -> None:
-        details = "; ".join(f"{method} : {_OUTCOME_TEXT[outcome]}" for method, outcome in attempts)
-        message = f"Vérification refusée : {_REASON_TEXT[reason]}"
+        details = "; ".join(f"{method}: {_OUTCOME_TEXT[outcome]}" for method, outcome in attempts)
+        message = f"Verification refused: {_REASON_TEXT[reason]}"
         super().__init__(f"{message} ({details})" if details else message)
         self.reason = reason
         self.attempts = attempts
@@ -164,8 +164,8 @@ async def verify_ownership(
     attempts: list[tuple[str, Outcome]] = []
     method: OwnershipMethod | None = None
     for candidate, label, fetch in (
-        (OwnershipMethod.WELL_KNOWN, "fichier .well-known", _check_file),
-        (OwnershipMethod.META, "balise meta", _check_page),
+        (OwnershipMethod.WELL_KNOWN, ".well-known file", _check_file),
+        (OwnershipMethod.META, "meta tag", _check_page),
     ):
         outcome = await fetch(origin, challenge, pinned, allow_private, transport)
         if outcome is None:

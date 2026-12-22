@@ -135,7 +135,7 @@ def test_corrupted_state_is_reported_set_aside_and_replaced() -> None:
     result = runner.invoke(app, ["verify", "https://example.com"])
 
     assert result.exit_code == 0
-    assert contains(result.stderr, "Warning: fichier d'état corrompu")
+    assert contains(result.stderr, "Warning: corrupted state file")
     assert state().with_name("challenges.json.corrupt").read_bytes() == b"corrompu"
     assert json.loads(state().read_bytes())["version"] == 1
 

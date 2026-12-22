@@ -257,7 +257,7 @@ def test_without_a_challenge_nothing_is_sent_and_no_probe_runs(real_verification
         result = scan(lab)
 
     assert result.exit_code == 2 and lab.hits == []
-    assert "aucun défi valide" in result.output
+    assert "no valid challenge" in result.output
 
 
 def test_a_wrong_token_allows_only_the_two_verification_requests(
@@ -304,7 +304,7 @@ def test_a_private_non_loopback_target_is_refused_without_a_proof(monkeypatch) -
             "active-safe",
         ],
     )
-    assert refused.exit_code == 2 and "aucun défi valide" in refused.output
+    assert refused.exit_code == 2 and "no valid challenge" in refused.output
 
 
 def test_loopback_still_requires_allow_private() -> None:

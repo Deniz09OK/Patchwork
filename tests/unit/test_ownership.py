@@ -390,13 +390,13 @@ def test_corrupted_state_is_ignored_set_aside_and_replaced(tmp_path, content: by
 
     assert state.get(EXAMPLE) is None
     assert state.path.read_bytes() == content  # la lecture ne touche à rien
-    assert state.warnings == ["fichier d'état corrompu : ignoré"]
+    assert state.warnings == ["corrupted state file: ignored"]
 
     issued = state.issue(EXAMPLE)
 
     assert state.path.with_name("challenges.json.corrupt").read_bytes() == content
     assert state.warnings == [
-        "fichier d'état corrompu : ignoré et mis de côté (challenges.json.corrupt)"
+        "corrupted state file: ignored and set aside (challenges.json.corrupt)"
     ]
     assert state.get(EXAMPLE) == issued.challenge
 
@@ -407,7 +407,7 @@ def test_an_oversized_state_file_is_treated_as_corrupted(tmp_path) -> None:
     state.path.write_bytes(b" " * (MAX_STATE_BYTES + 1))
 
     assert state.get(EXAMPLE) is None
-    assert state.warnings == ["fichier d'état corrompu : ignoré"]
+    assert state.warnings == ["corrupted state file: ignored"]
 
 
 def test_a_failure_to_set_the_corrupted_file_aside_is_reported(tmp_path, monkeypatch) -> None:
@@ -427,7 +427,7 @@ def test_a_failure_to_set_the_corrupted_file_aside_is_reported(tmp_path, monkeyp
 
     state.issue(EXAMPLE)
 
-    assert state.warnings == ["fichier d'état corrompu : ignoré et remplacé"]
+    assert state.warnings == ["corrupted state file: ignored and replaced"]
     assert state.get(EXAMPLE) is not None
 
 
@@ -461,7 +461,7 @@ def test_falsified_or_malformed_entries_are_discarded(tmp_path, label, entry) ->
 
     assert state.get(EXAMPLE) is None, label
     assert state.get(OTHER) is not None  # les entrées saines survivent
-    assert state.warnings == ["1 entrée(s) invalide(s) ou falsifiée(s) ignorée(s)"]
+    assert state.warnings == ["1 invalid or forged entry(ies) ignored"]
 
 
 def test_a_small_clock_skew_is_tolerated(tmp_path) -> None:
@@ -489,7 +489,7 @@ def test_an_unreadable_state_path_is_reported_and_writing_then_fails(tmp_path) -
     state.path.mkdir(parents=True)  # un dossier à la place du fichier
 
     assert state.get(EXAMPLE) is None
-    assert len(state.warnings) == 1 and state.warnings[0].startswith("fichier d'état illisible")
+    assert len(state.warnings) == 1 and state.warnings[0].startswith("unreadable state file")
     with pytest.raises(OSError):
         state.issue(EXAMPLE)
     assert [path.name for path in state.path.parent.iterdir()] == ["challenges.json"]  # aucun .tmp
@@ -581,7 +581,7 @@ def proof_arguments(**overrides):
 
 
 def test_an_ownership_proof_cannot_be_built_without_the_verification_authority() -> None:
-    with pytest.raises(PermissionError, match="vérification"):
+    with pytest.raises(PermissionError, match="verification"):
         OwnershipProof(**proof_arguments())
     with pytest.raises(PermissionError):
         OwnershipProof(**proof_arguments(), authority=object())
@@ -610,7 +610,7 @@ def test_the_proof_type_validates_its_content_once_authorized() -> None:
         proof_arguments(fingerprint="0123456789AB"),
         proof_arguments(expires_at=T0 - timedelta(seconds=1)),
     ):
-        with pytest.raises(ValueError, match="incohérente"):
+        with pytest.raises(ValueError, match="Inconsistent"):
             OwnershipProof(**bad, authority=authority)
 
 

@@ -119,7 +119,7 @@ def test_refusals_map_to_exit_codes_without_leaking_anything(monkeypatch, reason
     result = runner.invoke(app, ["verify", "https://example.com", "--check", "--i-am-authorized"])
 
     assert result.exit_code == code
-    assert "Vérification refusée" in result.output
+    assert "Verification refused" in result.output
     assert (TOKEN_LIKE in result.output) is False
 
 

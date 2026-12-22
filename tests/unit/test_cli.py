@@ -611,5 +611,5 @@ def test_allow_private_does_not_unlock_the_cloud_metadata_address(monkeypatch) -
     assert result.exit_code == 3
     assert "Reconnaissance failed" in result.output
     assert "169.254.169.254" in result.output
-    assert "--allow-private ne" in result.output
+    assert "--allow-private does not" in result.output
     assert "page(s) explored" not in result.output

@@ -163,7 +163,7 @@ class TargetClient:
         """
         method = method.upper()
         if method not in {"GET", "HEAD"}:
-            raise UnsupportedMethodError("Seules les méthodes GET et HEAD sont autorisées.")
+            raise UnsupportedMethodError("Only the GET and HEAD methods are allowed.")
 
         current_url = self.transport.policy.validate_url(url)
         history: list[TargetResponse] = []
@@ -179,9 +179,9 @@ class TargetClient:
                     connection_errors += 1
                     if connection_errors >= max_attempts:
                         raise RepeatedConnectionError(
-                            "La cible reste injoignable après trois tentatives."
+                            "The target is still unreachable after three attempts."
                             if max_attempts == MAX_ATTEMPTS
-                            else "La cible est injoignable : aucune nouvelle tentative."
+                            else "The target is unreachable: no further attempt."
                         ) from error
                     await self._sleeper(_backoff_delay(connection_errors))
                     continue
@@ -191,9 +191,9 @@ class TargetClient:
                     throttled_responses += 1
                     if throttled_responses >= max_attempts:
                         raise RepeatedThrottleError(
-                            "La cible a renvoyé trois réponses 429/503 consécutives."
+                            "The target returned three consecutive 429/503 responses."
                             if max_attempts == MAX_ATTEMPTS
-                            else "La cible limite le débit (429/503) : aucune nouvelle tentative."
+                            else "The target is rate limiting (429/503): no further attempt."
                         )
                     await self._sleeper(_backoff_delay(throttled_responses, result))
                     continue
@@ -216,7 +216,7 @@ class TargetClient:
                 ):
                     return result
                 if redirect_count == MAX_REDIRECTS:
-                    raise RedirectPolicyError("Le nombre maximal de redirections est dépassé.")
+                    raise RedirectPolicyError("The maximum number of redirects is exceeded.")
 
                 history.append(result)
                 current_url = self.transport.policy.validate_redirect(current_url, location)
@@ -225,13 +225,13 @@ class TargetClient:
     def _remaining_scan_time(self) -> float:
         remaining = self._scan_deadline - self._clock()
         if remaining <= 0:
-            raise TimeoutError("La durée maximale du scan est dépassée.")
+            raise TimeoutError("The maximum scan duration is exceeded.")
         return remaining
 
     async def _send_once(self, method: str, url: httpx.URL, truncate: bool) -> TargetResponse:
         # Le budget compte chaque requête réellement émise, nouvelles tentatives comprises.
         if self._max_requests is not None and self._requests_sent >= self._max_requests:
-            raise RequestBudgetError("Le budget maximal de requêtes est épuisé.")
+            raise RequestBudgetError("The maximum request budget is exhausted.")
         self._requests_sent += 1
         await self.rate_limiter.acquire()
         async with self._semaphore:
@@ -241,7 +241,7 @@ class TargetClient:
             except httpx.InvalidURL as error:
                 # httpx analyse l'en-tête Location avant nous : une URL malformée est une
                 # redirection refusée, pas une erreur de programme.
-                raise RedirectPolicyError("La redirection contient une URL invalide.") from error
+                raise RedirectPolicyError("The redirect contains an invalid URL.") from error
             try:
                 content, truncated = await self._read_bounded(response, truncate)
                 return TargetResponse(
@@ -266,7 +266,7 @@ class TargetClient:
             except ValueError:
                 declared_size = -1
             if declared_size > limit:
-                raise ResponseTooLargeError("La réponse dépasse la taille maximale autorisée.")
+                raise ResponseTooLargeError("The response exceeds the maximum allowed size.")
 
         content = bytearray()
         async for chunk in response.aiter_bytes():
@@ -274,6 +274,6 @@ class TargetClient:
                 if truncate:
                     content.extend(chunk[: limit - len(content)])
                     return bytes(content), True
-                raise ResponseTooLargeError("La réponse dépasse la taille maximale autorisée.")
+                raise ResponseTooLargeError("The response exceeds the maximum allowed size.")
             content.extend(chunk)
         return bytes(content), False
