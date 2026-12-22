@@ -209,24 +209,24 @@ dépôt, et pourra être traduit plus tard.
 # knowledge/config/exp-git-head.yaml (extrait : certaines étapes, certains extraits et certaines références sont omis)
 kind: config
 id: EXP-GIT-HEAD
-title: "Dépôt Git exposé : le fichier .git/HEAD est lisible depuis le web"
+title: "Exposed Git repository: the .git/HEAD file is readable from the web"
 severity: info
 summary: >-
-  La sonde a obtenu /.git/HEAD, un fichier du dossier de dépôt Git. La documentation de Git décrit HEAD comme la
-  référence vers la branche active (ou, en « HEAD détaché », vers un commit) ; le même dossier contient aussi les
-  références et la base d'objets du dépôt. Cette observation montre que le dossier .git peut être servi par le site ;
-  elle ne prouve ni que le code source ou des secrets ont été lus, ni qu'une exploitation a eu lieu : Patchwork ne lit
-  jamais un autre fichier .git. La sévérité n'est pas établie par la source : le niveau « info » n'est pas un score
-  CVSS. Les extraits couvrent nginx, Apache httpd et IIS, seuls serveurs pour lesquels la documentation officielle
-  fournit les directives utilisées ; pour un autre serveur, aucune remédiation n'est validée dans cette base.
+  The probe obtained /.git/HEAD, a file of the Git repository folder. The Git documentation describes HEAD as the
+  reference to the active branch (or, in "detached HEAD", to a commit); the same folder also contains the references
+  and the object database of the repository. This observation shows that the .git folder can be served by the site;
+  it does not prove that the source code or secrets were read, nor that an exploitation took place: Patchwork never
+  reads another .git file. The severity is not established by the source: the "info" level is not a CVSS score. The
+  snippets cover nginx, Apache httpd and IIS, the only servers for which the official documentation provides the
+  directives used; for another server, no remediation is validated in this knowledge base.
 steps:
-  - "Correction : retirer le dossier .git (et toute copie de dépôt ou sauvegarde) du répertoire servi par le serveur web ; ne publier que les fichiers nécessaires, par exemple produits par une étape de construction."
+  - "Fix: remove the .git folder (and any repository copy or backup) from the directory served by the web server; publish only the necessary files, for example produced by a build step."
   # ... (cinq autres étapes)
 snippets:
   - platform: nginx
     code: |
-      # Dans le bloc server concerné. Syntaxe « location ~ » (expression régulière) et « deny all »
-      # de la documentation nginx. Une location à préfixe « ^~ » qui couvre ce chemin passerait avant.
+      # In the server block concerned. "location ~" syntax (regular expression) and "deny all"
+      # from the nginx documentation. A "^~" prefix location covering this path would take precedence.
       location ~ /\.git(/|$) {
           deny all;
       }

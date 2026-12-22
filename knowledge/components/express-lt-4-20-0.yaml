@@ -1,6 +1,6 @@
 kind: component
 id: express-lt-4-20-0
-title: "Express antérieur à 4.20.0 : redirection ouverte et XSS corrigés par 4.20.0"
+title: "Express before 4.20.0: open redirect and XSS fixed by 4.20.0"
 severity: medium
 component: express
 affected:
@@ -8,19 +8,18 @@ affected:
 fixed_in: "4.20.0"
 backport_risk: false
 summary: >-
-  Règle liée à deux avis de sécurité précis du projet Express, pas à une recommandation de maintenance. L'avis
-  GHSA-rv95-896h-c2vc (CVE-2024-29041, redirection ouverte, note « Moderate », CVSS 6.1) indique les versions
-  affectées « <4.19.2 » et la version corrigée 4.19.2. L'avis GHSA-qw6h-vgh9-j6wx (CVE-2024-43796, XSS via
-  response.redirect(), note « Moderate », CVSS 5.0) indique les versions affectées « <4.20.0 » et la version
-  corrigée 4.20.0. La version 4.20.0 corrige donc ces deux avis ; elle ne garantit pas l'absence d'autres
-  vulnérabilités. La page des mises à jour de sécurité d'Express signale des correctifs ultérieurs, notamment de
-  dépendances, en 4.21.1 et 4.21.2 : cette règle doit être relue à chaque nouvel avis Express. Les préversions
-  5.0.0 ne sont pas couvertes. Selon les avis, l'application n'est touchée que si elle utilise les fonctions
-  concernées avec des données non fiables.
+  Rule tied to two specific security advisories of the Express project, not to a maintenance recommendation. The
+  advisory GHSA-rv95-896h-c2vc (CVE-2024-29041, open redirect, rated "Moderate", CVSS 6.1) gives the affected
+  versions "<4.19.2" and the fixed version 4.19.2. The advisory GHSA-qw6h-vgh9-j6wx (CVE-2024-43796, XSS via
+  response.redirect(), rated "Moderate", CVSS 5.0) gives the affected versions "<4.20.0" and the fixed version
+  4.20.0. Version 4.20.0 therefore fixes these two advisories; it does not guarantee the absence of other
+  vulnerabilities. The Express security updates page reports later fixes, notably for dependencies, in 4.21.1 and
+  4.21.2: this rule must be reviewed at each new Express advisory. The 5.0.0 pre-releases are not covered. According
+  to the advisories, the application is affected only if it uses the functions concerned with untrusted data.
 steps:
-  - "Mettre à jour Express vers 4.20.0 ou supérieur, puis consulter la page des mises à jour de sécurité d'Express pour les correctifs publiés depuis."
-  - "Vérifier si l'application appelle res.location ou res.redirect avec des données issues de l'utilisateur."
-  - "Régénérer le fichier de verrouillage des dépendances et redéployer."
+  - "Update Express to 4.20.0 or later, then consult the Express security updates page for the fixes published since."
+  - "Check whether the application calls res.location or res.redirect with data coming from the user."
+  - "Regenerate the dependency lock file and redeploy."
 references:
   - https://github.com/expressjs/express/security/advisories/GHSA-rv95-896h-c2vc
   - https://github.com/expressjs/express/security/advisories/GHSA-qw6h-vgh9-j6wx

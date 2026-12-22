@@ -1,6 +1,6 @@
 kind: component
 id: jquery-lt-3-5-0
-title: "jQuery antérieur à 3.5.0 : deux failles XSS corrigées par 3.5.0"
+title: "jQuery before 3.5.0: two XSS flaws fixed by 3.5.0"
 severity: medium
 component: jquery
 affected:
@@ -9,16 +9,15 @@ affected:
 fixed_in: "3.5.0"
 backport_risk: false
 summary: >-
-  Règle liée à deux avis de sécurité précis du dépôt jQuery, pas à une recommandation de maintenance. L'avis
-  GHSA-gxr4-xjj5-5px2 (CVE-2020-11022, XSS dans jQuery.htmlPrefilter et méthodes associées, note « Moderate ») indique
-  les versions affectées « >=1.2 <3.5.0 » et la version corrigée 3.5.0. L'avis GHSA-jpcq-cgw6-v4j6 (CVE-2020-11023,
-  XSS à l'ajout de HTML contenant des éléments option, note « Moderate ») indique « >=1.0.3 <3.5.0 » et la même
-  version corrigée. La version 3.5.0 corrige donc ces deux avis ; elle ne garantit pas l'absence d'autres
-  vulnérabilités. Le billet de publication de jQuery 3.5.0 précise que la correction peut demander d'adapter son
-  propre code.
+  Rule tied to two specific security advisories of the jQuery repository, not to a maintenance recommendation. The
+  advisory GHSA-gxr4-xjj5-5px2 (CVE-2020-11022, XSS in jQuery.htmlPrefilter and related methods, rated "Moderate")
+  gives the affected versions ">=1.2 <3.5.0" and the fixed version 3.5.0. The advisory GHSA-jpcq-cgw6-v4j6
+  (CVE-2020-11023, XSS when appending HTML containing option elements, rated "Moderate") gives ">=1.0.3 <3.5.0" and
+  the same fixed version. Version 3.5.0 therefore fixes these two advisories; it does not guarantee the absence of
+  other vulnerabilities. The jQuery 3.5.0 release post states that the fix may require adapting your own code.
 steps:
-  - "Mettre à jour jQuery vers 3.5.0 ou supérieur, y compris les copies embarquées par des thèmes, plugins ou bibliothèques."
-  - "Lire le guide de migration vers 3.5 avant de déployer : le changement de htmlPrefilter peut modifier le comportement de l'application."
+  - "Update jQuery to 3.5.0 or later, including the copies embedded by themes, plugins or libraries."
+  - "Read the 3.5 migration guide before deploying: the htmlPrefilter change can modify the behavior of the application."
 references:
   - https://github.com/jquery/jquery/security/advisories/GHSA-gxr4-xjj5-5px2
   - https://github.com/jquery/jquery/security/advisories/GHSA-jpcq-cgw6-v4j6

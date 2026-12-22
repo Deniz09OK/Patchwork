@@ -46,18 +46,6 @@ ALLOWED_TEXT: dict[str, tuple[str, ...]] = {
 # Remove a file as soon as it is migrated; never add one.
 PENDING = frozenset(
     {
-        # A4: knowledge base
-        "knowledge/README.md",
-        "knowledge/components/express-lt-4-20-0.yaml",
-        "knowledge/components/jquery-lt-3-5-0.yaml",
-        "knowledge/config/exp-dir-listing.yaml",
-        "knowledge/config/exp-git-head.yaml",
-        "knowledge/config/exp-server-status.yaml",
-        "knowledge/cves/cve-2018-7600.yaml",
-        "knowledge/cves/cve-2020-11022.yaml",
-        "knowledge/cves/cve-2021-23017.yaml",
-        "knowledge/cves/cve-2021-41773.yaml",
-        "knowledge/cves/cve-2024-4577.yaml",
         # A5a: CLI messages
         "src/patchwork/active.py",
         "src/patchwork/adapt.py",
@@ -102,7 +90,7 @@ PENDING = frozenset(
         "docs/testing.md",
     }
 )
-MAX_PENDING = 48
+MAX_PENDING = 37
 
 
 def audit(

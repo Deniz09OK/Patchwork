@@ -53,7 +53,7 @@ CVE_ENTRIES = [item.entry for item in ENTRIES if isinstance(item.entry, CVEEntry
 
 
 def test_component_rules_are_limited_to_advisory_bound_rules() -> None:
-    # Les règles de simple support (fin de vie, « dernière version ») ne sont pas représentables
+    # Les règles de simple support (fin de vie, "latest version") ne sont pas représentables
     # fidèlement avec le schéma actuel : fixed_in y laisserait croire à une version corrigée.
     # Elles sont volontairement absentes (limitation signalée pour PR3).
     assert sorted(rule.component for rule in COMPONENT_RULES) == ["express", "jquery"]
@@ -61,9 +61,9 @@ def test_component_rules_are_limited_to_advisory_bound_rules() -> None:
 
 @pytest.mark.parametrize("rule", COMPONENT_RULES, ids=lambda rule: rule.id)
 def test_component_rules_name_their_advisories_and_state_their_limits(rule: ComponentEntry) -> None:
-    assert "avis de sécurité précis" in rule.summary
-    assert "pas à une recommandation de maintenance" in rule.summary
-    assert "ne garantit pas l'absence d'autres vulnérabilités" in rule.summary
+    assert "specific security advisories" in rule.summary
+    assert "not to a maintenance recommendation" in rule.summary
+    assert "does not guarantee the absence of other vulnerabilities" in rule.summary
     assert rule.fixed_in in rule.summary
     assert "CVE-" in rule.summary
 
@@ -101,8 +101,8 @@ def test_component_rules_mention_the_backport_caveat_when_they_declare_the_risk(
     rule: ComponentEntry,
 ) -> None:
     if rule.backport_risk:
-        assert "ne prouve pas l'état des correctifs" in rule.summary
-        assert "ne vérifie pas les correctifs installés" in rule.summary
+        assert "does not prove the state of the fixes" in rule.summary
+        assert "does not check the installed fixes" in rule.summary
 
 
 def _overlap(first: VersionRange, second: VersionRange) -> bool:
@@ -150,11 +150,11 @@ def test_cve_entries_name_a_fixed_version_for_a_known_component(entry: CVEEntry)
 def test_severity_is_sourced_or_minimal_and_explicitly_not_a_cvss(item: LoadedEntry) -> None:
     entry = item.entry
     if entry.severity.value == "info":
-        assert "n'est pas un score CVSS" in entry.summary
+        assert "is not a CVSS score" in entry.summary
     else:
         assert any(
             label in entry.summary
-            for label in ("« Moderate »", "« High »", "« critical »", "« Highly critical")
+            for label in ('"Moderate"', '"High"', '"critical"', '"Highly critical')
         )
 
 
@@ -168,5 +168,7 @@ def test_every_recommended_cve_version_is_stated_in_the_entry_text(entry: CVEEnt
 def test_no_entry_relies_on_a_latest_version_or_support_statement() -> None:
     for item in ENTRIES:
         text = f"{item.entry.summary} {' '.join(item.entry.steps)}".lower()
-        assert "dernière version" not in text, item.path
-        assert "fin de vie" not in text or item.entry.kind == "cve", item.path
+        assert "latest version" not in text, item.path
+        assert "latest release" not in text, item.path
+        assert "end of life" not in text or item.entry.kind == "cve", item.path
+        assert "end-of-life" not in text or item.entry.kind == "cve", item.path
