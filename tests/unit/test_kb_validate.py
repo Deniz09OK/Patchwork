@@ -61,7 +61,7 @@ def test_empty_base_with_only_placeholders_is_valid(tmp_path: Path) -> None:
 
 def test_missing_root_is_an_error(tmp_path: Path) -> None:
     assert error_messages(tmp_path / "absent") == [
-        f"{(tmp_path / 'absent').as_posix()}: dossier introuvable"
+        f"{(tmp_path / 'absent').as_posix()}: directory not found"
     ]
 
 
@@ -76,10 +76,11 @@ def test_misplaced_or_misnamed_files_are_errors(tmp_path: Path) -> None:
 
     assert any("cves/mauvais-nom.yaml" in line and "cve-2026-0001.yaml" in line for line in found)
     assert any(
-        line.startswith("inconnu/cve-2026-0002.yaml") and "emplacement" in line for line in found
+        line.startswith("inconnu/cve-2026-0002.yaml") and "unexpected location" in line
+        for line in found
     )
-    assert any("sous-dossier" in line and "emplacement" in line for line in found)
-    assert any(line.startswith("racine.yaml") and "emplacement" in line for line in found)
+    assert any("sous-dossier" in line and "unexpected location" in line for line in found)
+    assert any(line.startswith("racine.yaml") and "unexpected location" in line for line in found)
     assert any("ancienne.yml" in line and ".yaml" in line for line in found)
 
 
@@ -88,7 +89,7 @@ def test_kind_must_match_its_directory(tmp_path: Path) -> None:
 
     found = error_messages(tmp_path)
 
-    assert any("de type « cve » doit être dans le dossier cves/" in line for line in found)
+    assert any('of type "cve" must be in the directory cves/' in line for line in found)
 
 
 def test_unrelated_files_are_ignored(tmp_path: Path) -> None:
@@ -116,7 +117,7 @@ def test_invalid_files_report_every_problem_and_do_not_hide_the_others(tmp_path:
 def test_future_last_reviewed_is_an_error(tmp_path: Path) -> None:
     write_entry(tmp_path, "cves", cve_entry(last_reviewed=TODAY + timedelta(days=1)))
 
-    assert any("dans le futur" in line for line in error_messages(tmp_path))
+    assert any("last_reviewed is in the future" in line for line in error_messages(tmp_path))
 
 
 def test_stale_entries_only_produce_a_warning_at_the_threshold(tmp_path: Path) -> None:
@@ -132,7 +133,7 @@ def test_stale_entries_only_produce_a_warning_at_the_threshold(tmp_path: Path) -
     assert result.valid
     assert STALE_AFTER_DAYS == 365
     assert [issue.path for issue in result.warnings] == ["cves/cve-2026-0002.yaml"]
-    assert "366 jours" in result.warnings[0].message
+    assert "366 days" in result.warnings[0].message
     assert "2025-12-04" in result.warnings[0].message
 
 
@@ -157,8 +158,8 @@ def test_unknown_components_are_errors(tmp_path: Path) -> None:
 
     found = error_messages(tmp_path)
 
-    assert len([line for line in found if "composant inconnu : 'ngnix'" in line]) == 2
-    assert all("nginx" in line for line in found if "composant inconnu" in line)
+    assert len([line for line in found if "unknown component: 'ngnix'" in line]) == 2
+    assert all("nginx" in line for line in found if "unknown component" in line)
 
 
 def test_known_components_can_be_overridden(tmp_path: Path) -> None:
@@ -183,8 +184,7 @@ def test_identifiers_are_unique_across_the_whole_base(tmp_path: Path) -> None:
     found = error_messages(tmp_path)
 
     assert any(
-        line.startswith("config/hdr-a-b.yaml")
-        and "déjà utilisé par components/hdr-a-b.yaml" in line
+        line.startswith("config/hdr-a-b.yaml") and "already used by components/hdr-a-b.yaml" in line
         for line in found
     )
 
@@ -215,7 +215,7 @@ def test_command_succeeds_on_a_valid_base(capsys) -> None:
 
     captured = capsys.readouterr()
     assert code == 0
-    assert "Base de remédiation valide : 3 entrée(s)." in captured.out
+    assert "Valid remediation knowledge base: 3 entry(ies)." in captured.out
     assert captured.err == ""
 
 
@@ -226,8 +226,8 @@ def test_command_fails_on_an_invalid_base_and_lists_errors(tmp_path: Path, capsy
 
     captured = capsys.readouterr()
     assert code == 1
-    assert "Erreur : cves/cve-2026-0001.yaml : references : seules les URL https://" in captured.err
-    assert "Base de remédiation invalide : 1 erreur(s)." in captured.err
+    assert "Error: cves/cve-2026-0001.yaml: references: only https:// URLs" in captured.err
+    assert "Invalid remediation knowledge base: 1 error(s)." in captured.err
     assert captured.out == ""
 
 
@@ -238,20 +238,23 @@ def test_command_prints_warnings_without_failing(tmp_path: Path, capsys) -> None
 
     captured = capsys.readouterr()
     assert code == 0
-    assert "Avertissement : cves/cve-2026-0001.yaml : entrée non relue depuis" in captured.err
-    assert "valide : 1 entrée(s)" in captured.out
+    assert "Warning: cves/cve-2026-0001.yaml: entry not reviewed for" in captured.err
+    assert "Valid remediation knowledge base: 1 entry(ies)" in captured.out
 
 
 def test_command_max_age_option(tmp_path: Path, capsys) -> None:
     write_entry(tmp_path, "cves", cve_entry(last_reviewed=TODAY - timedelta(days=40)))
 
     assert main([str(tmp_path), "--max-age-days", "30"], today=TODAY) == 0
-    assert "Avertissement" in capsys.readouterr().err
+    assert (
+        "Warning: cves/cve-2026-0001.yaml: entry not reviewed for 40 days"
+        in capsys.readouterr().err
+    )
 
 
 def test_command_uses_the_default_base_and_the_real_date(capsys) -> None:
     assert main([]) == 0
-    assert "Base de remédiation valide" in capsys.readouterr().out
+    assert "Valid remediation knowledge base" in capsys.readouterr().out
 
 
 def test_command_usage_error_exits_with_2() -> None:
@@ -282,9 +285,9 @@ def test_command_runs_as_a_module(tmp_path: Path) -> None:
     )
 
     assert valid.returncode == 0
-    assert "valide : 3 entrée(s)" in valid.stdout
+    assert "Valid remediation knowledge base: 3 entry(ies)" in valid.stdout
     assert invalid.returncode == 1
-    assert "Erreur : cves/cve-2026-0001.yaml" in invalid.stderr
+    assert "Error: cves/cve-2026-0001.yaml" in invalid.stderr
 
 
 # --- Packaging et CI ------------------------------------------------------------------------

@@ -13,24 +13,24 @@ from patchwork.remediation.schema import KIND_DIRECTORIES, KnowledgeDocument, Kn
 MAX_FILE_BYTES = 64 * 1024
 
 _MESSAGES = {
-    "missing": "champ obligatoire manquant",
-    "extra_forbidden": "champ inconnu",
-    "string_type": "une chaîne de caractères est attendue",
-    "bool_type": "un booléen (true ou false) est attendu",
-    "list_type": "une liste est attendue",
-    "dict_type": "un objet est attendu",
-    "date_type": "une date AAAA-MM-JJ est attendue",
-    "date_from_datetime_parsing": "date invalide, format AAAA-MM-JJ attendu",
-    "date_parsing": "date invalide, format AAAA-MM-JJ attendu",
-    "enum": "valeur non autorisée",
-    "literal_error": "valeur non autorisée",
-    "union_tag_invalid": "type d'entrée (kind) inconnu",
-    "union_tag_not_found": "champ « kind » obligatoire manquant",
-    "string_pattern_mismatch": "format invalide",
-    "string_too_long": "texte trop long",
-    "string_too_short": "texte trop court",
-    "too_long": "trop d'éléments",
-    "too_short": "pas assez d'éléments",
+    "missing": "required field missing",
+    "extra_forbidden": "unknown field",
+    "string_type": "a string is expected",
+    "bool_type": "a boolean (true or false) is expected",
+    "list_type": "a list is expected",
+    "dict_type": "an object is expected",
+    "date_type": "a YYYY-MM-DD date is expected",
+    "date_from_datetime_parsing": "invalid date, YYYY-MM-DD format expected",
+    "date_parsing": "invalid date, YYYY-MM-DD format expected",
+    "enum": "value not allowed",
+    "literal_error": "value not allowed",
+    "union_tag_invalid": "unknown entry type (kind)",
+    "union_tag_not_found": 'required field "kind" missing',
+    "string_pattern_mismatch": "invalid format",
+    "string_too_long": "text too long",
+    "string_too_short": "text too short",
+    "too_long": "too many items",
+    "too_short": "not enough items",
 }
 
 
@@ -56,7 +56,7 @@ class _StrictLoader(yaml.SafeLoader):
             raise yaml.constructor.ConstructorError(
                 None,
                 None,
-                "les ancres YAML sont interdites",
+                "YAML anchors are forbidden",
                 event.start_mark,
             )
         return super().compose_node(parent, index)
@@ -68,7 +68,7 @@ class _StrictLoader(yaml.SafeLoader):
             try:
                 if key in seen:
                     raise yaml.constructor.ConstructorError(
-                        None, None, f"clé dupliquée : {key!r}", key_node.start_mark
+                        None, None, f"duplicate key: {key!r}", key_node.start_mark
                     )
                 seen.add(key)
             except TypeError:
@@ -79,28 +79,26 @@ class _StrictLoader(yaml.SafeLoader):
 def load_entry_file(path: Path) -> KnowledgeEntry:
     """Lit et valide un fichier ; lève KnowledgeFileError avec tous les problèmes trouvés."""
     if path.is_symlink():
-        raise KnowledgeFileError(["les liens symboliques sont interdits"])
+        raise KnowledgeFileError(["symbolic links are forbidden"])
     try:
         size = path.stat().st_size
         if size > MAX_FILE_BYTES:
-            raise KnowledgeFileError(
-                [f"fichier trop volumineux ({size} octets, max {MAX_FILE_BYTES})"]
-            )
+            raise KnowledgeFileError([f"file too large ({size} bytes, max {MAX_FILE_BYTES})"])
         raw = path.read_bytes()
     except OSError as error:
-        raise KnowledgeFileError([f"lecture impossible : {error.strerror or error}"]) from None
+        raise KnowledgeFileError([f"cannot be read: {error.strerror or error}"]) from None
     try:
         text = raw.decode("utf-8")
     except UnicodeDecodeError:
-        raise KnowledgeFileError(["le fichier doit être encodé en UTF-8"]) from None
+        raise KnowledgeFileError(["the file must be encoded in UTF-8"]) from None
     if text.startswith("﻿"):
-        raise KnowledgeFileError(["le fichier ne doit pas commencer par un BOM"])
+        raise KnowledgeFileError(["the file must not start with a BOM"])
     try:
         data = yaml.load(text, Loader=_StrictLoader)  # noqa: S506 - SafeLoader renforcé
     except yaml.YAMLError as error:
-        raise KnowledgeFileError([f"YAML invalide : {_yaml_message(error)}"]) from None
+        raise KnowledgeFileError([f"invalid YAML: {_yaml_message(error)}"]) from None
     if not isinstance(data, dict):
-        raise KnowledgeFileError(["le document doit être un objet YAML (clés et valeurs)"])
+        raise KnowledgeFileError(["the document must be a YAML object (keys and values)"])
     try:
         return KnowledgeDocument.model_validate(data).root
     except ValidationError as error:
@@ -120,7 +118,7 @@ def _yaml_message(error: yaml.YAMLError) -> str:
     mark = getattr(error, "problem_mark", None)
     problem = getattr(error, "problem", None) or str(error)
     if mark is not None:
-        return f"{problem} (ligne {mark.line + 1}, colonne {mark.column + 1})"
+        return f"{problem} (line {mark.line + 1}, column {mark.column + 1})"
     return str(problem)
 
 
@@ -134,4 +132,4 @@ def _translate(detail: ErrorDetails) -> str:
         message = detail["msg"].removeprefix("Value error, ")
     else:
         message = _MESSAGES.get(kind, detail["msg"])
-    return f"{location} : {message}" if location else message
+    return f"{location}: {message}" if location else message

@@ -12,7 +12,7 @@ class AsyncRateLimiter:
         sleeper: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
         if requests_per_second <= 0:
-            raise ValueError("Le débit doit être strictement positif.")
+            raise ValueError("The rate must be strictly positive.")
         self._interval = 1.0 / requests_per_second
         self._clock = clock
         self._sleeper = sleeper

@@ -16,7 +16,7 @@ strictes, volontairement. Lisez [`docs/fr/scope.md`](docs/fr/scope.md) et
 | Journal des modifications (`CHANGELOG.md`) | Anglais (entrées jusqu'à la 0.5.0 en français) |
 | **Messages de commit** | **Anglais** |
 | **Titres et descriptions de PR** | **Anglais** |
-| Messages du CLI et rapports | Anglais ; les messages des couches basses et de la couche IA sont encore en français (migration en cours) |
+| Messages du CLI et rapports | Anglais ; seuls les messages de la couche IA sont encore en français (migration en cours) |
 | Issues | Anglais ou français |
 
 ## Workflow

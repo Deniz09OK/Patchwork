@@ -66,9 +66,7 @@ class ActiveProbeClient:
         sleeper: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
         if not is_issued_by_verification(proof):
-            raise InvalidProofError(
-                "Une preuve de propriété délivrée par la vérification est requise."
-            )
+            raise InvalidProofError("An ownership proof issued by the verification is required.")
         self._proof = proof
         self._clock = clock
         self._check_proof()
@@ -78,7 +76,7 @@ class ActiveProbeClient:
         if proof.origin.scheme != "https" and any(
             ipaddress.ip_address(address).is_global for address in addresses
         ):
-            raise InvalidTargetError("HTTPS est obligatoire pour sonder un hôte public.")
+            raise InvalidTargetError("HTTPS is mandatory to probe a public host.")
 
         base = ScanLimits() if limits is None else limits
         self._halted = False
@@ -109,16 +107,14 @@ class ActiveProbeClient:
 
     def _check_proof(self) -> None:
         if self._clock().astimezone(UTC) >= self._proof.expires_at:
-            raise ExpiredProofError("La preuve de propriété a expiré : relancer la vérification.")
+            raise ExpiredProofError("The ownership proof has expired: run the verification again.")
 
     async def probe(self, probe_id: ProbeId) -> ProbeResponse:
         """Envoie la sonde du catalogue et renvoie la réponse brute, sans l'interpréter."""
         if not isinstance(probe_id, ProbeId):
-            raise UnknownProbeError(
-                "Sonde inconnue : seul un identifiant du catalogue est accepté."
-            )
+            raise UnknownProbeError("Unknown probe: only a catalog identifier is accepted.")
         if self._halted:
-            raise ProbesHaltedError("Les sondes ont été arrêtées : aucune requête supplémentaire.")
+            raise ProbesHaltedError("The probes have been halted: no further request.")
         self._check_proof()
         url = f"{self._proof.origin}{PROBE_PATHS[probe_id]}"
         try:
