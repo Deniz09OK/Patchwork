@@ -34,8 +34,14 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
 - **Breaking**: the command line messages are now written in English: the legal warning and the authorization refusal,
   usage errors, progress lines, warnings, the console summary of a scan, the ownership challenge of `patchwork verify`
   and `patchwork ai status`. A script that reads the previous messages must follow. Exit codes, options and output
-  streams do not change. Messages coming from the network, safety, CVE and AI layers are still in French, so a line can
-  mix both languages for now (#99)
+  streams do not change. Only the messages of the AI layer are still in French, so a line can mix both languages for now
+  (#99)
+- **Breaking**: the messages of the lower layers are now written in English: network and safety errors (target client,
+  address policy, ownership challenge and verification, probes), the crawler, the CVE sources (NVD, CISA KEV, EPSS)
+  and the knowledge base validator (`python -m patchwork.remediation.validate`). The reasons of the pages that were
+  not crawled, which are written in the reports, change too. When one knowledge base file has several problems, they
+  can be listed in a different order. A script that reads the previous messages must follow. Exit codes do not change
+  (#100)
 
 ### Fixed
 
