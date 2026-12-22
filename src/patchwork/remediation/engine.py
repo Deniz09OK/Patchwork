@@ -84,7 +84,7 @@ class AmbiguousRulesError(KnowledgeBaseError):
         super().__init__(
             f"Ambiguous remediation rules for the component {component}: "
             f"{first.id} and {second.id} have overlapping version ranges. "
-            "Fix the knowledge base: the ranges of a same component must be disjoint."
+            "Fix the knowledge base: the ranges of the same component must be disjoint."
         )
         self.component = component
         self.rule_ids = (first.id, second.id)
