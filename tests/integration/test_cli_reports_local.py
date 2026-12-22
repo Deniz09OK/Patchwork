@@ -235,7 +235,7 @@ def test_kev_and_epss_outage_keeps_the_correlation_and_marks_the_reports(
     assert all(f["priority"]["complete"] is False for f in data["findings"])
     assert "UNAVAILABLE" in (tmp_path / "out" / NAMES[1]).read_text(encoding="utf-8")
     assert "incomplete priority" in (tmp_path / "out" / NAMES[2]).read_text(encoding="utf-8")
-    assert "Avertissement : CISA KEV indisponible" in stderr
+    assert "Warning: CISA KEV unavailable" in stderr
     assert sum(1 for source, _ in FakeApis.requests if source == "kev") == 4  # tentatives bornées
 
 
@@ -258,7 +258,7 @@ def test_stale_cache_is_used_only_when_allowed_and_is_flagged(
     assert {sources[name]["status"] for name in ("nvd", "kev", "epss")} == {"stale"}
     assert all(sources[name]["stale_since"] for name in sources)
     assert "STALE" in (tmp_path / "allowed" / NAMES[1]).read_text(encoding="utf-8")
-    assert "données NVD périmées" in allowed[2]
+    assert "stale NVD data" in allowed[2]
 
 
 def test_partial_correlation_exits_with_3_and_still_writes_reports(

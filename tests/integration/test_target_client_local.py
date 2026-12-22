@@ -111,8 +111,8 @@ def test_cli_scans_a_local_authorized_target_end_to_end(
     )
 
     assert result.exit_code == 0, result.output
-    assert "2 page(s) explorée(s)" in result.output
-    assert "nginx — 1.18.0 — confiance : probable" in result.output
+    assert "2 page(s) explored" in result.output
+    assert "nginx — 1.18.0 — confidence: probable" in result.output
 
 
 @pytest.mark.asyncio

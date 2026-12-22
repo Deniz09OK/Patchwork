@@ -48,18 +48,18 @@ class ProbeRun:
 
 def _problem(error: BaseException) -> str:
     if isinstance(error, RequestBudgetError):
-        return "budget de requêtes épuisé"
+        return "request budget exhausted"
     if isinstance(error, ExpiredProofError):
-        return "preuve de propriété expirée"
+        return "ownership proof expired"
     if isinstance(error, RepeatedThrottleError):
-        return "limitation de débit de la cible (429 ou 503)"
+        return "rate limiting by the target (429 or 503)"
     if isinstance(error, RepeatedConnectionError):
-        return "cible injoignable (erreurs répétées)"
+        return "target unreachable (repeated errors)"
     if isinstance(error, TimeoutError):
-        return "durée maximale du scan dépassée"
+        return "maximum scan duration exceeded"
     if isinstance(error, TargetSafetyError):
-        return "requête refusée par les règles de sécurité"
-    return "erreur réseau"
+        return "request refused by the safety rules"
+    return "network error"
 
 
 async def run_probes(

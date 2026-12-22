@@ -246,7 +246,7 @@ def test_a_cache_failure_is_reported_in_the_run() -> None:
     )
 
     assert run.cache_failed and run.adapted == 3
-    assert "inutilisable" in CACHE_WARNING and "locked" not in CACHE_WARNING
+    assert "unusable" in CACHE_WARNING and "locked" not in CACHE_WARNING
 
 
 def test_without_a_cve_assessment_only_the_components_are_adapted() -> None:
@@ -272,7 +272,7 @@ def test_status_lines_describe_the_layer_and_send_nothing(tmp_path: Path) -> Non
     path.write_bytes(b"")
     present = " ".join(status_lines(path))
 
-    assert "(absent)" in absent and "(présent)" in present
+    assert "(absent)" in absent and "(present)" in present
     for text in (absent, present):
-        assert "désactivée par défaut" in text and DEFAULT_MODEL in text
-        assert "30 jours" in text and "Fournisseur distant : non disponible" in text
+        assert "off by default" in text and DEFAULT_MODEL in text
+        assert "30 days" in text and "Remote provider: not available" in text

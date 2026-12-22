@@ -58,7 +58,7 @@ def test_check_with_authorization_reports_the_proof(calls) -> None:
     result = runner.invoke(app, ["verify", "https://example.com", "--check", "--i-am-authorized"])
 
     assert result.exit_code == 0
-    assert "Propriété vérifiée pour https://example.com" in result.output
+    assert "Ownership verified for https://example.com" in result.output
     assert "well-known" in result.output and "0123456789ab" in result.output
     assert PUBLIC in result.output
     assert calls == [{"origin": "https://example.com", "allow_private": False}]
@@ -83,7 +83,7 @@ def test_the_loopback_exemption_is_reported_explicitly(monkeypatch) -> None:
     )
 
     assert result.exit_code == 0
-    assert "loopback_exempt" in result.output and "Aucune requête" in result.output
+    assert "loopback_exempt" in result.output and "No request was sent" in result.output
 
 
 @pytest.mark.parametrize("flags", [["--i-am-authorized"], ["--allow-private"]])
@@ -137,4 +137,4 @@ def test_safety_and_network_errors_are_execution_errors(monkeypatch, error) -> N
 
     result = runner.invoke(app, ["verify", "https://example.com", "--check", "--i-am-authorized"])
 
-    assert result.exit_code == 3 and "Vérification impossible" in result.output
+    assert result.exit_code == 3 and "Could not verify" in result.output
