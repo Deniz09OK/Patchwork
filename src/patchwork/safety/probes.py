@@ -112,7 +112,7 @@ class ActiveProbeClient:
     async def probe(self, probe_id: ProbeId) -> ProbeResponse:
         """Envoie la sonde du catalogue et renvoie la réponse brute, sans l'interpréter."""
         if not isinstance(probe_id, ProbeId):
-            raise UnknownProbeError("Unknown probe: only a catalogue identifier is accepted.")
+            raise UnknownProbeError("Unknown probe: only a catalog identifier is accepted.")
         if self._halted:
             raise ProbesHaltedError("The probes have been halted: no further request.")
         self._check_proof()
