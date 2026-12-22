@@ -35,6 +35,7 @@ from patchwork.report.export import (
 )
 from patchwork.report.model import Report
 from patchwork.report.model_v3 import Report as ReportV3
+from tests.unit import test_report_v2 as v2_tests
 from tests.unit.french_text import looks_french
 from tests.unit.report_translations import (
     FALLBACK_TEXTS,
@@ -164,6 +165,29 @@ def test_the_frozen_v3_model_and_schema_still_refuse_the_incoherent_v3_reports(l
         load_report(broken)
     if label not in MODEL_ONLY:
         assert not validator(3).is_valid(broken), label
+
+
+# The older mutations, on the probes, the ownership proof and the data quality: the frozen classes
+# of version 3 have their own copy of these rules, no longer shared with the current version.
+OLDER = [item for item in v2_tests.MUTATIONS if not item.endswith("schema version")]
+
+
+@pytest.mark.parametrize("label", OLDER)
+def test_both_versions_refuse_the_older_incoherent_reports_for_the_same_reason(label: str) -> None:
+    name, mutate = v2_tests.MUTATIONS[label]
+    sound = v2_tests.data(name)
+    broken = copy.deepcopy(sound)
+    mutate(broken)
+
+    refused = []
+    for version, reader in ((3, ReportV3), (4, Report)):
+        reader.model_validate({**sound, "schema_version": version})
+        with pytest.raises(ValidationError) as error:
+            reader.model_validate({**broken, "schema_version": version})
+        refused.append(reasons(error.value))
+        if label not in v2_tests.MODEL_ONLY:
+            assert not validator(version).is_valid({**broken, "schema_version": version}), label
+    assert refused[0] == refused[1]
 
 
 # --- Version 4 is version 3 with a new number and English fixed texts ------------------------
