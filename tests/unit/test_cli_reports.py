@@ -389,7 +389,7 @@ def _minimal_json() -> str:
 
 def test_unusable_knowledge_base_stops_before_the_scan(scan, tmp_path, monkeypatch) -> None:
     def broken(*args, **kwargs):
-        raise KnowledgeBaseError("Base de remédiation invalide (1 erreur(s)) : x")
+        raise KnowledgeBaseError("Invalid remediation knowledge base (1 error(s)): x")
 
     monkeypatch.setattr(RemediationEngine, "from_knowledge_base", classmethod(broken))
 
@@ -468,7 +468,14 @@ def test_incomplete_scan_has_priority_over_the_threshold_and_still_writes_report
 ) -> None:
     scan.ratings = THREE
     scan.crawl = CrawlResult(
-        (observation(),), (CrawlError("https://lab.example/b", "cible injoignable", fatal=True),)
+        (observation(),),
+        (
+            CrawlError(
+                "https://lab.example/b",
+                "The target is still unreachable after three attempts.",
+                fatal=True,
+            ),
+        ),
     )
 
     result = run(
@@ -534,7 +541,7 @@ def test_cve_stage_crash_exits_3_without_a_misleading_report(scan, tmp_path, fai
 def test_reconnaissance_failure_exits_3_and_writes_nothing(scan, tmp_path) -> None:
     from patchwork.safety.errors import RedirectPolicyError
 
-    scan.crawl = RedirectPolicyError("La redirection vers une autre origine est interdite.")
+    scan.crawl = RedirectPolicyError("A redirect to another origin is forbidden.")
 
     result = run("--format", "json", "--output", str(tmp_path / "o"))
 

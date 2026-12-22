@@ -670,7 +670,7 @@ async def test_loopback_exemption_can_be_disabled_to_exercise_the_real_path(tmp_
 async def test_invalid_or_unresolvable_hosts_raise_safety_errors_without_request(tmp_path) -> None:
     class Failing(FakeResolver):
         async def resolve(self, host: str, port: int) -> tuple[str, ...]:
-            raise InvalidTargetError("Impossible de résoudre l'hôte.")
+            raise InvalidTargetError("Cannot resolve the host 'example.com'.")
 
     transport = served({})
 
@@ -736,12 +736,10 @@ async def test_the_token_never_appears_in_errors_proofs_logs_or_state(tmp_path, 
 
 
 def test_error_messages_do_not_expose_what_the_target_returned() -> None:
-    error = VerificationRefused(
-        RefusalReason.NOT_PROVEN, (("fichier .well-known", Outcome.MISMATCH),)
-    )
+    error = VerificationRefused(RefusalReason.NOT_PROVEN, ((".well-known file", Outcome.MISMATCH),))
 
     assert "does not match the challenge" in str(error)
-    assert "fichier .well-known" in str(error)
+    assert ".well-known file" in str(error)
     assert str(VerificationRefused(RefusalReason.NO_CHALLENGE)).startswith("Verification refused")
 
 
