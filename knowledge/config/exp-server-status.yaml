@@ -12,7 +12,7 @@ summary: >-
   remediation is validated in this knowledge base.
 steps:
   - "Fix: restrict access to /server-status to the administration addresses only with \"Require local\" or \"Require ip\" (snippet below, to be adapted), or remove the Location block if the page is not used."
-  - "Fix: behind a reverse proxy, the client address seen by Apache is that of the proxy; the mod_authz_host documentation warns that Require may then not do what is intended (mod_remoteip is mentioned as an avenue)."
+  - "Fix: behind a reverse proxy, the client address seen by Apache is that of the proxy; the mod_authz_host documentation warns that Require may then not do what is intended (mod_remoteip is mentioned as one possible solution)."
   - "Verification: after validating the configuration and reloading, request /server-status again from an unauthorized address; the response must be a refusal (403) and not the status page."
   - "Verification: check from an authorized address that the page remains accessible if it is used for monitoring, so as not to cut off the tools that read it (including the machine-readable version with ?auto)."
 snippets:

@@ -36,7 +36,7 @@ SCRIPT = textwrap.dedent(
     from patchwork.report.html import render_html
     from patchwork.report.markdown import render_markdown
 
-    engine = RemediationEngine.from_knowledge_base(clock=lambda: date(2026, 12, 5))
+    engine = RemediationEngine.from_knowledge_base(clock=lambda: date(2026, 12, 22))
     report = build_report(
         target="https://lab.example/", limits=ScanLimits(), allow_private=False,
         crawl=CrawlResult(()), components=[Component("nginx", "1.18.0", (), Confidence.PROBABLE)],
@@ -63,7 +63,7 @@ SCRIPT = textwrap.dedent(
     )
     schemas = importlib.resources.files("patchwork.report") / "schemas"
     from patchwork.remediation.validate import validate_knowledge_base
-    validation = validate_knowledge_base(default_knowledge_root(), today=date(2026, 12, 5))
+    validation = validate_knowledge_base(default_knowledge_root(), today=date(2026, 12, 22))
     print(json.dumps({
         "schemas": [(schemas / f"report-v{n}.schema.json").is_file() for n in (1, 2)],
         "entries": [len(validation.entries), len(validation.errors)],

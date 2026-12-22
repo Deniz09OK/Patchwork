@@ -16,9 +16,16 @@ from patchwork.remediation.schema import ComponentEntry, ConfigEntry, CVEEntry
 from patchwork.remediation.validate import validate_knowledge_base
 
 REVIEWED = date(2026, 12, 5)
+# Entries whose sources were read again after the first review.
+REVIEWED_AGAIN = date(2026, 12, 22)
+REVIEW_DATES = {
+    "CVE-2018-7600": REVIEWED_AGAIN,
+    "CVE-2021-23017": REVIEWED_AGAIN,
+    "jquery-lt-3-5-0": REVIEWED_AGAIN,
+}
 
 
-def real_engine(today: date = REVIEWED) -> RemediationEngine:
+def real_engine(today: date = REVIEWED_AGAIN) -> RemediationEngine:
     return RemediationEngine.from_knowledge_base(clock=lambda: today)
 
 
@@ -51,7 +58,7 @@ CVE_CASES = [
 
 
 def test_the_real_base_contains_exactly_the_expected_entries() -> None:
-    result = validate_knowledge_base(default_knowledge_root(), today=REVIEWED)
+    result = validate_knowledge_base(default_knowledge_root(), today=REVIEWED_AGAIN)
     entries = [item.entry for item in result.entries]
 
     assert result.errors == ()
@@ -78,7 +85,7 @@ def test_each_real_cve_entry_is_used(cve_id: str, name: str, version: str, fixed
     assert result.entry_id == cve_id
     assert result.fixed_in == fixed
     assert result.references and result.steps and result.title
-    assert result.reviewed_on == REVIEWED
+    assert result.reviewed_on == REVIEW_DATES.get(cve_id, REVIEWED)
     assert SCOPE_CAVEAT in result.caveats and VERSION_CAVEAT in result.caveats
     assert not any("not reviewed" in caveat for caveat in result.caveats)
     assert result.confidence is Confidence.PROBABLE
@@ -115,9 +122,8 @@ def test_real_component_rules_apply_with_their_scope_warning(
     assert SCOPE_CAVEAT in result.caveats
     assert "specific security advisories" in result.summary
     assert not any("does not cite" in caveat for caveat in result.caveats)
-    assert (
-        BACKPORT_CAVEAT not in result.caveats
-    )  # Express et jQuery ne sont pas packagés par les distributions
+    # Debian backported the jQuery fixes; no backport of the two Express fixes was found.
+    assert (BACKPORT_CAVEAT in result.caveats) == (name == "jquery")
 
 
 def test_a_rule_states_when_it_does_not_cite_the_finding_cve() -> None:
@@ -180,14 +186,17 @@ def test_components_whose_rules_were_removed_have_an_explicit_missing_remediatio
 
 
 def test_real_entries_are_flagged_when_they_get_old() -> None:
-    old = date(2027, 12, 6)  # 366 jours après la relecture du 2026-12-05
+    old = date(2027, 12, 23)  # 366 days after the review of 2026-12-22
 
     cve = real_engine(old).remediate(finding("CVE-2021-23017", "nginx", "1.18.0"))
     rule = real_engine(old).remediate(finding("CVE-2099-0001", "express", "4.17.1"))
 
-    for result in (cve, rule):
+    for result, age, reviewed in (
+        (cve, "366 days", "2026-12-22"),
+        (rule, "383 days", "2026-12-05"),
+    ):
         notice = next(caveat for caveat in result.caveats if "not reviewed" in caveat)
-        assert "366 days" in notice and "2026-12-05" in notice
+        assert age in notice and reviewed in notice
 
 
 def test_real_results_are_deterministic() -> None:

@@ -16,7 +16,7 @@ steps:
   - "Fix: if the page comes from the Python development server (http.server), do not expose it: its documentation advises against it in production; serve the site with a production web server."
   - "Fix: disabling the listing hides the file names but does not protect the files themselves; check that the listed items (backups, configuration, archives) belong in the published directory, otherwise remove them."
   - "Verification: after reloading, request / again; the response must be an index page, a 403 or a 404, and not a list of files."
-  - "Verification: browse the site to confirm that nothing depends on the listing (downloads, file drops) and, under Apache, that the option is indeed applied in the context allowed by AllowOverride if it is set in a .htaccess."
+  - "Verification: browse the site to confirm that nothing depends on the listing (downloads, drop folders) and, under Apache, that the option is indeed applied in the context allowed by AllowOverride if it is set in a .htaccess."
 snippets:
   - platform: nginx
     code: |

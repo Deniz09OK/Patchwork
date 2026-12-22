@@ -471,7 +471,7 @@ def test_snippets_are_carried_over() -> None:
 
 
 def test_engine_loads_the_packaged_or_repository_base_by_default() -> None:
-    base = RemediationEngine.from_knowledge_base(clock=lambda: TODAY)
+    base = RemediationEngine.from_knowledge_base(clock=lambda: date(2026, 12, 22))
 
     assert base.remediate(finding(cve_id="CVE-2021-23017")).match is RemediationMatch.CVE
 
