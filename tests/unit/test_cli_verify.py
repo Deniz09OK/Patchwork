@@ -1,4 +1,4 @@
-"""Commande `patchwork verify` : défi local, aucune requête réseau, jeton shown only once."""
+"""Commande `patchwork verify` : défi local, aucune requête réseau, jeton affiché une seule fois."""
 
 import hashlib
 import json
