@@ -7,8 +7,8 @@
     "provider": "ollama",
     "status": "partial",
     "warnings": [
-      "Adaptation par IA ignorée : la réponse du modèle a été rejetée par les contrôles ; le texte de la base est conservé.",
-      "Adaptation par IA ignorée : le fournisseur d'IA est indisponible ou a répondu de façon invalide ; le texte de la base est conservé."
+      "AI adaptation skipped: the AI provider is unavailable or returned an invalid response; the knowledge-base text is kept.",
+      "AI adaptation skipped: the model response was rejected by the checks; the knowledge-base text is kept."
     ]
   },
   "components": [
@@ -66,7 +66,7 @@
           "from_cache": null,
           "status": "fallback",
           "text": null,
-          "warning": "Adaptation par IA ignorée : le fournisseur d'IA est indisponible ou a répondu de façon invalide ; le texte de la base est conservé."
+          "warning": "AI adaptation skipped: the AI provider is unavailable or returned an invalid response; the knowledge-base text is kept."
         },
         "caveats": [
           "The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.",
@@ -112,7 +112,7 @@
           "from_cache": null,
           "status": "fallback",
           "text": null,
-          "warning": "Adaptation par IA ignorée : la réponse du modèle a été rejetée par les contrôles ; le texte de la base est conservé."
+          "warning": "AI adaptation skipped: the model response was rejected by the checks; the knowledge-base text is kept."
         },
         "caveats": [
           "The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.",
@@ -343,7 +343,7 @@
           "from_cache": null,
           "status": "fallback",
           "text": null,
-          "warning": "Adaptation par IA ignorée : le fournisseur d'IA est indisponible ou a répondu de façon invalide ; le texte de la base est conservé."
+          "warning": "AI adaptation skipped: the AI provider is unavailable or returned an invalid response; the knowledge-base text is kept."
         },
         "caveats": [
           "The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.",
@@ -441,7 +441,7 @@
           "from_cache": null,
           "status": "fallback",
           "text": null,
-          "warning": "Adaptation par IA ignorée : le fournisseur d'IA est indisponible ou a répondu de façon invalide ; le texte de la base est conservé."
+          "warning": "AI adaptation skipped: the AI provider is unavailable or returned an invalid response; the knowledge-base text is kept."
         },
         "caveats": [
           "This component rule does not cite CVE-2099-0001: the indicated version fixes the cited advisories (CVE-2026-0002) and does not guarantee that CVE-2099-0001 is fixed.",

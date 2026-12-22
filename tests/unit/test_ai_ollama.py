@@ -165,7 +165,7 @@ def test_only_literal_loopback_addresses_are_accepted(
     ],
 )
 def test_any_other_url_is_refused_before_anything_is_called(base_url: object) -> None:
-    with pytest.raises(ProviderConfigError, match="bouclage"):
+    with pytest.raises(ProviderConfigError, match="loopback address"):
         OllamaProvider(base_url=base_url)  # type: ignore[arg-type]
 
 
@@ -178,7 +178,7 @@ def test_ordinary_model_names_are_accepted(model: str) -> None:
     "model", ["", " ", "a b", "-x", "../x", "x\n", "é", "x" * 101, 'x"y', "x;y", 4, None]
 )
 def test_unusual_model_names_are_refused(model: object) -> None:
-    with pytest.raises(ProviderConfigError, match="modèle"):
+    with pytest.raises(ProviderConfigError, match="model name"):
         OllamaProvider(model=model)  # type: ignore[arg-type]
 
 
@@ -356,8 +356,8 @@ async def test_network_errors_become_one_fixed_message(error: httpx.HTTPError) -
     caught = await failure(FakeTransport(refuse))
 
     assert str(caught) in {
-        "Ollama est injoignable sur le loopback.",
-        "Ollama n'a pas répondu dans le délai imparti.",
+        "Ollama is unreachable on the loopback.",
+        "Ollama did not answer within the time limit.",
     }
 
 
@@ -368,7 +368,7 @@ async def test_a_timeout_reported_by_the_http_layer_is_a_timeout() -> None:
 
     caught = await failure(FakeTransport(slow))
 
-    assert "délai" in str(caught)
+    assert "time limit" in str(caught)
 
 
 @pytest.mark.asyncio
@@ -379,7 +379,7 @@ async def test_a_server_that_never_answers_hits_the_overall_deadline() -> None:
 
     caught = await failure(FakeTransport(hang), timeout_seconds=0.05)
 
-    assert "délai" in str(caught)
+    assert "time limit" in str(caught)
 
 
 class Dripping(httpx.AsyncByteStream):
@@ -397,7 +397,7 @@ async def test_a_body_that_drips_forever_hits_the_overall_deadline() -> None:
 
     caught = await failure(serving(response), timeout_seconds=0.05)
 
-    assert "délai" in str(caught)
+    assert "time limit" in str(caught)
 
 
 @pytest.mark.asyncio
@@ -407,7 +407,7 @@ async def test_error_statuses_never_echo_the_server_text(status: int) -> None:
 
     caught = await failure(transport)
 
-    assert str(caught) == f"Ollama a répondu HTTP {status}."
+    assert str(caught) == f"Ollama answered HTTP {status}."
     assert len(transport.requests) == 1  # aucune nouvelle tentative
 
 
@@ -417,7 +417,7 @@ async def test_a_missing_model_gets_a_fixed_hint_without_the_server_text() -> No
 
     caught = await failure(transport)
 
-    assert "404" in str(caught) and "modèle" in str(caught)
+    assert "404" in str(caught) and "does not know this model" in str(caught)
 
 
 @pytest.mark.asyncio
@@ -429,7 +429,7 @@ async def test_redirects_are_never_followed(status: int) -> None:
 
     caught = await failure(transport)
 
-    assert "Redirection refusée" in str(caught)
+    assert "Redirect refused" in str(caught)
     assert [request.url.host for request in transport.requests] == ["127.0.0.1"]
 
 
@@ -454,7 +454,7 @@ async def test_a_response_that_is_not_json_is_refused(headers: dict[str, str]) -
 
     caught = await failure(serving(httpx.Response(200, content=body, headers=headers)))
 
-    assert "type de contenu" in str(caught)
+    assert "content type" in str(caught)
 
 
 def json_response(body: bytes) -> FakeTransport:
@@ -490,7 +490,7 @@ def json_response(body: bytes) -> FakeTransport:
 async def test_an_invalid_envelope_is_one_fixed_error(body: bytes) -> None:
     caught = await failure(json_response(body))
 
-    assert str(caught) == "Ollama a renvoyé une réponse invalide."
+    assert str(caught) == "Ollama returned an invalid response."
 
 
 @pytest.mark.asyncio
@@ -507,7 +507,7 @@ async def test_a_deeply_nested_json_body_is_a_provider_error_not_a_crash(body: b
 
     caught = await failure(json_response(body))
 
-    assert str(caught) == "Ollama a renvoyé une réponse invalide."
+    assert str(caught) == "Ollama returned an invalid response."
     assert isinstance(caught, AIError)
 
 
@@ -515,7 +515,7 @@ async def test_a_deeply_nested_json_body_is_a_provider_error_not_a_crash(body: b
 async def test_an_error_object_with_status_200_is_not_accepted() -> None:
     caught = await failure(json_response(json.dumps({"error": SECRET}).encode()))
 
-    assert "invalide" in str(caught)
+    assert "invalid response" in str(caught)
 
 
 @pytest.mark.asyncio
@@ -524,7 +524,7 @@ async def test_a_truncated_generation_is_refused() -> None:
 
     caught = await failure(transport)
 
-    assert "tronquée" in str(caught)
+    assert "truncated" in str(caught)
 
 
 @pytest.mark.asyncio
@@ -533,7 +533,7 @@ async def test_a_text_over_the_byte_budget_is_refused_by_bytes_not_characters() 
     caught = await failure(answering("é" * 51), max_output_bytes=100)
 
     assert len(within.encode()) == 100
-    assert "taille" in str(caught)
+    assert "allowed size" in str(caught)
 
 
 @pytest.mark.asyncio
@@ -560,7 +560,7 @@ async def test_an_oversized_body_is_cut_before_it_is_fully_read() -> None:
 
     caught = await failure(serving(response), max_output_bytes=100)
 
-    assert "volumineuse" in str(caught)
+    assert "too large" in str(caught)
     assert flood.sent <= 6 * 100 + ENVELOPE_ALLOWANCE + 1_000  # lecture arrêtée au plafond
 
 
@@ -712,7 +712,7 @@ async def test_a_real_redirect_towards_a_second_local_server_is_never_followed()
             "307 Temporary Redirect", b"", f"Location: http://127.0.0.1:{second.port}/api/chat"
         )
         async with LocalServer(redirect) as first:
-            with pytest.raises(ProviderError, match="Redirection refusée"):
+            with pytest.raises(ProviderError, match="Redirect refused"):
                 await generate(OllamaProvider(base_url=f"http://127.0.0.1:{first.port}"))
 
     assert len(first.requests) == 1
@@ -725,7 +725,7 @@ async def test_a_real_closed_port_is_reported_as_unreachable() -> None:
         port = server.port
     # le serveur est fermé : plus rien n'écoute sur ce port
 
-    with pytest.raises(ProviderError, match="injoignable"):
+    with pytest.raises(ProviderError, match="unreachable"):
         await generate(OllamaProvider(base_url=f"http://127.0.0.1:{port}"))
 
 

@@ -2,22 +2,27 @@
 
 Version 3 is what 0.5.1 published: ``model_v3``, ``schemas/report-v3.schema.json`` and the reports
 of ``tests/fixtures/report/v3/``. None of it changes any more, and the reports it produced stay
-readable. Version 4 is version 3 with a new number, the listed fixed texts translated to English
-(``report_translations``) and the title of the schema: the same structure and the same rules.
+readable. Version 4 has the same structure and the same rules; only the number, the listed fixed
+texts (``report_translations``), the title and the descriptions of the schema and the validation
+messages change. The five fallback warnings are part of the schema: a version refuses the others'.
 """
 
+import ast
 import copy
 import functools
 import hashlib
+import inspect
 import json
+import textwrap
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
 from jsonschema import Draft202012Validator
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
+from patchwork.report import model, model_v3
 from patchwork.report.export import (
     CURRENT_VERSION,
     MODELS,
@@ -30,13 +35,23 @@ from patchwork.report.export import (
 )
 from patchwork.report.model import Report
 from patchwork.report.model_v3 import Report as ReportV3
-from tests.unit.report_translations import TRANSLATED_TEXTS, texts, translated
-from tests.unit.test_report_v3 import MODEL_ONLY, MUTATIONS, mutated
+from tests.unit.french_text import looks_french
+from tests.unit.report_translations import (
+    FALLBACK_TEXTS,
+    TRANSLATED_TEXTS,
+    replaced,
+    texts,
+    translated,
+    with_fallbacks,
+)
+from tests.unit.test_report_v3 import MODEL_ONLY, MUTATIONS, base, mutated
 
 GOLDEN = Path(__file__).parent.parent / "fixtures" / "report"
 # SHA-256 (text normalized to LF) of the schema published by 0.5.1: it never changes.
 V3_SCHEMA_SHA256 = "5b9b74162b01a8df202471ae0929124a6965faae3a766dc339374f724647c0bd"
 NAMES = sorted(path.stem for path in (GOLDEN / "v3").glob("*.json"))
+WITH_FALLBACK = ["ai_fallback", "ai_mixed"]  # the reference reports that hold a fallback warning
+FRENCH_FALLBACKS = {english: french for french, english in FALLBACK_TEXTS.items()}
 
 
 def text(path: Path) -> str:
@@ -49,6 +64,16 @@ def validator(version: int) -> Draft202012Validator:
     schema = json.loads(text(schema_path(version)))
     Draft202012Validator.check_schema(schema)
     return Draft202012Validator(schema)
+
+
+def frozen(name: str) -> dict[str, Any]:
+    """A version 3 reference report."""
+    return json.loads(text(GOLDEN / "v3" / f"{name}.json"))
+
+
+def reasons(error: ValidationError) -> list[tuple[Any, ...]]:
+    """Where and by which kind of rule a report was refused, without the wording."""
+    return [(item["loc"], item["type"]) for item in error.errors()]
 
 
 def differences(first: Any, second: Any, path: tuple[Any, ...] = ()) -> Iterator[tuple[Any, ...]]:
@@ -121,11 +146,20 @@ def test_existing_v3_reports_still_load_validate_and_round_trip_unchanged(name: 
 
 @pytest.mark.parametrize("label", list(MUTATIONS))
 def test_the_frozen_v3_model_and_schema_still_refuse_the_incoherent_v3_reports(label: str) -> None:
-    broken = copy.deepcopy(mutated(label))
-    broken["schema_version"] = 3
+    name, mutate = MUTATIONS[label]
+    sound = with_fallbacks({**base(name), "schema_version": 3}, FRENCH_FALLBACKS)
+    broken = copy.deepcopy(sound)
+    mutate(broken)
+    # The mutations write the current warnings: back to the French ones, without sorting again.
+    broken = replaced(broken, FRENCH_FALLBACKS)
 
-    with pytest.raises(ValidationError):
+    # Without the mutation the report is accepted: only the incoherence can be the cause.
+    assert type(load_report(sound)) is ReportV3 and validator(3).is_valid(sound)
+    with pytest.raises(ValidationError) as old:
         ReportV3.model_validate(broken)
+    with pytest.raises(ValidationError) as new:
+        Report.model_validate(mutated(label))
+    assert reasons(old.value) == reasons(new.value)  # same place, same rule in both versions
     with pytest.raises(ValidationError):
         load_report(broken)
     if label not in MODEL_ONLY:
@@ -142,19 +176,22 @@ def test_the_current_reference_report_is_the_v3_report_with_number_and_texts_cha
     v3 = text(GOLDEN / "v3" / f"{name}.json")
     v4 = text(GOLDEN / f"{name}.json")
 
-    expected = {**translated(json.loads(v3)), "schema_version": 4}
+    expected = {
+        **with_fallbacks(translated(json.loads(v3)), FALLBACK_TEXTS),
+        "schema_version": 4,
+    }
     assert v4 == json.dumps(expected, sort_keys=True, indent=2, ensure_ascii=False) + "\n"
     assert v4 != v3
     assert json.loads(v4) == expected
 
 
 def test_every_listed_translation_is_used_by_the_reference_reports() -> None:
-    frozen = set().union(*(texts(json.loads(text(GOLDEN / "v3" / f"{n}.json"))) for n in NAMES))
+    published = set().union(*(texts(frozen(name)) for name in NAMES))
 
-    assert set(TRANSLATED_TEXTS) <= frozen
+    assert set(TRANSLATED_TEXTS) <= published
 
 
-@pytest.mark.parametrize("name", NAMES)
+@pytest.mark.parametrize("name", [name for name in NAMES if name not in WITH_FALLBACK])
 def test_a_v3_report_renumbered_to_4_is_a_valid_v4_report_with_the_same_content(name: str) -> None:
     v3 = json.loads(text(GOLDEN / "v3" / f"{name}.json"))
     v4 = {**v3, "schema_version": 4}
@@ -170,10 +207,103 @@ def test_a_v3_report_renumbered_to_4_is_a_valid_v4_report_with_the_same_content(
     assert not validator(3).is_valid(v4)
 
 
-def test_the_v4_schema_differs_from_the_v3_schema_by_number_and_title_only() -> None:
+# --- The fallback warnings: each version has its own fixed texts -----------------------------
+
+
+def test_the_fixed_texts_of_both_versions_are_exactly_the_listed_ones() -> None:
+    assert list(model.FALLBACK_WARNINGS) == list(model_v3.FALLBACK_WARNINGS)
+    assert {
+        model_v3.FALLBACK_WARNINGS[reason]: english
+        for reason, english in model.FALLBACK_WARNINGS.items()
+    } == FALLBACK_TEXTS
+
+
+def test_only_the_listed_reference_reports_hold_a_fallback_warning() -> None:
+    assert [name for name in NAMES if frozen(name)["ai"]["warnings"]] == WITH_FALLBACK
+    assert [name for name in NAMES if texts(frozen(name)) & set(FALLBACK_TEXTS)] == WITH_FALLBACK
+
+
+@pytest.mark.parametrize("name", WITH_FALLBACK)
+def test_a_v3_report_with_a_fallback_warning_is_not_valid_once_renumbered_to_4(name: str) -> None:
+    renumbered = {**frozen(name), "schema_version": 4}
+
+    assert not validator(4).is_valid(renumbered)
+    with pytest.raises(ValidationError, match="warning different from the fixed text"):
+        load_report(renumbered)
+    # The warnings are the only cause: once they are translated, the report is valid.
+    repaired = with_fallbacks(renumbered, FALLBACK_TEXTS)
+    validator(4).validate(repaired)
+    assert type(load_report(repaired)) is Report
+
+
+@pytest.mark.parametrize("name", WITH_FALLBACK)
+def test_version_3_refuses_the_english_warnings(name: str) -> None:
+    english = with_fallbacks(frozen(name), FALLBACK_TEXTS)
+
+    assert not validator(3).is_valid(english)
+    with pytest.raises(ValidationError, match="avertissement différent du texte fixe"):
+        load_report(english)
+
+
+@pytest.mark.parametrize(("french", "english"), list(FALLBACK_TEXTS.items()))
+def test_each_warning_is_accepted_by_its_own_version_only(french: str, english: str) -> None:
+    reason = next(key for key, value in model.FALLBACK_WARNINGS.items() if value == english)
+    for own, other, module, version in (
+        (french, english, model_v3, 3),
+        (english, french, model, 4),
+    ):
+        fields = {
+            "status": "fallback", "text": None, "from_cache": None, "fallback_reason": reason,
+        }  # fmt: skip
+        schema = {**json_schema(version), "$ref": "#/$defs/AdaptationInfo"}
+        for key in ("type", "properties", "required", "additionalProperties", "allOf"):
+            del schema[key]
+        block = Draft202012Validator(schema)
+
+        assert module.AdaptationInfo(**fields, warning=own).warning == own
+        assert block.is_valid({**fields, "warning": own})
+        with pytest.raises(ValidationError):
+            module.AdaptationInfo(**fields, warning=other)
+        assert not block.is_valid({**fields, "warning": other})
+
+
+# --- The same structure and the same rules --------------------------------------------------
+
+DESCRIBED = [
+    "AdaptationInfo",
+    "AdaptedTextInfo",
+    "AiInfo",
+    "CvssInfo",
+    "DataQuality",
+    "EditorialSeverity",
+    "OwnershipInfo",
+    "ProbeInfo",
+    "ProbeQuality",
+    "ProbesInfo",
+    "RemediationInfo",
+]
+
+
+def test_the_v4_schema_differs_from_the_v3_schema_by_number_and_texts_only() -> None:
     v3, v4 = json_schema(3), json_schema(4)
 
-    assert sorted(differences(v3, v4)) == [("properties", "schema_version", "const"), ("title",)]
+    described = [("$defs", name, "description") for name in DESCRIBED]
+    for path in described:
+        for schema in (v3, v4):
+            assert isinstance(schema["$defs"][path[1]].pop("description"), str)
+    # The exact places of the five fixed texts: one rule per reason, and the list of ``ai``.
+    rule = ("$defs", "AdaptationInfo", "allOf", 2, "then", "allOf")
+    fixed = [(*rule, i, "then", "properties", "warning", "const") for i in range(5)]
+    listed = ("$defs", "AiInfo", "properties", "warnings", "items", "enum")
+    assert sorted(differences(v3, v4), key=str) == sorted(
+        [
+            *fixed,
+            *((*listed, index) for index in range(5)),
+            ("properties", "schema_version", "const"),
+            ("title",),
+        ],
+        key=str,
+    )
     assert (
         v3["properties"]["schema_version"]["const"],
         v4["properties"]["schema_version"]["const"],
@@ -181,9 +311,23 @@ def test_the_v4_schema_differs_from_the_v3_schema_by_number_and_title_only() -> 
     assert v3["title"] == "Rapport Patchwork (schema_version 3)"
     assert v4["title"] == "Patchwork report (schema_version 4)"
     # Nothing else: the same blocks, the same required fields, the same rules and constraints.
-    assert v3["$defs"] == v4["$defs"]
+    enum = v3["$defs"]["AiInfo"]["properties"]["warnings"]["items"]["enum"]
+    enum[:] = sorted(FALLBACK_TEXTS[item] for item in enum)
+    v4["$defs"]["AiInfo"]["properties"]["warnings"]["items"]["enum"].sort()
+    assert replaced(v3["$defs"], FALLBACK_TEXTS) == v4["$defs"]
     assert v3["required"] == v4["required"] and list(v3["properties"]) == list(v4["properties"])
     assert v3["allOf"] == v4["allOf"]
+
+
+def test_the_v4_schema_is_in_english_and_describes_the_same_blocks() -> None:
+    v3, v4 = json_schema(3), json_schema(4)
+
+    for schema in (v3, v4):
+        assert [name for name, block in schema["$defs"].items() if "description" in block] == (
+            DESCRIBED
+        )
+    assert [item for item in sorted(texts(v4)) if looks_french(item)] == []
+    assert [name for name in DESCRIBED if looks_french(v3["$defs"][name]["description"])]
 
 
 def test_the_v4_schema_file_is_in_sync_with_the_model() -> None:
@@ -194,13 +338,106 @@ def test_the_v4_schema_file_is_in_sync_with_the_model() -> None:
     assert json.loads(raw_schema)["properties"]["schema_version"]["const"] == 4
 
 
-def test_the_v4_model_differs_from_the_v3_model_by_the_number_only() -> None:
-    assert list(Report.model_fields) == list(ReportV3.model_fields)
-    changed = [
-        name
-        for name, field in Report.model_fields.items()
-        if field.annotation != ReportV3.model_fields[name].annotation
-    ]
-    assert changed == ["schema_version"]
-    assert Report.model_config == ReportV3.model_config
+def blocks(annotation: Any) -> Iterator[type[BaseModel]]:
+    """The models that an annotation contains, whatever the nesting."""
+    if inspect.isclass(annotation) and issubclass(annotation, BaseModel):
+        yield annotation
+    for item in getattr(annotation, "__args__", ()):
+        yield from blocks(item)
+
+
+def shape(annotation: Any) -> Any:
+    """An annotation where a model is replaced by its name: v3 and v4 have distinct classes."""
+    if inspect.isclass(annotation) and issubclass(annotation, BaseModel):
+        return annotation.__name__
+    arguments = getattr(annotation, "__args__", None)
+    if not arguments or not any(True for _ in blocks(annotation)):
+        return annotation
+    return (
+        getattr(annotation, "__origin__", type(annotation)),
+        tuple(shape(item) for item in arguments),
+        getattr(annotation, "__metadata__", ()),
+    )
+
+
+def tree(root: type[BaseModel]) -> dict[str, type[BaseModel]]:
+    """Every model reachable from ``root``, by name."""
+    found = {root.__name__: root}
+    pending = [root]
+    while pending:
+        for field in pending.pop().model_fields.values():
+            for block in blocks(field.annotation):
+                if block.__name__ not in found:
+                    found[block.__name__] = block
+                    pending.append(block)
+    return found
+
+
+V3_TREE, V4_TREE = tree(ReportV3), tree(Report)
+
+
+def test_both_versions_have_the_same_blocks_and_v4_has_no_block_of_v3() -> None:
+    assert sorted(V3_TREE) == sorted(V4_TREE) and len(V4_TREE) >= 25
+    assert set(DESCRIBED) < set(V4_TREE)
+    for name, block in V4_TREE.items():
+        assert block.__module__ != model_v3.__name__, name
+        # A block reused from an older version publishes no text at all.
+        assert block.__module__ == model.__name__ or block.__doc__ is None, name
+
+
+@pytest.mark.parametrize("name", sorted(V3_TREE))
+def test_each_v4_block_has_the_fields_types_constraints_and_defaults_of_v3(name: str) -> None:
+    old, new = V3_TREE[name], V4_TREE[name]
+
+    assert list(new.model_fields) == list(old.model_fields)
+    changed = []
+    for key, field in new.model_fields.items():
+        other = old.model_fields[key]
+        # By repr: two equal ``Field(...)`` nested in an annotation are distinct objects.
+        if repr(shape(field.annotation)) != repr(shape(other.annotation)):
+            changed.append(key)
+        for attribute in (
+            "metadata", "default", "default_factory", "alias", "validation_alias",
+            "serialization_alias", "description", "title", "exclude", "json_schema_extra",
+        ):  # fmt: skip
+            assert getattr(field, attribute) == getattr(other, attribute), (key, attribute)
+        assert field.is_required() == other.is_required(), key
+    assert changed == (["schema_version"] if name == "Report" else [])
+    assert new.model_config == old.model_config
     assert Report.__doc__ is None  # a docstring would become a description of the schema
+
+
+class Wording(ast.NodeTransformer):
+    """Removes the docstrings and the messages of ``raise ValueError(...)``, nothing else."""
+
+    def __init__(self) -> None:
+        self.messages = 0
+
+    def visit(self, node: ast.AST) -> ast.AST:
+        self.generic_visit(node)
+        if isinstance(node, ast.ClassDef | ast.FunctionDef) and ast.get_docstring(node) is not None:
+            node.body = node.body[1:]
+        if isinstance(node, ast.Raise):
+            assert isinstance(node.exc, ast.Call) and len(node.exc.args) == 1
+            node.exc.args = []
+            self.messages += 1
+        return node
+
+
+def code(item: Any) -> tuple[str, int]:
+    wording = Wording()
+    source = ast.parse(textwrap.dedent(inspect.getsource(item)))
+    return ast.dump(wording.visit(source)), wording.messages
+
+
+@pytest.mark.parametrize(
+    "name", [*sorted(V3_TREE), "probe_quality", "remediations_of", "ai_info", "_conclusive"]
+)
+def test_the_validations_of_v4_are_those_of_v3_apart_from_their_wording(name: str) -> None:
+    old = V3_TREE.get(name) or getattr(model_v3, name)
+    new = V4_TREE.get(name) or getattr(model, name)
+    (before, count), (after, same_count) = code(old), code(new)
+
+    if name == "Report":
+        before = before.replace("Constant(value=3)", "Constant(value=4)")
+    assert after == before and same_count == count

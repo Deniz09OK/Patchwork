@@ -46,14 +46,6 @@ ALLOWED_TEXT: dict[str, tuple[str, ...]] = {
 # Remove a file as soon as it is migrated; never add one.
 PENDING = frozenset(
     {
-        # A6: AI layer and the fixed texts of the report format
-        "src/patchwork/ai/ollama.py",
-        "src/patchwork/ai/prompt.py",
-        "src/patchwork/ai/provider.py",
-        "src/patchwork/ai/redact.py",
-        "src/patchwork/ai/service.py",
-        "src/patchwork/ai/types.py",
-        "src/patchwork/report/schemas/report-v4.schema.json",
         # A7: maintainer tools, workflows and the documents that quote them
         ".github/workflows/changelog.yml",
         ".github/workflows/release.yml",
@@ -70,7 +62,7 @@ PENDING = frozenset(
         "docs/testing.md",
     }
 )
-MAX_PENDING = 19
+MAX_PENDING = 12
 
 
 def audit(

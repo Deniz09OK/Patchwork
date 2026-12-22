@@ -366,7 +366,7 @@ def test_rejection_messages_never_quote_the_output() -> None:
         validate_output(with_step(f"Version {marker} nouvelle."), REQUEST)
 
     assert marker not in str(error.value) and marker not in repr(error.value.args)
-    assert str(error.value).startswith("Sortie IA rejetée")
+    assert str(error.value).startswith("AI output rejected: ")
 
 
 # --- Propriétés et fuzz ---

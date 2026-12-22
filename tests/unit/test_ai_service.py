@@ -123,7 +123,7 @@ def expected_key(
 
 
 async def adapt(service: AdaptationService, base: Remediation | None = None) -> AdaptationOutcome:
-    return await service.adapt(base or remediation(), COMPONENT)
+    return await service.adapt(base or remediation(), COMPONENT, language="fr")
 
 
 def assert_kb_fallback(outcome: AdaptationOutcome, base: Remediation, reason: Fallback) -> None:
@@ -232,7 +232,7 @@ async def test_a_disabled_provider_falls_back_with_a_warning() -> None:
     outcome = await adapt(AdaptationService(DisabledProvider()), base)
 
     assert_kb_fallback(outcome, base, Fallback.DISABLED)
-    assert outcome.warning is not None and "désactivée" in outcome.warning
+    assert outcome.warning is not None and "AI is disabled" in outcome.warning
 
 
 @pytest.mark.asyncio
@@ -246,7 +246,7 @@ async def test_a_provider_error_falls_back_and_never_echoes_its_message() -> Non
 
     assert_kb_fallback(outcome, base, Fallback.UNAVAILABLE)
     assert outcome.warning is not None and SECRET not in outcome.warning
-    assert "indisponible" in outcome.warning and "conservé" in outcome.warning
+    assert "is unavailable" in outcome.warning and "is kept" in outcome.warning
     assert cache.sets == []
 
 
@@ -303,7 +303,7 @@ async def test_a_rejected_answer_falls_back_and_never_reaches_the_cache(answer: 
     outcome = await adapt(AdaptationService(ScriptedProvider(answer), cache=cache), base)
 
     assert_kb_fallback(outcome, base, Fallback.REJECTED)
-    assert outcome.warning is not None and "rejetée" in outcome.warning
+    assert outcome.warning is not None and "was rejected" in outcome.warning
     assert cache.sets == [] and cache.entries == {}
 
 
@@ -318,8 +318,8 @@ async def test_warnings_are_fixed_texts_without_any_content() -> None:
     ):
         outcome = await adapt(AdaptationService(provider))
         assert outcome.warning is not None
-        assert outcome.warning.startswith("Adaptation par IA ignorée")
-        assert outcome.warning.endswith("le texte de la base est conservé.")
+        assert outcome.warning.startswith("AI adaptation skipped: ")
+        assert outcome.warning.endswith("; the knowledge-base text is kept.")
         assert SECRET not in outcome.warning and "6.6.6" not in outcome.warning
         texts.add(outcome.warning)
     assert len(texts) == 4
@@ -485,6 +485,24 @@ async def test_the_cache_key_depends_on_prompt_provider_and_model() -> None:
         keys.add(cache.sets[0][1])
     assert len(keys) == 4 and all(len(key) == 64 for key in keys)
     assert expected_key("other") in keys and expected_key(model_id="modele-b") in keys
+
+
+@pytest.mark.asyncio
+async def test_the_default_language_is_english_and_a_cached_french_text_is_not_reused() -> None:
+    cache = DictCache()
+    provider = ScriptedProvider(GOOD)
+    service = AdaptationService(provider, cache=cache)
+
+    french = await service.adapt(remediation(), COMPONENT, language="fr")
+    default = await service.adapt(remediation(), COMPONENT)
+    english = await service.adapt(remediation(), COMPONENT, language="en")
+    again = await service.adapt(remediation(), COMPONENT, language="fr")
+
+    assert '"language":"fr"' in provider.calls[0][0].user
+    assert '"language":"en"' in provider.calls[1][0].user
+    assert len(provider.calls) == 2 and len(cache.entries) == 2
+    assert not french.from_cache and not default.from_cache  # French is cached, yet not served
+    assert english.from_cache and again.from_cache  # each language finds its own entry
 
 
 @pytest.mark.asyncio

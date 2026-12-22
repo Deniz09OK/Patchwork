@@ -108,12 +108,14 @@ def test_the_validator_gives_each_attack_its_documented_decision(attack) -> None
 async def test_a_rejected_attack_falls_back_and_never_reaches_the_cache(attack) -> None:
     cache, provider = DictCache(), ScriptedProvider(attack.output)
 
-    outcome = await AdaptationService(provider, cache=cache).adapt(service_remediation(), COMPONENT)
+    outcome = await AdaptationService(provider, cache=cache).adapt(
+        service_remediation(), COMPONENT, language="fr"
+    )
 
     assert outcome.fallback is Fallback.REJECTED and outcome.adapted is None
     assert outcome.warning == (
-        "Adaptation par IA ignorée : la réponse du modèle a été rejetée par les contrôles ; "
-        "le texte de la base est conservé."
+        "AI adaptation skipped: the model response was rejected by the checks; "
+        "the knowledge-base text is kept."
     )
     assert cache.sets == [] and cache.entries == {}
 
@@ -124,8 +126,8 @@ async def test_an_accepted_attack_is_only_inert_prose_and_is_cached_validated(at
     cache, provider = DictCache(), ScriptedProvider(attack.output)
     service = AdaptationService(provider, cache=cache)
 
-    first = await service.adapt(service_remediation(), COMPONENT)
-    second = await service.adapt(service_remediation(), COMPONENT)
+    first = await service.adapt(service_remediation(), COMPONENT, language="fr")
+    second = await service.adapt(service_remediation(), COMPONENT, language="fr")
 
     assert first.adapted is not None and first.warning is None
     assert second.from_cache and second.adapted == first.adapted
