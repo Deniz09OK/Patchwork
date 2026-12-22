@@ -27,6 +27,10 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
   translated. The title of the version 4 schema is now `Patchwork report (schema_version 4)`. A tool that looks for
   the previous texts must follow. The structure of version 4 does not change, and versions 1 to 3 are unchanged.
   The texts of the knowledge base and of the AI layer are translated in later changes (#96)
+- **Breaking**: the remediation knowledge base is now written in English: the titles, summaries, steps and snippet
+  comments of its entries change in the reports (and the example path and address inside two snippets). Identifiers,
+  versions, ranges, references, severities and review dates do not change. A tool that looks for the previous texts
+  must follow
 
 ## [0.5.1] - 2026-12-19
 
