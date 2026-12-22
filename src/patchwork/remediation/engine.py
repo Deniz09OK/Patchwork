@@ -39,16 +39,16 @@ from patchwork.safety.catalog import ProbeId
 _CVE_ID = re.compile(r"CVE-\d{4}-\d{4,}")
 
 MANUAL_VERIFICATION_CAVEAT = (
-    "À vérifier manuellement avant application : "
-    + "la détection ou la corrélation n'est que « possible »."
+    "To be verified manually before applying: "
+    + "the detection or the correlation is rated only as possible."
 )
 VERSION_CAVEAT = (
-    "Patchwork ne vérifie pas les correctifs installés : "
-    "le numéro de version annoncé ne prouve pas l'état des correctifs."
+    "Patchwork does not check the installed fixes: "
+    "the advertised version number does not prove the state of the fixes."
 )
 BACKPORT_CAVEAT = (
-    "Les distributions peuvent rétroporter des correctifs sans changer le numéro de version : "
-    "vérifier l'état réel du paquet installé auprès de la distribution."
+    "Distributions can backport fixes without changing the version number: "
+    "check the actual state of the installed package with the distribution."
 )
 # Association fixe sonde -> entrée de configuration : aucune recherche par similarité.
 PROBE_ENTRY_IDS: Mapping[ProbeId, str] = MappingProxyType(
@@ -59,13 +59,13 @@ PROBE_ENTRY_IDS: Mapping[ProbeId, str] = MappingProxyType(
     }
 )
 CONFIG_CAVEAT = (
-    "Les extraits sont des exemples minimaux inspirés de la documentation officielle, à adapter à "
-    "votre configuration ; tester toute restriction d'accès sans couper le service. Une exposition "
-    "observée ne prouve pas qu'elle a été exploitée."
+    "The snippets are minimal examples inspired by the official documentation, to be adapted to "
+    "your configuration; test any access restriction without cutting off the service. An observed "
+    "exposure does not prove that it was exploited."
 )
 SCOPE_CAVEAT = (
-    "La version indiquée corrige les avis cités ; "
-    + "elle ne garantit pas l'absence d'autres vulnérabilités."
+    "The indicated version fixes the cited advisories; "
+    + "it does not guarantee the absence of other vulnerabilities."
 )
 
 
@@ -82,9 +82,9 @@ class AmbiguousRulesError(KnowledgeBaseError):
 
     def __init__(self, component: str, first: ComponentEntry, second: ComponentEntry) -> None:
         super().__init__(
-            f"Règles de remédiation ambiguës pour le composant « {component} » : "
-            f"« {first.id} » et « {second.id} » ont des plages de versions qui se chevauchent. "
-            "Corriger la base : les plages d'un même composant doivent être disjointes."
+            f"Ambiguous remediation rules for the component {component}: "
+            f"{first.id} and {second.id} have overlapping version ranges. "
+            "Fix the knowledge base: the ranges of the same component must be disjoint."
         )
         self.component = component
         self.rule_ids = (first.id, second.id)
@@ -139,13 +139,13 @@ class RemediationEngine:
         for entry in sorted(entries, key=lambda item: item.id):
             if isinstance(entry, CVEEntry):
                 if entry.id in cve_entries:
-                    raise KnowledgeBaseError(f"Entrée de CVE en double : {entry.id}.")
+                    raise KnowledgeBaseError(f"Duplicate CVE entry: {entry.id}.")
                 cve_entries[entry.id] = entry
             elif isinstance(entry, ComponentEntry):
                 rules.setdefault(entry.component, []).append(entry)
             else:  # entrée de configuration
                 if entry.id in config_entries:
-                    raise KnowledgeBaseError(f"Entrée de configuration en double : {entry.id}.")
+                    raise KnowledgeBaseError(f"Duplicate configuration entry: {entry.id}.")
                 config_entries[entry.id] = entry
         for component, component_rules in rules.items():
             for first, second in combinations(component_rules, 2):
@@ -167,9 +167,9 @@ class RemediationEngine:
             default_knowledge_root() if root is None else root, today=clock()
         )
         if not result.valid:
-            details = "; ".join(f"{issue.path} : {issue.message}" for issue in result.errors)
+            details = "; ".join(f"{issue.path}: {issue.message}" for issue in result.errors)
             raise KnowledgeBaseError(
-                f"Base de remédiation invalide ({len(result.errors)} erreur(s)) : {details}",
+                f"Invalid remediation knowledge base ({len(result.errors)} error(s)): {details}",
                 result.errors,
             )
         return cls((item.entry for item in result.entries), clock=clock)
@@ -236,8 +236,7 @@ class RemediationEngine:
             caveats.extend((SCOPE_CAVEAT, VERSION_CAVEAT))
         else:
             caveats.append(
-                "L'entrée ne précise pas de version corrigée pour le composant "
-                f"« {component.name} »."
+                f"The entry does not state a fixed version for the component {component.name}."
             )
         return self._build(RemediationMatch.CVE, entry, tuple(fixed), confidence, caveats)
 
@@ -253,8 +252,8 @@ class RemediationEngine:
         if cve_id is not None and cve_id not in cited:
             listed = ", ".join(sorted(cited))
             caveats.append(
-                f"Cette règle de composant ne cite pas {cve_id} : la version indiquée corrige "
-                + f"les avis cités ({listed}) et ne garantit pas la correction de {cve_id}."
+                f"This component rule does not cite {cve_id}: the indicated version fixes "
+                + f"the cited advisories ({listed}) and does not guarantee that {cve_id} is fixed."
             )
         caveats.extend((SCOPE_CAVEAT, VERSION_CAVEAT))
         if rule.backport_risk:
@@ -271,8 +270,8 @@ class RemediationEngine:
         age = (self._clock() - entry.last_reviewed).days
         if age > STALE_AFTER_DAYS:
             caveats.append(
-                f"Entrée non relue depuis {age} jours (dernière relecture : "
-                f"{entry.last_reviewed.isoformat()}) : vérifier la source avant d'appliquer."
+                f"Entry not reviewed for {age} days (last review: "
+                f"{entry.last_reviewed.isoformat()}): check the source before applying."
             )
         return caveats
 
@@ -307,16 +306,16 @@ class RemediationEngine:
     @staticmethod
     def _none(component: Component, confidence: Confidence, cve_id: str | None) -> Remediation:
         subject = f"{component.name} {component.version}" if component.version else component.name
-        target = f"{cve_id} sur {subject}" if cve_id else subject
+        target = f"{cve_id} on {subject}" if cve_id else subject
         caveats = [MANUAL_VERIFICATION_CAVEAT] if confidence is Confidence.POSSIBLE else []
         return Remediation(
             match=RemediationMatch.NONE,
             entry_id=None,
             title=None,
             summary=(
-                f"Pas encore de remédiation validée dans la base pour {target}. "
-                "Aucune remédiation n'est déduite ni inventée : consulter les avis du projet ou "
-                "de l'éditeur."
+                f"No validated remediation yet in the knowledge base for {target}. "
+                "No remediation is deduced or invented: consult the advisories of the project or "
+                "of the vendor."
             ),
             steps=(),
             snippets=(),
@@ -329,16 +328,16 @@ class RemediationEngine:
 
     @staticmethod
     def _none_config(probe_id: object, confidence: Confidence) -> Remediation:
-        subject = f"la sonde « {probe_id} »" if isinstance(probe_id, ProbeId) else "cette sonde"
+        subject = f"the probe {probe_id}" if isinstance(probe_id, ProbeId) else "this probe"
         caveats = [MANUAL_VERIFICATION_CAVEAT] if confidence is Confidence.POSSIBLE else []
         return Remediation(
             match=RemediationMatch.NONE,
             entry_id=None,
             title=None,
             summary=(
-                f"Pas encore de remédiation validée dans la base pour {subject}. "
-                "Aucune remédiation n'est déduite ni inventée : consulter la documentation "
-                "officielle du serveur."
+                f"No validated remediation yet in the knowledge base for {subject}. "
+                "No remediation is deduced or invented: consult the official documentation "
+                "of the server."
             ),
             steps=(),
             snippets=(),

@@ -50,7 +50,7 @@
 
 **No validated remediation yet**
 
-- Pas encore de remédiation validée dans la base pour \<script\>alert(1)\</script\> 1.0"\>\<img src=x onerror=alert(1)\>. Aucune remédiation n'est déduite ni inventée : consulter les avis du projet ou de l'éditeur.
+- No validated remediation yet in the knowledge base for \<script\>alert(1)\</script\> 1.0"\>\<img src=x onerror=alert(1)\>. No remediation is deduced or invented: consult the advisories of the project or of the vendor.
 
 ### nginx 1.18.0
 
@@ -59,7 +59,7 @@
 
 **No validated remediation yet**
 
-- Pas encore de remédiation validée dans la base pour nginx 1.18.0. Aucune remédiation n'est déduite ni inventée : consulter les avis du projet ou de l'éditeur.
+- No validated remediation yet in the knowledge base for nginx 1.18.0. No remediation is deduced or invented: consult the advisories of the project or of the vendor.
 
 ## Known vulnerabilities (CVE)
 
@@ -96,8 +96,8 @@ b
 `````
 
 - Caveats:
-  - La version indiquée corrige les avis cités ; elle ne garantit pas l'absence d'autres vulnérabilités.
-  - Patchwork ne vérifie pas les correctifs installés : le numéro de version annoncé ne prouve pas l'état des correctifs.
+  - The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.
+  - Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.
 
 **AI-adapted text: generated, to be verified before use**
 
@@ -127,9 +127,9 @@ b
 
 **No validated remediation yet** (to be verified manually)
 
-- Pas encore de remédiation validée dans la base pour CVE-2026-0667"\>\<script\>alert(1)\</script\> sur \<script\>alert(1)\</script\> 1.0"\>\<img src=x onerror=alert(1)\>. Aucune remédiation n'est déduite ni inventée : consulter les avis du projet ou de l'éditeur.
+- No validated remediation yet in the knowledge base for CVE-2026-0667"\>\<script\>alert(1)\</script\> on \<script\>alert(1)\</script\> 1.0"\>\<img src=x onerror=alert(1)\>. No remediation is deduced or invented: consult the advisories of the project or of the vendor.
 - Caveats:
-  - À vérifier manuellement avant application : la détection ou la corrélation n'est que « possible ».
+  - To be verified manually before applying: the detection or the correlation is rated only as possible.
 
 ## Pages not explored
 

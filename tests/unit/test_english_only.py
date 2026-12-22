@@ -38,18 +38,14 @@ FROZEN = frozenset(
 ALLOWED_TEXT: dict[str, tuple[str, ...]] = {
     ".github/ISSUE_TEMPLATE/bug.yml": ("Vous pouvez écrire en anglais ou en français.",),
     ".github/ISSUE_TEMPLATE/feature.yml": ("Vous pouvez écrire en anglais ou en français.",),
+    # The titles of the frozen schemas 1 to 3, which this module generates byte for byte.
+    "src/patchwork/report/export.py": ("Rapport Patchwork",),
 }
 
 # Files that still contain French text, with the pull request of the migration that removes them.
 # Remove a file as soon as it is migrated; never add one.
 PENDING = frozenset(
     {
-        # A3: fixed texts that end up in the report data
-        "src/patchwork/fingerprint/extended.py",
-        "src/patchwork/remediation/engine.py",
-        "src/patchwork/report/build.py",
-        "src/patchwork/report/export.py",
-        "src/patchwork/report/sanitize.py",
         # A4: knowledge base
         "knowledge/README.md",
         "knowledge/components/express-lt-4-20-0.yaml",
@@ -106,7 +102,7 @@ PENDING = frozenset(
         "docs/testing.md",
     }
 )
-MAX_PENDING = 53
+MAX_PENDING = 48
 
 
 def audit(

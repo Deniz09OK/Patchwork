@@ -96,14 +96,14 @@ def test_the_confidence_of_the_probe_result_is_kept_and_never_raised() -> None:
     probable = real().remediate_config(ProbeId.GIT_HEAD, Confidence.PROBABLE)
 
     assert possible.confidence is Confidence.POSSIBLE
-    assert any("vérifier manuellement" in caveat for caveat in possible.caveats)
+    assert any("verified manually" in caveat for caveat in possible.caveats)
     assert probable.confidence is Confidence.PROBABLE
 
 
 def test_an_old_review_date_adds_the_stale_caveat() -> None:
     old = real(date(2028, 1, 1)).remediate_config(ProbeId.SERVER_STATUS)
 
-    assert any("non relue depuis" in caveat for caveat in old.caveats)
+    assert any("not reviewed for" in caveat for caveat in old.caveats)
 
 
 # --- Absence, identifiant inconnu, aucune similarité ---
@@ -116,7 +116,7 @@ def test_without_a_validated_entry_the_result_is_no_remediation_yet(probe) -> No
     result = empty.remediate_config(probe)
 
     assert result.match is RemediationMatch.NONE and not result.available
-    assert result.summary.startswith("Pas encore de remédiation validée")
+    assert result.summary.startswith("No validated remediation yet")
     assert str(probe.value) in result.summary
     assert result.steps == () and result.snippets == () and result.references == ()
     assert result.entry_id is None and result.title is None and result.reviewed_on is None
@@ -130,7 +130,7 @@ def test_an_identifier_that_is_not_a_probe_id_gets_nothing(unknown) -> None:
     result = real().remediate_config(unknown)  # type: ignore[arg-type]
 
     assert result.match is RemediationMatch.NONE
-    assert result.summary.startswith("Pas encore de remédiation validée")
+    assert result.summary.startswith("No validated remediation yet")
     assert result.entry_id is None
 
 
@@ -155,7 +155,7 @@ def test_other_config_entries_are_never_used_for_a_probe() -> None:
 
 
 def test_a_duplicate_config_entry_is_a_base_error() -> None:
-    with pytest.raises(KnowledgeBaseError, match="en double"):
+    with pytest.raises(KnowledgeBaseError, match="Duplicate"):
         engine_with(config_entry(id="EXP-GIT-HEAD"), config_entry(id="EXP-GIT-HEAD"))
 
 

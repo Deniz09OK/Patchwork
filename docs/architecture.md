@@ -250,8 +250,8 @@ than 365 days produces a non-blocking warning. The `knowledge/` folder is embedd
 (`patchwork/knowledge`).
 
 Lookup order for a result: exact identifier (`CVE-...`, `HDR-...`) -> component rule (name + version range -> "upgrade to
-X") -> generic advice at the CWE level (not implemented) -> « pas encore de remédiation validée » (no validated remediation
-yet; explicit, never invented).
+X") -> generic advice at the CWE level (not implemented) -> « No validated remediation yet » (explicit, never
+invented).
 
 The engine (`remediation/engine.py`, `RemediationEngine`) applies this order **without the CWE fallback**, which is not
 implemented (the `cwe` field of an entry is only metadata), and **without the AI**: the optional AI adaptation exists,
@@ -261,15 +261,15 @@ component or CVE is completed by deduction). It loads the
 embedded base with `importlib.resources` (or the repository's one in development) and validates it on loading.
 `remediate_config(probe_id)` resolves an exposure observed by an active probe: the `ProbeId` is associated by a fixed
 table with a `config` entry (`EXP-GIT-HEAD`, `EXP-SERVER-STATUS`, `EXP-DIR-LISTING`), with no approximate matching;
-without a validated entry, the result is « pas encore de remédiation validée ». Guaranteed behaviors:
+without a validated entry, the result is « No validated remediation yet ». Guaranteed behaviors:
 
 - **Overlaps**: if two rules of the same component have overlapping ranges, the engine refuses the base with
   `AmbiguousRulesError` (rule identifiers and component), without ever depending on the order of the files; disjoint
   ranges are accepted (for example two branches of the same software).
-- **Confidence**: that of the result is propagated as is, never increased; a "possible" result is presented as « à
-  vérifier manuellement » (to be verified manually).
-- **Caveats** (`Remediation.caveats`): review date and entry not reviewed for more than 365 days; « Patchwork ne vérifie
-  pas les correctifs installés » (Patchwork does not verify the installed fixes) as soon as a fixed version is proposed;
+- **Confidence**: that of the result is propagated as is, never increased; a "possible" result is presented as « to be
+  verified manually ».
+- **Caveats** (`Remediation.caveats`): review date and entry not reviewed for more than 365 days; « Patchwork does not
+  check the installed fixes » as soon as a fixed version is proposed;
   possible backporting when `backport_risk` is true; for a component rule, the version fixes the cited advisories and
   does not guarantee the absence of other vulnerabilities, and the rule states that it does not cite the CVE of the
   result when that is the case.
@@ -438,10 +438,10 @@ Guarantees:
   The editorial severity of the remediation knowledge base only appears for the probes, under `editorial_severity`,
   never mixed with a CVSS.
 - The URLs of the evidence, of the scan and of the errors lose credentials, query parameters and fragment; cookie values
-  are never collected; sequences that look like a secret are masked (`[masqué]`).
+  are never collected; sequences that look like a secret are masked (`[masked]`).
 - `remediation.relation`: `direct` (CVE entry or rule that cites it), `indirect` (component rule that does not cite the
-  CVE: to be verified, never presented as a remediation specific to that CVE), `component` or `none` (« Pas encore de
-  remédiation validée »). `manual_verification_required` is true for a "possible" confidence or an indirect remediation.
+  CVE: to be verified, never presented as a remediation specific to that CVE), `component` or `none` (« No validated
+  remediation yet »). `manual_verification_required` is true for a "possible" confidence or an indirect remediation.
   The caveats (backporting, scope of the advisories, old entry) are carried over into `caveats`.
 - **Schema version**: any change of the structure (addition, removal, renaming, change of type or of semantics)
   increments `schema_version` and publishes a new `report-vN.schema.json` file; the old schemas stay published and a

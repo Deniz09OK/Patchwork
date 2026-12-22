@@ -42,6 +42,7 @@ from patchwork.report.model import FALLBACK_WARNINGS, FallbackReason, Report
 from patchwork.report.model_v2 import Report as ReportV2
 from tests.unit import report_cases as cases
 from tests.unit.ai_helpers import raw
+from tests.unit.report_translations import translated
 from tests.unit.test_ai_ollama import FakeTransport
 from tests.unit.test_ai_service import COMPONENT as SERVICE_COMPONENT
 from tests.unit.test_ai_service import DictCache, ScriptedProvider
@@ -217,7 +218,7 @@ def test_the_current_report_is_the_v2_report_plus_the_new_fields_and_nothing_els
         return value
 
     stripped = strip({key: item for key, item in v3.items() if key != "ai"})
-    assert stripped == {**v2, "schema_version": 4}
+    assert stripped == {**translated(v2), "schema_version": 4}
     for item in remediations(v3):
         assert item["source"] == "kb"  # sans IA, la source reste celle de la base
 

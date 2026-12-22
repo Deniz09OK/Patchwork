@@ -253,7 +253,7 @@ invalide) ; elle est exécutée par la CI sous Linux et Windows. Une entrée non
 avertissement non bloquant. Le dossier `knowledge/` est embarqué dans le paquet installé (`patchwork/knowledge`).
 
 Ordre de recherche pour un résultat : identifiant exact (`CVE-...`, `HDR-...`) -> règle de composant (nom + plage de
-versions -> « passer à X ») -> conseil générique au niveau CWE (non implémenté) -> « pas encore de remédiation validée »
+versions -> « passer à X ») -> conseil générique au niveau CWE (non implémenté) -> « No validated remediation yet »
 (explicite, jamais inventée).
 
 Le moteur (`remediation/engine.py`, `RemediationEngine`) applique cet ordre **sans le repli CWE**, qui n'est pas
@@ -264,7 +264,7 @@ puis la règle du composant dont la plage contient la version détectée, sinon 
 embarquée avec `importlib.resources` (ou celle du dépôt en développement) et la valide au chargement.
 `remediate_config(probe_id)` résout une exposition observée par une sonde active : le `ProbeId` est associé par une
 table fixe à une entrée `config` (`EXP-GIT-HEAD`, `EXP-SERVER-STATUS`, `EXP-DIR-LISTING`), sans correspondance
-approximative ; sans entrée validée, le résultat est « pas encore de remédiation validée ».
+approximative ; sans entrée validée, le résultat est « No validated remediation yet ».
 Comportements garantis :
 
 - **Chevauchements** : si deux règles d'un même composant ont des plages qui se chevauchent, le moteur refuse la
@@ -273,7 +273,7 @@ Comportements garantis :
 - **Confiance** : celle du résultat est propagée telle quelle, jamais augmentée ; un résultat « possible » est
   présenté comme « to be verified manually ».
 - **Mises en garde** (`Remediation.caveats`) : date de relecture et entrée non relue depuis plus de 365 jours ;
-  « Patchwork ne vérifie pas les correctifs installés » dès qu'une version corrigée est proposée ; rétroportage possible
+  « Patchwork does not check the installed fixes » dès qu'une version corrigée est proposée ; rétroportage possible
   quand `backport_risk` est vrai ; pour une règle de composant, la version corrige les avis cités et ne garantit pas
   l'absence d'autres vulnérabilités, et la règle signale qu'elle ne cite pas la CVE du résultat le cas échéant.
 - Les entrées `config` ne servent pas à la recherche d'une CVE ou d'un composant : le moteur les charge (un identifiant
@@ -443,10 +443,10 @@ Garanties :
 - `cvss` (score de base et niveau qualitatif) est `null` sans score : aucune sévérité n'est affichée comme si elle en
   venait d'un. La sévérité éditoriale de la base de remédiation n'apparaît que pour les sondes, sous `editorial_severity`, jamais mélangée à un CVSS.
 - Les URL des preuves, du scan et des erreurs perdent identifiants, paramètres de requête et fragment ; les valeurs
-  de cookies ne sont jamais collectées ; les suites ressemblant à un secret sont masquées (`[masqué]`).
+  de cookies ne sont jamais collectées ; les suites ressemblant à un secret sont masquées (`[masked]`).
 - `remediation.relation` : `direct` (entrée de la CVE ou règle qui la cite), `indirect` (règle de composant qui ne cite
-  pas la CVE : à vérifier, jamais présentée comme remédiation propre à cette CVE), `component` ou `none` (« Pas encore
-  de remédiation validée »). `manual_verification_required` est vrai pour une confiance « possible » ou une
+  pas la CVE : à vérifier, jamais présentée comme remédiation propre à cette CVE), `component` ou `none` (« No validated
+  remediation yet »). `manual_verification_required` est vrai pour une confiance « possible » ou une
   remédiation indirecte. Les mises en garde (rétroportage, portée des avis, entrée ancienne) sont reprises dans
   `caveats`.
 - **Version du schéma** : toute modification de la structure (ajout, retrait, renommage, changement de type ou de

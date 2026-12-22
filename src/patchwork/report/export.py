@@ -50,7 +50,7 @@ def load_report(data: Any) -> BaseModel:
     if type(version) is not int or version not in MODELS:  # bool exclu : True == 1
         supported = ", ".join(str(item) for item in sorted(MODELS))
         raise UnsupportedSchemaVersionError(
-            f"Version de rapport non prise en charge (versions connues : {supported})."
+            f"Unsupported report version (known versions: {supported})."
         )
     return MODELS[version].model_validate(data)
 
@@ -327,7 +327,9 @@ def _protocol_schema(report: type[BaseModel], version: int) -> dict[str, Any]:
     """Schéma des versions 2 et suivantes, avec les règles conditionnelles du mode et des sondes."""
     schema = report.model_json_schema()
     schema["$schema"] = SCHEMA_DIALECT
-    schema["title"] = f"Rapport Patchwork (schema_version {version})"
+    # Versions 2 and 3 are frozen with their French title; later versions are in English.
+    title = "Rapport Patchwork" if version <= 3 else "Patchwork report"
+    schema["title"] = f"{title} (schema_version {version})"
     definitions = schema["$defs"]
     definitions["OwnershipInfo"]["allOf"] = _ownership_rules()
     definitions["ProbesInfo"]["allOf"] = _probes_rules()

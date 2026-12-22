@@ -37,9 +37,9 @@
 
 **No validated remediation yet** (to be verified manually)
 
-- Pas encore de remédiation validée dans la base pour wordpress 5.8. Aucune remédiation n'est déduite ni inventée : consulter les avis du projet ou de l'éditeur.
+- No validated remediation yet in the knowledge base for wordpress 5.8. No remediation is deduced or invented: consult the advisories of the project or of the vendor.
 - Caveats:
-  - À vérifier manuellement avant application : la détection ou la corrélation n'est que « possible ».
+  - To be verified manually before applying: the detection or the correlation is rated only as possible.
 
 ## Limits of this report
 

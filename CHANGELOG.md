@@ -21,6 +21,12 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
   `summary`, `carte` is now `card` and `--fond` is now `--background`). The texts that come from the knowledge base,
   the CVE sources or the scan data are translated in later changes. A stylesheet or a tool that reads the previous
   titles, labels, ids or classes must follow. The JSON report and its schemas do not change (#95)
+- **Breaking**: the fixed texts that Patchwork writes in the report data are now in English, so they change in the
+  JSON report and in the Markdown and HTML reports built from it: `[masqué]` is now `[masked]`, the evidence detail
+  `présent` is now `present`, and the remediation caveats and « no validated remediation yet » summaries are
+  translated. The title of the version 4 schema is now `Patchwork report (schema_version 4)`. A tool that looks for
+  the previous texts must follow. The structure of version 4 does not change, and versions 1 to 3 are unchanged.
+  The texts of the knowledge base and of the AI layer are translated in later changes (#96)
 
 ## [0.5.1] - 2026-12-19
 

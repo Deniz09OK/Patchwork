@@ -376,12 +376,12 @@ def test_direct_indirect_and_missing_remediations() -> None:
     indirect = by_id["CVE-2099-0001"]
     assert (indirect["match"], indirect["relation"]) == ("component", "indirect")
     assert indirect["manual_verification_required"] is True
-    assert any("ne cite pas CVE-2099-0001" in caveat for caveat in indirect["caveats"])
+    assert any("does not cite CVE-2099-0001" in caveat for caveat in indirect["caveats"])
     assert indirect["entry_id"] == "jquery-lt-3-5-0"
 
     missing = by_id["CVE-2026-0003"]
     assert (missing["match"], missing["relation"], missing["status"]) == ("none", "none", "none")
-    assert missing["summary"].startswith("Pas encore de remédiation validée")
+    assert missing["summary"].startswith("No validated remediation yet")
     assert missing["entry_id"] is None and missing["reviewed_on"] is None
     assert missing["manual_verification_required"] is True  # confiance « possible »
 
@@ -399,10 +399,10 @@ def test_remediation_caveats_cover_backport_scope_and_unverified_patches() -> No
     nginx = " ".join(components["nginx"]["remediation"]["caveats"])
     jquery = " ".join(components["jquery"]["remediation"]["caveats"])
 
-    assert "Patchwork ne vérifie pas les correctifs installés" in nginx
-    assert "rétroporter" in nginx
-    assert "rétroporter" not in jquery
-    assert "ne garantit pas l'absence d'autres vulnérabilités" in jquery
+    assert "Patchwork does not check the installed fixes" in nginx
+    assert "backport" in nginx
+    assert "backport" not in jquery
+    assert "does not guarantee the absence of other vulnerabilities" in jquery
 
 
 def test_confidence_is_never_raised_by_the_report() -> None:

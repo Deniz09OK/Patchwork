@@ -8,7 +8,7 @@ jamais collectées : seuls leurs noms et attributs de sécurité le sont.
 import re
 from urllib.parse import urlsplit, urlunsplit
 
-MASK = "[masqué]"
+MASK = "[masked]"
 
 _URL_IN_TEXT = re.compile(r"(https?://[^\s\"'<>]+)")
 _SECRET_LIKE = re.compile(r"[A-Za-z0-9_\-+=]{32,}")

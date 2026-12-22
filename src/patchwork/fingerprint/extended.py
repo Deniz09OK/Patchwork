@@ -146,7 +146,7 @@ def detect_extended(observation: ReconObservation) -> tuple[Component, ...]:
     for name, header in _PRESENT_HEADERS:
         if http.header_values(header):
             components.append(
-                _component(name, None, Evidence(http.url, f"header:{header}", "présent"))
+                _component(name, None, Evidence(http.url, f"header:{header}", "present"))
             )
 
     html = parse_html(http.content)

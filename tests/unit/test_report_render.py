@@ -512,7 +512,7 @@ def test_degraded_and_stale_states_are_visible_at_the_top_of_the_report() -> Non
     assert "incomplete: FIRST EPSS and CISA KEV missing" in degraded
     assert "Stale NVD data (fetched on 2026-12-02T12:00:00Z)" in stale
     assert "to be verified manually" in stale
-    assert "rétroporter" in stale
+    assert "backport" in stale
 
 
 def test_report_without_cve_correlation_says_so_prominently() -> None:

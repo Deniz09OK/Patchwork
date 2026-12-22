@@ -1,9 +1,9 @@
-"""Report schema_version 4: the frozen version 3, and the version 4 that only differs by its number.
+"""Report schema_version 4: the frozen version 3, and what version 4 changes.
 
 Version 3 is what 0.5.1 published: ``model_v3``, ``schemas/report-v3.schema.json`` and the reports
 of ``tests/fixtures/report/v3/``. None of it changes any more, and the reports it produced stay
-readable. Version 4 is version 3 with a new number and nothing else: the fixed texts and the
-descriptions of the schema are translated to English in the next versions.
+readable. Version 4 is version 3 with a new number, the listed fixed texts translated to English
+(``report_translations``) and the title of the schema: the same structure and the same rules.
 """
 
 import copy
@@ -30,6 +30,7 @@ from patchwork.report.export import (
 )
 from patchwork.report.model import Report
 from patchwork.report.model_v3 import Report as ReportV3
+from tests.unit.report_translations import TRANSLATED_TEXTS, texts, translated
 from tests.unit.test_report_v3 import MODEL_ONLY, MUTATIONS, mutated
 
 GOLDEN = Path(__file__).parent.parent / "fixtures" / "report"
@@ -80,7 +81,7 @@ def test_the_current_version_is_4_and_every_version_stays_readable() -> None:
 
 @pytest.mark.parametrize("version", [0, 5, 99])
 def test_a_reader_refuses_a_version_that_does_not_exist(version: int) -> None:
-    with pytest.raises(UnsupportedSchemaVersionError, match=r"\(versions connues : 1, 2, 3, 4\)"):
+    with pytest.raises(UnsupportedSchemaVersionError, match=r"\(known versions: 1, 2, 3, 4\)"):
         load_report({"schema_version": version})
 
 
@@ -131,17 +132,26 @@ def test_the_frozen_v3_model_and_schema_still_refuse_the_incoherent_v3_reports(l
         assert not validator(3).is_valid(broken), label
 
 
-# --- Version 4 is version 3 with a new number -----------------------------------------------
+# --- Version 4 is version 3 with a new number and English fixed texts ------------------------
 
 
 @pytest.mark.parametrize("name", NAMES)
-def test_the_current_reference_report_is_the_v3_report_with_its_number_changed(name: str) -> None:
+def test_the_current_reference_report_is_the_v3_report_with_number_and_texts_changed(
+    name: str,
+) -> None:
     v3 = text(GOLDEN / "v3" / f"{name}.json")
     v4 = text(GOLDEN / f"{name}.json")
 
-    assert v4 == v3.replace('"schema_version": 3', '"schema_version": 4')
+    expected = {**translated(json.loads(v3)), "schema_version": 4}
+    assert v4 == json.dumps(expected, sort_keys=True, indent=2, ensure_ascii=False) + "\n"
     assert v4 != v3
-    assert json.loads(v4) == {**json.loads(v3), "schema_version": 4}
+    assert json.loads(v4) == expected
+
+
+def test_every_listed_translation_is_used_by_the_reference_reports() -> None:
+    frozen = set().union(*(texts(json.loads(text(GOLDEN / "v3" / f"{n}.json"))) for n in NAMES))
+
+    assert set(TRANSLATED_TEXTS) <= frozen
 
 
 @pytest.mark.parametrize("name", NAMES)
@@ -160,7 +170,7 @@ def test_a_v3_report_renumbered_to_4_is_a_valid_v4_report_with_the_same_content(
     assert not validator(3).is_valid(v4)
 
 
-def test_the_v4_schema_differs_from_the_v3_schema_by_the_number_only() -> None:
+def test_the_v4_schema_differs_from_the_v3_schema_by_number_and_title_only() -> None:
     v3, v4 = json_schema(3), json_schema(4)
 
     assert sorted(differences(v3, v4)) == [("properties", "schema_version", "const"), ("title",)]
@@ -168,7 +178,8 @@ def test_the_v4_schema_differs_from_the_v3_schema_by_the_number_only() -> None:
         v3["properties"]["schema_version"]["const"],
         v4["properties"]["schema_version"]["const"],
     ) == (3, 4)
-    assert v3["title"].replace("schema_version 3", "schema_version 4") == v4["title"]
+    assert v3["title"] == "Rapport Patchwork (schema_version 3)"
+    assert v4["title"] == "Patchwork report (schema_version 4)"
     # Nothing else: the same blocks, the same required fields, the same rules and constraints.
     assert v3["$defs"] == v4["$defs"]
     assert v3["required"] == v4["required"] and list(v3["properties"]) == list(v4["properties"])
