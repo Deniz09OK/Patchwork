@@ -91,11 +91,13 @@ run against `127.0.0.1`.
   states, the absence of the token, the consistency with the JSON and a hostile scenario (booby-trapped probe
   remediations, booby-trapped origin). `tests/unit/test_report_v2.py` checks the v2 blocks, the absence of the token, of
   the full hash and of response content in all the artifacts, and that the model and the schema reject the same
-  inconsistent mutations. `tests/unit/test_report_v3.py` (v3: v1 and v2 frozen, v3 equal to v2 plus only the new fields,
+  inconsistent mutations. `tests/unit/test_report_v3.py` (v3: v1 and v2 frozen, v3 equal to v2 plus only the new fields and the translated texts,
   reports without AI, with validated AI, with fallback, mixed and without eligible remediation, no leak of rejected text
   or of a server message, forged results refused, mutations of the model and of the schema, isolation of the CLI and of
   the renderings). `tests/unit/test_report_v4.py` checks that v3 is frozen (schema hash, reports read back byte for byte,
-  incoherent reports still refused) and that v4 is v3 with its number changed (reference reports, schema, model). No network and no Ollama; the safeguards were also verified by mutation (see the PR). The Markdown and
+  incoherent reports still refused) and what v4 changes (its number, the fixed texts listed in
+  `tests/unit/report_translations.py`, the schema title). No network and no Ollama; the safeguards were also verified by
+  mutation (see the PR). The Markdown and
   HTML renderings are also there (`*.md`, `*.html`); the tests parse the HTML (allowed elements and attributes, CSP,
   links) and the Markdown (CommonMark parsing: no HTML, no image, no unvalidated link, expected headings) with a hostile
   scenario. `tests/unit/test_report_render_ai.py` covers the renderings with AI (reference files `ai_*.md` and
