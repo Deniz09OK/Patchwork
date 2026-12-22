@@ -581,7 +581,7 @@ def proof_arguments(**overrides):
 
 
 def test_an_ownership_proof_cannot_be_built_without_the_verification_authority() -> None:
-    with pytest.raises(PermissionError, match="verification"):
+    with pytest.raises(PermissionError, match="can only be created by the verification"):
         OwnershipProof(**proof_arguments())
     with pytest.raises(PermissionError):
         OwnershipProof(**proof_arguments(), authority=object())
@@ -610,7 +610,7 @@ def test_the_proof_type_validates_its_content_once_authorized() -> None:
         proof_arguments(fingerprint="0123456789AB"),
         proof_arguments(expires_at=T0 - timedelta(seconds=1)),
     ):
-        with pytest.raises(ValueError, match="Inconsistent"):
+        with pytest.raises(ValueError, match="Inconsistent ownership proof"):
             OwnershipProof(**bad, authority=authority)
 
 

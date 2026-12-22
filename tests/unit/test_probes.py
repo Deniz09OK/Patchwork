@@ -280,7 +280,7 @@ async def test_the_loopback_exemption_does_not_bypass_allow_private(scheme) -> N
 
 
 def test_http_is_refused_for_a_public_host_but_https_is_fine() -> None:
-    with pytest.raises(InvalidTargetError, match="HTTPS"):
+    with pytest.raises(InvalidTargetError, match="HTTPS is mandatory to probe a public host"):
         client_for(answering(), proof_for("http://example.com"))
     assert client_for(answering(), proof_for("https://example.com")) is not None
 

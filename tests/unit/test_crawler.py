@@ -161,7 +161,7 @@ async def test_cross_origin_redirect_stops_only_that_branch_and_is_reported() ->
     assert [(error.url, error.fatal) for error in result.errors] == [
         ("https://example.com/bad", False)
     ]
-    assert "another origin" in result.errors[0].message
+    assert "A redirect to another origin is forbidden." in result.errors[0].message
     assert not result.interrupted
     # La destination est refusée, jamais suivie ni contactée.
     assert {request.headers["host"] for request in requests} == {"example.com"}
@@ -201,7 +201,7 @@ async def test_response_too_large_stops_only_that_branch() -> None:
         "https://example.com/b",
     ]
     assert [error.url for error in result.errors] == ["https://example.com/bad"]
-    assert "maximum allowed size" in result.errors[0].message
+    assert "The response exceeds the maximum allowed size." in result.errors[0].message
     assert not result.interrupted
 
 
@@ -293,7 +293,7 @@ async def test_unreachable_target_mid_crawl_stops_the_crawl_and_keeps_observatio
     assert [(error.url, error.fatal) for error in result.errors] == [
         ("https://example.com/bad", True)
     ]
-    assert "unreachable" in result.errors[0].message
+    assert "The target is still unreachable after three attempts." in result.errors[0].message
     # /b n'est pas contactée : on n'insiste pas auprès d'une cible qui ne répond plus.
     assert "/b" not in [request.url.path for request in requests]
 
@@ -360,7 +360,7 @@ async def test_root_cross_origin_redirect_fails_the_scan() -> None:
             return response("")
         return httpx.Response(302, headers={"Location": "https://other.test/"})
 
-    with pytest.raises(RedirectPolicyError, match="another origin"):
+    with pytest.raises(RedirectPolicyError, match="A redirect to another origin is forbidden"):
         await crawl_result(handler)
 
 
@@ -562,7 +562,7 @@ def assert_everything_forbidden(result: CrawlResult, requests: list[httpx.Reques
     assert len(result.errors) == 1
     error = result.errors[0]
     assert error.url == "https://example.com/"
-    assert "robots.txt" in error.message
+    assert error.message.startswith("crawling forbidden: ") and "robots.txt" in error.message
     assert not error.fatal
     assert not result.interrupted
 
@@ -570,7 +570,7 @@ def assert_everything_forbidden(result: CrawlResult, requests: list[httpx.Reques
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("status", "expected"),
-    [(500, "HTTP 500"), (502, "HTTP 502"), (503, "is rate limiting")],
+    [(500, "HTTP 500"), (502, "HTTP 502"), (503, "the target is rate limiting (429/503)")],
 )
 async def test_robots_5xx_forbids_everything_and_warns(status: int, expected: str) -> None:
     result, requests = await crawl_result(robots_site(lambda r: response("", status=status)))
@@ -707,7 +707,7 @@ async def crawl_with_resolver(resolver: HostResolver) -> list[httpx.Request]:
 
 @pytest.mark.asyncio
 async def test_unresolvable_host_while_loading_robots_fails_the_scan() -> None:
-    with pytest.raises(InvalidTargetError, match="resolve"):
+    with pytest.raises(InvalidTargetError, match="Cannot resolve the host"):
         await crawl_with_resolver(UnresolvableResolver())
 
 

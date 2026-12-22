@@ -385,7 +385,7 @@ async def test_repeated_connection_errors_stop_the_request() -> None:
         delays.append(delay)
 
     async with client_with(transport, (PUBLIC_IP,), sleeper=sleep) as client:
-        with pytest.raises(RepeatedConnectionError, match="three attempts"):
+        with pytest.raises(RepeatedConnectionError, match="still unreachable after three attempts"):
             await client.get("https://example.com")
 
     assert delays == [1.0, 2.0]
@@ -400,7 +400,7 @@ async def test_scan_deadline_is_shared_across_requests() -> None:
     async with client_with(transport, (PUBLIC_IP,), clock=lambda: now[0]) as client:
         await client.get("https://example.com")
         now[0] = 301.0
-        with pytest.raises(TimeoutError, match="maximum scan duration"):
+        with pytest.raises(TimeoutError, match="maximum scan duration is exceeded"):
             await client.get("https://example.com")
 
     assert len(transport.requests) == 1
@@ -415,7 +415,9 @@ async def test_a_single_attempt_forbids_retrying_a_throttled_response() -> None:
         delays.append(delay)
 
     async with client_with(transport, (PUBLIC_IP,), sleeper=sleep) as client:
-        with pytest.raises(RepeatedThrottleError, match="no further attempt"):
+        with pytest.raises(
+            RepeatedThrottleError, match=r"rate limiting \(429/503\): no further attempt"
+        ):
             await client.get("https://example.com", max_attempts=1)
 
     assert delays == []
@@ -430,7 +432,7 @@ async def test_a_single_attempt_forbids_retrying_a_failed_connection() -> None:
     transport = RecordingTransport(refuse)
 
     async with client_with(transport, (PUBLIC_IP,)) as client:
-        with pytest.raises(RepeatedConnectionError, match="no further attempt"):
+        with pytest.raises(RepeatedConnectionError, match="unreachable: no further attempt"):
             await client.head("https://example.com", max_attempts=1)
 
     assert len(transport.requests) == 1

@@ -76,10 +76,11 @@ def test_misplaced_or_misnamed_files_are_errors(tmp_path: Path) -> None:
 
     assert any("cves/mauvais-nom.yaml" in line and "cve-2026-0001.yaml" in line for line in found)
     assert any(
-        line.startswith("inconnu/cve-2026-0002.yaml") and "location" in line for line in found
+        line.startswith("inconnu/cve-2026-0002.yaml") and "unexpected location" in line
+        for line in found
     )
-    assert any("sous-dossier" in line and "location" in line for line in found)
-    assert any(line.startswith("racine.yaml") and "location" in line for line in found)
+    assert any("sous-dossier" in line and "unexpected location" in line for line in found)
+    assert any(line.startswith("racine.yaml") and "unexpected location" in line for line in found)
     assert any("ancienne.yml" in line and ".yaml" in line for line in found)
 
 
@@ -116,7 +117,7 @@ def test_invalid_files_report_every_problem_and_do_not_hide_the_others(tmp_path:
 def test_future_last_reviewed_is_an_error(tmp_path: Path) -> None:
     write_entry(tmp_path, "cves", cve_entry(last_reviewed=TODAY + timedelta(days=1)))
 
-    assert any("in the future" in line for line in error_messages(tmp_path))
+    assert any("last_reviewed is in the future" in line for line in error_messages(tmp_path))
 
 
 def test_stale_entries_only_produce_a_warning_at_the_threshold(tmp_path: Path) -> None:
@@ -245,7 +246,10 @@ def test_command_max_age_option(tmp_path: Path, capsys) -> None:
     write_entry(tmp_path, "cves", cve_entry(last_reviewed=TODAY - timedelta(days=40)))
 
     assert main([str(tmp_path), "--max-age-days", "30"], today=TODAY) == 0
-    assert "Warning" in capsys.readouterr().err
+    assert (
+        "Warning: cves/cve-2026-0001.yaml: entry not reviewed for 40 days"
+        in capsys.readouterr().err
+    )
 
 
 def test_command_uses_the_default_base_and_the_real_date(capsys) -> None:
