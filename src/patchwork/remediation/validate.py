@@ -133,8 +133,10 @@ def _entry_problems(
 
 
 def _unknown_component(name: str, components: frozenset[str]) -> str:
-    correlable = ", ".join(sorted(components))
-    return f"unknown component: {name!r} (components that can be correlated: {correlable})"
+    return (
+        f"unknown component: {name!r} "
+        f"(components that can be correlated: {', '.join(sorted(components))})"
+    )
 
 
 def _duplicate_ids(entries: list[LoadedEntry]) -> list[Issue]:
