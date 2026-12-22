@@ -1,25 +1,25 @@
 kind: config
 id: EXP-SERVER-STATUS
-title: "Page d'état Apache (/server-status) accessible sans restriction"
+title: "Apache status page (/server-status) accessible without restriction"
 severity: info
 summary: >-
-  La sonde a obtenu la page d'état d'Apache httpd (mod_status) sur /server-status. La documentation d'Apache décrit
-  cette page comme un rapport sur l'état du serveur, et précise qu'avec ExtendedStatus elle montre la requête et le
-  client de chaque processus ; son exemple d'activation limite l'accès à un domaine précis (« Require host »). Une
-  page ouverte à tous expose donc des informations de fonctionnement et d'activité ; cela ne prouve pas qu'elles ont
-  été exploitées. La sévérité n'est pas établie par la source : le niveau « info » n'est pas un score CVSS. Seul Apache
-  httpd est couvert (c'est la page que la sonde reconnaît) ; pour un autre serveur ou un autre module d'état, aucune
-  remédiation n'est validée dans cette base.
+  The probe obtained the status page of Apache httpd (mod_status) on /server-status. The Apache documentation
+  describes this page as a report on the state of the server, and states that with ExtendedStatus it shows the
+  request and the client of each process; its activation example limits access to a specific domain ("Require
+  host"). A page open to everyone therefore exposes operating and activity information; this does not prove that it
+  was exploited. The severity is not established by the source: the "info" level is not a CVSS score. Only Apache
+  httpd is covered (it is the page that the probe recognizes); for another server or another status module, no
+  remediation is validated in this knowledge base.
 steps:
-  - "Correction : restreindre l'accès de /server-status aux seules adresses d'administration avec « Require local » ou « Require ip » (extrait ci-dessous, à adapter), ou supprimer le bloc Location si la page n'est pas utilisée."
-  - "Correction : derrière un proxy inverse, l'adresse cliente vue par Apache est celle du proxy ; la documentation de mod_authz_host avertit que Require peut alors ne pas faire ce qui est voulu (mod_remoteip est cité comme piste)."
-  - "Vérification : après validation de la configuration et rechargement, redemander /server-status depuis une adresse non autorisée ; la réponse doit être un refus (403) et non la page d'état."
-  - "Vérification : vérifier depuis une adresse autorisée que la page reste accessible si elle sert à la supervision, afin de ne pas couper les outils qui la lisent (y compris la version lisible par machine en ?auto)."
+  - "Fix: restrict access to /server-status to the administration addresses only with \"Require local\" or \"Require ip\" (snippet below, to be adapted), or remove the Location block if the page is not used."
+  - "Fix: behind a reverse proxy, the client address seen by Apache is that of the proxy; the mod_authz_host documentation warns that Require may then not do what is intended (mod_remoteip is mentioned as an avenue)."
+  - "Verification: after validating the configuration and reloading, request /server-status again from an unauthorized address; the response must be a refusal (403) and not the status page."
+  - "Verification: check from an authorized address that the page remains accessible if it is used for monitoring, so as not to cut off the tools that read it (including the machine-readable version with ?auto)."
 snippets:
   - platform: apache
     code: |
-      # Exemple d'activation de la documentation de mod_status, avec « Require local »
-      # (mod_authz_host) à la place de « Require host example.com » ; ou « Require ip <adresse> ».
+      # Activation example from the mod_status documentation, with "Require local"
+      # (mod_authz_host) instead of "Require host example.com"; or "Require ip <address>".
       <Location "/server-status">
           SetHandler server-status
           Require local

@@ -1,7 +1,7 @@
 """Schéma de la base de remédiation (données YAML, relues via des PR).
 
 La base est de la donnée, pas du code : chaque fichier décrit une entrée validée par ce schéma.
-Les identifiants et les clés sont en anglais ; le texte destiné à l'utilisateur est en français.
+Les identifiants, les clés et le texte destiné à l'utilisateur sont en anglais.
 """
 
 import re

@@ -193,23 +193,23 @@ def test_entries_cite_official_documentation_and_a_real_review_date(name) -> Non
     assert {urlsplit(url).hostname for url in entry.references} == OFFICIAL[name]
     assert all(url.startswith("https://") for url in entry.references)
     assert entry.last_reviewed == date(2026, 12, 5)
-    assert entry.severity.value == "info" and "pas un score CVSS" in entry.summary
-    assert "ne prouve" in entry.summary  # une exposition n'est pas une exploitation
+    assert entry.severity.value == "info" and "not a CVSS score" in entry.summary
+    assert "does not prove" in entry.summary  # une exposition n'est pas une exploitation
 
 
 @pytest.mark.parametrize("name", sorted(OFFICIAL))
 def test_steps_separate_fixing_from_verifying_and_warn_about_testing(name) -> None:
     steps = real_entries()[name].steps
 
-    assert any(step.startswith("Correction :") for step in steps)
-    assert any(step.startswith("Vérification :") for step in steps)
-    assert all(step.startswith(("Correction :", "Vérification :")) for step in steps)
+    assert any(step.startswith("Fix:") for step in steps)
+    assert any(step.startswith("Verification:") for step in steps)
+    assert all(step.startswith(("Fix:", "Verification:")) for step in steps)
     assert any(
-        "sans couper" in step
-        or "ne bloque pas" in step
-        or "ne pas couper" in step
-        or "couper les outils" in step
-        or "rien ne dépend" in step
+        "without cutting off" in step
+        or "does not block" in step
+        or "not to cut off" in step
+        or "cut off the tools" in step
+        or "nothing depends" in step
         for step in steps
     )
 
@@ -218,7 +218,7 @@ def test_steps_separate_fixing_from_verifying_and_warn_about_testing(name) -> No
 def test_entries_state_which_servers_are_not_covered(name) -> None:
     summary = real_entries()[name].summary
 
-    assert "aucune remédiation n'est validée" in summary
+    assert "no remediation is validated" in summary
 
 
 def test_the_configuration_snippets_are_the_documented_directives_only() -> None:
@@ -254,5 +254,5 @@ def test_the_configuration_snippets_are_the_documented_directives_only() -> None
 def test_no_snippet_claims_to_be_universal() -> None:
     for entry in real_entries().values():
         for item in entry.snippets:
-            assert "universel" not in item.code.lower()
-        assert "à adapter" in " ".join(entry.steps)
+            assert "universal" not in item.code.lower()
+        assert "to be adapted" in " ".join(entry.steps)

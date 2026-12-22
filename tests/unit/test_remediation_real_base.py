@@ -113,7 +113,7 @@ def test_real_component_rules_apply_with_their_scope_warning(
     assert result.fixed_in == (fixed,)
     assert "does not guarantee the absence of other vulnerabilities" in SCOPE_CAVEAT
     assert SCOPE_CAVEAT in result.caveats
-    assert "avis de sécurité précis" in result.summary
+    assert "specific security advisories" in result.summary
     assert not any("does not cite" in caveat for caveat in result.caveats)
     assert (
         BACKPORT_CAVEAT not in result.caveats
