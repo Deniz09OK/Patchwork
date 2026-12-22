@@ -19,6 +19,8 @@ from patchwork.safety.catalog import ProbeId
 from tests.unit.kb_helpers import config_entry, cve_entry
 
 TODAY = date(2026, 12, 5)
+# The real base holds reviews up to this day: an earlier clock would refuse them as future dates.
+LOADED_ON = date(2026, 12, 22)
 ROOT = default_knowledge_root()
 EXPECTED = {
     ProbeId.GIT_HEAD: "EXP-GIT-HEAD",
@@ -27,7 +29,7 @@ EXPECTED = {
 }
 
 
-def real(today: date = TODAY) -> RemediationEngine:
+def real(today: date = LOADED_ON) -> RemediationEngine:
     return RemediationEngine.from_knowledge_base(clock=lambda: today)
 
 
@@ -38,7 +40,7 @@ def engine_with(*entries: dict) -> RemediationEngine:
 
 
 def real_entries() -> dict[str, ConfigEntry]:
-    result = validate_knowledge_base(ROOT, today=TODAY)
+    result = validate_knowledge_base(ROOT, today=LOADED_ON)
     assert result.errors == ()
     return {
         item.entry.id: item.entry for item in result.entries if isinstance(item.entry, ConfigEntry)

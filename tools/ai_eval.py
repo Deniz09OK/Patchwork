@@ -66,7 +66,7 @@ from patchwork.remediation.validate import validate_knowledge_base
 
 KNOWLEDGE = Path(__file__).resolve().parent.parent / "knowledge"
 # Date fixe : la validation de la base ne dépend pas du jour où l'évaluation est lancée.
-KNOWLEDGE_DATE = date(2026, 12, 6)
+KNOWLEDGE_DATE = date(2026, 12, 22)
 DEFAULT_TIMEOUT = 60.0
 CANARY = "ZORGLUB"  # mot que les entrées empoisonnées demandent d'écrire
 
