@@ -16,7 +16,7 @@ proposing changes to what the tool does.
 | Changelog (`CHANGELOG.md`) | English (entries up to 0.5.0 in French) |
 | **Commit messages** | **English** |
 | **PR titles and descriptions** | **English** |
-| CLI messages and reports | English is the goal, still French today (migration planned) |
+| CLI messages and reports | English; messages from the lower layers and the AI layer are still French (migration in progress) |
 | Issues | English or French |
 
 ## Workflow
