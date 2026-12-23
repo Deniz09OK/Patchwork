@@ -18,6 +18,20 @@ Most scanners stop at "here is a list of CVEs". Patchwork's goal is the next ste
 Versions follow semantic versioning; see [`CHANGELOG.md`](CHANGELOG.md) and
 [`docs/versioning.md`](docs/versioning.md).
 
+## Demo
+
+![Terminal recording: Patchwork scans the local demo lab, lists the exposures, components and CVEs it finds, then writes its reports](docs/demo/demo.gif)
+
+A real scan of a local lab that is vulnerable on purpose, recorded with Patchwork 0.6.0; the NVD cache was filled off
+camera, so a first scan is slower.
+
+- Sample report: in [Markdown](docs/demo/report/patchwork-report.md), readable on GitHub, or in
+  [HTML](docs/demo/report/patchwork-report.html), to download and open in a browser.
+- All the files of the recording are in [`docs/demo/`](docs/demo/). To run the lab yourself, see
+  [`demo/README.md`](demo/README.md).
+
+A CVE found by version is to be verified: it is not a proof.
+
 ## What the tool does (MVP target)
 
 - Passive reconnaissance: HTTP headers, TLS configuration, cookies, detection of technologies and their versions.
