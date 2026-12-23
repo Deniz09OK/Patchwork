@@ -110,7 +110,7 @@ def test_an_unreachable_target_during_verification_is_an_execution_error(
     monkeypatch, nothing_else_runs
 ) -> None:
     async def refuse(store, origin, **options):
-        raise InvalidTargetError("hôte introuvable")
+        raise InvalidTargetError("host not found")
 
     monkeypatch.setattr(cli, "verify_ownership", refuse)
 

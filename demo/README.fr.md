@@ -15,7 +15,7 @@ obsolètes et mal configurés volontairement, qui donnent un rapport lisible.
 
 | Service | Image de base (épinglée par le digest de son index multi-architecture) | Adresse | Ce que Patchwork trouve |
 |---|---|---|---|
-| `nginx-lab` | `nginx:1.18.0-alpine` (`sha256:93baf2ec…`) | <http://127.0.0.1:8082> | nginx 1.18.0 et jQuery 3.4.1 (sur `/site/`) avec leurs CVE ; un `/.git/HEAD` exposé et un listing de répertoire ; pas de `/server-status` (la sonde répond « non exposé »). Le rapport le plus court : celui de la démonstration |
+| `nginx-lab` | `nginx:1.18.0-alpine` (`sha256:93baf2ec…`) | <http://127.0.0.1:8082> | nginx 1.18.0 et jQuery 3.4.1 (sur `/site/`) avec leurs CVE ; un `/.git/HEAD` exposé et un listing de répertoire ; pas de `/server-status` (la sonde répond « not exposed »). Le rapport le plus court : celui de la démonstration |
 | `apache-lab` | `httpd:2.4.49-alpine` (`sha256:5ab66b22…`) | <http://127.0.0.1:8081> | Apache 2.4.49 et jQuery 3.4.1 (sur `/site/`) avec des dizaines de CVE, dont plusieurs dans CISA KEV (CVE-2021-41773 et CVE-2021-42013 notamment) ; un `/server-status` exposé, un `/.git/HEAD` exposé et un listing de répertoire |
 
 Les deux cibles servent la même page et le même fichier jQuery (`demo/targets/shared/site/`). `/.git/HEAD` est un

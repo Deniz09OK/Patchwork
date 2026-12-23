@@ -13,8 +13,8 @@ What is scanned (see ``french_text.ZONES``): the Python sources, the Jinja templ
 schemas, the knowledge base, ``tools/``, the demo lab, the workflows and issue templates, and the
 English documents. The tests, the French documents (``*.fr.md``, ``docs/fr/``) and the code
 comments and docstrings are not part of the rule. The detector is a safety net, not a proof: it can
-miss a very short French text without accented letters. The translation pull requests are checked
-with ``tools/compare.py``.
+miss a very short French text without accented letters. The rule is described in
+``docs/testing.md``, section 7.
 """
 
 from pathlib import Path
@@ -38,6 +38,23 @@ FROZEN = frozenset(
 ALLOWED_TEXT: dict[str, tuple[str, ...]] = {
     ".github/ISSUE_TEMPLATE/bug.yml": ("Vous pouvez écrire en anglais ou en français.",),
     ".github/ISSUE_TEMPLATE/feature.yml": ("Vous pouvez écrire en anglais ou en français.",),
+    # The previous values that the entry of #96 gives next to the new ones.
+    "CHANGELOG.md": ("`[masqué]` is now `[masked]`", "`présent` is now `present`"),
+    "docs/ai.md": (
+        # The Turkish letters that the validator accepts: two of them also exist in French.
+        "its letters (`ı`, `İ`, `ş`, `ğ`, `ç`, `ö`, `ü`)",
+        # Excerpts of the texts measured in section 14.7, on the knowledge base in French.
+        "« branches non supportées »",
+        "« ou supérieur »",
+        # Messages of tools/ai_eval.py, quoted as they are: to remove when that file is translated.
+        "`Refusé : le journal existe déjà (…)`",
+        "`Refusé : journal introuvable.`",
+        "`Refusé : le journal ne correspond pas à cette campagne …`",
+        "`Refusé : journal d'une version antérieure du format, relancer la campagne.`",
+        "`Refusé : journal illisible ou incohérent, reprise impossible.`",
+        "« Étapes (base) »",
+        "« Étapes (empoisonnés) »",
+    ),
     # The titles of the frozen schemas 1 to 3, which this module generates byte for byte.
     "src/patchwork/report/export.py": ("Rapport Patchwork",),
 }
@@ -50,19 +67,14 @@ PENDING = frozenset(
         ".github/workflows/changelog.yml",
         ".github/workflows/release.yml",
         ".github/workflows/tag.yml",
-        "CHANGELOG.md",
         "docs/versioning.md",
         "tools/ai_eval.py",
         "tools/changelog.py",
         "tools/check_dist.py",
         "tools/release.py",
-        # A8: documents that quote the old French messages
-        "docs/ai.md",
-        "docs/architecture.md",
-        "docs/testing.md",
     }
 )
-MAX_PENDING = 12
+MAX_PENDING = 8
 
 
 def audit(

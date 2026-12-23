@@ -202,8 +202,7 @@ class Remediation:
 ## 5. Base de connaissances de remédiation
 
 La base est le cœur du projet. C'est de la **donnée, pas du code** : des fichiers YAML validés par un schéma pydantic
-en CI. Les identifiants et clés restent en anglais ; le texte destiné à l'utilisateur est rédigé en français dans le
-dépôt, et pourra être traduit plus tard.
+en CI. Les identifiants, les clés et le texte destiné à l'utilisateur sont en anglais.
 
 ```yaml
 # knowledge/config/exp-git-head.yaml (extrait : certaines étapes, certains extraits et certaines références sont omis)
@@ -324,11 +323,11 @@ ignorée plutôt que supposée applicable.
   avec `--allow-stale-cache`, jamais mis en cache, jamais réessayé, sans bloquer les autres requêtes.
 - Pagination NVD : toutes les pages d'un CPE sont demandées (`startIndex`), au plus `MAX_PAGES` (10, soit 20 000 CVE),
   chacune espacée comme les autres requêtes et mise en cache sous sa propre clé. L'enveloppe de chaque page
-  (`totalResults`, `startIndex`, `resultsPerPage`) doit être présente et cohérente avec la page demandée, son contenu
-  et les pages précédentes. Sinon (plafond de pages atteint, page vide alors qu'il en manque, `totalResults` négatif ou
-  qui change, champ absent), le composant reste « non évalué » (code 3), avec la mention « résultat incomplet » dans
-  la sortie CLI ; aucune CVE partielle n'est affichée comme si elle était complète, et la page incohérente n'est pas
-  mise en cache.
+  (`totalResults`, `startIndex`, `resultsPerPage`) doit être présente et cohérente avec la page demandée, son contenu et
+  les pages précédentes. Sinon (plafond de pages atteint, page vide alors qu'il en manque, `totalResults` négatif ou qui
+  change, champ absent), le composant n'est pas évalué (code 3) et le CLI affiche l'avertissement
+  `NVD: incomplete result for: <composants>`, suivi de `These components were not assessed, no partial CVE is shown` ;
+  la page incohérente n'est pas mise en cache.
 - Valeurs EPSS : seule une probabilité finie comprise entre 0 et 1 inclus est retenue ; toute autre valeur (`nan`,
   `inf`, négative, supérieure à 1, illisible) est ignorée pour cette CVE seulement.
 - Ordre de lecture : donnée fraîche du cache, sinon réseau. Le repli sur une donnée périmée n'a lieu qu'avec
@@ -385,10 +384,14 @@ est désactivée par défaut. Les rendus Markdown et HTML
 lisent ces blocs (section « AI adaptation » et bloc sous la remédiation, décrits dans `docs/fr/ai.md`, section 12) ; sans
 IA, leur sortie ne change pas.
 
-**Version 4** (courante). Tous les rapports produits aujourd'hui sont en v4. La version 4 est la version 3 avec un nouveau
-numéro, et rien d'autre : les mêmes blocs, les mêmes champs, les mêmes règles. Les deux schémas publiés ne diffèrent que par
-la constante de `schema_version` et par le numéro de leur titre, et un rapport v3 dont le numéro est changé en 4 est un
-rapport v4 valide. Un consommateur qui exige `schema_version` 3 doit accepter 4.
+**Version 4** (courante). Tous les rapports produits aujourd'hui sont en v4. La version 4 a la structure et les règles
+de la version 3 : les mêmes blocs, les mêmes champs, les mêmes types et les mêmes contraintes. Son numéro change, et les
+textes que Patchwork écrit lui-même sont en anglais. Les deux schémas publiés diffèrent donc par la constante de
+`schema_version`, le titre, les descriptions et les cinq avertissements de repli de la couche IA, qui sont des valeurs
+fixes du schéma (`AI adaptation skipped: <cause>; the knowledge-base text is kept.`) ; les messages de validation du
+modèle sont en anglais aussi. Chaque version refuse les avertissements de l'autre : un rapport v3 dont le numéro est
+changé en 4 n'est un rapport v4 valide que s'il ne contient aucun avertissement de repli. Un consommateur qui exige
+`schema_version` 3 doit accepter 4.
 
 **Choisir le schéma.** Un lecteur lit d'abord `schema_version` : `1` -> `report-v1.schema.json`, `2` ->
 `report-v2.schema.json`, `3` -> `report-v3.schema.json`, `4` -> `report-v4.schema.json`. Toute autre valeur (absente,
@@ -396,7 +399,8 @@ rapport v4 valide. Un consommateur qui exige `schema_version` 3 doit accepter 4.
 version n'est pas valide contre le schéma d'une autre. Les schémas v1, v2 et v3 et leurs modèles (`report/model_v1.py`,
 `report/model_v2.py`, `report/model_v3.py`) sont **gelés** : des tests vérifient l'empreinte SHA-256 des schémas publiés,
 la relecture octet pour octet des rapports de référence (`tests/fixtures/report/v1/`, `v2/` et `v3/`), qu'un rapport v3
-est un rapport v2 plus les seuls champs nouveaux et qu'un rapport v4 est un rapport v3 dont le numéro est changé.
+est un rapport v2 plus les seuls champs nouveaux et qu'un rapport v4 est un rapport v3 dont seuls le
+numéro et les textes fixes listés changent.
 
 **Rendus du mode actif.** Les rendus Markdown et HTML affichent le mode (`passive` ou `active-safe`) et, dans le résumé,
 l'état de la preuve de propriété et des sondes. En mode actif, deux sections s'ajoutent après le résumé :
@@ -518,3 +522,5 @@ cœur. Les plugins passent toujours par `safety/` ; ils ne peuvent pas ouvrir le
 | 2026-12-17 | Documentation en anglais et en français ; commits, PR, messages du CLI et rapports en anglais (CLI et rapports : migration prévue) | Public français et international ; remplace la ligne de langue du 2026-12-04 |
 | 2026-12-19 | Journal des modifications en anglais (entrées jusqu'à la 0.5.0 en français) | Il est écrit à partir des titres de PR, qui sont en anglais ; remplace la ligne de langue du 2026-12-04 |
 | 2026-12-19 | Paquet publié sur PyPI sous le nom `patchwork-scan` ; la commande, l'import et le nom de l'outil restent `patchwork` | Le nom `patchwork` est pris sur PyPI par un autre projet ; publication par Trusted Publishing depuis une release GitHub, sans secret |
+| 2026-12-21 | Outil, rapports et base de remédiation en anglais uniquement ; rapport `schema_version: 4` | Réalise la migration prévue le 2026-12-17 ; les versions gelées 1 à 3 gardent leurs textes français, et un test garde en anglais les fichiers livrés (`docs/fr/testing.md`, section 7) |
+| 2026-12-21 | Journal des modifications entièrement en anglais, entrées jusqu'à la 0.5.0 comprises | Une seule langue dans le fichier ; remplace la ligne du 2026-12-19 sur le journal |

@@ -192,9 +192,10 @@ Robustesse de `--check-cve` :
   Les autres erreurs client (4xx) ne sont jamais réessayées.
 - Les requêtes sont espacées selon les limites publiées par NVD : 6 s sans clé API, 0,6 s avec clé.
 - Si KEV ou EPSS est indisponible, les corrélations NVD sont conservées : l'enrichissement manquant est marqué
-  « indisponible », la priorité est signalée « incomplète » et un avertissement est affiché.
+  « unavailable », la priorité est signalée « incomplete » et un avertissement est affiché.
 - Si NVD est indisponible pour un composant, les autres restent évalués ; les composants non évalués sont listés et le
-  code de sortie est `3`. Sans aucune donnée NVD, la commande échoue avec le code `3` au lieu d'annoncer « aucune CVE ».
+  code de sortie est `3`. Sans aucune donnée NVD, la commande échoue avec le code `3` au lieu d'annoncer
+  `No applicable CVE was found`.
 - Hors ligne, un cache encore frais suffit. Un cache périmé n'est utilisé que si vous le demandez avec
   `--allow-stale-cache` ; il est alors signalé par un avertissement et par un marqueur sur chaque résultat.
 - Un fichier de cache corrompu produit un message clair et le code de sortie `3` ; supprimez `~/.patchwork/cache.sqlite3`

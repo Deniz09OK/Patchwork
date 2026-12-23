@@ -189,8 +189,9 @@ Robustness of `--check-cve`:
 - Requests are spaced according to the limits published by NVD: 6 s without an API key, 0.6 s with a key.
 - If KEV or EPSS is unavailable, the NVD correlations are kept: the missing enrichment is marked "unavailable", the
   priority is flagged "incomplete" and a warning is displayed.
-- If NVD is unavailable for a component, the others are still evaluated; the components not evaluated are listed and
-  the exit code is `3`. With no NVD data at all, the command fails with code `3` instead of announcing "no CVE".
+- If NVD is unavailable for a component, the others are still evaluated; the components not evaluated are listed and the
+  exit code is `3`. With no NVD data at all, the command fails with code `3` instead of announcing
+  `No applicable CVE was found`.
 - Offline, a cache that is still fresh is enough. A stale cache is only used if you request it with
   `--allow-stale-cache`; it is then flagged by a warning and by a marker on each result.
 - A corrupted cache file produces a clear message and exit code `3`; delete `~/.patchwork/cache.sqlite3` to recreate
