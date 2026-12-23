@@ -32,6 +32,8 @@ jQuery project, unchanged, with its license header.
   path traversal of CVE-2021-41773 cannot succeed. `demo/targets/apache/lab.conf` only adds `Listen 8081`, the
   `/server-status` page and the listing of the site root. Patchwork never exploits anything: it only compares
   versions and sends a few fixed read-only requests.
+- The recorder of the demo (see below) follows the same rules and publishes no port. It has one volume, for its own
+  NVD cache: nothing of your machine is mounted in it, neither `~/.patchwork` nor an API key.
 - The lab is never published as a package: `demo/` is left out of the source distribution.
 
 ## Start
@@ -89,11 +91,42 @@ components and versions detected, the exposed probes, a few CVEs that are in the
 a remediation in the knowledge base. It never checks a value that changes, like an EPSS score or the number of
 CVEs. It needs Bash (Git Bash or WSL on Windows), the `patchwork` command and Python 3.
 
+## Record the demo
+
+```
+demo/scripts/record.sh           # the usual recording
+demo/scripts/record.sh --cold    # the same, from an empty NVD cache
+```
+
+The script records one real scan of `nginx-lab` with [VHS](https://github.com/charmbracelet/vhs), in a container
+that has Patchwork installed from this repository (dependencies locked by `uv.lock`). Nothing is simulated or
+edited: `demo/recorder/demo.tape` types the command, and the output is the one of the tool.
+
+- **You need** Docker with Compose v2 and Bash (Git Bash or WSL on Windows), nothing else: neither VHS nor
+  Patchwork on your machine. The first build takes about 6 minutes and uses 2.3 GB of disk space.
+- **It writes** `demo.gif`, `demo.png` (the last screen) and `report/` (HTML, Markdown and JSON) to
+  `demo-recording/<date>/`, a folder that Git ignores.
+- **The cache is filled first, off camera.** NVD without an API key is slow, so the script runs the same scan once
+  before the recording: the scan that you see in the GIF reads the NVD answers from the cache. From an empty
+  cache, this first scan took 32 seconds in our trial: expect that for your own first scan, not the speed of the GIF.
+- **It checks** the exit code, the files, the size of the GIF (2 MB at most), the two versions detected, the two
+  probes exposed out of three, and that no personal path or name is shown. It never checks a number of CVEs or an
+  EPSS score.
+- **It cleans up** the containers, even after a failure. A lab that was already running is left running. The image
+  and the cache are kept for the next time; the next section removes them.
+
 ## Stop and clean up
 
 ```
 docker compose -f demo/compose.yaml down
 docker image rm patchwork-demo/apache-lab:2.4.49 patchwork-demo/nginx-lab:1.18.0
+```
+
+If you recorded the demo, also remove the cache and the image of the recorder:
+
+```
+docker volume rm patchwork-demo_recorder-cache
+docker image rm patchwork-demo/recorder:local
 ```
 
 ## Good to know

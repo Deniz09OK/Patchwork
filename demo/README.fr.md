@@ -33,6 +33,8 @@ projet jQuery, inchangé, avec son en-tête de licence.
   traversée de chemin de CVE-2021-41773 ne peut pas aboutir. `demo/targets/apache/lab.conf` n'ajoute que
   `Listen 8081`, la page `/server-status` et le listing de la racine du site. Patchwork n'exploite rien : il
   compare des versions et envoie quelques requêtes fixes en lecture seule.
+- L'enregistreur de la démonstration (voir plus bas) suit les mêmes règles et ne publie aucun port. Il a un seul
+  volume, pour son propre cache NVD : rien de votre machine n'y est monté, ni `~/.patchwork` ni une clé d'API.
 - Le laboratoire n'est jamais publié dans un paquet : `demo/` est exclu de la distribution source.
 
 ## Démarrer
@@ -92,11 +94,43 @@ KEV ou qui ont une remédiation dans la base de connaissances. Il ne vérifie ja
 un score EPSS ou le nombre de CVE. Il faut Bash (Git Bash ou WSL sous Windows), la commande `patchwork` et
 Python 3.
 
+## Enregistrer la démonstration
+
+```
+demo/scripts/record.sh           # l'enregistrement habituel
+demo/scripts/record.sh --cold    # le même, à partir d'un cache NVD vide
+```
+
+Le script enregistre un vrai scan de `nginx-lab` avec [VHS](https://github.com/charmbracelet/vhs), dans un
+conteneur où Patchwork est installé depuis ce dépôt (dépendances verrouillées par `uv.lock`). Rien n'est simulé
+ni retouché : `demo/recorder/demo.tape` tape la commande, et la sortie est celle de l'outil.
+
+- **Il faut** Docker avec Compose v2 et Bash (Git Bash ou WSL sous Windows), rien d'autre : ni VHS ni Patchwork sur
+  votre machine. La première construction prend environ 6 minutes et occupe 2,3 Go sur le disque.
+- **Il écrit** `demo.gif`, `demo.png` (le dernier écran) et `report/` (HTML, Markdown et JSON) dans
+  `demo-recording/<date>/`, un dossier ignoré par Git.
+- **Le cache est rempli avant, hors caméra.** NVD sans clé d'API est lent : le script lance donc une fois le même
+  scan avant l'enregistrement, et le scan visible dans le GIF lit les réponses de NVD dans le cache. À partir d'un
+  cache vide, ce premier scan a pris 32 secondes lors de notre essai : attendez-vous à cette durée pour votre propre
+  premier scan, pas à la vitesse du GIF.
+- **Il vérifie** le code de sortie, les fichiers, la taille du GIF (2 Mo au plus), les deux versions détectées, les
+  deux sondes exposées sur trois, et l'absence de chemin ou de nom personnel. Il ne vérifie jamais un nombre de CVE
+  ni un score EPSS.
+- **Il nettoie** les conteneurs, même après un échec. Un laboratoire déjà lancé reste lancé. L'image et le cache
+  sont gardés pour la fois suivante ; la section suivante les retire.
+
 ## Arrêter et nettoyer
 
 ```
 docker compose -f demo/compose.yaml down
 docker image rm patchwork-demo/apache-lab:2.4.49 patchwork-demo/nginx-lab:1.18.0
+```
+
+Si vous avez enregistré la démonstration, retirez aussi le cache et l'image de l'enregistreur :
+
+```
+docker volume rm patchwork-demo_recorder-cache
+docker image rm patchwork-demo/recorder:local
 ```
 
 ## À savoir
