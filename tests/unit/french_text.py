@@ -256,6 +256,7 @@ ZONES: tuple[tuple[str, str], ...] = (
     ("demo/*.yaml", "yaml"),
     (".github/*.md", "text"),
     ("docs/*.md", "text"),
+    ("docs/demo/*.md", "text"),
     ("*.md", "text"),
 )
 _FRENCH_DOCUMENT = re.compile(r"\.fr\.md$")
