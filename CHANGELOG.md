@@ -49,6 +49,8 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
   version 3, but the warnings are fixed values of the schema: a version 3 report that contains one is not valid once
   renumbered to 4. A text adapted by the AI is now requested in English by default instead of French, and a French text
   already in the cache is not reused for it. Versions 1 to 3 and exit codes do not change (#101)
+- The documentation, in English and in French, now quotes the English messages and describes version 4 of the report as it
+  is: the structure of version 3 with English fixed texts. The changelog entries up to 0.5.0 are now in English (#102)
 
 ### Fixed
 
