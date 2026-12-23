@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "patchwork-scan"
-version = "0.5.1"
+version = "0.6.0"
 description = "Authorized web stack vulnerability assessment with actionable remediation"
 dynamic = ["readme"]  # README.md avec les liens relatifs réécrits : voir fancy-pypi-readme
 requires-python = ">=3.12"

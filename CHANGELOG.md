@@ -9,6 +9,8 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-23
+
 ### Changed
 
 - **Breaking**: the JSON report is now in `schema_version: 4` (`report-v4.schema.json`). Version 4 has the structure and
