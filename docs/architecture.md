@@ -514,4 +514,4 @@ core. Plugins always go through `safety/`; they cannot open their own connection
 | 2026-12-19 | Changelog in English (entries up to 0.5.0 stay in French) | The changelog is written from the PR titles, which are in English; replaces the language line of 2026-12-04 |
 | 2026-12-19 | Package published on PyPI as `patchwork-scan`; the command, the import and the tool name stay `patchwork` | The name `patchwork` is taken on PyPI by another project; publication by Trusted Publishing from a GitHub release, with no secret |
 | 2026-12-21 | The tool, its reports and its knowledge base in English only; report `schema_version: 4` | Carries out the migration planned on 2026-12-17; the frozen versions 1 to 3 keep their French texts, and a test keeps the shipped files in English (`docs/testing.md`, section 7) |
-| 2026-12-23 | Whole changelog in English, entries up to 0.5.0 included | A single language in the file; replaces the changelog line of 2026-12-19 |
+| 2026-12-21 | Whole changelog in English, entries up to 0.5.0 included | A single language in the file; replaces the changelog line of 2026-12-19 |
