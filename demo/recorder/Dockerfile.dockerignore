@@ -1,0 +1,13 @@
+# The build context is the repository root: nothing gets in, except what the package needs.
+*
+!pyproject.toml
+!uv.lock
+!.python-version
+!README.md
+!src
+!knowledge
+!demo/recorder/demo.tape
+!demo/recorder/check.py
+!demo/recorder/recorder.sh
+**/__pycache__
+**/*.pyc
