@@ -114,7 +114,7 @@ Limites à connaître :
    vérifications automatiques ne se déclenchent pas (limite de GitHub) : **fermer puis rouvrir la PR** pour lancer la
    CI. Relire la PR, puis la fusionner en **squash** dans `develop`.
 5. **Version mineure seulement** (`X.Y.0`) : mettre à jour la ligne des versions prises en charge de `SECURITY.md` et de
-   `SECURITY.fr.md` (aujourd'hui « 0.5.x ») avec la nouvelle série mineure, dans une PR de documentation distincte vers
+   `SECURITY.fr.md` (aujourd'hui « 0.6.x ») avec la nouvelle série mineure, dans une PR de documentation distincte vers
    `develop` (la PR de release ne peut modifier que `CHANGELOG.md`, `pyproject.toml` et `uv.lock`), pour qu'elle arrive
    sur `main` avec la même promotion.
 6. `main` reçoit la version lors de la prochaine promotion `develop` -> `main` (merge commit). Ne jamais l'y fusionner

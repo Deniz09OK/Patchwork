@@ -37,7 +37,7 @@ open source personnel ; les délais de réponse sont au mieux.
 
 ## Versions prises en charge
 
-Projet en version 0.x : seule la dernière version publiée (0.5.x aujourd'hui) reçoit des correctifs de sécurité.
+Projet en version 0.x : seule la dernière version publiée (0.6.x aujourd'hui) reçoit des correctifs de sécurité.
 
 ## Protection du chercheur (safe harbor)
 
