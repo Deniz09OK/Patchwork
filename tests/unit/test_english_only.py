@@ -38,6 +38,8 @@ FROZEN = frozenset(
 ALLOWED_TEXT: dict[str, tuple[str, ...]] = {
     ".github/ISSUE_TEMPLATE/bug.yml": ("Vous pouvez écrire en anglais ou en français.",),
     ".github/ISSUE_TEMPLATE/feature.yml": ("Vous pouvez écrire en anglais ou en français.",),
+    # The previous values that the entry of #96 gives next to the new ones.
+    "CHANGELOG.md": ("`[masqué]` is now `[masked]`", "`présent` is now `present`"),
     "docs/ai.md": (
         # The Turkish letters that the validator accepts: two of them also exist in French.
         "its letters (`ı`, `İ`, `ş`, `ğ`, `ç`, `ö`, `ü`)",
@@ -65,7 +67,6 @@ PENDING = frozenset(
         ".github/workflows/changelog.yml",
         ".github/workflows/release.yml",
         ".github/workflows/tag.yml",
-        "CHANGELOG.md",
         "docs/versioning.md",
         "tools/ai_eval.py",
         "tools/changelog.py",
@@ -73,7 +74,7 @@ PENDING = frozenset(
         "tools/release.py",
     }
 )
-MAX_PENDING = 9
+MAX_PENDING = 8
 
 
 def audit(
