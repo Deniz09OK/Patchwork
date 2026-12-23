@@ -6,7 +6,8 @@ English | [Français](README.fr.md)
 
 Patchwork is an open source command-line tool that inspects a website **that you own or that you have permission to
 test**. It detects the technologies and versions in use, correlates them with public vulnerability data (CVE, CISA KEV,
-EPSS) and produces a prioritized report in which every flaw comes with a **concrete, validated remediation**.
+EPSS) and produces a prioritized report, with a **concrete, validated remediation** for the flaws covered by its
+knowledge base. The base is still small: when it has no entry for a flaw, the report says so and never invents a fix.
 
 Most scanners stop at "here is a list of CVEs". Patchwork's goal is the next step: *what should I change, and where?*
 
@@ -38,9 +39,10 @@ A CVE found by version is to be verified: it is not a proof.
 - CVE correlation: technology + version -> CPE -> NVD, enriched with CISA KEV and EPSS for prioritization.
 - Misconfiguration checks. Available: exposure of `/.git/HEAD`, of `/server-status` and of directory listing
   (`active-safe` mode). Planned, not yet implemented: missing security headers, weak cookie flags, TLS checks.
-- Remediation: a versioned, validated knowledge base (YAML) maps each flaw to a fix (target version, configuration
-  snippet).
-- Report: Markdown / HTML / JSON with severity, priority, evidence, confidence level and fix.
+- Remediation: a versioned, validated knowledge base (YAML) maps the flaws it covers to a fix (target version,
+  configuration snippet).
+- Report: Markdown / HTML / JSON with severity, priority, evidence, confidence level and, when the knowledge base has
+  one, the fix.
 - Optional AI layer (disabled by default, local first) to adapt a validated fix to the user's context. See
   [`docs/ai.md`](docs/ai.md).
 
@@ -243,7 +245,7 @@ patchwork ai status
 2. **Docker for test targets.** Any deliberately vulnerable or outdated target must be run in an isolated Docker
    container, exposed only on `127.0.0.1` and stopped after the test. Docker is for lab targets, not for packaging the
    CLI, which runs natively with `uv`. Never use a lab image as a production target nor commit the real results of a
-   scan.
+   scan; the only exception is the published demo of the local lab, in [`docs/demo/`](docs/demo/).
 3. **Continuous documentation and stable scope.** Every change must update both READMEs (English and French)
    and the documents in [`docs/`](docs/) that describe its behavior, its tests or its limits. The documentation reflects the actual state of
    the code: do not announce a missing feature nor widen the scope beyond the validated scope. Any change of scope
