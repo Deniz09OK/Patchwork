@@ -14,6 +14,8 @@ Il vérifie, d'après le ``pyproject.toml`` du commit construit :
 - que le README affiché sur PyPI n'a aucun lien relatif (il serait cassé sur pypi.org) ;
 - que ses liens GitHub (``blob`` et ``tree``) sont épinglés sur le tag « v » + version : la page
   PyPI d'une version est figée, ses liens montrent la documentation de cette version ;
+- que ses images ne sont ni relatives ni en ``blob`` ou ``tree`` (une page HTML, pas une image), et
+  que celles du dépôt visent le fichier brut (``raw.githubusercontent.com``) au même tag ;
 - que le sdist porte le même nom et la même version ;
 - avec ``--tag`` (release GitHub) : que le tag de la release vaut « v » + version. Les liens du
   README pointent alors vers ce tag exact, puisque c'est « v » + version.
@@ -42,6 +44,9 @@ _LINK = re.compile(r"\]\(([^)\s]+)\)")
 _ABSOLUTE = re.compile(r"https?://|mailto:")
 # Lien vers un fichier (blob) ou un dossier (tree) d'un dépôt GitHub : le groupe est la référence.
 _GITHUB_REF = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/(?:blob|tree)/([^/\s)#?]+)")
+_IMAGE = re.compile(r"!\[[^\]]*\]\(([^)\s]+)\)")
+# Image servie telle quelle par GitHub : le groupe est la référence.
+_RAW_REF = re.compile(r"https://raw\.githubusercontent\.com/[\w.-]+/[\w.-]+/([^/\s)]+)/")
 PACKAGE = "patchwork"  # paquet importable, distinct du nom de la distribution
 KNOWLEDGE_IN_WHEEL = f"{PACKAGE}/knowledge/"
 
@@ -83,6 +88,20 @@ def github_refs(markdown: str) -> list[str]:
     return [match.group(1) for match in found if match]
 
 
+def image_problems(markdown: str, ref: str) -> list[str]:
+    """Images qui seraient cassées sur pypi.org, ou qui ne sont pas épinglées sur ``ref``."""
+    problems = []
+    for url in _IMAGE.findall(markdown):
+        raw = _RAW_REF.match(url)
+        if not re.match(r"https?://", url):
+            problems.append(f"image relative : {url}")
+        elif _GITHUB_REF.match(url):
+            problems.append(f"image vers une page HTML de GitHub, pas vers le fichier brut : {url}")
+        elif raw and raw.group(1) != ref:
+            problems.append(f"image épinglée sur {raw.group(1)} au lieu du tag {ref} : {url}")
+    return problems
+
+
 def _knowledge_files(folder: Path) -> set[str]:
     return {path.relative_to(folder).as_posix() for path in folder.rglob("*") if path.is_file()}
 
@@ -118,6 +137,12 @@ def _check_wheel(path: Path, name: str, version: str, knowledge: Path, ref: str)
     if message.get("Description-Content-Type", "").split(";")[0].strip() != "text/markdown":
         problems.append(f"Wheel {path.name} : le README n'est pas déclaré en text/markdown.")
     readme = str(message.get_payload())
+    images = _IMAGE.findall(readme)
+    wrong_images = image_problems(readme, ref)
+    problems += [f"Wheel {path.name} : README de PyPI, {item}." for item in wrong_images]
+    if images and not wrong_images:
+        notes.append(f"{path.name} : {len(images)} image(s) du README : {', '.join(images)}.")
+    readme = _IMAGE.sub("", readme)  # la suite ne concerne que les liens
     broken = relative_links(readme)
     if broken:
         problems.append(f"Wheel {path.name} : liens relatifs dans le README de PyPI : {broken}.")

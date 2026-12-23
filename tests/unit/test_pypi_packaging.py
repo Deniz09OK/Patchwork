@@ -9,6 +9,7 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).parent.parent.parent
@@ -20,6 +21,8 @@ GITHUB = "https://github.com/Deniz09OK/Patchwork"
 VERSION = PROJECT["version"]
 TAG = f"v{VERSION}"  # les liens du README de PyPI sont épinglés sur le tag de la version
 LINK = re.compile(r"\]\(([^)\s]+)\)")
+IMAGE = re.compile(r"!\[([^\]]*)\]\(([^)\s]+)\)")
+RAW = "https://raw.githubusercontent.com/Deniz09OK/Patchwork"
 
 
 def ci_job() -> dict[str, Any]:
@@ -152,13 +155,42 @@ def test_the_version_placeholder_is_replaced_in_the_final_readme() -> None:
     assert f"{GITHUB}/tree/{TAG}/docs/" in result
 
 
-def test_the_pypi_readme_has_no_relative_link_image_or_anchor_left() -> None:
+def test_the_pypi_readme_has_no_relative_link_or_anchor_left() -> None:
     links = LINK.findall(pypi_readme(README))
     relative = [item for item in links if not re.match(r"https?://|mailto:", item)]
 
     assert links and relative == []  # un lien relatif serait cassé sur pypi.org
-    assert "![" not in README, "une image relative serait cassée sur pypi.org : l'héberger"
     assert not [item for item in LINK.findall(README) if item.startswith("#")]
+
+
+@pytest.mark.parametrize("name", ["README.md", "README.fr.md"])
+def test_each_readme_image_has_an_alternative_text_and_an_existing_file(name: str) -> None:
+    text = (ROOT / name).read_text(encoding="utf-8")
+    images = IMAGE.findall(text)
+
+    # Toute autre écriture (<img>, titre après l'adresse) échapperait à la réécriture pour PyPI.
+    assert len(images) == text.count("![") >= 1 and "<img" not in text
+    for alternative, path in images:
+        assert len(alternative.split()) >= 3, f"texte alternatif trop court : {alternative!r}"
+        assert not re.match(r"https?://|/", path) and (ROOT / path).is_file(), path
+
+
+def test_each_readme_image_becomes_a_raw_url_pinned_to_the_version_tag() -> None:
+    before = [path for _, path in IMAGE.findall(README)]
+    after = [url for _, url in IMAGE.findall(pypi_readme(README))]
+
+    assert before and after == [f"{RAW}/{TAG}/{path}" for path in before]
+
+
+def test_the_image_rule_leaves_the_links_to_their_own_rules() -> None:
+    result = pypi_readme(
+        "![a b](docs/x.gif) [![c](docs/y.png)](docs/) [d](docs/x.gif) ![e](https://x.invalid/z.png)"
+    )
+
+    assert result == (
+        f"![a b]({RAW}/{TAG}/docs/x.gif) [![c]({RAW}/{TAG}/docs/y.png)]({GITHUB}/tree/{TAG}/docs/) "
+        f"[d]({GITHUB}/blob/{TAG}/docs/x.gif) ![e](https://x.invalid/z.png)"
+    )
 
 
 def test_files_are_rewritten_to_blob_links_and_folders_to_tree_links() -> None:

@@ -201,6 +201,42 @@ def test_a_relative_link_or_an_anchor_in_the_pypi_readme_is_refused(repo: Path) 
         assert len(problems) == 1 and "liens relatifs" in problems[0], readme
 
 
+RAW = "https://raw.githubusercontent.com/Deniz09OK/Patchwork"
+
+
+@pytest.mark.parametrize(
+    ("image", "expected"),
+    [
+        ("docs/demo/demo.gif", "image relative"),
+        ("/docs/demo/demo.gif", "image relative"),
+        (f"{GITHUB}/blob/v0.5.1/docs/demo/demo.gif", "page HTML"),
+        (f"{RAW}/main/docs/demo/demo.gif", "épinglée sur main au lieu du tag v0.5.1"),
+        (f"{RAW}/v0.5.0/docs/demo/demo.gif", "épinglée sur v0.5.0 au lieu du tag v0.5.1"),
+        (f"{RAW}/v0.5.10/docs/demo/demo.gif", "épinglée sur v0.5.10 au lieu du tag v0.5.1"),
+    ],
+)
+def test_a_broken_or_unpinned_image_in_the_pypi_readme_is_refused(
+    repo: Path, image: str, expected: str
+) -> None:
+    make_sdist(repo / "dist")
+    make_wheel(repo / "dist", readme=f"![demo]({image}) [docs]({GITHUB}/tree/v0.5.1/docs/)")
+
+    problems = check(repo).problems
+
+    assert len(problems) == 1 and expected in problems[0], problems
+
+
+def test_a_raw_image_pinned_to_the_version_tag_is_accepted(repo: Path) -> None:
+    make_sdist(repo / "dist")
+    image = f"{RAW}/v0.5.1/docs/demo/demo.gif"
+    make_wheel(repo / "dist", readme=f"![demo]({image}) ![other](https://x.invalid/a.png)")
+
+    result = check(repo)
+
+    assert result.problems == []
+    assert any(image in note for note in result.notes)
+
+
 def test_absolute_and_mail_links_are_accepted(repo: Path) -> None:
     make_sdist(repo / "dist")
     make_wheel(

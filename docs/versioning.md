@@ -260,8 +260,8 @@ The **Publish** workflow (`.github/workflows/publish.yml`) has two jobs:
 - **`build`**, on every pull request, every push to `develop` or `main`, and every release: builds the sdist and the
   wheel (`uv build`), then checks them with `twine check --strict` and `tools/check_dist.py` (name and version of the
   metadata equal to those of `pyproject.toml`, the knowledge base shipped in the wheel exactly as in `knowledge/`,
-  only the `patchwork` package in the wheel, no relative link left in the README displayed on PyPI). The files are
-  uploaded as the `dist` artifact. A broken package is thus detected in the PR, not at the release. On a release, the
+  only the `patchwork` package in the wheel, no relative link or image left in the README displayed on PyPI). The files
+  are uploaded as the `dist` artifact. A broken package is thus detected in the PR, not at the release. On a release, the
   job also refuses a pre-release, a commit that is not on `main`, and a tag that is not `v` followed by the version of
   `pyproject.toml`;
 - **`publish`**, only when a **GitHub release is published**, after `build`: uploads the `dist` artifact to PyPI.
@@ -280,6 +280,11 @@ version** (`…/blob/vX.Y.Z/…`), not to `main`: the PyPI page of a version is 
 of that version. On a PR the tag does not exist yet and these links lead nowhere until the release, which is expected
 (`tools/check_dist.py` only checks the name of the reference). The `Documentation` and `Changelog` links of the project
 stay on `main`: they are live links.
+
+The images of the README keep a relative path in the repository too. A rule of their own, applied before those of the
+links, points them to the raw file at the same tag (`https://raw.githubusercontent.com/…/vX.Y.Z/…`): a `/blob/` address
+returns an HTML page, so the image would be broken on PyPI. `tools/check_dist.py` refuses a relative image, an image in
+`/blob/` and an image pinned to another reference.
 
 ### Prerequisites of the repository (once)
 
