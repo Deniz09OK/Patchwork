@@ -8,10 +8,12 @@ the rules; the tests show it on the real lab (no problem) and on copies with one
 """
 
 import hashlib
+import json
 import re
 import shutil
 import tomllib
 from pathlib import Path
+from types import ModuleType
 
 import pytest
 import yaml
@@ -24,6 +26,21 @@ PINNED_IMAGE = re.compile(r"@sha256:[0-9a-f]{64}$")
 SECRET_NAME = re.compile(r"KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL", re.IGNORECASE)
 # No capability is added back: the lab runs as an unprivileged user on ports above 1024.
 ALLOWED_CAPABILITIES: frozenset[str] = frozenset()
+
+# The recorder of the terminal demo: the only service with a volume, for its own NVD cache.
+RECORDER = "recorder"
+CACHE_VOLUME = "recorder-cache:/home/recorder/.patchwork"
+BUILD_CONTEXT = {
+    "!pyproject.toml",
+    "!uv.lock",
+    "!.python-version",
+    "!README.md",
+    "!src",
+    "!knowledge",
+    "!demo/recorder/demo.tape",
+    "!demo/recorder/check.py",
+    "!demo/recorder/recorder.sh",
+}
 
 APACHE_ROOT = '"/usr/local/apache2/htdocs"'
 ALLOWED_BLOCKS = {("Directory", APACHE_ROOT), ("Location", '"/server-status"')}
@@ -67,6 +84,9 @@ def _volume_problems(name: str, volumes: object) -> list[str]:
         text = volume if isinstance(volume, str) else str(volume.get("source", ""))
         if "docker.sock" in text:
             problems.append(f"{name}: the Docker socket must never be mounted")
+        elif name == RECORDER:
+            if volume != CACHE_VOLUME:
+                problems.append(f"{name}: volume {volume!r}: only its own cache may be mounted")
         elif isinstance(volume, str) and not volume.endswith(":ro"):
             problems.append(f"{name}: volume {volume!r} is not read-only")
     return problems
@@ -107,6 +127,8 @@ def compose_problems(compose: dict[str, object]) -> list[str]:
             problems.append(f"{name}: the container must run as an unprivileged user")
         if "build" not in service and not PINNED_IMAGE.search(str(service.get("image", ""))):
             problems.append(f"{name}: image not pinned by digest")
+        if service.get("env_file"):
+            problems.append(f"{name}: env_file could bring a secret into the container")
         environment = service.get("environment") or {}
         names = (
             environment if isinstance(environment, dict) else [str(item) for item in environment]
@@ -118,6 +140,63 @@ def compose_problems(compose: dict[str, object]) -> list[str]:
 
 
 # --- Dockerfiles and configuration files ----------------------------------------------------
+
+
+def recorder_problems(root: Path, compose: dict[str, object]) -> list[str]:
+    """The rules of the recorder only: started on purpose, no port, nothing of the host inside."""
+    services = compose.get("services")
+    services = services if isinstance(services, dict) else {}
+    problems = [
+        f"{name}: only the recorder has a profile"
+        for name, service in services.items()
+        if name != RECORDER and service.get("profiles")
+    ]
+    recorder = services.get(RECORDER)
+    if not isinstance(recorder, dict):
+        return [*problems, "recorder: the service is missing"]
+    if recorder.get("profiles") != ["record"]:
+        problems.append("recorder: it must only start with the 'record' profile")
+    if recorder.get("network_mode") != "service:nginx-lab":
+        problems.append("recorder: it must share the network of nginx-lab")
+    if recorder.get("ports"):
+        problems.append("recorder: it must not publish a port")
+    if recorder.get("environment"):
+        problems.append("recorder: it needs no environment variable of the host")
+
+    folder = root / "recorder"
+    dockerfile = _code(_text(folder / "Dockerfile"))
+    if re.findall(r"^USER\s+(\S+)", dockerfile, re.MULTILINE)[-1:] != ["1976:1976"]:
+        problems.append("recorder: the image must end with an unprivileged user")
+    syncs = re.findall(r"\buv sync\b[^\n]*", dockerfile)
+    if not syncs or any("--frozen" not in sync for sync in syncs):
+        problems.append("recorder: the dependencies must come from uv.lock (uv sync --frozen)")
+    if re.search(r"\bpip3? install\b|\bpatchwork-scan\b", dockerfile):
+        problems.append("recorder: Patchwork must be installed from this repository")
+    ignored = _code(_text(folder / "Dockerfile.dockerignore")).split()
+    allowed = {line for line in ignored if line.startswith("!")}
+    if ignored[:1] != ["*"] or allowed != BUILD_CONTEXT:
+        problems.append("recorder: the build context lets in more (or less) than the package")
+
+    record = _code(_text(root / "scripts" / "record.sh"))
+    if re.search(r"\bprune\b|--privileged|docker run|--volume\b|\s-v\s", record):
+        problems.append("recorder: record.sh must not prune, nor run a container outside Compose")
+    if "trap cleanup EXIT" not in record:
+        problems.append("recorder: record.sh must clean up even after a failure")
+    tape = _code(_text(folder / "demo.tape"))
+    urls = re.findall(r"https?://[^\s\"]+", tape + _code(_text(folder / "recorder.sh")))
+    if set(urls) != {"http://127.0.0.1:8082"}:
+        problems.append(f"recorder: it must only scan nginx-lab, found {sorted(set(urls))}")
+    return problems
+
+
+def output_problems(record: str, gitignore: str) -> list[str]:
+    """The folder where record.sh writes is outside of ``demo/`` and ignored by Git."""
+    match = re.search(r'^OUTPUT="\.\./([\w-]+)/', record, re.MULTILINE)
+    if match is None:
+        return ["record.sh: the output folder is not at the root of the repository"]
+    if f"/{match[1]}/" not in gitignore.splitlines():
+        return [f"record.sh: the output folder {match[1]!r} is not ignored by Git"]
+    return []
 
 
 def dockerfile_problems(name: str, text: str) -> list[str]:
@@ -133,7 +212,7 @@ def dockerfile_problems(name: str, text: str) -> list[str]:
     ]
     if re.search(r"\b(curl|wget|git clone|pip install|apk add|apt-get)\b|\bADD\s+https?://", code):
         problems.append(f"{name}: the build must not download anything")
-    if ".git/HEAD" not in code:
+    if name != RECORDER and ".git/HEAD" not in code:
         problems.append(f"{name}: the synthetic .git/HEAD is not created")
     return problems
 
@@ -201,6 +280,7 @@ def lab_problems(root: Path) -> list[str]:
     apache, nginx = root / "targets" / "apache", root / "targets" / "nginx"
     problems += apache_problems(_text(apache / "lab.conf"), _text(apache / "Dockerfile"))
     problems += nginx_problems(_text(nginx / "nginx.conf"))
+    problems += recorder_problems(root, compose)
     problems += [
         f"{path.relative_to(root)}: a .git entry cannot be versioned" for path in root.rglob(".git")
     ]
@@ -223,7 +303,11 @@ def test_the_published_jquery_is_the_original_file() -> None:
 
 def test_the_two_targets_share_one_page_and_one_jquery_file() -> None:
     compose = yaml.safe_load(_text(DEMO / "compose.yaml"))
-    contexts = {name: service["build"]["context"] for name, service in compose["services"].items()}
+    contexts = {
+        name: service["build"]["context"]
+        for name, service in compose["services"].items()
+        if name != RECORDER
+    }
 
     assert contexts == {"apache-lab": "./targets", "nginx-lab": "./targets"}
     for name in ("apache", "nginx"):
@@ -270,6 +354,12 @@ def test_no_file_of_the_lab_assigns_an_api_key() -> None:
 
     assert files
     assert [str(path) for path in files if assignment.search(_text(path))] == []
+
+
+def test_the_recordings_are_written_to_an_ignored_folder() -> None:
+    record = _text(DEMO / "scripts" / "record.sh")
+
+    assert output_problems(record, _text(ROOT / ".gitignore")) == []
 
 
 def test_the_lab_is_left_out_of_the_source_distribution() -> None:
@@ -435,3 +525,233 @@ def test_a_mistake_is_reported_once_per_rule_and_the_real_lab_has_none(tmp_path:
     assert lab_problems(lab) == [
         "apache-lab: port '0.0.0.0:8081:8081' is not published on 127.0.0.1 only"
     ]
+
+
+# --- The recorder: each mistake is caught ----------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("file", "old", "new", "expected"),
+    [
+        ("compose.yaml", '    profiles: ["record"]\n', "", "'record' profile"),
+        (
+            "compose.yaml",
+            "  nginx-lab:\n",
+            '  nginx-lab:\n    profiles: ["record"]\n',
+            "only the recorder has a profile",
+        ),
+        (
+            "compose.yaml",
+            '    network_mode: "service:nginx-lab"\n',
+            "",
+            "share the network of nginx-lab",
+        ),
+        (
+            "compose.yaml",
+            "    init: true\n",
+            '    init: true\n    ports:\n      - "127.0.0.1:1976:1976"\n',
+            "recorder: it must not publish a port",
+        ),
+        (
+            "compose.yaml",
+            "      - recorder-cache:/home/recorder/.patchwork\n",
+            "      - ~/.patchwork:/home/recorder/.patchwork\n",
+            "only its own cache may be mounted",
+        ),
+        (
+            "compose.yaml",
+            "      - recorder-cache:/home/recorder/.patchwork\n",
+            "      - recorder-cache:/home/recorder/.patchwork\n      - ..:/src:ro\n",
+            "only its own cache may be mounted",
+        ),
+        (
+            "compose.yaml",
+            "      - recorder-cache:/home/recorder/.patchwork\n",
+            "      - {type: bind, source: ../out, target: /vhs}\n",
+            "only its own cache may be mounted",
+        ),
+        (
+            "compose.yaml",
+            "    init: true\n",
+            "    init: true\n    env_file: .env\n",
+            "env_file could bring a secret",
+        ),
+        (
+            "compose.yaml",
+            "    init: true\n",
+            "    init: true\n    environment: [NVD_API_KEY]\n",
+            "looks like a secret",
+        ),
+        ("compose.yaml", '    user: "1976:1976"\n', "", "recorder: the container must run as"),
+        ("compose.yaml", "    mem_limit: 1g\n", "", "recorder: no memory limit"),
+        ("compose.yaml", "    pids_limit: 256\n\n", "\n", "recorder: no process limit"),
+        (
+            "recorder/Dockerfile",
+            "FROM ghcr.io/charmbracelet/vhs:v2.0.1@sha256:",
+            "FROM ghcr.io/charmbracelet/vhs:latest@sha256-unpinned:",
+            "is not pinned by digest",
+        ),
+        (
+            "recorder/Dockerfile",
+            "RUN uv sync --frozen --no-dev --no-editable",
+            "RUN uv sync --no-dev --no-editable",
+            "must come from uv.lock",
+        ),
+        (
+            "recorder/Dockerfile",
+            "RUN uv sync --frozen --no-dev --no-editable",
+            "RUN uv pip install patchwork-scan",
+            "installed from this repository",
+        ),
+        ("recorder/Dockerfile", "USER 1976:1976\n", "USER root\n", "end with an unprivileged user"),
+        ("recorder/Dockerfile.dockerignore", "!src\n", "!src\n!.env\n", "the build context"),
+        ("recorder/Dockerfile.dockerignore", "\n*\n", "\n", "the build context"),
+        (
+            "recorder/demo.tape",
+            "http://127.0.0.1:8082",
+            "https://example.com",
+            "only scan nginx-lab",
+        ),
+        (
+            "scripts/record.sh",
+            "trap cleanup EXIT\n",
+            "docker system prune --force\ntrap cleanup EXIT\n",
+            "must not prune",
+        ),
+        ("scripts/record.sh", "trap cleanup EXIT\n", "", "clean up even after a failure"),
+    ],
+)
+def test_a_mistake_in_the_recorder_is_caught(
+    tmp_path: Path, file: str, old: str, new: str, expected: str
+) -> None:
+    problems = lab_problems(broken_copy(tmp_path, file, old, new))
+
+    assert any(expected in problem for problem in problems), problems
+
+
+def test_an_output_folder_that_git_would_version_is_caught() -> None:
+    record = _text(DEMO / "scripts" / "record.sh")
+
+    assert output_problems(record, "/dist/\n") == [
+        "record.sh: the output folder 'demo-recording' is not ignored by Git"
+    ]
+    assert output_problems(record.replace("../demo-recording", "recorder"), "") == [
+        "record.sh: the output folder is not at the root of the repository"
+    ]
+
+
+# --- The checks of a recording (demo/recorder/check.py), on fake recordings ------------------
+
+
+@pytest.fixture(scope="module")
+def check() -> ModuleType:
+    # Run from its source, not imported: an import would leave a __pycache__ in the lab folder.
+    path = DEMO / "recorder" / "check.py"
+    module = ModuleType("demo_recording_check")
+    exec(compile(_text(path), str(path), "exec"), module.__dict__)
+    return module
+
+
+REPORT = {
+    "scan": {"mode": "active-safe"},
+    "cve_correlation": {"complete": True},
+    "components": [
+        {"name": "nginx", "version": "1.18.0"},
+        {"name": "jquery", "version": "3.4.1"},
+    ],
+    "probes": {
+        "results": [
+            {"id": "git-head", "outcome": "exposed"},
+            {"id": "server-status", "outcome": "not_exposed"},
+            {"id": "directory-listing", "outcome": "exposed"},
+        ]
+    },
+}
+LINE = "─" * 80
+SCREEN = (
+    "> patchwork --version\npatchwork 9.9.9\n> patchwork scan\n"
+    + "Report written: report/patchwork-report.json\n" * 3
+    + ">"
+)
+
+
+def recording(folder: Path) -> Path:
+    """A fake recording that passes every check."""
+    (folder / "report").mkdir()
+    (folder / "exit-code").write_text("0\n", encoding="utf-8")
+    (folder / "demo.gif").write_bytes(b"GIF89a" + b"\0" * 100)
+    (folder / "demo.png").write_bytes(b"\x89PNG" + b"\0" * 100)
+    (folder / "demo.txt").write_text(
+        f"> patchwork\n{LINE}\n{SCREEN}\n\n{LINE}\n", encoding="utf-8", newline="\n"
+    )
+    for name in ("patchwork-report.html", "patchwork-report.md"):
+        (folder / "report" / name).write_text("A report.\n", encoding="utf-8")
+    (folder / "report" / "patchwork-report.json").write_text(json.dumps(REPORT), encoding="utf-8")
+    return folder
+
+
+def failures(check: ModuleType, folder: Path) -> list[str]:
+    return [text for holds, text in check.checks(folder, "9.9.9") if not holds]
+
+
+def test_a_valid_recording_passes_and_shows_its_last_screen(
+    check: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = recording(tmp_path)
+
+    assert failures(check, folder) == []
+    assert check.main(["check", str(folder), "9.9.9"]) == 0
+    capsys.readouterr()
+    assert check.main(["text", str(folder)]) == 0
+    assert capsys.readouterr().out == SCREEN + "\n"
+    assert check.main([]) == 2
+
+
+def _json(**changes: object) -> str:
+    return json.dumps({**REPORT, **changes})
+
+
+@pytest.mark.parametrize(
+    ("file", "content", "expected"),
+    [
+        ("exit-code", "3\n", "exited with code 0"),
+        ("demo.gif", "not a gif", "is a GIF"),
+        ("demo.gif", "GIF89a" + "x" * 2_000_000, "at most 2000000"),
+        ("demo.png", "not a png", "is a PNG"),
+        ("report/patchwork-report.md", "", "reports are written"),
+        ("demo.txt", SCREEN.replace("9.9.9", "9.9.8"), "the version shown"),
+        ("demo.txt", "> patchwork", "the end of the scan is on screen"),
+        ("demo.txt", f"Traceback\n{SCREEN}", "no crash is shown"),
+        ("demo.txt", f"{SCREEN} /home/someone/", "no private path: found in demo.txt"),
+        ("report/patchwork-report.html", "C:\\Users\\someone", "no private path"),
+        ("report/patchwork-report.json", "{}", "the JSON report is readable"),
+        ("report/patchwork-report.json", _json(scan={"mode": "passive"}), "active-safe mode"),
+        (
+            "report/patchwork-report.json",
+            _json(cve_correlation={"complete": False}),
+            "the CVE correlation is complete",
+        ),
+        (
+            "report/patchwork-report.json",
+            _json(components=[{"name": "nginx", "version": "1.18.0"}]),
+            "nginx 1.18.0 and jquery 3.4.1",
+        ),
+        (
+            "report/patchwork-report.json",
+            _json(probes={"results": [{"id": "git-head", "outcome": "exposed"}]}),
+            "two probes out of three",
+        ),
+    ],
+)
+def test_each_defect_of_a_recording_is_caught(
+    check: ModuleType, tmp_path: Path, file: str, content: str, expected: str
+) -> None:
+    folder = recording(tmp_path)
+    (folder / file).write_text(content, encoding="utf-8")
+
+    assert any(expected in text for text in failures(check, folder))
+    assert check.main(["check", str(folder), "9.9.9"]) == 1
+
+
+def test_a_missing_recording_fails_without_a_crash(check: ModuleType, tmp_path: Path) -> None:
+    assert len(failures(check, tmp_path)) >= 6

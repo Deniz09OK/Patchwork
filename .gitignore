@@ -221,3 +221,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Recordings of the terminal demo (demo/scripts/record.sh)
+/demo-recording/
