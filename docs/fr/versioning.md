@@ -264,7 +264,7 @@ Le workflow **Publish** (`.github/workflows/publish.yml`) a deux jobs :
 - **`build`**, à chaque pull request, à chaque push sur `develop` ou `main` et à chaque release : construit le sdist et la
   wheel (`uv build`), puis les contrôle avec `twine check --strict` et `tools/check_dist.py` (nom et version des
   métadonnées égaux à ceux de `pyproject.toml`, base de remédiation embarquée dans la wheel à l'identique de
-  `knowledge/`, seul le paquet `patchwork` dans la wheel, aucun lien relatif restant dans le README affiché sur PyPI).
+  `knowledge/`, seul le paquet `patchwork` dans la wheel, ni lien ni image relatifs restants dans le README de PyPI).
   Les fichiers sont déposés comme artefact `dist`. Un paquet cassé est donc détecté dans la PR, pas à la release. Sur une
   release, le job refuse aussi une pré-release, un commit qui n'est pas sur `main` et un tag qui n'est pas `v` suivi de
   la version de `pyproject.toml` ;
@@ -284,6 +284,11 @@ de la version** (`…/blob/vX.Y.Z/…`), et non sur `main` : la page PyPI d'une 
 documentation de cette version. Sur une PR, le tag n'existe pas encore et ces liens ne mènent nulle part avant la
 release, ce qui est normal (`tools/check_dist.py` ne contrôle que le nom de la référence). Les liens `Documentation` et
 `Changelog` du projet restent sur `main` : ce sont des liens vivants.
+
+Les images du README gardent elles aussi un chemin relatif dans le dépôt. Une règle à part, appliquée avant celles des
+liens, les fait pointer vers le fichier brut au même tag (`https://raw.githubusercontent.com/…/vX.Y.Z/…`) : une adresse
+`/blob/` renvoie une page HTML, l'image serait donc cassée sur PyPI. `tools/check_dist.py` refuse une image relative, une
+image en `/blob/` et une image épinglée sur une autre référence.
 
 ### Prérequis du dépôt (une seule fois)
 

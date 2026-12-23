@@ -84,7 +84,8 @@ exclude = ["/demo", "/docs/demo"]
 # README affiché sur PyPI. Ses liens relatifs (docs/, README.fr.md, SECURITY.md...) y seraient
 # cassés : ils sont réécrits en liens absolus vers GitHub. Le README du dépôt garde ses liens
 # relatifs (le test de liens hors ligne continue de les vérifier). Les substitutions s'appliquent
-# dans l'ordre : les dossiers (lien qui se termine par « / ») d'abord, puis les fichiers.
+# dans l'ordre : les images d'abord, puis les dossiers (lien qui se termine par « / »), puis les fichiers.
+# Une image doit viser le fichier brut : un lien /blob/ renvoie une page HTML, l'image serait cassée.
 #
 # Les liens sont épinglés sur le TAG de la version (v$HFPR_VERSION), pas sur main : la page PyPI
 # d'une version est figée, et ses liens montrent la documentation de cette version. $HFPR_VERSION
@@ -96,6 +97,10 @@ content-type = "text/markdown"
 
 [[tool.hatch.metadata.hooks.fancy-pypi-readme.fragments]]
 path = "README.md"
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '(!\[[^\]]*\])\(((?!https?://|#|mailto:|/)[^)\s]+)\)'
+replacement = '\1(https://raw.githubusercontent.com/Deniz09OK/Patchwork/v$HFPR_VERSION/\2)'
 
 [[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
 pattern = '\]\(((?!https?://|#|mailto:)[^)\s]*/)\)'
