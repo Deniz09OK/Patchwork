@@ -114,6 +114,8 @@ edited: `demo/recorder/demo.tape` types the command, and the output is the one o
   EPSS score.
 - **It cleans up** the containers, even after a failure. A lab that was already running is left running. The image
   and the cache are kept for the next time; the next section removes them.
+- **Tried on** Windows, with Git Bash and with WSL 2, each time with Docker Desktop. It has not been tried on a native
+  Linux. With WSL, enable your distribution in Docker Desktop: Settings > Resources > WSL integration.
 
 ## Stop and clean up
 

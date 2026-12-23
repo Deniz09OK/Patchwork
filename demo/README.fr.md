@@ -118,6 +118,8 @@ ni retouché : `demo/recorder/demo.tape` tape la commande, et la sortie est cell
   ni un score EPSS.
 - **Il nettoie** les conteneurs, même après un échec. Un laboratoire déjà lancé reste lancé. L'image et le cache
   sont gardés pour la fois suivante ; la section suivante les retire.
+- **Essayé sous** Windows, avec Git Bash et avec WSL 2, chaque fois avec Docker Desktop. Il n'a pas été essayé sur un
+  Linux natif. Sous WSL, activez votre distribution dans Docker Desktop : Settings > Resources > WSL integration.
 
 ## Arrêter et nettoyer
 
