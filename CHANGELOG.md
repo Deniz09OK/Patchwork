@@ -19,19 +19,19 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
   `python -m patchwork.report.export 3` still prints the version 3 schema (#94)
 - **Breaking**: the Markdown and HTML reports are now written in English: titles, labels, states and warnings that
   Patchwork writes itself, `lang="en"`, and the HTML ids, CSS classes and CSS variables (for example `resume` is now
-  `summary`, `carte` is now `card` and `--fond` is now `--background`). The texts that come from the knowledge base,
-  the CVE sources or the scan data are translated in later changes. A stylesheet or a tool that reads the previous
-  titles, labels, ids or classes must follow. The JSON report and its schemas do not change (#95)
+  `summary`, `carte` is now `card` and `--fond` is now `--background`). The other texts of the reports are covered by
+  #96, #97, #100 and #101. A stylesheet or a tool that reads the previous titles, labels, ids or classes must follow.
+  This change alone does not touch the JSON report or its schemas (#95)
 - **Breaking**: the fixed texts that Patchwork writes in the report data are now in English, so they change in the
   JSON report and in the Markdown and HTML reports built from it: `[masqué]` is now `[masked]`, the evidence detail
   `présent` is now `present`, and the remediation caveats and « no validated remediation yet » summaries are
   translated. The title of the version 4 schema is now `Patchwork report (schema_version 4)`. A tool that looks for
-  the previous texts must follow. The structure of version 4 does not change, and versions 1 to 3 are unchanged.
-  The texts of the knowledge base and of the AI layer are translated in later changes (#96)
+  the previous texts must follow. The structure of version 4 does not change, and versions 1 to 3 are unchanged. The
+  texts of the knowledge base and of the AI layer are covered by #97 and #101 (#96)
 - **Breaking**: the remediation knowledge base is now written in English: the titles, summaries, steps and snippet
-  comments of its entries change in the reports (and the example path and address inside two snippets). Identifiers,
-  versions, ranges, references, severities and review dates do not change. A tool that looks for the previous texts
-  must follow (#97)
+  comments of its entries change in the reports (and the example path and address inside two snippets). The
+  translation does not change identifiers, versions, ranges, references, severities or review dates; #98 then corrects
+  four entries and updates their review dates. A tool that looks for the previous texts must follow (#97)
 - **Breaking**: the command line messages are now written in English: the legal warning and the authorization refusal,
   usage errors, progress lines, warnings, the console summary of a scan, the ownership challenge of `patchwork verify`
   and `patchwork ai status`. A script that reads the previous messages must follow. Exit codes, options and output
