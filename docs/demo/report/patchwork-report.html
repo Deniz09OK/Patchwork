@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; style-src &#39;sha256-umFkwXNC+L6CNG0SfOZMtrzM8kejehS8MehnhRiKrvQ=&#39;; img-src &#39;none&#39;; script-src &#39;none&#39;; connect-src &#39;none&#39;; font-src &#39;none&#39;; frame-src &#39;none&#39;; object-src &#39;none&#39;; base-uri &#39;none&#39;; form-action &#39;none&#39;">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Patchwork report: http://127.0.0.1:8082</title>
+<style>
+:root { color-scheme: light dark; --background: #ffffff; --text: #1b1f24; --muted: #57606a; --border: #d0d7de; --card: #f6f8fa; --alert: #9a6700; --alert-background: #fff8c5; --danger: #cf222e; --ok: #1a7f37; }
+@media (prefers-color-scheme: dark) { :root { --background: #0d1117; --text: #e6edf3; --muted: #9198a1; --border: #30363d; --card: #161b22; --alert: #d29922; --alert-background: #272115; --danger: #ff7b72; --ok: #3fb950; } }
+* { box-sizing: border-box; }
+body { margin: 0 auto; max-width: 62rem; padding: 1.5rem 1rem 3rem; background: var(--background); color: var(--text); font: 16px/1.55 system-ui, sans-serif; }
+h1, h2, h3 { line-height: 1.25; }
+h2 { margin-top: 2.2rem; padding-bottom: .3rem; border-bottom: 1px solid var(--border); }
+code, pre { font-family: ui-monospace, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { padding: .8rem; background: var(--card); border: 1px solid var(--border); border-radius: 6px; overflow-x: auto; white-space: pre-wrap; }
+a { color: inherit; text-decoration: underline; }
+.muted { color: var(--muted); }
+.alerts { padding: .6rem 1rem; background: var(--alert-background); border: 1px solid var(--alert); border-radius: 6px; }
+.alerts li { margin: .3rem 0; }
+.card { margin: 1rem 0; padding: .8rem 1rem; background: var(--card); border: 1px solid var(--border); border-radius: 6px; }
+.card h3 { margin-top: 0; }
+.badge { display: inline-block; padding: 0 .5rem; border: 1px solid var(--border); border-radius: 1rem; font-size: .85em; }
+.verify, .stale, .unavailable, .incomplete { border-color: var(--alert); color: var(--alert); font-weight: 600; }
+.direct { border-color: var(--ok); color: var(--ok); }
+.indirect { border-color: var(--alert); color: var(--alert); font-weight: 600; }
+.none { border-color: var(--danger); color: var(--danger); }
+.probe-exposed { border-color: var(--danger); color: var(--danger); font-weight: 600; }
+.probe-not_exposed { border-color: var(--ok); color: var(--ok); }
+.probe-inconclusive, .probe-error { border-color: var(--alert); color: var(--alert); font-weight: 600; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: .2rem 1rem; margin: .5rem 0; }
+dt { color: var(--muted); }
+dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 40rem) { dl { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+<h1>Patchwork report</h1>
+<p class="muted">Generated on 2026-12-23T13:06:57Z (UTC) by patchwork 0.6.0; report format v4.</p>
+</header>
+<main>
+<section aria-labelledby="warnings">
+<h2 id="warnings">Data quality warnings</h2>
+<ul class="alerts">
+<li><strong>Warning</strong>: 5 result(s) without a validated remediation in the knowledge base: none is inferred.</li>
+<li><strong>Warning</strong>: 2 configuration exposure(s) observed by the active probes: see the dedicated section. An observed exposure does not prove that it was exploited.</li>
+</ul>
+</section>
+<section aria-labelledby="summary">
+<h2 id="summary">Scan summary</h2>
+<dl>
+<dt>Target</dt><dd><code>http://127.0.0.1:8082</code></dd>
+<dt>Mode</dt><dd>active-safe (passive crawl, then three active probes after the proof of ownership)</dd>
+<dt>Pages explored</dt><dd>3</dd>
+<dt>Proof of ownership</dt><dd>proof waived: loopback target, no verification request</dd>
+<dt>Active probes</dt><dd>completed: the three probes have a conclusion</dd>
+<dt>Limits</dt><dd>2 request(s) per second, 2 simultaneous connection(s); 25 page(s) at most, depth 2; timeout per request 10 s, scan duration 300 s, response limited to 2097152 bytes; private addresses allowed (local lab)</dd>
+</dl>
+</section>
+<section aria-labelledby="sources">
+<h2 id="sources">Data sources</h2>
+<ul>
+<li><span class="badge fresh">NVD: fresh data</span></li>
+<li><span class="badge fresh">CISA KEV: fresh data</span></li>
+<li><span class="badge fresh">FIRST EPSS: fresh data</span></li>
+</ul>
+</section>
+<section aria-labelledby="ownership">
+<h2 id="ownership">Proof of ownership</h2>
+<dl>
+<dt>Status</dt><dd>proof waived: loopback target, no verification request</dd>
+<dt>Method</dt><dd>loopback exemption (no challenge)</dd>
+<dt>Origin</dt><dd><code>http://127.0.0.1:8082</code></dd>
+<dt>Verified on</dt><dd>2026-12-23T13:06:54Z</dd>
+<dt>Valid until</dt><dd>2026-12-24T13:06:54Z</dd>
+</dl>
+</section>
+<section aria-labelledby="probes">
+<h2 id="probes">Active probes</h2>
+<dl>
+<dt>State</dt><dd>completed: the three probes have a conclusion</dd>
+<dt>Budget</dt><dd>12 requests at most, retries included</dd>
+</dl>
+<ul>
+<li>A probe that was not run or has no conclusion is never presented as &#34;not exposed&#34;.</li>
+</ul>
+<article class="card">
+<h3>Git repository: /.git/HEAD</h3>
+<p><span class="badge probe-exposed">EXPOSED</span></p>
+<dl>
+<dt>Request</dt><dd><code>GET /.git/HEAD</code></dd>
+<dt>Response</dt><dd>HTTP 200</dd>
+<dt>Confidence</dt><dd>confirmed</dd>
+<dt>Signature</dt><dd>Git HEAD file (branch reference)</dd>
+<dt>Reason</dt><dd>signature observed directly</dd>
+<dt>Truncated body</dt><dd>no</dd>
+<dt>Editorial severity</dt><dd>information: editorial ranking from the remediation knowledge base (entry EXP-GIT-HEAD), it is not a CVSS score</dd>
+</dl>
+<p><span class="badge direct">Remediation specific to this exposure (knowledge base entry)</span></p>
+<dl>
+<dt>Remediation</dt><dd>Exposed Git repository: the .git/HEAD file is readable from the web</dd>
+<dt>Summary</dt><dd>The probe obtained /.git/HEAD, a file of the Git repository folder. The Git documentation describes HEAD as the reference to the active branch (or, in &#34;detached HEAD&#34;, to a commit); the same folder also contains the references and the object database of the repository. This observation shows that the .git folder can be served by the site; it does not prove that the source code or secrets were read, nor that an exploitation took place: Patchwork never reads another .git file. The severity is not established by the source: the &#34;info&#34; level is not a CVSS score. The snippets cover nginx, Apache httpd and IIS, the only servers for which the official documentation provides the directives used; for another server, no remediation is validated in this knowledge base.</dd>
+<dt>Last review</dt><dd>2026-12-05</dd>
+</dl>
+<p>Steps:</p>
+<ol>
+<li>Fix: remove the .git folder (and any repository copy or backup) from the directory served by the web server; publish only the necessary files, for example produced by a build step.</li>
+<li>Fix: in addition, deny at the web server level the URLs containing /.git/ (nginx, Apache and IIS snippets below, to be adapted to your configuration: they are minimal examples, not a universal configuration).</li>
+<li>Fix: if the repository could have been read, consider its content, history included, as known; search it for secrets (keys, passwords, tokens) and renew them where applicable.</li>
+<li>Verification: reload the configuration then request /.git/HEAD again; the response must be a refusal (403 or 404) and not the content of the file. IIS answers 404 (substatus 404.8) for a hidden segment.</li>
+<li>Verification: also test a few normal pages and resources of the site to check that the rule does not block legitimate paths (for example /.github/ or /.well-known/ depending on the expression used), then validate the configuration before deploying it.</li>
+<li>Verification: go through the access logs looking for requests to /.git/ made before the fix to estimate whether the exposure was exploited.</li>
+</ol>
+<p>References:</p>
+<ul>
+<li><a href="https://git-scm.com/docs/gitrepository-layout" rel="noopener noreferrer">https://git-scm.com/docs/gitrepository-layout</a></li>
+<li><a href="https://nginx.org/en/docs/http/ngx_http_core_module.html" rel="noopener noreferrer">https://nginx.org/en/docs/http/ngx_http_core_module.html</a></li>
+<li><a href="https://nginx.org/en/docs/http/ngx_http_access_module.html" rel="noopener noreferrer">https://nginx.org/en/docs/http/ngx_http_access_module.html</a></li>
+<li><a href="https://httpd.apache.org/docs/2.4/mod/core.html" rel="noopener noreferrer">https://httpd.apache.org/docs/2.4/mod/core.html</a></li>
+<li><a href="https://learn.microsoft.com/en-us/iis/configuration/system.webserver/security/requestfiltering/hiddensegments/" rel="noopener noreferrer">https://learn.microsoft.com/en-us/iis/configuration/system.webserver/security/requestfiltering/hiddensegments/</a></li>
+</ul>
+<pre><code># In the server block concerned. &#34;location ~&#34; syntax (regular expression) and &#34;deny all&#34;
+# from the nginx documentation. A &#34;^~&#34; prefix location covering this path would take precedence.
+location ~ /\.git(/|$) {
+    deny all;
+}
+</code></pre>
+<pre><code># httpd.conf or virtual host (the &lt;DirectoryMatch&gt; context does not include .htaccess).
+# The expression is compared as a substring of the file system path.
+&lt;DirectoryMatch &#34;/\.git/&#34;&gt;
+    Require all denied
+&lt;/DirectoryMatch&gt;
+</code></pre>
+<pre><code>&lt;!-- web.config: hidden segment, following the documentation example (&#34;_private&#34;) --&gt;
+&lt;configuration&gt;
+   &lt;system.webServer&gt;
+      &lt;security&gt;
+         &lt;requestFiltering&gt;
+            &lt;hiddenSegments&gt;
+               &lt;add segment=&#34;.git&#34; /&gt;
+            &lt;/hiddenSegments&gt;
+         &lt;/requestFiltering&gt;
+      &lt;/security&gt;
+   &lt;/system.webServer&gt;
+&lt;/configuration&gt;
+</code></pre>
+<p>Caveats:</p>
+<ul>
+<li>The snippets are minimal examples inspired by the official documentation, to be adapted to your configuration; test any access restriction without cutting off the service. An observed exposure does not prove that it was exploited.</li>
+</ul>
+</article>
+<article class="card">
+<h3>Apache status page: /server-status</h3>
+<p><span class="badge probe-not_exposed">not exposed</span></p>
+<dl>
+<dt>Request</dt><dd><code>GET /server-status</code></dd>
+<dt>Response</dt><dd>HTTP 404</dd>
+<dt>Confidence</dt><dd>probable</dd>
+<dt>Signature</dt><dd>none</dd>
+<dt>Reason</dt><dd>resource not found (404 or 410)</dd>
+<dt>Truncated body</dt><dd>no</dd>
+<dt>Editorial severity</dt><dd>not applicable</dd>
+</dl>
+</article>
+<article class="card">
+<h3>Directory listing: /</h3>
+<p><span class="badge probe-exposed">EXPOSED</span></p>
+<dl>
+<dt>Request</dt><dd><code>GET /</code></dd>
+<dt>Response</dt><dd>HTTP 200</dd>
+<dt>Confidence</dt><dd>confirmed</dd>
+<dt>Signature</dt><dd>nginx directory listing</dd>
+<dt>Reason</dt><dd>signature observed directly</dd>
+<dt>Truncated body</dt><dd>no</dd>
+<dt>Editorial severity</dt><dd>information: editorial ranking from the remediation knowledge base (entry EXP-DIR-LISTING), it is not a CVSS score</dd>
+</dl>
+<p><span class="badge direct">Remediation specific to this exposure (knowledge base entry)</span></p>
+<dl>
+<dt>Remediation</dt><dd>Server-generated directory listing at the site root</dd>
+<dt>Summary</dt><dd>The probe obtained, on /, a page generated by the server that lists the content of a directory (nginx, Apache, Python or IIS signature). According to the official documentation, this behavior is active only if it is requested: nginx enables it with &#34;autoindex on&#34; (disabled by default), Apache with &#34;Options +Indexes&#34; when no DirectoryIndex exists, IIS with &#34;directoryBrowse enabled&#34; (disabled by default); the Python http.server module generates one and its documentation states that it is not recommended for production. A listing shows file names; it does not prove that sensitive content was read or exploited, but it makes forgotten files easier to discover. Only the root &#34;/&#34; is examined. The severity is not established by the source: the &#34;info&#34; level is not a CVSS score. For another server (lighttpd, Caddy, etc.), no remediation is validated in this knowledge base.</dd>
+<dt>Last review</dt><dd>2026-12-05</dd>
+</dl>
+<p>Steps:</p>
+<ol>
+<li>Fix: disable listing generation on the server concerned (nginx: &#34;autoindex off&#34;; Apache: &#34;Options -Indexes&#34;; IIS: &#39;directoryBrowse enabled=&#34;false&#34;&#39;), or place an index page in the directory. The snippets below are minimal examples to be adapted.</li>
+<li>Fix: if the page comes from the Python development server (http.server), do not expose it: its documentation advises against it in production; serve the site with a production web server.</li>
+<li>Fix: disabling the listing hides the file names but does not protect the files themselves; check that the listed items (backups, configuration, archives) belong in the published directory, otherwise remove them.</li>
+<li>Verification: after reloading, request / again; the response must be an index page, a 403 or a 404, and not a list of files.</li>
+<li>Verification: browse the site to confirm that nothing depends on the listing (downloads, drop folders) and, under Apache, that the option is indeed applied in the context allowed by AllowOverride if it is set in a .htaccess.</li>
+</ol>
+<p>References:</p>
+<ul>
+<li><a href="https://nginx.org/en/docs/http/ngx_http_autoindex_module.html" rel="noopener noreferrer">https://nginx.org/en/docs/http/ngx_http_autoindex_module.html</a></li>
+<li><a href="https://httpd.apache.org/docs/2.4/mod/core.html" rel="noopener noreferrer">https://httpd.apache.org/docs/2.4/mod/core.html</a></li>
+<li><a href="https://httpd.apache.org/docs/2.4/mod/mod_autoindex.html" rel="noopener noreferrer">https://httpd.apache.org/docs/2.4/mod/mod_autoindex.html</a></li>
+<li><a href="https://learn.microsoft.com/en-us/iis/configuration/system.webserver/directorybrowse" rel="noopener noreferrer">https://learn.microsoft.com/en-us/iis/configuration/system.webserver/directorybrowse</a></li>
+<li><a href="https://docs.python.org/3/library/http.server.html" rel="noopener noreferrer">https://docs.python.org/3/library/http.server.html</a></li>
+</ul>
+<pre><code># Inspired by the ngx_http_autoindex_module example (&#34;autoindex on&#34; -&gt; &#34;off&#34;, the default value).
+location / {
+    autoindex off;
+}
+</code></pre>
+<pre><code># Inspired by the example of the Options directive (&#34;Options +Includes -Indexes&#34;).
+&lt;Directory &#34;/path/to/site&#34;&gt;
+    Options -Indexes
+&lt;/Directory&gt;
+</code></pre>
+<pre><code>&lt;!-- web.config: enabled attribute of directoryBrowse (false by default) --&gt;
+&lt;configuration&gt;
+   &lt;system.webServer&gt;
+      &lt;directoryBrowse enabled=&#34;false&#34; /&gt;
+   &lt;/system.webServer&gt;
+&lt;/configuration&gt;
+</code></pre>
+<p>Caveats:</p>
+<ul>
+<li>The snippets are minimal examples inspired by the official documentation, to be adapted to your configuration; test any access restriction without cutting off the service. An observed exposure does not prove that it was exploited.</li>
+</ul>
+</article>
+</section>
+<section aria-labelledby="components">
+<h2 id="components">Detected components</h2>
+<article class="card">
+<h3>jquery 3.4.1</h3>
+<dl>
+<dt>Detection confidence</dt><dd>probable</dd>
+<dt>CVE correlation</dt><dd>CVEs assessed</dd>
+</dl>
+<p>Evidence:</p>
+<ul>
+<li>html:script-src on <code>http://127.0.0.1:8082/site/</code>: <code>http://127.0.0.1:8082/site/js/jquery-3.4.1.min.js</code></li>
+</ul>
+<p><span class="badge component">Component remediation (no CVE)</span></p>
+<dl>
+<dt>Remediation</dt><dd>jQuery before 3.5.0: two XSS flaws fixed by 3.5.0</dd>
+<dt>Summary</dt><dd>Rule tied to two specific security advisories of the jQuery repository, not to a maintenance recommendation. The advisory GHSA-gxr4-xjj5-5px2 (CVE-2020-11022, XSS in jQuery.htmlPrefilter and related methods, rated &#34;Moderate&#34;) gives the affected versions &#34;&gt;=1.2 &lt;3.5.0&#34; and the fixed version 3.5.0. The advisory GHSA-jpcq-cgw6-v4j6 (CVE-2020-11023, XSS when appending HTML containing option elements, rated &#34;Moderate&#34;) gives &#34;&gt;=1.0.3 &lt;3.5.0&#34; and the same fixed version. Version 3.5.0 therefore fixes these two advisories; it does not guarantee the absence of other vulnerabilities. The jQuery 3.5.0 release post states that the fix may require adapting your own code. The advertised version number does not prove the state of the fixes (a distribution can backport the fix); Patchwork does not check the installed fixes.</dd>
+<dt>Fixed version(s) according to the knowledge base</dt><dd>3.5.0</dd>
+<dt>Last review</dt><dd>2026-12-22</dd>
+</dl>
+<p>Steps:</p>
+<ol>
+<li>Update jQuery to 3.5.0 or later, including the copies embedded by themes, plugins or libraries.</li>
+<li>Read the 3.5 migration guide before deploying: the htmlPrefilter change can modify the behavior of the application.</li>
+</ol>
+<p>References:</p>
+<ul>
+<li><a href="https://github.com/jquery/jquery/security/advisories/GHSA-gxr4-xjj5-5px2" rel="noopener noreferrer">https://github.com/jquery/jquery/security/advisories/GHSA-gxr4-xjj5-5px2</a></li>
+<li><a href="https://github.com/jquery/jquery/security/advisories/GHSA-jpcq-cgw6-v4j6" rel="noopener noreferrer">https://github.com/jquery/jquery/security/advisories/GHSA-jpcq-cgw6-v4j6</a></li>
+<li><a href="https://blog.jquery.com/2020/04/10/jquery-3-5-0-released/" rel="noopener noreferrer">https://blog.jquery.com/2020/04/10/jquery-3-5-0-released/</a></li>
+</ul>
+<p>Caveats:</p>
+<ul>
+<li>The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.</li>
+<li>Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.</li>
+<li>Distributions can backport fixes without changing the version number: check the actual state of the installed package with the distribution.</li>
+</ul>
+</article>
+<article class="card">
+<h3>nginx 1.18.0</h3>
+<dl>
+<dt>Detection confidence</dt><dd>probable</dd>
+<dt>CVE correlation</dt><dd>CVEs assessed</dd>
+</dl>
+<p>Evidence:</p>
+<ul>
+<li>header:server on <code>http://127.0.0.1:8082/</code>: <code>nginx/1.18.0</code></li>
+<li>header:server on <code>http://127.0.0.1:8082/notes.txt</code>: <code>nginx/1.18.0</code></li>
+<li>header:server on <code>http://127.0.0.1:8082/site/</code>: <code>nginx/1.18.0</code></li>
+</ul>
+<p><span class="badge none">No validated remediation yet</span></p>
+<p>No validated remediation yet in the knowledge base for nginx 1.18.0. No remediation is deduced or invented: consult the advisories of the project or of the vendor.</p>
+</article>
+</section>
+<section aria-labelledby="cve">
+<h2 id="cve">Known vulnerabilities (CVE)</h2>
+<article class="card">
+<h3>CVE-2023-44487 on nginx 1.18.0</h3>
+<dl>
+<dt>Confidence</dt><dd>probable</dd>
+<dt>CVSS score</dt><dd>7.5 (CVSS level: high)</dd>
+<dt>Priority</dt><dd>11075</dd>
+<dt>Active exploitation (KEV)</dt><dd>yes, actively exploited (CISA KEV catalog)</dd>
+<dt>Exploitation probability (EPSS)</dt><dd>1.000</dd>
+<dt>Entry</dt><dd><a href="https://nvd.nist.gov/vuln/detail/CVE-2023-44487" rel="noopener noreferrer">CVE-2023-44487 on the NVD</a></dd>
+<dt>Description</dt><dd>The HTTP/2 protocol allows a denial of service (server resource consumption) because request cancellation can reset many streams quickly, as exploited in the wild in August through October 2023.</dd>
+</dl>
+<p><span class="badge none">No validated remediation yet</span></p>
+<p>No validated remediation yet in the knowledge base for CVE-2023-44487 on nginx 1.18.0. No remediation is deduced or invented: consult the advisories of the project or of the vendor.</p>
+</article>
+<article class="card">
+<h3>CVE-2020-11023 on jquery 3.4.1</h3>
+<dl>
+<dt>Confidence</dt><dd>probable</dd>
+<dt>CVSS score</dt><dd>6.9 (CVSS level: medium)</dd>
+<dt>Priority</dt><dd>10918</dd>
+<dt>Active exploitation (KEV)</dt><dd>yes, actively exploited (CISA KEV catalog)</dd>
+<dt>Exploitation probability (EPSS)</dt><dd>0.849</dd>
+<dt>Entry</dt><dd><a href="https://nvd.nist.gov/vuln/detail/CVE-2020-11023" rel="noopener noreferrer">CVE-2020-11023 on the NVD</a></dd>
+<dt>Description</dt><dd>In jQuery versions greater than or equal to 1.0.3 and before 3.5.0, passing HTML containing &lt;option&gt; elements from untrusted sources - even after sanitizing it - to one of jQuery&#39;s DOM manipulation methods (i.e. .html(), .append(), and others) may execute untrusted code. This problem is patched in jQuery 3.5.0.</dd>
+</dl>
+<p><span class="badge direct">Remediation specific to this CVE</span></p>
+<dl>
+<dt>Remediation</dt><dd>jQuery before 3.5.0: two XSS flaws fixed by 3.5.0</dd>
+<dt>Summary</dt><dd>Rule tied to two specific security advisories of the jQuery repository, not to a maintenance recommendation. The advisory GHSA-gxr4-xjj5-5px2 (CVE-2020-11022, XSS in jQuery.htmlPrefilter and related methods, rated &#34;Moderate&#34;) gives the affected versions &#34;&gt;=1.2 &lt;3.5.0&#34; and the fixed version 3.5.0. The advisory GHSA-jpcq-cgw6-v4j6 (CVE-2020-11023, XSS when appending HTML containing option elements, rated &#34;Moderate&#34;) gives &#34;&gt;=1.0.3 &lt;3.5.0&#34; and the same fixed version. Version 3.5.0 therefore fixes these two advisories; it does not guarantee the absence of other vulnerabilities. The jQuery 3.5.0 release post states that the fix may require adapting your own code. The advertised version number does not prove the state of the fixes (a distribution can backport the fix); Patchwork does not check the installed fixes.</dd>
+<dt>Fixed version(s) according to the knowledge base</dt><dd>3.5.0</dd>
+<dt>Last review</dt><dd>2026-12-22</dd>
+</dl>
+<p>Steps:</p>
+<ol>
+<li>Update jQuery to 3.5.0 or later, including the copies embedded by themes, plugins or libraries.</li>
+<li>Read the 3.5 migration guide before deploying: the htmlPrefilter change can modify the behavior of the application.</li>
+</ol>
+<p>References:</p>
+<ul>
+<li><a href="https://github.com/jquery/jquery/security/advisories/GHSA-gxr4-xjj5-5px2" rel="noopener noreferrer">https://github.com/jquery/jquery/security/advisories/GHSA-gxr4-xjj5-5px2</a></li>
+<li><a href="https://github.com/jquery/jquery/security/advisories/GHSA-jpcq-cgw6-v4j6" rel="noopener noreferrer">https://github.com/jquery/jquery/security/advisories/GHSA-jpcq-cgw6-v4j6</a></li>
+<li><a href="https://blog.jquery.com/2020/04/10/jquery-3-5-0-released/" rel="noopener noreferrer">https://blog.jquery.com/2020/04/10/jquery-3-5-0-released/</a></li>
+</ul>
+<p>Caveats:</p>
+<ul>
+<li>The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.</li>
+<li>Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.</li>
+<li>Distributions can backport fixes without changing the version number: check the actual state of the installed package with the distribution.</li>
+</ul>
+</article>
+<article class="card">
+<h3>CVE-2020-11022 on jquery 3.4.1</h3>
+<dl>
+<dt>Confidence</dt><dd>probable</dd>
+<dt>CVSS score</dt><dd>6.9 (CVSS level: medium)</dd>
+<dt>Priority</dt><dd>1061</dd>
+<dt>Active exploitation (KEV)</dt><dd>not listed</dd>
+<dt>Exploitation probability (EPSS)</dt><dd>0.992</dd>
+<dt>Entry</dt><dd><a href="https://nvd.nist.gov/vuln/detail/CVE-2020-11022" rel="noopener noreferrer">CVE-2020-11022 on the NVD</a></dd>
+<dt>Description</dt><dd>In jQuery starting with 1.12.0 and before 3.5.0, passing HTML from untrusted sources - even after sanitizing it - to one of jQuery&#39;s DOM manipulation methods (i.e. .html(), .append(), and others) may execute untrusted code. This problem is patched in jQuery 3.5.0.</dd>
+</dl>
+<p><span class="badge direct">Remediation specific to this CVE</span></p>
+<dl>
+<dt>Remediation</dt><dd>jQuery: XSS in jQuery.htmlPrefilter and related methods (CVE-2020-11022)</dd>
+<dt>Summary</dt><dd>The official security advisory of the jQuery repository, &#34;Potential XSS vulnerability in jQuery.htmlPrefilter and related methods&#34; (rated &#34;Moderate&#34;), gives the affected versions &#34;&gt;=1.2 &lt;3.5.0&#34; and the fixed version &#34;3.5.0&#34;. The jQuery 3.5.0 release post states that the fix is the main change of this version and that it may be necessary to adapt your own code. CVE-2020-11023 (another XSS fixed in 3.5.0) is handled by the rule jquery-lt-3-5-0. The advertised version number does not prove the state of the fixes (a distribution can backport the fix); Patchwork does not check the installed fixes.</dd>
+<dt>Fixed version(s) according to the knowledge base</dt><dd>3.5.0</dd>
+<dt>Last review</dt><dd>2026-12-22</dd>
+</dl>
+<p>Steps:</p>
+<ol>
+<li>Update jQuery to 3.5.0 or later, including the copies embedded by themes, plugins or libraries.</li>
+<li>Read the 3.5 migration guide before deploying: the htmlPrefilter change can modify the behavior of the application.</li>
+</ol>
+<p>References:</p>
+<ul>
+<li><a href="https://github.com/jquery/jquery/security/advisories/GHSA-gxr4-xjj5-5px2" rel="noopener noreferrer">https://github.com/jquery/jquery/security/advisories/GHSA-gxr4-xjj5-5px2</a></li>
+<li><a href="https://blog.jquery.com/2020/04/10/jquery-3-5-0-released/" rel="noopener noreferrer">https://blog.jquery.com/2020/04/10/jquery-3-5-0-released/</a></li>
+</ul>
+<p>Caveats:</p>
+<ul>
+<li>The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.</li>
+<li>Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.</li>
+</ul>
+</article>
+<article class="card">
+<h3>CVE-2021-23017 on nginx 1.18.0</h3>
+<dl>
+<dt>Confidence</dt><dd>probable</dd>
+<dt>CVSS score</dt><dd>7.7 (CVSS level: high)</dd>
+<dt>Priority</dt><dd>612</dd>
+<dt>Active exploitation (KEV)</dt><dd>not listed</dd>
+<dt>Exploitation probability (EPSS)</dt><dd>0.535</dd>
+<dt>Entry</dt><dd><a href="https://nvd.nist.gov/vuln/detail/CVE-2021-23017" rel="noopener noreferrer">CVE-2021-23017 on the NVD</a></dd>
+<dt>Description</dt><dd>A security issue in nginx resolver was identified, which might allow an attacker who is able to forge UDP packets from the DNS server to cause 1-byte memory overwrite, resulting in worker process crash or potential other impact.</dd>
+</dl>
+<p><span class="badge direct">Remediation specific to this CVE</span></p>
+<dl>
+<dt>Remediation</dt><dd>nginx: one-byte memory overwrite in the resolver (CVE-2021-23017)</dd>
+<dt>Summary</dt><dd>The nginx.org security advisory titled &#34;1-byte memory overwrite in resolver&#34; states: &#34;Vulnerable: 0.6.18-1.20.0&#34; and &#34;Not vulnerable: 1.21.0+, 1.20.1+&#34;. The official nginx announcement states: &#34;The issue affects nginx 0.6.18 - 1.20.0.&#34; and &#34;The issue is fixed in nginx 1.21.0, 1.20.1.&#34;. According to the announcement, the issue affects nginx only if the &#34;resolver&#34; directive is used in the configuration file. No source that was read gives a severity: the &#34;info&#34; level is the minimal editorial level, it is not a CVSS score. The version number advertised by the server does not prove the state of the fixes (a distribution can backport the fix); Patchwork does not check the installed fixes.</dd>
+<dt>Fixed version(s) according to the knowledge base</dt><dd>1.20.1, 1.21.0</dd>
+<dt>Last review</dt><dd>2026-12-22</dd>
+</dl>
+<p>Steps:</p>
+<ol>
+<li>Identify the version actually installed (binary or package) and its origin (nginx.org or distribution).</li>
+<li>Check whether the configuration uses the resolver directive: according to the announcement, nginx is affected only in that case.</li>
+<li>Upgrade to nginx 1.20.1 or later in the 1.20 branch, or to 1.21.0 or later.</li>
+<li>If the version comes from a distribution, check in its security tracker that CVE-2021-23017 is fixed in the installed package.</li>
+</ol>
+<p>References:</p>
+<ul>
+<li><a href="https://mailman.nginx.org/pipermail/nginx-announce/2021/000300.html" rel="noopener noreferrer">https://mailman.nginx.org/pipermail/nginx-announce/2021/000300.html</a></li>
+<li><a href="https://nginx.org/en/security_advisories.html" rel="noopener noreferrer">https://nginx.org/en/security_advisories.html</a></li>
+</ul>
+<p>Caveats:</p>
+<ul>
+<li>The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.</li>
+<li>Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.</li>
+</ul>
+</article>
+<article class="card">
+<h3>CVE-2021-3618 on nginx 1.18.0</h3>
+<dl>
+<dt>Confidence</dt><dd>probable</dd>
+<dt>CVSS score</dt><dd>7.4 (CVSS level: high)</dd>
+<dt>Priority</dt><dd>94</dd>
+<dt>Active exploitation (KEV)</dt><dd>not listed</dd>
+<dt>Exploitation probability (EPSS)</dt><dd>0.020</dd>
+<dt>Entry</dt><dd><a href="https://nvd.nist.gov/vuln/detail/CVE-2021-3618" rel="noopener noreferrer">CVE-2021-3618 on the NVD</a></dd>
+<dt>Description</dt><dd>ALPACA is an application layer protocol content confusion attack, exploiting TLS servers implementing different protocols but using compatible certificates, such as multi-domain or wildcard certificates. A MiTM attacker having access to victim&#39;s traffic at the TCP/IP layer can redirect traffic from one subdomain to another, resulting in a valid TLS session. This breaks the authentication of TLS and cross-protocol attacks may be possible where the behavior of one protocol service may compromise the other at the application layer.</dd>
+</dl>
+<p><span class="badge none">No validated remediation yet</span></p>
+<p>No validated remediation yet in the knowledge base for CVE-2021-3618 on nginx 1.18.0. No remediation is deduced or invented: consult the advisories of the project or of the vendor.</p>
+</article>
+<article class="card">
+<h3>CVE-2022-41742 on nginx 1.18.0</h3>
+<dl>
+<dt>Confidence</dt><dd>probable</dd>
+<dt>CVSS score</dt><dd>7.1 (CVSS level: high)</dd>
+<dt>Priority</dt><dd>83</dd>
+<dt>Active exploitation (KEV)</dt><dd>not listed</dd>
+<dt>Exploitation probability (EPSS)</dt><dd>0.012</dd>
+<dt>Entry</dt><dd><a href="https://nvd.nist.gov/vuln/detail/CVE-2022-41742" rel="noopener noreferrer">CVE-2022-41742 on the NVD</a></dd>
+<dt>Description</dt><dd>NGINX Open Source before versions 1.23.2 and 1.22.1, NGINX Open Source Subscription before versions R2 P1 and R1 P1, and NGINX Plus before versions R27 P1 and R26 P1 have a vulnerability in the module ngx_http_mp4_module that might allow a local attacker to cause a worker process crash, or might result in worker process memory disclosure by using a specially crafted audio or video file. The issue affects only NGINX products that are built with the module ngx_http_mp4_module, when the mp4 directive is used in the configuration file. Further, the attack is possible only if an attacker can trigger processing of a specially crafted audio or video file with the module ngx_http_mp4_module.</dd>
+</dl>
+<p><span class="badge none">No validated remediation yet</span></p>
+<p>No validated remediation yet in the knowledge base for CVE-2022-41742 on nginx 1.18.0. No remediation is deduced or invented: consult the advisories of the project or of the vendor.</p>
+</article>
+<article class="card">
+<h3>CVE-2022-41741 on nginx 1.18.0</h3>
+<dl>
+<dt>Confidence</dt><dd>probable</dd>
+<dt>CVSS score</dt><dd>7.0 (CVSS level: high)</dd>
+<dt>Priority</dt><dd>78</dd>
+<dt>Active exploitation (KEV)</dt><dd>not listed</dd>
+<dt>Exploitation probability (EPSS)</dt><dd>0.008</dd>
+<dt>Entry</dt><dd><a href="https://nvd.nist.gov/vuln/detail/CVE-2022-41741" rel="noopener noreferrer">CVE-2022-41741 on the NVD</a></dd>
+<dt>Description</dt><dd>NGINX Open Source before versions 1.23.2 and 1.22.1, NGINX Open Source Subscription before versions R2 P1 and R1 P1, and NGINX Plus before versions R27 P1 and R26 P1 have a vulnerability in the module ngx_http_mp4_module that might allow a local attacker to corrupt NGINX worker memory, resulting in its termination or potential other impact using a specially crafted audio or video file. The issue affects only NGINX products that are built with the ngx_http_mp4_module, when the mp4 directive is used in the configuration file. Further, the attack is possible only if an attacker can trigger processing of a specially crafted audio or video file with the module ngx_http_mp4_module.</dd>
+</dl>
+<p><span class="badge none">No validated remediation yet</span></p>
+<p>No validated remediation yet in the knowledge base for CVE-2022-41741 on nginx 1.18.0. No remediation is deduced or invented: consult the advisories of the project or of the vendor.</p>
+</article>
+<article class="card">
+<h3>CVE-2025-23419 on nginx 1.18.0</h3>
+<dl>
+<dt>Confidence</dt><dd>probable</dd>
+<dt>CVSS score</dt><dd>4.3 (CVSS level: medium)</dd>
+<dt>Priority</dt><dd>71</dd>
+<dt>Active exploitation (KEV)</dt><dd>not listed</dd>
+<dt>Exploitation probability (EPSS)</dt><dd>0.028</dd>
+<dt>Entry</dt><dd><a href="https://nvd.nist.gov/vuln/detail/CVE-2025-23419" rel="noopener noreferrer">CVE-2025-23419 on the NVD</a></dd>
+<dt>Description</dt><dd>When multiple server blocks are configured to share the same IP address and port, an attacker can use session resumption to bypass client certificate authentication requirements on these servers. This vulnerability arises when  TLS Session Tickets https://nginx.org/en/docs/http/ngx_http_ssl_module.html#ssl_session_ticket_key  are used and/or the  SSL session cache https://nginx.org/en/docs/http/ngx_http_ssl_module.html#ssl_session_cache  are used in the default server and the default server is performing client certificate authentication.  
+
+Note: Software versions which have reached End of Technical Support (EoTS) are not evaluated.</dd>
+</dl>
+<p><span class="badge none">No validated remediation yet</span></p>
+<p>No validated remediation yet in the knowledge base for CVE-2025-23419 on nginx 1.18.0. No remediation is deduced or invented: consult the advisories of the project or of the vendor.</p>
+</article>
+</section>
+<section aria-labelledby="limits">
+<h2 id="limits">Limits of this report</h2>
+<ul>
+<li>A match by version is &#34;probable&#34;: it does not prove exploitability.</li>
+<li>A fixed version that is shown does not prove that the fix is installed: distributions can backport fixes without changing the version number, and Patchwork does not check the installed fixes.</li>
+<li>A component remediation fixes the advisories it cites; it does not guarantee the absence of other vulnerabilities.</li>
+<li>The priority combines KEV, EPSS and the CVSS score; it is not a risk score.</li>
+<li>The remediations come from the validated knowledge base of the project, reviewed by humans; none is inferred or generated.</li>
+<li>The active probes are a closed catalog of three GET requests without parameters, sent only after a proof of ownership; they do not exploit any vulnerability.</li>
+<li>An observed exposure does not prove that it was exploited; a probe without a conclusion does not prove the absence of an exposure.</li>
+<li>The editorial severity of an exposure comes from the validated remediation knowledge base; it is not a CVSS score and it has no numeric priority.</li>
+</ul>
+</section>
+</main>
+</body>
+</html>
