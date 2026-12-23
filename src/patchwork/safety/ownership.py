@@ -67,34 +67,34 @@ class Origin:
         """Normalise une URL réduite à son origine ; refuse chemin, requête, fragment, identité."""
         text = value.strip()
         if not text:
-            raise InvalidOriginError("l'URL est vide")
+            raise InvalidOriginError("the URL is empty")
         if any(
             character.isspace() or ord(character) < 32 or character == "\\" for character in text
         ):
-            raise InvalidOriginError("l'URL contient un espace, un caractère de contrôle ou « \\ »")
+            raise InvalidOriginError('the URL contains a space, a control character or "\\"')
         try:
             parts = urlsplit(text)
             port = parts.port
             hostname = parts.hostname
         except ValueError:
-            raise InvalidOriginError("l'URL est mal formée") from None
+            raise InvalidOriginError("the URL is malformed") from None
         scheme = parts.scheme.lower()
         if scheme not in _DEFAULT_PORTS or not parts.netloc:
-            raise InvalidOriginError("un schéma http:// ou https:// et un hôte sont requis")
+            raise InvalidOriginError("an http:// or https:// scheme and a host are required")
         if "@" in parts.netloc:
-            raise InvalidOriginError("les identifiants dans l'URL sont refusés")
+            raise InvalidOriginError("credentials in the URL are refused")
         if "?" in text or "#" in text:
             raise InvalidOriginError(
-                "la requête et le fragment sont refusés : seule l'origine compte"
+                "the query and the fragment are refused: only the origin counts"
             )
         if parts.path not in ("", "/"):
             raise InvalidOriginError(
-                "le chemin est refusé : seule l'origine (schéma, hôte, port) compte"
+                "the path is refused: only the origin (scheme, host, port) counts"
             )
         if port == 0:
-            raise InvalidOriginError("le port 0 est invalide")
+            raise InvalidOriginError("port 0 is invalid")
         if not hostname:
-            raise InvalidOriginError("l'hôte est vide")
+            raise InvalidOriginError("the host is empty")
         return cls(
             scheme, _normalize_host(hostname), _DEFAULT_PORTS[scheme] if port is None else port
         )
@@ -107,7 +107,7 @@ class Origin:
 
 def _normalize_host(hostname: str) -> str:
     if "%" in hostname:
-        raise InvalidOriginError("les identifiants de zone IPv6 sont refusés")
+        raise InvalidOriginError("IPv6 zone identifiers are refused")
     try:
         return ipaddress.ip_address(hostname).compressed
     except ValueError:
@@ -117,15 +117,15 @@ def _normalize_host(hostname: str) -> str:
         try:
             host = host.encode("idna").decode("ascii")
         except UnicodeError:
-            raise InvalidOriginError("le nom d'hôte internationalisé est invalide") from None
+            raise InvalidOriginError("the internationalized host name is invalid") from None
     host = host.removesuffix(".")
     labels = host.split(".")
     if not host or len(host) > 253 or not all(_LABEL.fullmatch(label) for label in labels):
-        raise InvalidOriginError("le nom d'hôte est invalide")
+        raise InvalidOriginError("the host name is invalid")
     if _NUMERIC_LABEL.fullmatch(labels[-1]):
         # « 127.1 », « 0x7f000001 » ou « 192.168.001.001 » : écritures d'adresses IP ambiguës,
         # interprétées différemment selon les résolveurs. Aucun domaine ne se termine ainsi.
-        raise InvalidOriginError("l'adresse IP doit être écrite sous sa forme canonique")
+        raise InvalidOriginError("the IP address must be written in its canonical form")
     return host
 
 
@@ -180,9 +180,7 @@ class OwnershipProof:
 
     def __post_init__(self) -> None:
         if self.authority is not _AUTHORITY:
-            raise PermissionError(
-                "Une preuve de propriété ne peut être créée que par la vérification."
-            )
+            raise PermissionError("An ownership proof can only be created by the verification.")
         exempt = self.method is OwnershipMethod.LOOPBACK
         valid_fingerprint = (
             self.fingerprint is None
@@ -190,7 +188,7 @@ class OwnershipProof:
             else self.fingerprint is not None and _FINGERPRINT.fullmatch(self.fingerprint)
         )
         if not valid_fingerprint or self.expires_at < self.verified_at or not self.pinned_addresses:
-            raise ValueError("Preuve de propriété incohérente.")
+            raise ValueError("Inconsistent ownership proof.")
 
     @property
     def status(self) -> str:
@@ -278,12 +276,12 @@ class ChallengeStore:
         except FileNotFoundError:
             return {}
         except OSError as error:
-            self.warnings.append(f"fichier d'état illisible ({error.strerror or error}) : ignoré")
+            self.warnings.append(f"unreadable state file ({error.strerror or error}): ignored")
             return {}
         document = _parse_document(raw)
         if document is None:
             self.warnings.append(
-                self._set_aside() if quarantine else "fichier d'état corrompu : ignoré"
+                self._set_aside() if quarantine else "corrupted state file: ignored"
             )
             return {}
         entries: dict[Origin, Challenge] = {}
@@ -297,7 +295,7 @@ class ChallengeStore:
                 if kept is None or kept.created_at < challenge.created_at:
                     entries[challenge.origin] = challenge
         if rejected:
-            self.warnings.append(f"{rejected} entrée(s) invalide(s) ou falsifiée(s) ignorée(s)")
+            self.warnings.append(f"{rejected} invalid or forged entry(ies) ignored")
         return entries
 
     def _set_aside(self) -> str:
@@ -306,8 +304,8 @@ class ChallengeStore:
         try:
             os.replace(self.path, aside)
         except OSError:
-            return "fichier d'état corrompu : ignoré et remplacé"
-        return f"fichier d'état corrompu : ignoré et mis de côté ({aside.name})"
+            return "corrupted state file: ignored and replaced"
+        return f"corrupted state file: ignored and set aside ({aside.name})"
 
     def _write(self, challenges: list[Challenge]) -> None:
         directory = self.path.parent

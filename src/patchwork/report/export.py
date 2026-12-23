@@ -4,7 +4,7 @@ Sortie déterministe : clés triées, indentation de 2 espaces, UTF-8 sans BOM, 
 (LF, jamais CRLF, y compris sous Windows).
 
 Un lecteur choisit le schéma d'après ``schema_version`` (``schemas/report-v<N>.schema.json``) et
-refuse toute version inconnue : ``load_report`` le fait pour les versions 1, 2 et 3.
+refuse toute version inconnue : ``load_report`` le fait pour les versions 1 à 4.
 """
 
 import json
@@ -15,14 +15,19 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from patchwork.report import model, model_v1, model_v2
+from patchwork.report import model, model_v1, model_v2, model_v3
 from patchwork.safety.catalog import MAX_PROBE_REQUESTS
 
 SCHEMA_DIALECT = "https://json-schema.org/draft/2020-12/schema"
 SCHEMA_DIRECTORY = Path(__file__).parent / "schemas"
-CURRENT_VERSION = 3
+CURRENT_VERSION = 4
 # Modèle de lecture de chaque version publiée ; toute autre valeur est refusée.
-MODELS: dict[int, type[BaseModel]] = {1: model_v1.Report, 2: model_v2.Report, 3: model.Report}
+MODELS: dict[int, type[BaseModel]] = {
+    1: model_v1.Report,
+    2: model_v2.Report,
+    3: model_v3.Report,
+    4: model.Report,
+}
 
 
 class UnsupportedSchemaVersionError(ValueError):
@@ -45,7 +50,7 @@ def load_report(data: Any) -> BaseModel:
     if type(version) is not int or version not in MODELS:  # bool exclu : True == 1
         supported = ", ".join(str(item) for item in sorted(MODELS))
         raise UnsupportedSchemaVersionError(
-            f"Version de rapport non prise en charge (versions connues : {supported})."
+            f"Unsupported report version (known versions: {supported})."
         )
     return MODELS[version].model_validate(data)
 
@@ -228,10 +233,10 @@ _ADAPTATION_NULLS = {
 }
 
 
-def _adaptation_rules() -> list[dict[str, Any]]:
+def _adaptation_rules(fallback_warnings: dict[str, str]) -> list[dict[str, Any]]:
     fixed_warnings = [
         _when("fallback_reason", reason, then={"properties": {"warning": {"const": warning}}})
-        for reason, warning in model.FALLBACK_WARNINGS.items()
+        for reason, warning in fallback_warnings.items()
     ]
     return [
         _when("status", "not_requested", "not_eligible", then={"properties": _ADAPTATION_NULLS}),
@@ -322,7 +327,9 @@ def _protocol_schema(report: type[BaseModel], version: int) -> dict[str, Any]:
     """Schéma des versions 2 et suivantes, avec les règles conditionnelles du mode et des sondes."""
     schema = report.model_json_schema()
     schema["$schema"] = SCHEMA_DIALECT
-    schema["title"] = f"Rapport Patchwork (schema_version {version})"
+    # Versions 2 and 3 are frozen with their French title; later versions are in English.
+    title = "Rapport Patchwork" if version <= 3 else "Patchwork report"
+    schema["title"] = f"{title} (schema_version {version})"
     definitions = schema["$defs"]
     definitions["OwnershipInfo"]["allOf"] = _ownership_rules()
     definitions["ProbesInfo"]["allOf"] = _probes_rules()
@@ -334,6 +341,22 @@ def _protocol_schema(report: type[BaseModel], version: int) -> dict[str, Any]:
     return schema
 
 
+def _schema_with_ai(
+    report: type[BaseModel], version: int, fallback_warnings: dict[str, str]
+) -> dict[str, Any]:
+    """Schéma des versions 3 et suivantes : le bloc ``ai`` et l'adaptation de chaque remédiation."""
+    schema = _protocol_schema(report, version)
+    definitions = schema["$defs"]
+    definitions["AdaptationInfo"]["allOf"] = _adaptation_rules(fallback_warnings)
+    definitions["RemediationInfo"]["allOf"] = _remediation_rules()
+    definitions["AiInfo"]["allOf"] = _ai_rules()
+    # Seuls les textes fixes de repli, sans doublon : rien d'autre ne peut y figurer.
+    warnings = definitions["AiInfo"]["properties"]["warnings"]
+    warnings["items"] = {"enum": list(fallback_warnings.values())}
+    warnings["uniqueItems"] = True
+    return schema
+
+
 def json_schema(version: int = CURRENT_VERSION) -> dict[str, Any]:
     if version == 1:
         schema = model_v1.Report.model_json_schema()
@@ -342,16 +365,9 @@ def json_schema(version: int = CURRENT_VERSION) -> dict[str, Any]:
         return schema
     if version == 2:
         return _protocol_schema(model_v2.Report, 2)
-    schema = _protocol_schema(model.Report, 3)
-    definitions = schema["$defs"]
-    definitions["AdaptationInfo"]["allOf"] = _adaptation_rules()
-    definitions["RemediationInfo"]["allOf"] = _remediation_rules()
-    definitions["AiInfo"]["allOf"] = _ai_rules()
-    # Seuls les textes fixes de repli, sans doublon : rien d'autre ne peut y figurer.
-    warnings = definitions["AiInfo"]["properties"]["warnings"]
-    warnings["items"] = {"enum": list(model.FALLBACK_WARNINGS.values())}
-    warnings["uniqueItems"] = True
-    return schema
+    if version == 3:
+        return _schema_with_ai(model_v3.Report, 3, model_v3.FALLBACK_WARNINGS)
+    return _schema_with_ai(model.Report, 4, model.FALLBACK_WARNINGS)
 
 
 def render_schema(version: int = CURRENT_VERSION) -> str:
@@ -363,7 +379,7 @@ def schema_path(version: int = CURRENT_VERSION) -> Path:
 
 
 def main(arguments: Sequence[str] = ()) -> int:
-    """Affiche le schéma publié (version 3 par défaut ; ``1`` ou ``2`` pour un ancien)."""
+    """Affiche le schéma publié (version 4 par défaut ; ``1``, ``2`` ou ``3`` pour un ancien)."""
     version = int(arguments[0]) if arguments else CURRENT_VERSION
     sys.stdout.buffer.write(render_schema(version).encode("utf-8"))
     return 0

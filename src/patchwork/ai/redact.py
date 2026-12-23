@@ -10,7 +10,7 @@ ressemblant à un secret (dont le jeton de propriété et les empreintes complè
 import logging
 import re
 
-MASK = "[masqué]"
+MASK = "[masked]"
 
 _URL = re.compile(r"(?i)\b[a-z][a-z0-9+.-]*://[^\s\"'<>]+")
 _HEADER = re.compile(

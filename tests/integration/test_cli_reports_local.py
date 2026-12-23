@@ -213,7 +213,7 @@ def test_nominal_scan_writes_three_consistent_reports(target, apis, monkeypatch,
     markdown = (tmp_path / "out" / NAMES[1]).read_text(encoding="utf-8")
     html = (tmp_path / "out" / NAMES[2]).read_text(encoding="utf-8")
     for finding in data["findings"]:
-        assert f"### {finding['id']} sur" in markdown and finding["id"] in html
+        assert f"### {finding['id']} on" in markdown and finding["id"] in html
     # Seules les fausses API locales ont été interrogées.
     assert {source for source, _ in FakeApis.requests} == {"nvd", "kev", "epss"}
     assert len(FakeApis.requests) == 4
@@ -233,9 +233,9 @@ def test_kev_and_epss_outage_keeps_the_correlation_and_marks_the_reports(
     assert sources["kev"]["status"] == "unavailable" and sources["epss"]["status"] == "unavailable"
     assert all(f["kev"] is None and f["epss"] is None for f in data["findings"])
     assert all(f["priority"]["complete"] is False for f in data["findings"])
-    assert "INDISPONIBLE" in (tmp_path / "out" / NAMES[1]).read_text(encoding="utf-8")
-    assert "priorité incomplète" in (tmp_path / "out" / NAMES[2]).read_text(encoding="utf-8")
-    assert "Avertissement : CISA KEV indisponible" in stderr
+    assert "UNAVAILABLE" in (tmp_path / "out" / NAMES[1]).read_text(encoding="utf-8")
+    assert "incomplete priority" in (tmp_path / "out" / NAMES[2]).read_text(encoding="utf-8")
+    assert "Warning: CISA KEV unavailable" in stderr
     assert sum(1 for source, _ in FakeApis.requests if source == "kev") == 4  # tentatives bornées
 
 
@@ -257,8 +257,8 @@ def test_stale_cache_is_used_only_when_allowed_and_is_flagged(
     sources = allowed[3]["cve_correlation"]["sources"]
     assert {sources[name]["status"] for name in ("nvd", "kev", "epss")} == {"stale"}
     assert all(sources[name]["stale_since"] for name in sources)
-    assert "PÉRIMÉES" in (tmp_path / "allowed" / NAMES[1]).read_text(encoding="utf-8")
-    assert "données NVD périmées" in allowed[2]
+    assert "STALE" in (tmp_path / "allowed" / NAMES[1]).read_text(encoding="utf-8")
+    assert "stale NVD data" in allowed[2]
 
 
 def test_partial_correlation_exits_with_3_and_still_writes_reports(
@@ -313,7 +313,7 @@ def test_the_report_files_are_byte_identical_between_two_identical_scans_except_
         return "\n".join(
             line
             for line in text.splitlines()
-            if "generated_at" not in line and "Généré le" not in line
+            if "generated_at" not in line and "Generated on" not in line
         )
 
     for name in NAMES:

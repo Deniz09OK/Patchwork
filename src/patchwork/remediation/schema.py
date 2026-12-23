@@ -1,7 +1,7 @@
 """Schéma de la base de remédiation (données YAML, relues via des PR).
 
 La base est de la donnée, pas du code : chaque fichier décrit une entrée validée par ce schéma.
-Les identifiants et les clés sont en anglais ; le texte destiné à l'utilisateur est en français.
+Les identifiants, les clés et le texte destiné à l'utilisateur sont en anglais.
 """
 
 import re
@@ -32,11 +32,11 @@ _ALLOWED_CONTROL_CHARACTERS = frozenset("\n\t")
 def _check_text(value: str, *, multiline: bool) -> str:
     """Refuse les caractères de contrôle, qui n'ont rien à faire dans un texte de rapport."""
     if not value.strip():
-        raise ValueError("le texte ne doit pas être vide")
+        raise ValueError("the text must not be empty")
     allowed = _ALLOWED_CONTROL_CHARACTERS if multiline else frozenset()
     for character in value:
         if unicodedata.category(character).startswith("C") and character not in allowed:
-            raise ValueError(f"caractère de contrôle interdit (U+{ord(character):04X})")
+            raise ValueError(f"forbidden control character (U+{ord(character):04X})")
     return value
 
 
@@ -44,20 +44,20 @@ def _check_version(value: str) -> str:
     try:
         Version(value)
     except InvalidVersion:
-        raise ValueError(f"version invalide : {value!r}") from None
+        raise ValueError(f"invalid version: {value!r}") from None
     return value
 
 
 def _check_https_url(value: str) -> str:
     if re.search(r"\s", value):
-        raise ValueError("l'URL ne doit pas contenir d'espace")
+        raise ValueError("the URL must not contain spaces")
     parts = urlsplit(value)
     if parts.scheme != "https":
-        raise ValueError("seules les URL https:// sont autorisées")
+        raise ValueError("only https:// URLs are allowed")
     if not parts.hostname:
-        raise ValueError("l'URL doit contenir un nom d'hôte")
+        raise ValueError("the URL must contain a host name")
     if parts.username is not None or parts.password is not None:
-        raise ValueError("l'URL ne doit pas contenir d'identifiants")
+        raise ValueError("the URL must not contain credentials")
     return value
 
 
@@ -103,13 +103,13 @@ class VersionRange(_Model):
         starts = [self.version_start_including, self.version_start_excluding]
         ends = [self.version_end_including, self.version_end_excluding]
         if not any(starts) and not any(ends):
-            raise ValueError("la plage doit avoir au moins une borne")
+            raise ValueError("the range must have at least one bound")
         if all(starts) or all(ends):
-            raise ValueError("une plage ne peut avoir qu'une borne de début et une borne de fin")
+            raise ValueError("a range can only have one start bound and one end bound")
         start = next((value for value in starts if value), None)
         end = next((value for value in ends if value), None)
         if start is not None and end is not None and Version(start) > Version(end):
-            raise ValueError("la borne de début est postérieure à la borne de fin")
+            raise ValueError("the start bound is later than the end bound")
         return self
 
     def contains(self, version: str) -> bool:
@@ -158,14 +158,14 @@ class _EntryBase(_Model):
     @classmethod
     def _steps_are_text(cls, values: list[str]) -> list[str]:
         if len(values) > MAX_STEPS:
-            raise ValueError(f"au plus {MAX_STEPS} étapes")
+            raise ValueError(f"at most {MAX_STEPS} steps")
         return [_check_text(value, multiline=False) for value in values]
 
     @field_validator("references")
     @classmethod
     def _references_are_https(cls, values: list[str]) -> list[str]:
         if len(set(values)) != len(values):
-            raise ValueError("références en double")
+            raise ValueError("duplicate references")
         return [_check_https_url(value) for value in values]
 
 
@@ -187,7 +187,7 @@ class ConfigEntry(_EntryBase):
     @classmethod
     def _id_is_not_a_cve(cls, value: str) -> str:
         if value.startswith("CVE-"):
-            raise ValueError("le préfixe CVE- est réservé aux entrées de type cve")
+            raise ValueError("the CVE- prefix is reserved for entries of type cve")
         return value
 
 
@@ -212,9 +212,9 @@ class ComponentEntry(_EntryBase):
     @model_validator(mode="after")
     def _rule_is_coherent(self) -> Self:
         if not self.id.startswith(f"{self.component}-"):
-            raise ValueError(f"l'identifiant doit commencer par « {self.component}- »")
+            raise ValueError(f'the identifier must start with "{self.component}-"')
         if self.affected.contains(self.fixed_in):
-            raise ValueError("fixed_in ne doit pas appartenir à la plage de versions affectées")
+            raise ValueError("fixed_in must not belong to the affected version range")
         return self
 
 

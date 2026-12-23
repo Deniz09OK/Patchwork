@@ -110,7 +110,7 @@ uniquement ces services publics (jamais la cible) et utilise le cache local `~/.
 Une clé NVD facultative peut être fournie avec la variable d'environnement `NVD_API_KEY`. Une correspondance reste
 **probable** : elle ne prouve pas l'exploitabilité et doit être confirmée sur une cible que vous êtes autorisé à tester.
 Chaque résultat affiche sa confiance, reprise de celle du composant détecté et plafonnée à « probable » ; un résultat
-« possible » est signalé comme à vérifier manuellement.
+« possible » est signalé par la mention « to be verified manually ».
 
 ### Défi de propriété (préparation du mode active-safe)
 
@@ -144,8 +144,8 @@ reconnaissance, aucune sonde. La reconnaissance et les sondes ne se connectent q
 nouvelle résolution DNS). Les cibles de loopback sont exemptées de preuve, mais gardent `--allow-private` ; une adresse privée
 non loopback n'est jamais exemptée ; avec `--allow-private`, HTTP est accepté pour une adresse privée, alors qu'un hôte
 public exige HTTPS. Les sondes sont limitées à 12 requêtes au total, corps lus jusqu'à 4 Kio, et s'arrêtent à la première limitation
-de débit (429/503), série d'erreurs, expiration de la preuve ou durée dépassée : les sondes restantes sont notées « non
-lancées » dans le rapport, jamais « non exposées ».
+de débit (429/503), série d'erreurs, expiration de la preuve ou durée dépassée : les sondes restantes sont notées « PROBE
+NOT RUN » dans le rapport, jamais « not exposed ».
 
 Le rapport contient la preuve (méthode, dates, identifiant court du défi ; jamais le jeton ni son empreinte complète), les
 résultats des trois sondes (`exposed`, `not_exposed`, `inconclusive`, `error`), leur remédiation et la qualité des données.
@@ -162,7 +162,7 @@ patchwork scan https://lab.example --i-am-authorized --check-cve   --format json
 ```
 
 Les fichiers ont des noms fixes, sans lien avec la cible : `patchwork-report.json`, `patchwork-report.md` et
-`patchwork-report.html`. Le JSON est au format `schema_version: 3` et suit le schéma publié `src/patchwork/report/schemas/report-v3.schema.json` (les schémas v1 et v2 restent publiés, inchangés, pour les anciens rapports) ; le HTML est
+`patchwork-report.html`. Le JSON est au format `schema_version: 4` et suit le schéma publié `src/patchwork/report/schemas/report-v4.schema.json` (les schémas v1, v2 et v3 restent publiés, inchangés, pour les anciens rapports) ; le HTML est
 une page autonome sans script ni ressource externe. Aucun fichier n'est écrasé sans `--force` (la vérification se fait
 avant le scan, pour l'ensemble des formats demandés). Chaque fichier est écrit de façon atomique : un rapport n'est
 jamais à moitié écrit et aucun fichier temporaire ne subsiste après un échec. `--output` refuse un dossier situé dans le
@@ -192,9 +192,10 @@ Robustesse de `--check-cve` :
   Les autres erreurs client (4xx) ne sont jamais réessayées.
 - Les requêtes sont espacées selon les limites publiées par NVD : 6 s sans clé API, 0,6 s avec clé.
 - Si KEV ou EPSS est indisponible, les corrélations NVD sont conservées : l'enrichissement manquant est marqué
-  « indisponible », la priorité est signalée « incomplète » et un avertissement est affiché.
+  « unavailable », la priorité est signalée « incomplete » et un avertissement est affiché.
 - Si NVD est indisponible pour un composant, les autres restent évalués ; les composants non évalués sont listés et le
-  code de sortie est `3`. Sans aucune donnée NVD, la commande échoue avec le code `3` au lieu d'annoncer « aucune CVE ».
+  code de sortie est `3`. Sans aucune donnée NVD, la commande échoue avec le code `3` au lieu d'annoncer
+  `No applicable CVE was found`.
 - Hors ligne, un cache encore frais suffit. Un cache périmé n'est utilisé que si vous le demandez avec
   `--allow-stale-cache` ; il est alors signalé par un avertissement et par un marqueur sur chaque résultat.
 - Un fichier de cache corrompu produit un message clair et le code de sortie `3` ; supprimez `~/.patchwork/cache.sqlite3`

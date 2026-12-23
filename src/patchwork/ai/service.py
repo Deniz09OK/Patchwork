@@ -71,11 +71,11 @@ class Fallback(StrEnum):
 
 
 _WARNINGS = {
-    Fallback.DISABLED: "l'IA est désactivée",
-    Fallback.UNSAFE_INPUT: "une donnée de l'entrée ne peut pas être envoyée au modèle",
-    Fallback.UNAVAILABLE: "le fournisseur d'IA est indisponible ou a répondu de façon invalide",
-    Fallback.REJECTED: "la réponse du modèle a été rejetée par les contrôles",
-    Fallback.ERROR: "la couche IA a signalé une erreur",
+    Fallback.DISABLED: "AI is disabled",
+    Fallback.UNSAFE_INPUT: "some data of the entry cannot be sent to the model",
+    Fallback.UNAVAILABLE: "the AI provider is unavailable or returned an invalid response",
+    Fallback.REJECTED: "the model response was rejected by the checks",
+    Fallback.ERROR: "the AI layer reported an error",
 }
 
 
@@ -119,7 +119,7 @@ class AdaptationService:
         remediation: Remediation,
         component: Component,
         *,
-        language: Language = "fr",
+        language: Language = "en",
         platform: Platform | None = None,
     ) -> AdaptationOutcome:
         if not remediation.available or remediation.match not in {
@@ -186,5 +186,5 @@ class AdaptationService:
 def _fallback(remediation: Remediation, reason: Fallback) -> AdaptationOutcome:
     if reason is Fallback.NOT_ELIGIBLE:
         return AdaptationOutcome(remediation, None, reason, None)
-    warning = f"Adaptation par IA ignorée : {_WARNINGS[reason]} ; le texte de la base est conservé."
+    warning = f"AI adaptation skipped: {_WARNINGS[reason]}; the knowledge-base text is kept."
     return AdaptationOutcome(remediation, None, reason, warning)

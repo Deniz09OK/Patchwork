@@ -1,51 +1,51 @@
-# Rapport Patchwork
+# Patchwork report
 
-*Généré le 2026-12-05T10:00:00Z (UTC) par patchwork 0.1.0 ; format de rapport v3.*
+*Generated on 2026-12-05T10:00:00Z (UTC) by patchwork 0.1.0; report format v4.*
 
-## Avertissements sur la qualité des données
+## Data quality warnings
 
-- **Attention** : La corrélation CVE n'a pas été demandée : ce rapport n'évalue aucune vulnérabilité connue et l'absence de résultat ne signifie pas l'absence de vulnérabilité.
+- **Warning**: CVE correlation was not requested: this report does not assess any known vulnerability and the absence of a result does not mean the absence of a vulnerability.
 
-## Résumé du scan
+## Scan summary
 
-- Cible : `https://lab.example/`
-- Mode : passif (requêtes GET et HEAD ordinaires)
-- Pages explorées : 1
-- Preuve de propriété : non demandée (mode passif)
-- Sondes actives : non demandées (mode passif) : aucune conclusion n'est tirée de leur absence
-- Limite : 2 requête(s) par seconde, 2 connexion(s) simultanée(s)
-- Limite : 25 page(s) au plus, profondeur 2
-- Limite : délai par requête 10 s, durée du scan 300 s, réponse limitée à 2097152 octets
-- Limite : adresses non publiques refusées
+- Target: `https://lab.example/`
+- Mode: passive (ordinary GET and HEAD requests)
+- Pages explored: 1
+- Proof of ownership: not requested (passive mode)
+- Active probes: not requested (passive mode): no conclusion is drawn from their absence
+- Limit: 2 request(s) per second, 2 simultaneous connection(s)
+- Limit: 25 page(s) at most, depth 2
+- Limit: timeout per request 10 s, scan duration 300 s, response limited to 2097152 bytes
+- Limit: non-public addresses refused
 
-## Adaptation par IA
+## AI adaptation
 
-- État : terminée : aucun repli
-- Fournisseur : `ollama`
-- Modèle : `qwen3.5:4b-q4_K_M`
-- Remédiations : 0 remédiation(s) adaptable(s) : 0 adaptée(s) par l'IA, 0 restée(s) sur le texte de la base ; 1 non adaptable(s) (aucune remédiation validée ou exposition de configuration)
-- Le texte adapté par IA est affiché sous le texte de la base de chaque remédiation concernée, signalé comme généré et à vérifier avant application. La base de remédiation reste la seule source de vérité.
+- State: completed: no fallback
+- Provider: `ollama`
+- Model: `qwen3.5:4b-q4_K_M`
+- Remediations: 0 adaptable remediation(s): 0 adapted by the AI, 0 kept on the knowledge base text; 1 not adaptable (no validated remediation or configuration exposure)
+- The AI-adapted text is shown under the knowledge base text of each remediation concerned, flagged as generated and to be verified before use. The remediation knowledge base remains the only source of truth.
 
-## Composants détectés
+## Detected components
 
 ### wordpress 5.8
 
-- Confiance de la détection : possible (à vérifier manuellement)
-- Corrélation CVE : corrélation CVE non demandée
-- Preuves :
-  - html:asset-path sur `https://lab.example/` : `/wp-content/`
+- Detection confidence: possible (to be verified manually)
+- CVE correlation: CVE correlation not requested
+- Evidence:
+  - html:asset-path on `https://lab.example/`: `/wp-content/`
 
-**Pas encore de remédiation validée** (à vérifier manuellement)
+**No validated remediation yet** (to be verified manually)
 
-- Pas encore de remédiation validée dans la base pour wordpress 5.8. Aucune remédiation n'est déduite ni inventée : consulter les avis du projet ou de l'éditeur.
-- Mises en garde :
-  - À vérifier manuellement avant application : la détection ou la corrélation n'est que « possible ».
+- No validated remediation yet in the knowledge base for wordpress 5.8. No remediation is deduced or invented: consult the advisories of the project or of the vendor.
+- Caveats:
+  - To be verified manually before applying: the detection or the correlation is rated only as possible.
 
-## Limites de ce rapport
+## Limits of this report
 
-- Une correspondance par version est « probable » : elle ne prouve pas l'exploitabilité.
-- Une version corrigée indiquée ne prouve pas que le correctif est installé : les distributions peuvent rétroporter des correctifs sans changer le numéro de version, et Patchwork ne vérifie pas les correctifs installés.
-- Une remédiation de composant corrige les avis qu'elle cite ; elle ne garantit pas l'absence d'autres vulnérabilités.
-- La priorité combine KEV, EPSS et le score CVSS ; elle n'est pas un score de risque.
-- Les remédiations proviennent de la base validée du projet, relue par des humains ; aucune n'est déduite ni générée.
-- Le texte adapté par IA n'est pas issu de la base validée : il est généré à partir d'une entrée de la base et contrôlé par des règles strictes, mais aucune règle ne détecte un contresens exprimé en prose. Il reste à vérifier avant application.
+- A match by version is "probable": it does not prove exploitability.
+- A fixed version that is shown does not prove that the fix is installed: distributions can backport fixes without changing the version number, and Patchwork does not check the installed fixes.
+- A component remediation fixes the advisories it cites; it does not guarantee the absence of other vulnerabilities.
+- The priority combines KEV, EPSS and the CVSS score; it is not a risk score.
+- The remediations come from the validated knowledge base of the project, reviewed by humans; none is inferred or generated.
+- The AI-adapted text does not come from the validated knowledge base: it is generated from an entry of the knowledge base and checked by strict rules, but no rule detects a misinterpretation expressed in prose. It remains to be verified before use.

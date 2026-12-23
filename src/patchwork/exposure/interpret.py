@@ -86,7 +86,7 @@ FAILURE_REASONS = frozenset(
 def failed(probe_id: ProbeId, reason: Reason = Reason.PROBE_FAILED) -> ProbeResult:
     """Résultat d'une sonde qui n'a pas abouti (budget, limitation de débit, erreur réseau...)."""
     if reason not in FAILURE_REASONS:
-        raise ValueError("Raison d'échec inconnue pour une sonde sans réponse.")
+        raise ValueError("Unknown failure reason for a probe without a response.")
     return ProbeResult(probe_id, PROBE_PATHS[probe_id], None, Outcome.ERROR, None, None, reason)
 
 

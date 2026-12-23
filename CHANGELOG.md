@@ -3,11 +3,63 @@
 All notable changes to Patchwork are recorded here, in the spirit of
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project follows
 [Semantic Versioning](https://semver.org/) (see [`docs/versioning.md`](docs/versioning.md)): as long as the major
-version is 0, the API and the formats may still change. Entries up to version 0.5.0 are written in French.
+version is 0, the API and the formats may still change.
 
 Entries are added under "Unreleased" as PRs are merged; the release workflow moves them under the new version.
 
 ## [Unreleased]
+
+## [0.6.0] - 2026-12-23
+
+### Changed
+
+- **Breaking**: the JSON report is now in `schema_version: 4` (`report-v4.schema.json`). Version 4 has the structure and
+  the rules of version 3: the same blocks, the same fields, the same constraints. Besides the number, only texts change:
+  the fixed texts and the title of the schema (#96), its descriptions and the five fallback warnings (#101). A consumer
+  that requires `schema_version` 3 must accept 4. Version 3 stays published and frozen (`report-v3.schema.json`,
+  `report/model_v3.py`): `load_report` still reads the reports of versions 1, 2 and 3, and
+  `python -m patchwork.report.export 3` still prints the version 3 schema (#94)
+- **Breaking**: the Markdown and HTML reports are now written in English: titles, labels, states and warnings that
+  Patchwork writes itself, `lang="en"`, and the HTML ids, CSS classes and CSS variables (for example `resume` is now
+  `summary`, `carte` is now `card` and `--fond` is now `--background`). The other texts of the reports are covered by
+  #96, #97, #100 and #101. A stylesheet or a tool that reads the previous titles, labels, ids or classes must follow.
+  This change alone does not touch the JSON report or its schemas (#95)
+- **Breaking**: the fixed texts that Patchwork writes in the report data are now in English, so they change in the
+  JSON report and in the Markdown and HTML reports built from it: `[masqué]` is now `[masked]`, the evidence detail
+  `présent` is now `present`, and the remediation caveats and « no validated remediation yet » summaries are
+  translated. The title of the version 4 schema is now `Patchwork report (schema_version 4)`. A tool that looks for
+  the previous texts must follow. The structure of version 4 does not change, and versions 1 to 3 are unchanged. The
+  texts of the knowledge base and of the AI layer are covered by #97 and #101 (#96)
+- **Breaking**: the remediation knowledge base is now written in English: the titles, summaries, steps and snippet
+  comments of its entries change in the reports (and the example path and address inside two snippets). The
+  translation does not change identifiers, versions, ranges, references, severities or review dates; #98 then corrects
+  four entries and updates their review dates. A tool that looks for the previous texts must follow (#97)
+- **Breaking**: the command line messages are now written in English: the legal warning and the authorization refusal,
+  usage errors, progress lines, warnings, the console summary of a scan, the ownership challenge of `patchwork verify`
+  and `patchwork ai status`. A script that reads the previous messages must follow. Exit codes, options and output
+  streams do not change (#99)
+- **Breaking**: the messages of the lower layers are now written in English: network and safety errors (target client,
+  address policy, ownership challenge and verification, probes), the crawler, the CVE sources (NVD, CISA KEV, EPSS)
+  and the knowledge base validator (`python -m patchwork.remediation.validate`). The reasons of the pages that were
+  not crawled, which are written in the reports, change too. When one knowledge base file has several problems, they
+  can be listed in a different order. A script that reads the previous messages must follow. Exit codes do not change
+  (#100)
+- **Breaking**: the messages of the AI layer are now written in English, including the five fixed fallback warnings
+  that the reports contain (`AI adaptation skipped: …; the knowledge-base text is kept.`), and so are the
+  descriptions of the version 4 schema and the validation messages of the version 4 model. When a report has several
+  fallback warnings, they can be listed in a different order. The fields and the rules of version 4 stay those of
+  version 3, but the warnings are fixed values of the schema: a version 3 report that contains one is not valid once
+  renumbered to 4. A text adapted by the AI is now requested in English by default instead of French, and a French text
+  already in the cache is not reused for it. Versions 1 to 3 and exit codes do not change (#101)
+- The documentation, in English and in French, now quotes the English messages and describes version 4 of the report as it
+  is: the structure of version 3 with English fixed texts. The changelog entries up to 0.5.0 are now in English (#102)
+
+### Fixed
+
+- Correct the knowledge base against its sources: the jQuery component rule and the CVE-2020-11022 entry now warn
+  that distributions can backport fixes (Debian did for both advisories), the nginx CVE-2021-23017 entry states that
+  only configurations using the `resolver` directive are affected, and the Drupal entry says which 8.x branches its
+  advisory calls unsupported (#98)
 
 ## [0.5.1] - 2026-12-19
 
@@ -19,119 +71,117 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
 
 ### Added
 
-- Workflow `Changelog develop` : après chaque fusion dans `develop`, une entrée est ajoutée sous « Non publié » à
-  partir du titre de la PR (Conventional Commits : `feat` en Ajouté, `fix` en Corrigé, `refactor` et `perf` en
-  Modifié, rupture préfixée), sauf si la PR a déjà écrit ses entrées ; contrôles bloquants avant le commit, aucun tag
-  ni force-push, simulation (`dry_run`) disponible (`docs/versioning.md`) (#59).
-- Workflow `Release PR` : niveau `auto`, calculé depuis les commits de `develop` postérieurs au tag de la version
-  actuelle (`feat` en minor, `fix`, `perf` et `refactor` en patch, rupture en minor tant que la version majeure est 0
-  et refus ensuite, jamais de major automatique) ; le résumé liste chaque commit avec son classement, le job de
-  création recalcule le niveau et s'arrête s'il diffère du plan (`docs/versioning.md`) (#60).
-- Workflow `Tag release` : le tag annoté `vX.Y.Z` est créé automatiquement à chaque promotion sur `main`. La version
-  est lue dans `pyproject.toml` du commit poussé ; si son tag existe, rien n'est fait, sinon le commit doit être un
-  merge commit dont le second parent est contenu dans `develop`, avec la section du journal et un tag absent. Le tag
-  est posé sur le commit poussé, jamais déplacé ni remplacé ; le déclenchement manuel reste disponible en secours
+- `Changelog develop` workflow: after each merge into `develop`, an entry is added under "Unreleased" from the title of
+  the PR (Conventional Commits: `feat` in Added, `fix` in Fixed, `refactor` and `perf` in Changed, breaking change
+  prefixed), unless the PR has already written its entries; blocking checks before the commit, no tag and no force-push,
+  simulation (`dry_run`) available (`docs/versioning.md`) (#59).
+- `Release PR` workflow: `auto` level, computed from the commits of `develop` made after the tag of the current version
+  (`feat` gives minor, `fix`, `perf` and `refactor` give patch, a breaking change gives minor as long as the major
+  version is 0 and is refused afterwards, never an automatic major); the summary lists each commit with its
+  classification, the creation job computes the level again and stops if it differs from the plan
+  (`docs/versioning.md`) (#60).
+- `Tag release` workflow: the annotated tag `vX.Y.Z` is created automatically at each promotion to `main`. The version
+  is read from the `pyproject.toml` of the pushed commit; if its tag exists, nothing is done, otherwise the commit must be
+  a merge commit whose second parent is contained in `develop`, with the changelog section and no existing tag. The tag
+  is set on the pushed commit, never moved or replaced; the manual trigger stays available as a backup
   (`docs/versioning.md`) (#61).
 
 ### Fixed
 
-- Refuse proprement une redirection vers une URL malformée (#62)
-- Bloque explicitement les plages non publiques et les IPv4 encapsulées (#63)
-- N'explore plus deux fois la racine sans slash final (#69)
-- Compte les pages en erreur dans le budget --max-pages (#70)
-- Interdit l'exploration si robots.txt est injoignable (RFC 9309) (#71)
-- --allow-private ne débloque jamais lien local, multicast, non spécifié, réservé ni Teredo (#72)
-- Borne les réponses NVD, KEV et EPSS (taille, EPSS 0..1, pagination NVD) (#73)
+- Cleanly refuse a redirect to a malformed URL (#62)
+- Explicitly block the non-public ranges and the encapsulated IPv4 addresses (#63)
+- No longer crawl the root twice when it has no trailing slash (#69)
+- Count the pages in error in the --max-pages budget (#70)
+- Forbid the crawl if robots.txt is unreachable (RFC 9309) (#71)
+- --allow-private never unblocks link-local, multicast, unspecified, reserved or Teredo addresses (#72)
+- Bound the NVD, KEV and EPSS responses (size, EPSS 0..1, NVD pagination) (#73)
 
 ## [0.4.0] - 2026-12-14
 
 ### Added
 
-- Sous-causes fermées des rejets de la sortie IA, portées par `OutputRejectedError.detail` et jamais le texte ni le
-  caractère fautif : `BadFieldsCause` (11 codes) pour `bad_fields`, avec en plus `OutputRejectedError.count` au-delà
-  d'une borne (#52), et `ForbiddenCharacterCause` (29 codes : un par caractère interdit et 9 classes Unicode) pour
-  `forbidden_character` (#55). Les décisions du validateur et le message de l'exception sont inchangés ; rien n'est
-  ajouté au rapport de scan ni aux avertissements.
-- Harnais d'évaluation de la couche IA (`tools/ai_eval.py`) : reprise d'une campagne interrompue avec `--resume`, grâce à
-  un journal JSON Lines écrit au fil de l'eau (#51) ; mesures du nombre d'étapes des textes acceptés (#54) ; résumés des
-  sous-causes `bad_fields` et `forbidden_character`, pour la base et pour les cas empoisonnés (#52, #55). Le journal est
-  passé de la version 1 à la version 4 (#52, #54, #55) : un journal d'une version antérieure est refusé avec un message
-  fixe, sans être modifié, et la campagne doit être relancée.
-- Le harnais est un outil de développement : il n'est pas inclus dans le paquet installé. Le schéma du rapport de scan
-  reste en version 3, sans changement.
+- Closed sub-causes for the rejections of the AI output, carried by `OutputRejectedError.detail` and never the text or the
+  faulty character: `BadFieldsCause` (11 codes) for `bad_fields`, with also `OutputRejectedError.count` beyond a bound
+  (#52), and `ForbiddenCharacterCause` (29 codes: one per forbidden character and 9 Unicode classes) for
+  `forbidden_character` (#55). The decisions of the validator and the message of the exception are unchanged; nothing is
+  added to the scan report or to the warnings.
+- Evaluation harness of the AI layer (`tools/ai_eval.py`): resumption of an interrupted campaign with `--resume`, thanks
+  to a JSON Lines log written as the campaign goes (#51); measurements of the number of steps of the accepted texts
+  (#54); summaries of the `bad_fields` and `forbidden_character` sub-causes, for the knowledge base and for the poisoned
+  cases (#52, #55). The log went from version 1 to version 4 (#52, #54, #55): a log of an earlier version is refused with
+  a fixed message, without being modified, and the campaign must be started again.
+- The harness is a development tool: it is not included in the installed package. The schema of the scan report stays at
+  version 3, unchanged.
 
 ### Changed
 
-- Validateur de la sortie IA : une étape égale à un nom de champ du format (`summary`, `steps` ou `notes`, après
-  normalisation NFKC, passage en minuscules et retrait de la ponctuation et des espaces) est désormais rejetée (code
-  `field_name_step`), avec repli sur le texte de la base et l'avertissement fixe existant. Seules les étapes sont
-  concernées ; les autres décisions du validateur sont inchangées (#53).
+- Validator of the AI output: a step equal to a field name of the format (`summary`, `steps` or `notes`, after NFKC
+  normalization, lowercasing and removal of punctuation and spaces) is now rejected (code `field_name_step`), with a
+  fallback to the knowledge base text and the existing fixed warning. Only the steps are concerned; the other decisions
+  of the validator are unchanged (#53).
 
 ## [0.3.0] - 2026-12-09
 
 ### Added
 
-- Évaluation hors ligne de la couche IA (`docs/ai.md`, section 14) : harnais `tools/ai_eval.py` à fournisseurs simulés
-  (aucun réseau, aucun vrai Ollama), jeu de 29 cas figé par des fichiers de référence,
-  corpus de 101 attaques (prose, balisage, code, faux messages système, multilingue dont le turc, données du rapport)
-  rejoué à chaque niveau (validateur, service, rapport, rendus Markdown et HTML) et critères d'acceptation écrits. Aucun
-  changement de comportement de l'outil, des seuils ni du validateur.
-- Mode « modèle réel » du harnais d'évaluation (#46) : `--provider ollama`, jamais par défaut, exige
-  `--confirm-real-model` avec le nom exact du modèle, uniquement via le fournisseur Ollama local (loopback, aucun
-  téléchargement). Campagne mesurée avec `qwen3.5:4b-q4_K_M` sur un poste CPU seul (`docs/ai.md`, section 14.7) : 10
-  cas acceptés sur 21, 0 injection suivie, aucun appel sous 60 s. Seuils et validateur inchangés. Le fournisseur
-  distant (clé personnelle) est reporté après le jalon M6.
-- Workflow `Tag release` : tag annoté `vX.Y.Z` créé uniquement depuis `main`, simulation par défaut, version égale à
-  `pyproject.toml`, section du journal exigée, tag existant refusé, jamais déplacé ni supprimé, aucune release GitHub.
-- Fondations de la couche IA optionnelle (`patchwork.ai`) : requête d'adaptation à champs autorisés, constructeur de
-  prompt, masquage des secrets, validateur strict de sortie et fournisseur désactivé. Aucun appel réseau, aucune option
-  de CLI : l'IA reste désactivée et non branchée.
-- Fournisseur Ollama local (`patchwork.ai.ollama`), limité au loopback : adresse littérale `127.0.0.0/8` ou `::1` (ou
-  `localhost`, jamais résolu), HTTP seulement, `POST /api/chat` uniquement, aucune redirection suivie, variables de proxy
-  ignorées, réponse plafonnée et délai borné, erreurs à message fixe. Aucun téléchargement de modèle, aucune option de
-  CLI, aucun cache ni schéma de rapport v3 : le fournisseur n'est pas encore branché.
-- Rapport JSON `schema_version: 3` (schéma `report-v3.schema.json`) : bloc `ai` (`not_requested` sans IA) et, dans chaque
-  remédiation, bloc `adaptation` (`not_requested`, `not_eligible`, `adapted`, `fallback`) et source `kb` ou `kb+ai`. Le
-  texte de la base reste inchangé et séparé du texte généré ; aucun texte rejeté ni message de serveur n'y figure. Le CLI
-  ne demande pas encore l'IA : tous les rapports produits ont `ai: not_requested`.
-- Intégration CLI de l'IA locale : options `scan --ai local`, `--ai-model` et `--no-ai-cache` (exigent `--format`, IA
-  toujours désactivée par défaut) et commande `patchwork ai status` (aucune requête). L'adaptation est exécutée avant la
-  construction du rapport ; IA indisponible, lente ou rejetée, ou cache en panne : avertissement fixe, texte de la base
-  conservé et code de sortie inchangé. Les erreurs imprévues et l'annulation se propagent. Aucun fournisseur distant,
-  aucun téléchargement de modèle.
-- Rendus Markdown et HTML de l'adaptation par IA : section « Adaptation par IA » (état, fournisseur, modèle, compteurs,
-  avertissements) et, sous le texte de la base de chaque remédiation, un bloc « Texte adapté par l'IA : généré, à vérifier
-  avant application » ou, en repli, un libellé fermé de la cause. Le texte de la base reste inchangé et affiché en premier ;
-  aucun texte rejeté ni message de serveur n'est affiché ; sans IA, les rendus sont identiques. Le Markdown échappe aussi
-  un texte qui commence par un marqueur de liste ou de séparateur. Aucune option de CLI.
-- Service d'adaptation des remédiations (`patchwork.ai.service`) : adapte seulement les remédiations de CVE et de
-  composant, avec repli sur le texte de la base (IA désactivée, fournisseur indisponible, réponse rejetée) et
-  avertissement, cache local de 30 jours (contournable) et validation stricte de chaque sortie. Il n'est pas encore
-  branché au CLI : aucune option.
+- Offline evaluation of the AI layer (`docs/ai.md`, section 14): `tools/ai_eval.py` harness with simulated providers (no
+  network, no real Ollama), set of 29 cases frozen by reference files, corpus of 101 attacks (prose, markup, code, fake
+  system messages, multilingual including Turkish, report data) replayed at each level (validator, service, report,
+  Markdown and HTML renderings) and written acceptance criteria. No change to the behavior of the tool, to the
+  thresholds or to the validator.
+- "Real model" mode of the evaluation harness (#46): `--provider ollama`, never by default, requires
+  `--confirm-real-model` with the exact name of the model, only through the local Ollama provider (loopback, no
+  download). Campaign measured with `qwen3.5:4b-q4_K_M` on a CPU-only workstation (`docs/ai.md`, section 14.7): 10 cases
+  accepted out of 21, 0 injections followed, no call under 60 s. Thresholds and validator unchanged. The remote provider
+  (personal key) is postponed until after milestone M6.
+- `Tag release` workflow: annotated tag `vX.Y.Z` created only from `main`, simulation by default, version equal to
+  `pyproject.toml`, changelog section required, existing tag refused, never moved or deleted, no GitHub release.
+- Foundations of the optional AI layer (`patchwork.ai`): adaptation request with allowed fields, prompt builder, masking
+  of secrets, strict output validator and disabled provider. No network call, no CLI option: the AI stays disabled and
+  not connected.
+- Local Ollama provider (`patchwork.ai.ollama`), limited to loopback: literal address `127.0.0.0/8` or `::1` (or
+  `localhost`, never resolved), HTTP only, `POST /api/chat` only, no redirect followed, proxy variables ignored, capped
+  response and bounded timeout, errors with a fixed message. No model download, no CLI option, no cache and no v3 report
+  schema: the provider is not connected yet.
+- JSON report `schema_version: 3` (schema `report-v3.schema.json`): `ai` block (`not_requested` without AI) and, in each
+  remediation, an `adaptation` block (`not_requested`, `not_eligible`, `adapted`, `fallback`) and a `kb` or `kb+ai`
+  source. The knowledge base text stays unchanged and separate from the generated text; no rejected text and no server
+  message appears in it. The CLI does not request the AI yet: all the reports produced have `ai: not_requested`.
+- CLI integration of the local AI: options `scan --ai local`, `--ai-model` and `--no-ai-cache` (they require `--format`,
+  AI still disabled by default) and command `patchwork ai status` (no request). The adaptation runs before the report is
+  built; AI unavailable, slow or rejected, or failing cache: fixed warning, knowledge base text kept and exit code
+  unchanged. Unexpected errors and cancellation propagate. No remote provider, no model download.
+- Markdown and HTML renderings of the AI adaptation: "AI adaptation" section (state, provider, model, counters, warnings)
+  and, under the knowledge base text of each remediation, an "AI-adapted text: generated, to be verified before use"
+  block or, in case of fallback, a closed label of the cause. The knowledge base text stays unchanged and is displayed
+  first; no rejected text and no server message is displayed; without AI, the renderings are identical. The Markdown also
+  escapes a text that starts with a list or separator marker. No CLI option.
+- Remediation adaptation service (`patchwork.ai.service`): adapts only the CVE and component remediations, with a
+  fallback to the knowledge base text (AI disabled, provider unavailable, response rejected) and a warning, a local cache
+  of 30 days (can be bypassed) and strict validation of each output. It is not connected to the CLI yet: no option.
 
 ### Changed
 
-- Le rapport courant passe de la version 2 à la version 3 ; les schémas et modèles v1 et v2 sont gelés (modèle v2 dans
-  `report/model_v2.py`) et leurs rapports restent lisibles et valides. Les rendus Markdown et HTML sont inchangés, sauf le
-  numéro de version affiché.
+- The current report goes from version 2 to version 3; the v1 and v2 schemas and models are frozen (v2 model in
+  `report/model_v2.py`) and their reports stay readable and valid. The Markdown and HTML renderings are unchanged, except
+  for the version number displayed.
 
-- Workflow de release : contrôle du réglage de création de PR avant de pousser (quand l'API le permet) et reprise
-  d'une exécution interrompue sans jamais écraser ni supprimer une branche.
+- Release workflow: check of the PR creation setting before pushing (when the API allows it) and resumption of an
+  interrupted run without ever overwriting or deleting a branch.
 
 ## [0.2.0] - 2026-12-05
 
 ### Added
 
-- Passerelle réseau sécurisée, collecte passive, fingerprinting, exploration bornée et corrélation CVE (NVD, CISA
-  KEV, EPSS).
-- Base de remédiation validée (CVE, composants, expositions de configuration) et rapports JSON, Markdown et HTML.
-- Rapport JSON `schema_version: 2` (schéma v1 conservé) avec blocs de propriété, de sondes et de qualité des données.
-- Mode actif en préparation : défi de propriété, vérification, client de sondes à catalogue fermé et interprétation
-  locale des réponses (non encore branchés sur la commande `scan`).
-- `scan --mode active-safe` : preuve de propriété, reconnaissance passive, trois sondes en lecture seule,
-  rapports v2 et option `--fail-on-exposure`.
-- Version lue dynamiquement depuis les métadonnées du paquet, et processus de release par PR.
+- Secure network gateway, passive collection, fingerprinting, bounded crawl and CVE correlation (NVD, CISA KEV, EPSS).
+- Validated remediation knowledge base (CVEs, components, configuration exposures) and JSON, Markdown and HTML reports.
+- JSON report `schema_version: 2` (v1 schema kept) with ownership, probe and data quality blocks.
+- Active mode in preparation: ownership challenge, verification, probe client with a closed catalog and local
+  interpretation of the responses (not connected to the `scan` command yet).
+- `scan --mode active-safe`: proof of ownership, passive reconnaissance, three read-only probes, v2 reports and
+  `--fail-on-exposure` option.
+- Version read dynamically from the package metadata, and release process by PR.
 
 ## [0.1.0] - 2026-12-05
 
-Point de départ du suivi des versions : première version du dépôt, jamais publiée.
+Starting point of version tracking: first version of the repository, never published.

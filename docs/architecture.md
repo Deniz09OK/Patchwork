@@ -199,31 +199,30 @@ class Remediation:
 ## 5. Remediation knowledge base
 
 The knowledge base is the heart of the project. It is **data, not code**: YAML files validated by a pydantic schema in
-CI. The identifiers and keys stay in English; the user-facing text is written in French in the repository, and may be
-translated later.
+CI. The identifiers, the keys and the user-facing text are in English.
 
 ```yaml
 # knowledge/config/exp-git-head.yaml (excerpt: some steps, snippets and references are left out)
 kind: config
 id: EXP-GIT-HEAD
-title: "Dépôt Git exposé : le fichier .git/HEAD est lisible depuis le web"
+title: "Exposed Git repository: the .git/HEAD file is readable from the web"
 severity: info
 summary: >-
-  La sonde a obtenu /.git/HEAD, un fichier du dossier de dépôt Git. La documentation de Git décrit HEAD comme la
-  référence vers la branche active (ou, en « HEAD détaché », vers un commit) ; le même dossier contient aussi les
-  références et la base d'objets du dépôt. Cette observation montre que le dossier .git peut être servi par le site ;
-  elle ne prouve ni que le code source ou des secrets ont été lus, ni qu'une exploitation a eu lieu : Patchwork ne lit
-  jamais un autre fichier .git. La sévérité n'est pas établie par la source : le niveau « info » n'est pas un score
-  CVSS. Les extraits couvrent nginx, Apache httpd et IIS, seuls serveurs pour lesquels la documentation officielle
-  fournit les directives utilisées ; pour un autre serveur, aucune remédiation n'est validée dans cette base.
+  The probe obtained /.git/HEAD, a file of the Git repository folder. The Git documentation describes HEAD as the
+  reference to the active branch (or, in "detached HEAD", to a commit); the same folder also contains the references
+  and the object database of the repository. This observation shows that the .git folder can be served by the site;
+  it does not prove that the source code or secrets were read, nor that an exploitation took place: Patchwork never
+  reads another .git file. The severity is not established by the source: the "info" level is not a CVSS score. The
+  snippets cover nginx, Apache httpd and IIS, the only servers for which the official documentation provides the
+  directives used; for another server, no remediation is validated in this knowledge base.
 steps:
-  - "Correction : retirer le dossier .git (et toute copie de dépôt ou sauvegarde) du répertoire servi par le serveur web ; ne publier que les fichiers nécessaires, par exemple produits par une étape de construction."
+  - "Fix: remove the .git folder (and any repository copy or backup) from the directory served by the web server; publish only the necessary files, for example produced by a build step."
   # ... (five more steps)
 snippets:
   - platform: nginx
     code: |
-      # Dans le bloc server concerné. Syntaxe « location ~ » (expression régulière) et « deny all »
-      # de la documentation nginx. Une location à préfixe « ^~ » qui couvre ce chemin passerait avant.
+      # In the server block concerned. "location ~" syntax (regular expression) and "deny all"
+      # from the nginx documentation. A "^~" prefix location covering this path would take precedence.
       location ~ /\.git(/|$) {
           deny all;
       }
@@ -250,26 +249,26 @@ than 365 days produces a non-blocking warning. The `knowledge/` folder is embedd
 (`patchwork/knowledge`).
 
 Lookup order for a result: exact identifier (`CVE-...`, `HDR-...`) -> component rule (name + version range -> "upgrade to
-X") -> generic advice at the CWE level (not implemented) -> « pas encore de remédiation validée » (no validated remediation
-yet; explicit, never invented).
+X") -> generic advice at the CWE level (not implemented) -> « No validated remediation yet » (explicit, never
+invented).
 
 The engine (`remediation/engine.py`, `RemediationEngine`) applies this order **without the CWE fallback**, which is not
 implemented (the `cwe` field of an entry is only metadata), and **without the AI**: the optional AI adaptation exists,
 but outside the engine, in `adapt.py` (see section 6 quater). The engine looks for the exact CVE entry first, then the
-rule of the component whose range contains the detected version, otherwise « Pas encore de remédiation validée » (no
+rule of the component whose range contains the detected version, otherwise « No validated remediation yet » (no
 component or CVE is completed by deduction). It loads the
 embedded base with `importlib.resources` (or the repository's one in development) and validates it on loading.
 `remediate_config(probe_id)` resolves an exposure observed by an active probe: the `ProbeId` is associated by a fixed
 table with a `config` entry (`EXP-GIT-HEAD`, `EXP-SERVER-STATUS`, `EXP-DIR-LISTING`), with no approximate matching;
-without a validated entry, the result is « pas encore de remédiation validée ». Guaranteed behaviors:
+without a validated entry, the result is « No validated remediation yet ». Guaranteed behaviors:
 
 - **Overlaps**: if two rules of the same component have overlapping ranges, the engine refuses the base with
   `AmbiguousRulesError` (rule identifiers and component), without ever depending on the order of the files; disjoint
   ranges are accepted (for example two branches of the same software).
-- **Confidence**: that of the result is propagated as is, never increased; a "possible" result is presented as « à
-  vérifier manuellement » (to be verified manually).
-- **Caveats** (`Remediation.caveats`): review date and entry not reviewed for more than 365 days; « Patchwork ne vérifie
-  pas les correctifs installés » (Patchwork does not verify the installed fixes) as soon as a fixed version is proposed;
+- **Confidence**: that of the result is propagated as is, never increased; a "possible" result is presented as « to be
+  verified manually ».
+- **Caveats** (`Remediation.caveats`): review date and entry not reviewed for more than 365 days; « Patchwork does not
+  check the installed fixes » as soon as a fixed version is proposed;
   possible backporting when `backport_risk` is true; for a component rule, the version fixes the cited advisories and
   does not guarantee the absence of other vulnerabilities, and the rule states that it does not cite the CVE of the
   result when that is the case.
@@ -320,16 +319,17 @@ than assumed applicable.
 - NVD pagination: all the pages of a CPE are requested (`startIndex`), at most `MAX_PAGES` (10, i.e. 20,000 CVEs), each
   one spaced like the other requests and cached under its own key. The envelope of each page (`totalResults`,
   `startIndex`, `resultsPerPage`) must be present and consistent with the requested page, its content and the previous
-  pages. Otherwise (page ceiling reached, empty page while some are missing, negative or changing `totalResults`, missing
-  field), the component stays « non évalué » (not evaluated; code 3), with the mention « résultat incomplet » (incomplete
-  result) in the CLI output; no partial CVE is displayed as if it were complete, and the inconsistent page is not cached.
+  pages. Otherwise (page ceiling reached, empty page while some are missing, negative or changing `totalResults`,
+  missing field), the component is not assessed (code 3) and the CLI prints the warning
+  `NVD: incomplete result for: <components>`, followed by `These components were not assessed, no partial CVE is shown`;
+  the inconsistent page is not cached.
 - EPSS values: only a finite probability between 0 and 1 inclusive is kept; any other value (`nan`, `inf`, negative,
   greater than 1, unreadable) is ignored for that CVE only.
 - Read order: fresh data from the cache, otherwise the network. The fallback to stale data only happens with
   `--allow-stale-cache` and when the source is unavailable; the data is then always flagged as stale (retrieval date,
   marker on each result).
-- Degradation: an outage of KEV or EPSS keeps the NVD correlations with the enrichment marked « indisponible »
-  (unavailable); an NVD outage (or an incomplete NVD result) on a component leaves it « non évalué » without preventing
+- Degradation: an outage of KEV or EPSS keeps the NVD correlations with the enrichment marked « UNAVAILABLE »;
+  an NVD outage (or an incomplete NVD result) on a component leaves it « not assessed » without preventing
   the others. With no NVD data at all, the CVE scan fails (code 3) rather than announcing the absence of CVEs.
 - Isolation: the public clients have a fixed HTTPS origin, follow no redirect and import neither `safety` nor `recon`.
   Only the detected product and version leave the machine, never the URL of the target.
@@ -339,11 +339,11 @@ report states it for the components concerned instead of hiding it.
 
 ## 6 bis. Report model and JSON export
 
-The report is a Pydantic model (`report/model.py`, `schema_version: 3`) built by `report/build.py`, the only boundary
+The report is a Pydantic model (`report/model.py`, `schema_version: 4`) built by `report/build.py`, the only boundary
 between the dataclasses of the pipeline and the report. `report/export.py` produces the JSON (sorted keys, 2-space
 indentation, UTF-8 without BOM, a single LF line ending) and the published JSON schemas
-`src/patchwork/report/schemas/report-v1.schema.json` and `report-v2.schema.json` (frozen), and `report-v3.schema.json`
-(embedded in the package; v3 is regenerated with `uv run python -m patchwork.report.export`). The active mode is
+`src/patchwork/report/schemas/report-v1.schema.json`, `report-v2.schema.json` and `report-v3.schema.json` (frozen), and
+`report-v4.schema.json` (embedded in the package; v4 is regenerated with `uv run python -m patchwork.report.export`). The active mode is
 integrated in the CLI (`scan --mode active-safe`): see section 6 ter.
 
 **Version 2** (frozen, model `report/model_v2.py`). The passive reports were already part of it. It adds:
@@ -371,35 +371,44 @@ derived computations, by the schema): `exposed` if and only if a signature of th
 `confirmed` and the reason `signature_observed`; `remediation` non-null if and only if `exposed`; `confidence` null for
 `inconclusive` and `error`; `status_code` null if and only if no response was obtained.
 
-**Version 3** (current). All the reports produced today are v3. It adds to v2, without changing any existing field, an
+**Version 3.** It adds to v2, without changing any existing field, an
 `ai` block and, in each remediation, an `adaptation` block and a `source` of `kb` or `kb+ai`. The statuses and fields are
 described in [`docs/ai.md`](ai.md), section 11. Without AI, `ai.status` is `not_requested` and every remediation has
 `adaptation.status: not_requested`: the CLI only requests AI with `scan --ai local` (see section 6 quater), and it is off
 by default. The Markdown and HTML renderings read these blocks
-(« Adaptation par IA » section and block under the remediation, described in `docs/ai.md`, section 12); without AI, their
+(« AI adaptation » section and block under the remediation, described in `docs/ai.md`, section 12); without AI, their
 output does not change.
 
-**Choosing the schema.** A reader first reads `schema_version`: `1` -> `report-v1.schema.json`, `2` ->
-`report-v2.schema.json`, `3` -> `report-v3.schema.json`. Any other value (missing, `0`, `4`, string, boolean, float) is
-refused; `report.export.load_report` does so and raises `UnsupportedSchemaVersionError`. A report of one version is not
-valid against the schema of another. The v1 and v2 schemas and their models (`report/model_v1.py`, `report/model_v2.py`)
-are **frozen**: tests check the SHA-256 hash of the published schemas, the byte-for-byte re-reading of the reference
-reports (`tests/fixtures/report/v1/` and `v2/`) and that a v3 report is a v2 report plus only the new fields.
+**Version 4** (current). All the reports produced today are v4. Version 4 has the structure and the rules of version 3:
+the same blocks, the same fields, the same types and the same constraints. Its number changes, and the texts that
+Patchwork writes itself are in English. The two published schemas therefore differ by the constant of `schema_version`,
+the title, the descriptions and the five fallback warnings of the AI layer, which are fixed values of the schema
+(`AI adaptation skipped: <cause>; the knowledge-base text is kept.`); the validation messages of the model are in
+English too. Each version refuses the warnings of the other: a v3 report with its number changed to 4 is a valid v4
+report only if it contains no fallback warning. A consumer that requires `schema_version` 3 must accept 4.
 
-**Active mode renderings.** The Markdown and HTML renderings show the mode (`passif` or `active-safe`) and, in the
+**Choosing the schema.** A reader first reads `schema_version`: `1` -> `report-v1.schema.json`, `2` ->
+`report-v2.schema.json`, `3` -> `report-v3.schema.json`, `4` -> `report-v4.schema.json`. Any other value (missing, `0`,
+`5`, string, boolean, float) is refused; `report.export.load_report` does so and raises `UnsupportedSchemaVersionError`. A report of one version is not
+valid against the schema of another. The v1, v2 and v3 schemas and their models (`report/model_v1.py`,
+`report/model_v2.py`, `report/model_v3.py`) are **frozen**: tests check the SHA-256 hash of the published schemas, the
+byte-for-byte re-reading of the reference reports (`tests/fixtures/report/v1/`, `v2/` and `v3/`), that a v3 report is a
+v2 report plus only the new fields and that a v4 report is a v3 report where only the number and the listed fixed texts
+change.
+
+**Active mode renderings.** The Markdown and HTML renderings show the mode (`passive` or `active-safe`) and, in the
 summary, the state of the proof of ownership and of the probes. In active mode, two sections are added after the
 summary:
 
-- *Preuve de propriété* (proof of ownership): status, method, origin, dates and short identifier of the challenge (12
+- *Proof of ownership*: status, method, origin, dates and short identifier of the challenge (12
   characters, absent for loopback); never the token or its full hash;
-- *Sondes actives* (active probes): state, budget, data quality, then one card per probe (result, request, response,
+- *Active probes*: state, budget, data quality, then one card per probe (result, request, response,
   confidence, signature, reason, truncation, editorial severity and direct remediation or explicit absence).
 
-Each state has a distinct label: `EXPOSÉ`, `non exposé`, `non concluant`, `ERREUR DU SERVEUR`, `SONDE INTERROMPUE`,
-`SONDE NON LANCÉE` (with the cause: probes halted or budget exhausted). A probe that was not run is never presented as «
-non exposée » (not exposed), and the warnings at the top of the report flag the partial probes, the exhausted budget and
-the halted probes. The editorial severity is always accompanied by « ce n'est pas un score CVSS » (this is not a CVSS
-score). Any text coming from the base or from the target stays escaped as before (the probe catalog passes on no response
+Each state has a distinct label: `EXPOSED`, `not exposed`, `inconclusive`, `SERVER ERROR`, `PROBE INTERRUPTED`,
+`PROBE NOT RUN` (with the cause: probes halted or budget exhausted). A probe that was not run is never presented as
+« not exposed », and the warnings at the top of the report flag the partial probes, the exhausted budget and
+the halted probes. The editorial severity is always accompanied by « it is not a CVSS score ». Any text coming from the base or from the target stays escaped as before (the probe catalog passes on no response
 content).
 
 Contents: tool and version, scan (target, mode, limits, pages crawled, pages not crawled, interrupted crawl), components
@@ -407,7 +416,7 @@ with evidence, confidence and remediation, CVE correlation (requested or not, co
 state of each source: `fresh`, `stale` with its date, `unavailable` or `not_queried`), CVE findings and `generated_at`
 (injectable clock, UTC, `YYYY-MM-DDThh:mm:ssZ`; the review dates are `YYYY-MM-DD`).
 
-**Markdown and HTML renderings.** `report/view.py` computes the common view only once, in French (top warnings, source
+**Markdown and HTML renderings.** `report/view.py` computes the common view only once, in English (top warnings, source
 states, incomplete priorities, labels for direct, indirect, component or absent remediation, backporting and limits of
 the fixed versions, pages not crawled); `report/markdown.py` and `report/html.py` only format it with Jinja2 templates
 embedded in the package (`report/templates/`). Security rules: any data coming from the target, the CVEs or the base is
@@ -433,10 +442,10 @@ Guarantees:
   The editorial severity of the remediation knowledge base only appears for the probes, under `editorial_severity`,
   never mixed with a CVSS.
 - The URLs of the evidence, of the scan and of the errors lose credentials, query parameters and fragment; cookie values
-  are never collected; sequences that look like a secret are masked (`[masqué]`).
+  are never collected; sequences that look like a secret are masked (`[masked]`).
 - `remediation.relation`: `direct` (CVE entry or rule that cites it), `indirect` (component rule that does not cite the
-  CVE: to be verified, never presented as a remediation specific to that CVE), `component` or `none` (« Pas encore de
-  remédiation validée »). `manual_verification_required` is true for a "possible" confidence or an indirect remediation.
+  CVE: to be verified, never presented as a remediation specific to that CVE), `component` or `none` (« No validated
+  remediation yet »). `manual_verification_required` is true for a "possible" confidence or an indirect remediation.
   The caveats (backporting, scope of the advisories, old entry) are carried over into `caveats`.
 - **Schema version**: any change of the structure (addition, removal, renaming, change of type or of semantics)
   increments `schema_version` and publishes a new `report-vN.schema.json` file; the old schemas stay published and a
@@ -447,7 +456,7 @@ Guarantees:
 `cli.scan` chains: (1) validation of the options, of the origin of the target and of the destination of the reports,
 **before any request**; (2) ownership verification (`safety/verification`, at most two requests, none for loopback); (3)
 passive reconnaissance, with a resolver that only returns the addresses pinned by the proof; (4) probes
-(`active.run_probes` -> `safety/probes.ActiveProbeClient`); (5) optional CVE correlation; (6) reports (v3, with the `ownership`, `probes` and `data_quality` blocks of the active
+(`active.run_probes` -> `safety/probes.ActiveProbeClient`); (5) optional CVE correlation; (6) reports (v4, with the `ownership`, `probes` and `data_quality` blocks of the active
 mode filled).
 
 - `active.py` is the only module outside `safety/` that knows the probe client; `cli.py` does not import it, and no path
@@ -504,3 +513,5 @@ core. Plugins always go through `safety/`; they cannot open their own connection
 | 2026-12-17 | Documentation in English and French; commits, PRs, CLI messages and reports in English (CLI and reports: migration planned) | French and international audience; replaces the language line of 2026-12-04 |
 | 2026-12-19 | Changelog in English (entries up to 0.5.0 stay in French) | The changelog is written from the PR titles, which are in English; replaces the language line of 2026-12-04 |
 | 2026-12-19 | Package published on PyPI as `patchwork-scan`; the command, the import and the tool name stay `patchwork` | The name `patchwork` is taken on PyPI by another project; publication by Trusted Publishing from a GitHub release, with no secret |
+| 2026-12-21 | The tool, its reports and its knowledge base in English only; report `schema_version: 4` | Carries out the migration planned on 2026-12-17; the frozen versions 1 to 3 keep their French texts, and a test keeps the shipped files in English (`docs/testing.md`, section 7) |
+| 2026-12-21 | Whole changelog in English, entries up to 0.5.0 included | A single language in the file; replaces the changelog line of 2026-12-19 |

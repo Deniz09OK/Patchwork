@@ -32,7 +32,7 @@ def state() -> Path:
 
 def token_of(output: str) -> str:
     lines = output.splitlines()
-    index = next(i for i, line in enumerate(lines) if line.startswith("Jeton"))
+    index = next(i for i, line in enumerate(lines) if line.startswith("Token"))
     return lines[index + 1].strip()
 
 
@@ -56,14 +56,14 @@ def test_verify_prints_the_instructions_and_stores_only_the_hash() -> None:
 
     assert result.exit_code == 0
     assert re.fullmatch(r"[A-Za-z0-9_-]{43}", token) is not None
-    assert contains(result.stdout, "Défi de propriété créé pour https://example.com")
-    assert contains(result.stdout, "valable 24 h")
+    assert contains(result.stdout, "Ownership challenge created for https://example.com")
+    assert contains(result.stdout, "valid 24 h")
     assert contains(result.stdout, "https://example.com/.well-known/patchwork-verify.txt")
     assert contains(result.stdout, f'<meta name="patchwork-verify" content="{token}">')
-    assert contains(result.stdout, "affiché une seule fois")
-    assert contains(result.stdout, "Cette commande n'envoie aucune requête")
+    assert contains(result.stdout, "shown only once")
+    assert contains(result.stdout, "This command sends no request")
     assert contains(
-        result.stdout, "Empreinte du défi : " + document["challenges"][0]["token_sha256"][:12]
+        result.stdout, "Challenge identifier: " + document["challenges"][0]["token_sha256"][:12]
     )
     assert document["challenges"][0]["token_sha256"] == hashlib.sha256(token.encode()).hexdigest()
     assert contains(state().read_bytes(), token) is False
@@ -81,8 +81,8 @@ def test_running_verify_again_replaces_the_challenge_with_a_new_token() -> None:
     entries = json.loads(state().read_bytes())["challenges"]
 
     assert second.exit_code == 0
-    assert contains(second.stdout, "Le défi précédent de cette origine est remplacé")
-    assert contains(first.stdout, "remplacé") is False
+    assert contains(second.stdout, "The previous challenge of this origin is replaced")
+    assert contains(first.stdout, "replaced") is False
     assert (old == new) is False
     assert len(entries) == 1
     assert entries[0]["token_sha256"] == hashlib.sha256(new.encode()).hexdigest()
@@ -117,8 +117,8 @@ def test_invalid_origins_are_a_usage_error_and_write_nothing(url: str) -> None:
     result = runner.invoke(app, ["verify", url])
 
     assert result.exit_code == 2
-    assert contains(result.output, "Origine invalide")
-    assert contains(result.output, "Exemple : https://exemple.org")
+    assert contains(result.output, "Invalid origin")
+    assert contains(result.output, "Example: https://example.org")
     assert not state().exists()
 
 
@@ -135,7 +135,7 @@ def test_corrupted_state_is_reported_set_aside_and_replaced() -> None:
     result = runner.invoke(app, ["verify", "https://example.com"])
 
     assert result.exit_code == 0
-    assert contains(result.stderr, "Avertissement : fichier d'état corrompu")
+    assert contains(result.stderr, "Warning: corrupted state file")
     assert state().with_name("challenges.json.corrupt").read_bytes() == b"corrompu"
     assert json.loads(state().read_bytes())["version"] == 1
 
@@ -148,18 +148,18 @@ def test_unwritable_state_is_a_clean_failure_without_traceback(monkeypatch, tmp_
     result = runner.invoke(app, ["verify", "https://example.com"])
 
     assert result.exit_code == 3
-    assert contains(result.output, "Impossible d'écrire le fichier d'état")
+    assert contains(result.output, "Could not write the state file")
     assert contains(result.output, "Traceback") is False
     assert isinstance(result.exception, SystemExit)
 
 
 def test_permissions_warning_is_shown_only_when_they_are_not_guaranteed() -> None:
     result = runner.invoke(app, ["verify", "https://example.com"])
-    warned = contains(result.stderr, "droits restrictifs du fichier d'état ne sont pas garantis")
+    warned = contains(result.stderr, "restrictive permissions of the state file are not guaranteed")
 
     assert warned is (os.name != "posix")
     if warned:
-        assert contains(result.stderr, "jamais le jeton")
+        assert contains(result.stderr, "never the token")
 
 
 def test_verify_appears_in_the_help() -> None:

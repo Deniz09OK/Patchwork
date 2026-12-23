@@ -36,7 +36,7 @@ SCRIPT = textwrap.dedent(
     from patchwork.report.html import render_html
     from patchwork.report.markdown import render_markdown
 
-    engine = RemediationEngine.from_knowledge_base(clock=lambda: date(2026, 12, 5))
+    engine = RemediationEngine.from_knowledge_base(clock=lambda: date(2026, 12, 22))
     report = build_report(
         target="https://lab.example/", limits=ScanLimits(), allow_private=False,
         crawl=CrawlResult(()), components=[Component("nginx", "1.18.0", (), Confidence.PROBABLE)],
@@ -63,7 +63,7 @@ SCRIPT = textwrap.dedent(
     )
     schemas = importlib.resources.files("patchwork.report") / "schemas"
     from patchwork.remediation.validate import validate_knowledge_base
-    validation = validate_knowledge_base(default_knowledge_root(), today=date(2026, 12, 5))
+    validation = validate_knowledge_base(default_knowledge_root(), today=date(2026, 12, 22))
     print(json.dumps({
         "schemas": [(schemas / f"report-v{n}.schema.json").is_file() for n in (1, 2)],
         "entries": [len(validation.entries), len(validation.errors)],
@@ -104,7 +104,7 @@ def test_engine_uses_the_knowledge_base_shipped_in_the_installed_wheel(
     assert REPOSITORY.resolve() not in root.parents
     assert data["schemas"] == [True, True]  # les deux schémas publiés sont dans la wheel
     assert data["entries"] == [10, 0]  # les dix entrées de la base, sans erreur
-    assert data["markdown"] == "# Rapport Patchwork"
+    assert data["markdown"] == "# Patchwork report"
     assert data["html"] == ["<!DOCTYPE html>", True, False]  # gabarits embarqués dans la wheel
     assert data["cve"] == ["cve", "CVE-2021-41773", ["2.4.51"]]
     assert data["rule"] == ["component", "jquery-lt-3-5-0", ["3.5.0"]]
@@ -119,4 +119,4 @@ def test_engine_uses_the_knowledge_base_shipped_in_the_installed_wheel(
         "directory-listing": ["config", "EXP-DIR-LISTING", ["nginx", "apache", "iis"], 5],
     }
     assert data["none"][0] == "none"
-    assert data["none"][1].startswith("Pas encore de remédiation")
+    assert data["none"][1].startswith("No validated remediation yet")

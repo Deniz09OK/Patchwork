@@ -29,9 +29,9 @@
           "warning": null
         },
         "caveats": [
-          "La version indiquée corrige les avis cités ; elle ne garantit pas l'absence d'autres vulnérabilités.",
-          "Patchwork ne vérifie pas les correctifs installés : le numéro de version annoncé ne prouve pas l'état des correctifs.",
-          "Les distributions peuvent rétroporter des correctifs sans changer le numéro de version : vérifier l'état réel du paquet installé auprès de la distribution."
+          "The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.",
+          "Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.",
+          "Distributions can backport fixes without changing the version number: check the actual state of the installed package with the distribution."
         ],
         "confidence": "probable",
         "entry_id": "nginx-lt-1-20-1",
@@ -76,7 +76,7 @@
           "warning": null
         },
         "caveats": [
-          "À vérifier manuellement avant application : la détection ou la corrélation n'est que « possible »."
+          "To be verified manually before applying: the detection or the correlation is rated only as possible."
         ],
         "confidence": "possible",
         "entry_id": null,
@@ -90,7 +90,7 @@
         "source": "kb",
         "status": "none",
         "steps": [],
-        "summary": "Pas encore de remédiation validée dans la base pour wordpress 5.8. Aucune remédiation n'est déduite ni inventée : consulter les avis du projet ou de l'éditeur.",
+        "summary": "No validated remediation yet in the knowledge base for wordpress 5.8. No remediation is deduced or invented: consult the advisories of the project or of the vendor.",
         "title": null
       },
       "version": "5.8"
@@ -166,8 +166,8 @@
           "warning": null
         },
         "caveats": [
-          "La version indiquée corrige les avis cités ; elle ne garantit pas l'absence d'autres vulnérabilités.",
-          "Patchwork ne vérifie pas les correctifs installés : le numéro de version annoncé ne prouve pas l'état des correctifs."
+          "The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.",
+          "Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes."
         ],
         "confidence": "probable",
         "entry_id": "CVE-2026-0001",
@@ -229,7 +229,7 @@
     ],
     "target": "http://127.0.0.1:8080"
   },
-  "schema_version": 3,
+  "schema_version": 4,
   "tool": {
     "name": "patchwork",
     "version": "0.1.0"

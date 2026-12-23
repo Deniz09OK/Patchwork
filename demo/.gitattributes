@@ -1,0 +1,6 @@
+# Only for the files of the demo lab: LF line endings on every platform, whatever core.autocrlf says.
+# A shell script or a configuration file converted to CRLF by a Windows checkout would not run.
+* text eol=lf
+
+# jQuery is published as it is: Git never touches its bytes (a test checks its SHA-256).
+*.js -text

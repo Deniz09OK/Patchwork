@@ -140,7 +140,7 @@ consultent pas `robots.txt`.
 
 Les redirections de `robots.txt` sont suivies dans la limite du client (5 au plus, même origine) ; le fichier final est
 évalué avec les mêmes règles. Quand `robots.txt` conduit à tout interdire, ou refuse la page racine, le scan l'indique
-par un avertissement (« exploration interdite : ... ») dans la sortie du CLI et parmi les pages non explorées du
+par un avertissement (« crawling forbidden: ... ») dans la sortie du CLI et parmi les pages non explorées du
 rapport, au lieu de produire un rapport vide sans explication ; le code de sortie reste 0.
 
 ## 6. Résultats et niveau de confiance

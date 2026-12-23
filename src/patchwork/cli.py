@@ -67,9 +67,9 @@ class ExitCode(IntEnum):
 
 
 LEGAL_WARNING = (
-    "Ne scannez que des systèmes dont vous êtes propriétaire "
-    "ou pour lesquels vous avez une autorisation écrite explicite. "
-    "Un scan non autorisé peut être illégal."
+    "Only scan systems that you own "
+    "or for which you have explicit written authorization. "
+    "Unauthorized scanning may be illegal."
 )
 
 app = typer.Typer(
@@ -150,29 +150,29 @@ def verify(
         origin = Origin.parse(url)
     except InvalidOriginError as error:
         raise _usage_error(
-            f"Origine invalide : {error}. Exemple : https://exemple.org ou https://exemple.org:8443."
+            f"Invalid origin: {error}. Example: https://example.org or https://example.org:8443."
         ) from None
     if check:
         _check_ownership(origin, i_am_authorized=i_am_authorized, allow_private=allow_private)
         return
     if i_am_authorized or allow_private:
-        raise _usage_error("--i-am-authorized et --allow-private n'ont de sens qu'avec --check.")
+        raise _usage_error("--i-am-authorized and --allow-private only make sense with --check.")
     store = ChallengeStore(CHALLENGE_PATH)
     try:
         issued = store.issue(origin)
     except OSError as error:
         typer.secho(
-            f"Impossible d'écrire le fichier d'état {CHALLENGE_PATH} : {error.strerror or error}.",
+            f"Could not write the state file {CHALLENGE_PATH}: {error.strerror or error}.",
             err=True,
             fg=typer.colors.RED,
         )
         raise typer.Exit(code=ExitCode.EXECUTION_ERROR) from None
     for warning in store.warnings:
-        typer.secho(f"Avertissement : {warning}.", err=True, fg=typer.colors.YELLOW)
+        typer.secho(f"Warning: {warning}.", err=True, fg=typer.colors.YELLOW)
     if not store.restricted_permissions:
         typer.secho(
-            "Avertissement : les droits restrictifs du fichier d'état ne sont pas garantis sur ce "
-            "système ; il ne contient que l'empreinte du jeton, jamais le jeton.",
+            "Warning: restrictive permissions of the state file are not guaranteed on this "
+            "system; it only contains the hash of the token, never the token.",
             err=True,
             fg=typer.colors.YELLOW,
         )
@@ -191,14 +191,14 @@ def _check_ownership(origin: Origin, *, i_am_authorized: bool, allow_private: bo
     expires = proof.expires_at.strftime("%Y-%m-%dT%H:%M:%SZ")
     if proof.status == "loopback_exempt":
         typer.echo(
-            f"loopback_exempt : la preuve de propriété est levée pour {origin} (adresses : "
-            f"{addresses}). Aucune requête n'a été envoyée."
+            f"loopback_exempt: the ownership proof is waived for {origin} (addresses: "
+            f"{addresses}). No request was sent."
         )
         return
     typer.echo(
-        f"Propriété vérifiée pour {origin} (méthode : {proof.method.value}, "
-        f"empreinte du défi : {proof.fingerprint}).{NEWLINE}"
-        f"Adresses épinglées : {addresses}. Valable jusqu'au {expires}."
+        f"Ownership verified for {origin} (method: {proof.method.value}, "
+        f"challenge identifier: {proof.fingerprint}).{NEWLINE}"
+        f"Pinned addresses: {addresses}. Valid until {expires}."
     )
 
 
@@ -213,18 +213,18 @@ def _obtain_proof(origin: Origin, allow_private: bool) -> OwnershipProof:
         proof = asyncio.run(verify_ownership(store, origin, allow_private=allow_private))
     except NonPublicAddressError:
         raise _usage_error(
-            f"{origin} résout vers une adresse non publique : --allow-private est requis pour "
-            "une cible de laboratoire."
+            f"{origin} resolves to a non-public address: --allow-private is required for "
+            "a lab target."
         ) from None
     except VerificationRefused as error:
         typer.secho(f"{error}.", err=True, fg=typer.colors.RED)
         code = ExitCode.EXECUTION_ERROR if error.infrastructure else ExitCode.USAGE_ERROR
         raise typer.Exit(code=code) from None
     except (TargetSafetyError, httpx.HTTPError, TimeoutError) as error:
-        typer.secho(f"Vérification impossible : {error}", err=True, fg=typer.colors.RED)
+        typer.secho(f"Could not verify: {error}", err=True, fg=typer.colors.RED)
         raise typer.Exit(code=ExitCode.EXECUTION_ERROR) from None
     for warning in store.warnings:
-        typer.secho(f"Avertissement : {warning}.", err=True, fg=typer.colors.YELLOW)
+        typer.secho(f"Warning: {warning}.", err=True, fg=typer.colors.YELLOW)
     return proof
 
 
@@ -232,25 +232,25 @@ def _challenge_instructions(issued: IssuedChallenge) -> str:
     challenge = issued.challenge
     origin = str(challenge.origin)
     expires = challenge.expires_at.strftime("%Y-%m-%dT%H:%M:%SZ")
-    lines = [f"Défi de propriété créé pour {origin} (valable 24 h, jusqu'au {expires})."]
+    lines = [f"Ownership challenge created for {origin} (valid 24 h, until {expires})."]
     if issued.replaced:
         lines.append(
-            "Le défi précédent de cette origine est remplacé : son jeton n'est plus valide."
+            "The previous challenge of this origin is replaced: its token is no longer valid."
         )
     lines += [
         "",
-        "Jeton (affiché une seule fois ; seule son empreinte est conservée sur ce poste) :",
+        "Token (shown only once; only its hash is kept on this machine):",
         f"  {issued.token}",
-        f"Empreinte du défi : {challenge.fingerprint}",
+        f"Challenge identifier: {challenge.fingerprint}",
         "",
-        "Publier le jeton sur la cible, au choix :",
-        f"  1. Fichier : {origin}/.well-known/patchwork-verify.txt, contenant uniquement le jeton.",
-        f'  2. Balise : <meta name="patchwork-verify" content="{issued.token}"> dans le <head> de '
+        "Publish the token on the target, by either method:",
+        f"  1. File: {origin}/.well-known/patchwork-verify.txt, containing only the token.",
+        f'  2. Tag: <meta name="patchwork-verify" content="{issued.token}"> in the <head> of '
         f"{origin}/.",
         "",
-        "Cette commande n'envoie aucune requête. Une fois le jeton publié, le vérifier avec "
-        "« patchwork verify <url> --check --i-am-authorized » ; « patchwork scan --mode "
-        "active-safe » le revérifie à chaque scan.",
+        "This command sends no request. Once the token is published, verify it with "
+        '"patchwork verify <url> --check --i-am-authorized"; "patchwork scan --mode '
+        'active-safe" verifies it again at every scan.',
     ]
     return "\n".join(lines)
 
@@ -427,34 +427,34 @@ def scan(
         raise typer.Exit(code=ExitCode.USAGE_ERROR) from None
 
     if allow_stale_cache and not check_cve:
-        raise _usage_error("--allow-stale-cache n'a de sens qu'avec --check-cve.")
+        raise _usage_error("--allow-stale-cache only makes sense with --check-cve.")
     if fail_on is not None and not check_cve:
         raise _usage_error(
-            "--fail-on n'a de sens qu'avec --check-cve : sans corrélation CVE, aucun seuil ne "
-            "pourrait être atteint."
+            "--fail-on only makes sense with --check-cve: without CVE correlation, no "
+            "threshold could be reached."
         )
     if fail_on_exposure and mode is not ScanMode.ACTIVE_SAFE:
-        raise _usage_error("--fail-on-exposure n'a de sens qu'avec --mode active-safe.")
+        raise _usage_error("--fail-on-exposure only makes sense with --mode active-safe.")
     if (output is not None or force) and not report_formats:
-        raise _usage_error("--output et --force n'ont de sens qu'avec --format.")
+        raise _usage_error("--output and --force only make sense with --format.")
     if ai is None and (ai_model is not None or no_ai_cache):
-        raise _usage_error("--ai-model et --no-ai-cache n'ont de sens qu'avec --ai.")
+        raise _usage_error("--ai-model and --no-ai-cache only make sense with --ai.")
     if ai is not None and not report_formats:
         raise _usage_error(
-            "--ai n'a de sens qu'avec --format : le texte adapté n'apparaît que dans les rapports."
+            "--ai only makes sense with --format: the adapted text only appears in the reports."
         )
     ai_plan = _prepare_ai(ai, ai_model, no_ai_cache)
     origin = _origin_of(target) if mode is ScanMode.ACTIVE_SAFE else None
     plan, engine = _prepare_reports(report_formats, output, force)
 
-    typer.echo(f"Autorisation confirmée pour {target}.", err=True)
+    typer.echo(f"Authorization confirmed for {target}.", err=True)
     # Mode actif : la preuve de propriété précède la reconnaissance et toute sonde. Sans preuve
     # valide, la commande s'arrête ici (code 2) : aucune reconnaissance, aucune sonde.
     proof: OwnershipProof | None = None
     if origin is not None:
-        typer.echo(f"Mode active-safe : vérification de la propriété de {origin}.", err=True)
+        typer.echo(f"active-safe mode: verifying ownership of {origin}.", err=True)
         proof = _obtain_proof(origin, allow_private)
-        typer.echo(f"Preuve de propriété : {proof.status} ({proof.method.value}).", err=True)
+        typer.echo(f"Ownership proof: {proof.status} ({proof.method.value}).", err=True)
     # Mode actif : la reconnaissance ne se connecte qu'aux adresses épinglées par la preuve.
     pinned = {"resolver": PinnedResolver(proof.pinned_addresses)} if proof is not None else {}
     try:
@@ -468,21 +468,20 @@ def scan(
             )
         )
     except (TargetSafetyError, httpx.HTTPError, TimeoutError) as error:
-        typer.secho(f"Échec de la reconnaissance : {error}", err=True, fg=typer.colors.RED)
+        typer.secho(f"Reconnaissance failed: {error}", err=True, fg=typer.colors.RED)
         raise typer.Exit(code=ExitCode.EXECUTION_ERROR) from None
 
     components = FingerprintEngine().detect(crawl.observations)
-    typer.echo(f"{len(crawl.observations)} page(s) explorée(s).")
+    typer.echo(f"{len(crawl.observations)} page(s) explored.")
     for crawl_error in crawl.errors:
         typer.secho(
-            f"Avertissement : page non explorée {crawl_error.url} : {crawl_error.message}",
+            f"Warning: page not explored {crawl_error.url}: {crawl_error.message}",
             err=True,
             fg=typer.colors.YELLOW,
         )
     if crawl.interrupted:
         typer.secho(
-            "Avertissement : l'exploration s'est arrêtée avant la fin ; "
-            "les résultats sont partiels.",
+            "Warning: the crawl stopped before the end; the results are partial.",
             err=True,
             fg=typer.colors.YELLOW,
         )
@@ -498,24 +497,24 @@ def scan(
 
     assessment: CVEAssessment | None = None
     if not components:
-        typer.echo("Aucune technologie détectée.")
+        typer.echo("No technology detected.")
     else:
         for component in components:
-            version = component.version or "version inconnue"
-            typer.echo(f"{component.name} — {version} — confiance : {component.confidence.value}")
+            version = component.version or "unknown version"
+            typer.echo(f"{component.name} — {version} — confidence: {component.confidence.value}")
         if check_cve:
             try:
                 assessment = asyncio.run(_assess(components, allow_stale=allow_stale_cache))
             except sqlite3.Error as error:
                 typer.secho(
-                    f"Échec de la corrélation CVE : le cache local {CACHE_PATH} est "
-                    f"inutilisable ({error}). Supprimez ce fichier pour le recréer.",
+                    f"CVE correlation failed: the local cache {CACHE_PATH} is "
+                    f"unusable ({error}). Delete this file to recreate it.",
                     err=True,
                     fg=typer.colors.RED,
                 )
                 raise typer.Exit(code=ExitCode.EXECUTION_ERROR) from None
             except (httpx.HTTPError, OSError, ValueError) as error:
-                typer.secho(f"Échec de la corrélation CVE : {error}", err=True, fg=typer.colors.RED)
+                typer.secho(f"CVE correlation failed: {error}", err=True, fg=typer.colors.RED)
                 raise typer.Exit(code=ExitCode.EXECUTION_ERROR) from None
             verdict = _report_assessment(assessment, allow_stale=allow_stale_cache)
             if verdict is not ExitCode.SUCCESS:
@@ -571,7 +570,7 @@ def _prepare_reports(
     try:
         engine = RemediationEngine.from_knowledge_base()
     except KnowledgeBaseError as error:
-        typer.secho(f"Base de remédiation inutilisable : {error}", err=True, fg=typer.colors.RED)
+        typer.secho(f"Unusable remediation knowledge base: {error}", err=True, fg=typer.colors.RED)
         raise typer.Exit(code=ExitCode.EXECUTION_ERROR) from None
     return plan, engine
 
@@ -608,13 +607,13 @@ def _write_reports(
         paths = write_reports(report, plan)
     except ReportWriteError as error:
         typer.secho(
-            f"Impossible d'écrire le rapport : {error}. Aucun fichier incomplet n'a été laissé.",
+            f"Could not write the report: {error}. No incomplete file was left behind.",
             err=True,
             fg=typer.colors.RED,
         )
         return False
     for path in paths:
-        typer.echo(f"Rapport écrit : {path}", err=True)
+        typer.echo(f"Report written: {path}", err=True)
     return True
 
 
@@ -625,7 +624,7 @@ def _prepare_ai(choice: AIChoice | None, model: str | None, no_cache: bool) -> A
     try:
         return prepare_ai(model, no_cache=no_cache)
     except AIConfigError as error:
-        raise _usage_error(f"Réglage de l'IA refusé : {error}") from None
+        raise _usage_error(f"AI setting refused: {error}") from None
 
 
 def _adapt(
@@ -640,7 +639,7 @@ def _adapt(
     exception (erreur de programmation, annulation) se propage volontairement.
     """
     typer.echo(
-        f"Adaptation par IA locale demandée (Ollama sur le loopback, modèle {plan.model}).",
+        f"Local AI adaptation requested (Ollama on loopback, model {plan.model}).",
         err=True,
     )
     run = asyncio.run(
@@ -653,14 +652,14 @@ def _adapt(
         )
     )
     typer.echo(
-        f"Adaptation par IA : {run.adapted} remédiation(s) adaptée(s), {run.fallback} restée(s) "
-        "sur le texte de la base.",
+        f"AI adaptation: {run.adapted} remediation(s) adapted, {run.fallback} kept as "
+        "knowledge-base text.",
         err=True,
     )
     for warning in run.warnings:
-        typer.secho(f"Avertissement : {warning}", err=True, fg=typer.colors.YELLOW)
+        typer.secho(f"Warning: {warning}", err=True, fg=typer.colors.YELLOW)
     if run.cache_failed:
-        typer.secho(f"Avertissement : {CACHE_WARNING}", err=True, fg=typer.colors.YELLOW)
+        typer.secho(f"Warning: {CACHE_WARNING}", err=True, fg=typer.colors.YELLOW)
     return run
 
 
@@ -677,8 +676,8 @@ def _origin_of(target: str) -> Origin:
         return Origin.parse(f"{url.scheme}://{host}{port}")
     except (httpx.InvalidURL, ValueError):
         raise _usage_error(
-            "L'URL de la cible est invalide pour le mode active-safe : schéma http(s), hôte, port "
-            "optionnel, sans identifiants."
+            "The target URL is invalid for active-safe mode: http(s) scheme, host, optional "
+            "port, without credentials."
         ) from None
 
 
@@ -691,22 +690,20 @@ def _report_probes(run: ProbeRun) -> None:
         if result.signature is not None:
             details.append(f"signature {result.signature.value}")
         details.append(result.reason.value)
-        typer.echo(f"Sonde {result.probe_id.value} — " + " — ".join(details))
+        typer.echo(f"Probe {result.probe_id.value} — " + " — ".join(details))
     if run.exposed:
         typer.secho(
-            f"Avertissement : {len(run.exposed)} exposition(s) de configuration confirmée(s) ; "
-            "voir le rapport. Une exposition observée ne prouve pas qu'elle a été exploitée.",
+            f"Warning: {len(run.exposed)} configuration exposure(s) confirmed; "
+            "see the report. An observed exposure does not prove that it was exploited.",
             err=True,
             fg=typer.colors.YELLOW,
         )
     for problem in dict.fromkeys(run.problems):
-        typer.secho(
-            f"Avertissement : sondes interrompues : {problem}.", err=True, fg=typer.colors.YELLOW
-        )
+        typer.secho(f"Warning: probes halted: {problem}.", err=True, fg=typer.colors.YELLOW)
     if run.incomplete:
         typer.secho(
-            "Avertissement : au moins une sonde n'a pas de conclusion ; les résultats sont "
-            "partiels (une sonde non exécutée n'est jamais « non exposée »).",
+            "Warning: at least one probe has no conclusion; the results are "
+            'partial (a probe that did not run is never "not exposed").',
             err=True,
             fg=typer.colors.YELLOW,
         )
@@ -731,18 +728,17 @@ def _report_assessment(assessment: CVEAssessment, *, allow_stale: bool) -> ExitC
     """Affiche le résultat de la corrélation ; retourne 3 s'il est incomplet, sinon 0."""
     if assessment.unassessed and not assessment.assessed:
         hint = (
-            " Aucune donnée en cache n'est disponible non plus."
+            " No cached data is available either."
             if allow_stale
-            else " Relancez avec --allow-stale-cache pour accepter un cache périmé."
+            else " Run again with --allow-stale-cache to accept a stale cache."
         )
         cause = (
-            "source injoignable ou résultats incomplets ou incohérents, et aucune donnée fraîche "
-            "en cache"
+            "source unreachable or results incomplete or inconsistent, and no fresh data in cache"
             if assessment.incomplete
-            else "source injoignable et aucune donnée fraîche en cache"
+            else "source unreachable and no fresh data in cache"
         )
         typer.secho(
-            f"Échec de la corrélation CVE : aucune donnée NVD disponible ({cause}).{hint}",
+            f"CVE correlation failed: no NVD data available ({cause}).{hint}",
             err=True,
             fg=typer.colors.RED,
         )
@@ -752,34 +748,34 @@ def _report_assessment(assessment: CVEAssessment, *, allow_stale: bool) -> ExitC
         for finding in assessment.findings:
             typer.echo(_format_finding(finding, assessment))
     else:
-        scope = "les composants évalués" if assessment.unassessed else "les versions reconnues"
-        typer.echo(f"Aucune CVE applicable détectée pour {scope}.")
+        scope = "the assessed components" if assessment.unassessed else "the recognized versions"
+        typer.echo(f"No applicable CVE was found for {scope}.")
     warnings = _assessment_warnings(assessment)
     for warning in warnings:
-        typer.secho(f"Avertissement : {warning}", err=True, fg=typer.colors.YELLOW)
+        typer.secho(f"Warning: {warning}", err=True, fg=typer.colors.YELLOW)
     return ExitCode.SUCCESS if assessment.complete else ExitCode.EXECUTION_ERROR
 
 
 def _format_finding(finding: CVEFinding, assessment: CVEAssessment) -> str:
     if finding.kev is None:
-        enrichment = "KEV indisponible"
+        enrichment = "KEV unavailable"
     else:
-        enrichment = "KEV" if finding.kev else "non listée KEV"
+        enrichment = "KEV" if finding.kev else "not listed in KEV"
     if not assessment.epss_available:
-        epss = "indisponible"
+        epss = "unavailable"
     else:
-        epss = f"{finding.epss:.3f}" if finding.epss is not None else "inconnu"
+        epss = f"{finding.epss:.3f}" if finding.epss is not None else "unknown"
     incomplete = not assessment.kev_available or not assessment.epss_available
-    priority = f"priorité {finding.priority}" + (" (incomplète)" if incomplete else "")
+    priority = f"priority {finding.priority}" + (" (incomplete)" if incomplete else "")
     line = (
         f"{finding.cve_id} — {finding.component.name} {finding.component.version} — "
         f"{finding.severity.value} — {priority} — {enrichment} — EPSS {epss} — "
-        f"confiance : {finding.confidence.value}"
+        f"confidence: {finding.confidence.value}"
     )
     if finding.confidence is Confidence.POSSIBLE:
-        line += " (à vérifier manuellement)"
+        line += " (to be verified manually)"
     if assessment.stale_sources:
-        line += f" — données périmées : {', '.join(sorted(assessment.stale_sources))}"
+        line += f" — stale data: {', '.join(sorted(assessment.stale_sources))}"
     return line
 
 
@@ -788,31 +784,31 @@ def _assessment_warnings(assessment: CVEAssessment) -> list[str]:
     for source, fetched_at in sorted(assessment.stale_sources.items()):
         moment = datetime.fromtimestamp(fetched_at, UTC).strftime("%Y-%m-%d %H:%M UTC")
         warnings.append(
-            f"données {source.upper()} périmées (récupérées le {moment}), utilisées faute de "
-            "source disponible ; elles ne sont pas à jour."
+            f"stale {source.upper()} data (fetched on {moment}), used for lack of an "
+            "available source; it is not up to date."
         )
     if assessment.findings and not assessment.kev_available:
         warnings.append(
-            "CISA KEV indisponible : l'exploitation active n'a pas pu être vérifiée et les "
-            "priorités sont incomplètes."
+            "CISA KEV unavailable: active exploitation could not be verified and the "
+            "priorities are incomplete."
         )
     if assessment.findings and not assessment.epss_available:
         warnings.append(
-            "FIRST EPSS indisponible : les probabilités d'exploitation sont inconnues et les "
-            "priorités sont incomplètes."
+            "FIRST EPSS unavailable: the exploitation probabilities are unknown and the "
+            "priorities are incomplete."
         )
     unreachable = [item for item in assessment.unassessed if item not in assessment.incomplete]
     if unreachable:
         warnings.append(
-            f"NVD indisponible pour : {_component_names(unreachable)}. Ces composants n'ont pas "
-            "été évalués ; l'absence de CVE affichée ne les concerne pas."
+            f"NVD unavailable for: {_component_names(unreachable)}. These components were not "
+            "assessed; the absence of CVEs shown does not apply to them."
         )
     if assessment.incomplete:
         warnings.append(
-            f"NVD : résultat incomplet pour : {_component_names(assessment.incomplete)} "
-            "(pagination interrompue, plafond de pages atteint ou valeurs incohérentes). Ces "
-            "composants n'ont pas été évalués, aucune CVE partielle n'est affichée ; l'absence de "
-            "CVE affichée ne les concerne pas."
+            f"NVD: incomplete result for: {_component_names(assessment.incomplete)} "
+            "(pagination interrupted, page limit reached or inconsistent values). These "
+            "components were not assessed, no partial CVE is shown; the absence of CVEs shown "
+            "does not apply to them."
         )
     return warnings
 

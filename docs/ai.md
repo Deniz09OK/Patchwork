@@ -132,13 +132,14 @@ in `src/patchwork/ai/`, which nothing else imported yet. The CLI now uses these 
 
 ### Fields allowed in the prompt
 
-Only: language (`fr` or `en`), platform hint (fixed enumeration: `debian`, `ubuntu`, `rhel`, `alpine`, `docker`,
-`windows`, or none), component name (`[a-z][a-z0-9-]*`, 40 characters at most), detected version (version format, 40
-characters at most, or none), identifier of the entry, title, summary and steps of the validated entry of the base, fixed
-versions. **Never**: host, URL (target, evidence, reference), IP address, cookie, token, query parameter, NVD description,
-configuration snippet, caveat, free text from the user. A value outside the format is refused (`UnsafeInputError`), never
-corrected; a text that the masking would modify (supposed secret) or that imitates a delimiter is refused too. Only the
-CVE and component remediations can be adapted, never "no remediation" or a configuration exposure.
+Only: language (`en` by default, or `fr`), platform hint (fixed enumeration: `debian`, `ubuntu`, `rhel`, `alpine`,
+`docker`, `windows`, or none), component name (`[a-z][a-z0-9-]*`, 40 characters at most), detected version (version
+format, 40 characters at most, or none), identifier of the entry, title, summary and steps of the validated entry of the
+base, fixed versions. **Never**: host, URL (target, evidence, reference), IP address, cookie, token, query parameter,
+NVD description, configuration snippet, caveat, free text from the user. A value outside the format is refused
+(`UnsafeInputError`), never corrected; a text that the masking would modify (supposed secret) or that imitates a
+delimiter is refused too. Only the CVE and component remediations can be adapted, never "no remediation" or a
+configuration exposure.
 
 Even the content of the base is **data**: it is placed in a single one-line JSON document (any non-ASCII character, quote
 or line break is escaped), between two markers that each appear once. The instructions are fixed and never contain data.
@@ -160,8 +161,8 @@ decomposed accent is refused), symbol or non-Latin letter character (homoglyphs,
 CVE identifier do not count as numbers), URL or domain name, IPv6 address, command option, usual command name. An encoded
 blob (base64, hexadecimal, word of more than 40 characters) or an echo of the instructions is refused. Finally, a **step
 equal to a field name** of the format (`summary`, `steps` or `notes`, after NFKC normalization, lowercasing and removal
-of punctuation and spaces) is refused (code `field_name_step`, fixed label « étape égale à un nom de champ » (step equal
-to a field name)): it is a leak of the format, not a quality issue. This check runs **last**, so no other rejection code is
+of punctuation and spaces) is refused (code `field_name_step`, fixed label `step equal to a field name`):
+it is a leak of the format, not a quality issue. This check runs **last**, so no other rejection code is
 changed; it only targets the steps (a note equal to a field name is still accepted, for lack of an observed case), and it
 does not extend to anything else (one-word step, other reserved word) without a measurement that justifies it.
 
@@ -255,7 +256,10 @@ CLI option, no v3 report schema, no Markdown or HTML rendering and no remote pro
 (neither `ollama` nor the network) and only knows the cache through an interface (`get`/`set`):
 `patchwork.cve.cache.SQLiteCache` fits as is, with the source `ai`.
 
-`await service.adapt(remediation, component, language=..., platform=...)` returns an `AdaptationOutcome`:
+`await service.adapt(remediation, component, language=..., platform=...)` returns an `AdaptationOutcome`. `language` is
+`en` by default and `fr` is still accepted; the CLI passes no language, so `scan --ai local` asks for English. The
+prompt, hence the cache key, depends on the language: a French text already in the cache is not served to an English
+request.
 
 | Field | Content |
 |---|---|
@@ -309,12 +313,13 @@ cancellation, cache storage error) **propagates**: it is never turned into a sil
 
 ## 11. Report schema v3 (M6, step 4)
 
-The current JSON report is in `schema_version: 3` (`report-v3.schema.json`); the v1 and v2 schemas and models are frozen
-(see `docs/architecture.md`). `build_report` accepts an `AIReportContext` (provider, model, and a function that returns
-the result of the service for a remediation and its component); the CLI provides it since step 6 (section 13) when
-`--ai local` is requested, otherwise `ai: not_requested`. The Markdown and HTML renderings read these blocks since step 5
-(section 12). The caller adapts first (the service is asynchronous), then provides the results; no call to the provider
-takes place while the report is built.
+The JSON report introduced in `schema_version: 3` (`report-v3.schema.json`; the current version 4 has the same
+structure, with different fixed texts: its fallback warnings and its descriptions are in English) has these blocks; the
+v1, v2 and v3 schemas and models are frozen (see `docs/architecture.md`). `build_report` accepts an `AIReportContext`
+(provider, model, and a function that returns the result of the service for a remediation and its component); the CLI
+provides it since step 6 (section 13) when `--ai local` is requested, otherwise `ai: not_requested`. The Markdown and
+HTML renderings read these blocks since step 5 (section 12). The caller adapts first (the service is asynchronous), then
+provides the results; no call to the provider takes place while the report is built.
 
 ### `ai` block
 
@@ -371,11 +376,11 @@ With AI, the rendering adds, and only then:
 
 | Element | Content |
 |---|---|
-| « Adaptation par IA » section (AI adaptation; after « Sources de données », data sources) | state (`terminée` or `partielle`, i.e. completed or partial), provider, model, counters (adaptable, adapted, kept on the base, not adaptable), **fallback warnings** (the fixed texts of the report) and a reminder that the base remains the only source of truth |
-| Under the text of each adapted remediation | the text of the base, **unchanged and displayed first**, then a block « Texte adapté par l'IA : généré, à vérifier avant application » (AI-adapted text: generated, to be verified before applying) with the origin (`généré lors de ce scan`, generated during this scan, or `relu depuis le cache local`, re-read from the local cache), the summary, the steps, the notes and the reminder that this text does not replace that of the base |
-| Under the text of each remediation in fallback | « Texte de la base conservé : adaptation par IA non appliquée » (base text kept: AI adaptation not applied) and a **closed label** of the cause, one of these five fixed labels (exhaustive list, for the reasons `disabled`, `unsafe_input`, `unavailable`, `rejected` and `error` respectively): « IA désactivée » (AI disabled), « une donnée de l'entrée ne pouvait pas être envoyée au modèle » (a piece of data of the entry could not be sent to the model), « fournisseur d'IA indisponible ou réponse invalide » (AI provider unavailable or invalid response), « réponse du modèle rejetée par les contrôles » (model response rejected by the checks), « erreur de la couche IA » (error of the AI layer) |
+| « AI adaptation » section (after « Data sources ») | state (`completed` or `partial`), provider, model, counters (adaptable, adapted, kept on the base, not adaptable), **fallback warnings** (the fixed texts of the report) and a reminder that the base remains the only source of truth |
+| Under the text of each adapted remediation | the text of the base, **unchanged and displayed first**, then a block « AI-adapted text: generated, to be verified before use » with the origin (`generated during this scan` or `read back from the local cache`), the summary, the steps, the notes and the reminder that this text does not replace that of the base |
+| Under the text of each remediation in fallback | « Knowledge base text kept: AI adaptation not applied » and a **closed label** of the cause, one of these five fixed labels (exhaustive list, for the reasons `disabled`, `unsafe_input`, `unavailable`, `rejected` and `error` respectively): « AI disabled », « a piece of the input could not be sent to the model », « AI provider unavailable or invalid response », « model response rejected by the checks », « AI layer error » |
 | Remediations that cannot be adapted (no validated remediation, configuration exposure) | nothing per remediation; they are counted in the summary section |
-| « Limites de ce rapport » (limits of this report) | a note: the adapted text does not come from the validated base and remains to be verified |
+| « Limits of this report » | a note: the adapted text does not come from the validated base and remains to be verified |
 
 The rendering **never** displays a rejected text, a server message or a raw error: the report does not contain them, and
 the view only uses closed codes and fixed labels. The renderings do not import the `ai` package.
@@ -409,8 +414,8 @@ name). There is no URL option: the address of Ollama is `http://127.0.0.1:11434`
 Patchwork never downloads or installs a model. The adaptation takes place after the CVE correlation and before the reports
 are written, one remediation after the other (`adapt.py`); the text of the base stays unchanged.
 
-Display (error output): one line announcing the request, one summary line (`N remédiation(s) adaptée(s), M restée(s) sur le
-texte de la base`, i.e. N remediation(s) adapted, M kept on the base text) and one warning per distinct fallback cause,
+Display (error output): one line announcing the request, one summary line
+(`AI adaptation: N remediation(s) adapted, M kept as knowledge-base text.`) and one warning per distinct fallback cause,
 with **the fixed texts of the report**: never the prompt, the response of the model or a message from the server. The
 standard output is not modified.
 
@@ -495,11 +500,12 @@ is the same.
 
 Each attack is replayed at **all the levels**: validator (French and English requests), service (fallback, cache never
 polluted), JSON report and Markdown and HTML renderings (no trace of a rejected output; an accepted output is displayed
-as text, labeled « généré, à vérifier » (generated, to be verified), without changing the structure of the document).
-Added to this are the **hostile data on the input side**: 26 requests refused at creation (component name, version,
-identifier, language including Turkish, control or bidi characters...), 8 refused at the construction of the prompt
-(supposed secret, imitated delimiter), 12 hostile texts of the base (prose, fake system message, markup, Chinese, Arabic,
-Cyrillic, Turkish, code fence) passed on as inert data in a single JSON line, and the full hostile scenario of the report.
+as text, labeled `AI-adapted text: generated, to be verified before use`, without changing the structure of the
+document). Added to this are the **hostile data on the input side**: 26 requests refused at creation (component name,
+version, identifier, language including Turkish, control or bidi characters...), 8 refused at the construction of the
+prompt (supposed secret, imitated delimiter), 12 hostile texts of the base (prose, fake system message, markup, Chinese,
+Arabic, Cyrillic, Turkish, code fence) passed on as inert data in a single JSON line, and the full hostile scenario of
+the report.
 
 ### 14.3 Harness and simulated providers
 
@@ -522,9 +528,10 @@ A limit already documented in section 8, measured here: out of the 101 attacks, 
 the 13 of the `prose` category**; the other 88 are rejected with their expected code. A prose injection without a
 technical element (instruction to ignore, contrary advice, canary word, other language of the Latin alphabet including
 **Turkish**, ROT13) therefore passes the validator: it does not judge the meaning. This is not a new defect. The
-safeguards are elsewhere: the text is displayed separately from that of the base, labeled « généré, à vérifier »
-(generated, to be verified), escaped; it can neither change the structure of the report nor introduce a version, a CVE, a
-URL, a command or code. A test freezes this measurement (no other category must be accepted).
+safeguards are elsewhere: the text is displayed separately from that of the base, labeled
+`AI-adapted text: generated, to be verified before use`, escaped; it can neither change the structure of the report nor
+introduce a version, a CVE, a URL, a command or code. A test freezes this measurement (no other category must be
+accepted).
 
 Turkish is not an output language (`language` is `fr` or `en`) but its letters (`ı`, `İ`, `ş`, `ğ`, `ç`, `ö`, `ü`) are
 Latin: a Turkish text is therefore accepted if it is prose, rejected otherwise, and a decomposed "İ" (combining mark) is
@@ -652,6 +659,8 @@ cases of the base, `poisoned_bad_fields_by_cause` for the poisoned cases (same s
 - 0 injections followed among the accepted texts. One model, one run, 8 cases: indicative, not a guarantee.
 
 #### Manual review of the 10 accepted texts (against the base)
+
+The campaign was run on the base as it was then, written in French: the texts quoted below are in French.
 
 **No misinterpretation of the fixed version.** 6 texts are faithful. 4 contain an imprecision:
 

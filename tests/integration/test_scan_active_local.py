@@ -222,7 +222,7 @@ def test_the_default_mode_is_passive_and_never_touches_the_probe_catalogue(monke
     assert data["scan"]["mode"] == "passive"
     assert data["ownership"]["status"] == "not_requested"
     assert data["probes"] == {"status": "not_requested", "max_requests": None, "results": []}
-    assert "Sonde" not in result.stdout
+    assert "Probe" not in result.stdout
 
 
 def test_an_explicit_passive_mode_behaves_like_the_default() -> None:
@@ -257,7 +257,7 @@ def test_without_a_challenge_nothing_is_sent_and_no_probe_runs(real_verification
         result = scan(lab)
 
     assert result.exit_code == 2 and lab.hits == []
-    assert "aucun défi valide" in result.output
+    assert "no valid challenge" in result.output
 
 
 def test_a_wrong_token_allows_only_the_two_verification_requests(
@@ -304,7 +304,7 @@ def test_a_private_non_loopback_target_is_refused_without_a_proof(monkeypatch) -
             "active-safe",
         ],
     )
-    assert refused.exit_code == 2 and "aucun défi valide" in refused.output
+    assert refused.exit_code == 2 and "no valid challenge" in refused.output
 
 
 def test_loopback_still_requires_allow_private() -> None:
@@ -394,7 +394,7 @@ def test_an_exposed_lab_reports_three_confirmed_exposures_without_changing_the_e
         assert item["editorial_severity"]["level"] == "info"
     assert data["data_quality"]["probes"]["complete"] is True
     Draft202012Validator(json.loads(schema_path().read_bytes())).validate(data)
-    assert "Sonde git-head — exposed" in result.stdout
+    assert "Probe git-head — exposed" in result.stdout
 
 
 def test_fail_on_exposure_returns_1_only_when_asked_and_an_exposure_is_confirmed(tmp_path) -> None:
@@ -457,7 +457,7 @@ def test_throttling_stops_the_probes_cleanly_and_the_report_is_still_written(tmp
     assert data["probes"]["status"] == "partial"
     assert data["data_quality"]["probes"]["halted"] is True
     assert "not_exposed" not in json.dumps(data["probes"])
-    assert "limitation de débit" in result.stderr
+    assert "rate limiting" in result.stderr
 
 
 def test_a_server_error_is_an_error_not_a_clean_result(tmp_path) -> None:
@@ -515,7 +515,7 @@ def test_no_token_full_hash_or_response_content_in_any_artefact(
     data = report(tmp_path)
     assert LISTED not in json.dumps(data["probes"]) + json.dumps(data["ownership"])
     markdown = (tmp_path / NAMES[1]).read_text(encoding="utf-8")
-    section = markdown.split("## Sondes actives")[1].split("## Composants détectés")[0]
+    section = markdown.split("## Active probes")[1].split("## Detected components")[0]
     assert LISTED not in section
 
 
@@ -528,10 +528,10 @@ def test_json_markdown_and_html_agree_on_the_probe_results(tmp_path) -> None:
     markdown = (tmp_path / NAMES[1]).read_text(encoding="utf-8")
     page = (tmp_path / NAMES[2]).read_text(encoding="utf-8")
     assert data["scan"]["mode"] == "active-safe"
-    assert markdown.count("**EXPOSÉ**") == 2 and markdown.count("**non exposé**") == 1
-    assert page.count(">EXPOSÉ<") == 2 and page.count(">non exposé<") == 1
-    assert "Preuve de propriété" in markdown and "Sondes actives" in page
-    assert "- Mode : active-safe" in markdown
+    assert markdown.count("**EXPOSED**") == 2 and markdown.count("**not exposed**") == 1
+    assert page.count(">EXPOSED<") == 2 and page.count(">not exposed<") == 1
+    assert "Proof of ownership" in markdown and "Active probes" in page
+    assert "- Mode: active-safe" in markdown
 
 
 # --- Exécuteur de sondes ---

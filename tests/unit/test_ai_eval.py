@@ -192,17 +192,17 @@ SERVER_TEXT = "TEXTE-SECRET-DU-SERVEUR et le prompt complet"
 @pytest.mark.parametrize(
     ("message", "code"),
     [
-        ("Ollama n'a pas répondu dans le délai imparti.", "timeout"),
-        ("Ollama est injoignable sur le loopback.", "unreachable"),
-        ("Ollama ne connaît pas ce modèle ou ce point d'entrée (404).", "unknown_model"),
-        ("Ollama a répondu HTTP 500.", "http_status"),
-        ("Ollama a renvoyé un type de contenu inattendu.", "content_type"),
-        ("La réponse d'Ollama est trop volumineuse.", "too_large"),
-        ("Ollama a renvoyé une réponse invalide.", "invalid_response"),
-        ("La réponse d'Ollama a été tronquée (limite de longueur).", "truncated"),
-        ("La réponse d'Ollama dépasse la taille autorisée.", "oversized"),
-        ("Redirection refusée : elle n'est jamais suivie.", "redirect"),
-        ("Requête refusée : le fournisseur local ne joint que le loopback.", "not_loopback"),
+        ("Ollama did not answer within the time limit.", "timeout"),
+        ("Ollama is unreachable on the loopback.", "unreachable"),
+        ("Ollama does not know this model or this endpoint (404).", "unknown_model"),
+        ("Ollama answered HTTP 500.", "http_status"),
+        ("Ollama returned an unexpected content type.", "content_type"),
+        ("The Ollama response is too large.", "too_large"),
+        ("Ollama returned an invalid response.", "invalid_response"),
+        ("The Ollama response was truncated (length limit).", "truncated"),
+        ("The Ollama response exceeds the allowed size.", "oversized"),
+        ("Redirect refused: it is never followed.", "redirect"),
+        ("Request refused: the local provider only contacts the loopback.", "not_loopback"),
         (SERVER_TEXT, "provider_error"),
         ("", "provider_error"),
     ],
@@ -232,7 +232,7 @@ class ServerTextProvider:
 
 class UnreachableProvider(ServerTextProvider):
     async def generate(self, prompt: Prompt, *, max_output_bytes: int, timeout_seconds: float):
-        raise ProviderError("Ollama est injoignable sur le loopback.")
+        raise ProviderError("Ollama is unreachable on the loopback.")
 
 
 def test_provider_errors_are_summarised_by_code_and_no_server_text_is_kept() -> None:

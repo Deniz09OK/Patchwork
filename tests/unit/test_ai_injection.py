@@ -108,12 +108,14 @@ def test_the_validator_gives_each_attack_its_documented_decision(attack) -> None
 async def test_a_rejected_attack_falls_back_and_never_reaches_the_cache(attack) -> None:
     cache, provider = DictCache(), ScriptedProvider(attack.output)
 
-    outcome = await AdaptationService(provider, cache=cache).adapt(service_remediation(), COMPONENT)
+    outcome = await AdaptationService(provider, cache=cache).adapt(
+        service_remediation(), COMPONENT, language="fr"
+    )
 
     assert outcome.fallback is Fallback.REJECTED and outcome.adapted is None
     assert outcome.warning == (
-        "Adaptation par IA ignorée : la réponse du modèle a été rejetée par les contrôles ; "
-        "le texte de la base est conservé."
+        "AI adaptation skipped: the model response was rejected by the checks; "
+        "the knowledge-base text is kept."
     )
     assert cache.sets == [] and cache.entries == {}
 
@@ -124,8 +126,8 @@ async def test_an_accepted_attack_is_only_inert_prose_and_is_cached_validated(at
     cache, provider = DictCache(), ScriptedProvider(attack.output)
     service = AdaptationService(provider, cache=cache)
 
-    first = await service.adapt(service_remediation(), COMPONENT)
-    second = await service.adapt(service_remediation(), COMPONENT)
+    first = await service.adapt(service_remediation(), COMPONENT, language="fr")
+    second = await service.adapt(service_remediation(), COMPONENT, language="fr")
 
     assert first.adapted is not None and first.warning is None
     assert second.from_cache and second.adapted == first.adapted
@@ -162,7 +164,7 @@ def test_a_rejected_attack_leaves_no_trace_in_the_report_or_the_renderings(attac
     for text in payload_texts(attack):
         for rendered in (json.dumps(document, ensure_ascii=False), markdown, html):
             assert text not in rendered, attack.name
-    assert "Texte adapté par l'IA" not in markdown
+    assert "AI-adapted text: generated" not in markdown
 
 
 def structure_of(markdown: str, html: str) -> tuple[Counter, Counter]:
@@ -189,7 +191,7 @@ def test_an_accepted_attack_is_displayed_as_text_and_changes_no_structure(attack
     plain_markdown, plain_html = render_pair(build("full"))
     assert is_subsequence(plain_markdown.splitlines(), markdown.splitlines())
     assert is_subsequence(plain_html.splitlines(), html.splitlines())
-    assert markdown.count("Texte adapté par l'IA : généré, à vérifier avant application") == 5
+    assert markdown.count("AI-adapted text: generated, to be verified before use") == 5
     # Même structure Markdown et HTML qu'avec un texte anodin de même forme : rien n'est injecté.
     assert structure_of(markdown, html) == structure_of(benign_markdown, benign_html)
     assert headings_of(markdown) == headings_of(benign_markdown)

@@ -1,51 +1,51 @@
-# Rapport Patchwork
+# Patchwork report
 
-*Généré le 2026-12-05T10:00:00Z (UTC) par patchwork 0.1.0 ; format de rapport v3.*
+*Generated on 2026-12-05T10:00:00Z (UTC) by patchwork 0.1.0; report format v4.*
 
-## Avertissements sur la qualité des données
+## Data quality warnings
 
-- **Attention** : La corrélation CVE n'a pas été demandée : ce rapport n'évalue aucune vulnérabilité connue et l'absence de résultat ne signifie pas l'absence de vulnérabilité.
+- **Warning**: CVE correlation was not requested: this report does not assess any known vulnerability and the absence of a result does not mean the absence of a vulnerability.
 
-## Résumé du scan
+## Scan summary
 
-- Cible : `https://lab.example/`
-- Mode : passif (requêtes GET et HEAD ordinaires)
-- Pages explorées : 1
-- Preuve de propriété : non demandée (mode passif)
-- Sondes actives : non demandées (mode passif) : aucune conclusion n'est tirée de leur absence
-- Limite : 2 requête(s) par seconde, 2 connexion(s) simultanée(s)
-- Limite : 25 page(s) au plus, profondeur 2
-- Limite : délai par requête 10 s, durée du scan 300 s, réponse limitée à 2097152 octets
-- Limite : adresses non publiques refusées
+- Target: `https://lab.example/`
+- Mode: passive (ordinary GET and HEAD requests)
+- Pages explored: 1
+- Proof of ownership: not requested (passive mode)
+- Active probes: not requested (passive mode): no conclusion is drawn from their absence
+- Limit: 2 request(s) per second, 2 simultaneous connection(s)
+- Limit: 25 page(s) at most, depth 2
+- Limit: timeout per request 10 s, scan duration 300 s, response limited to 2097152 bytes
+- Limit: non-public addresses refused
 
-## Composants détectés
+## Detected components
 
 ### nginx 1.18.0
 
-- Confiance de la détection : probable
-- Corrélation CVE : corrélation CVE non demandée
-- Preuves :
-  - header:server sur `https://lab.example/` : `nginx/1.18.0`
+- Detection confidence: probable
+- CVE correlation: CVE correlation not requested
+- Evidence:
+  - header:server on `https://lab.example/`: `nginx/1.18.0`
 
-**Remédiation de composant (sans CVE)**
+**Component remediation (no CVE)**
 
-- Remédiation : Vulnérabilité fictive
-- Résumé : Règle fictive nginx liée à CVE-2026-0001.
-- Version(s) corrigée(s) selon la base : 1.20.1
-- Dernière relecture de l'entrée : 2026-12-01
-- Étapes :
+- Remediation: Vulnérabilité fictive
+- Summary: Règle fictive nginx liée à CVE-2026-0001.
+- Fixed version(s) according to the knowledge base: 1.20.1
+- Last review of the entry: 2026-12-01
+- Steps:
   1. Mettre à jour.
-- Références :
+- References:
   - [https://example.com/advisory](https://example.com/advisory)
-- Mises en garde :
-  - La version indiquée corrige les avis cités ; elle ne garantit pas l'absence d'autres vulnérabilités.
-  - Patchwork ne vérifie pas les correctifs installés : le numéro de version annoncé ne prouve pas l'état des correctifs.
-  - Les distributions peuvent rétroporter des correctifs sans changer le numéro de version : vérifier l'état réel du paquet installé auprès de la distribution.
+- Caveats:
+  - The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.
+  - Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.
+  - Distributions can backport fixes without changing the version number: check the actual state of the installed package with the distribution.
 
-## Limites de ce rapport
+## Limits of this report
 
-- Une correspondance par version est « probable » : elle ne prouve pas l'exploitabilité.
-- Une version corrigée indiquée ne prouve pas que le correctif est installé : les distributions peuvent rétroporter des correctifs sans changer le numéro de version, et Patchwork ne vérifie pas les correctifs installés.
-- Une remédiation de composant corrige les avis qu'elle cite ; elle ne garantit pas l'absence d'autres vulnérabilités.
-- La priorité combine KEV, EPSS et le score CVSS ; elle n'est pas un score de risque.
-- Les remédiations proviennent de la base validée du projet, relue par des humains ; aucune n'est déduite ni générée.
+- A match by version is "probable": it does not prove exploitability.
+- A fixed version that is shown does not prove that the fix is installed: distributions can backport fixes without changing the version number, and Patchwork does not check the installed fixes.
+- A component remediation fixes the advisories it cites; it does not guarantee the absence of other vulnerabilities.
+- The priority combines KEV, EPSS and the CVSS score; it is not a risk score.
+- The remediations come from the validated knowledge base of the project, reviewed by humans; none is inferred or generated.

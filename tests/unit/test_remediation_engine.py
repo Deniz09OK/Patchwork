@@ -113,10 +113,10 @@ def test_a_rule_that_does_not_cite_the_cve_says_so() -> None:
     cited = engine(ranged).remediate(finding(cve_id="CVE-2026-0002"))
     uncited = engine(ranged).remediate(finding(cve_id="CVE-2099-9999"))
 
-    assert not any("ne cite pas" in caveat for caveat in cited.caveats)
+    assert not any("does not cite" in caveat for caveat in cited.caveats)
     assert cited.indirect is False
     assert uncited.indirect is True
-    message = next(caveat for caveat in uncited.caveats if "ne cite pas" in caveat)
+    message = next(caveat for caveat in uncited.caveats if "does not cite" in caveat)
     assert "CVE-2099-9999" in message
     assert "CVE-2026-0001, CVE-2026-0002" in message
 
@@ -129,7 +129,7 @@ def test_component_without_cve_uses_rules_only() -> None:
 
     assert remediation.match is RemediationMatch.COMPONENT
     assert remediation.indirect is False
-    assert not any("ne cite pas" in caveat for caveat in remediation.caveats)
+    assert not any("does not cite" in caveat for caveat in remediation.caveats)
 
 
 def test_config_entries_are_ignored() -> None:
@@ -227,9 +227,9 @@ def test_overlapping_rules_are_refused_with_a_clear_error() -> None:
     assert error.value.component == "nginx"
     assert error.value.rule_ids == ("nginx-a", "nginx-b")
     message = str(error.value)
-    assert "ambiguës" in message
-    assert "« nginx-a »" in message and "« nginx-b »" in message
-    assert "disjointes" in message
+    assert "Ambiguous" in message
+    assert "nginx-a and nginx-b" in message
+    assert "disjoint" in message
 
 
 def test_overlap_error_does_not_depend_on_loading_order() -> None:
@@ -298,7 +298,7 @@ def test_results_do_not_depend_on_loading_order() -> None:
 
 
 def test_duplicate_cve_entries_are_refused() -> None:
-    with pytest.raises(KnowledgeBaseError, match="en double"):
+    with pytest.raises(KnowledgeBaseError, match="Duplicate"):
         engine(cve_entry(), cve_entry())
 
 
@@ -313,10 +313,10 @@ def test_missing_remediation_is_explicit_for_a_cve_and_for_a_component() -> None
     without_version = base.remediate_component(component("php", None))
 
     assert for_cve.available is False
-    assert for_cve.summary.startswith("Pas encore de remédiation validée")
-    assert "CVE-2099-0001 sur php 7.4.3" in for_cve.summary
-    assert "ni inventée" in for_cve.summary
-    assert for_component.summary.startswith("Pas encore de remédiation validée")
+    assert for_cve.summary.startswith("No validated remediation yet")
+    assert "CVE-2099-0001 on php 7.4.3" in for_cve.summary
+    assert "deduced or invented" in for_cve.summary
+    assert for_component.summary.startswith("No validated remediation yet")
     assert "php 7.4.3" in for_component.summary
     assert "CVE" not in for_component.summary
     assert "php." in without_version.summary
@@ -389,8 +389,8 @@ def test_backport_caveat_follows_the_rule_declaration() -> None:
 
     assert BACKPORT_CAVEAT in base.remediate_component(component("nginx", "1.0")).caveats
     assert BACKPORT_CAVEAT not in base.remediate_component(component("apache", "1.0")).caveats
-    assert "Patchwork ne vérifie pas les correctifs installés" in VERSION_CAVEAT
-    assert "rétroporter" in BACKPORT_CAVEAT
+    assert "Patchwork does not check the installed fixes" in VERSION_CAVEAT
+    assert "backport" in BACKPORT_CAVEAT
 
 
 def test_every_remediation_with_a_fixed_version_warns_about_installed_patches() -> None:
@@ -418,7 +418,7 @@ def test_cve_entry_lists_only_the_fixed_versions_of_the_detected_component() -> 
 
     assert nginx.fixed_in == ("1.20.1", "1.21.0")
     assert jquery.fixed_in == ()
-    assert "ne précise pas de version corrigée pour le composant « jquery »" in jquery.caveats[0]
+    assert "does not state a fixed version for the component jquery" in jquery.caveats[0]
     assert VERSION_CAVEAT not in jquery.caveats
 
 
@@ -431,9 +431,9 @@ def test_review_date_is_exposed_and_old_entries_are_flagged() -> None:
     stale_result = base.remediate(finding(cve_id="CVE-2026-0002"))
 
     assert fresh_result.reviewed_on == TODAY - timedelta(days=365)
-    assert not any("non relue" in caveat for caveat in fresh_result.caveats)
-    notice = next(caveat for caveat in stale_result.caveats if "non relue" in caveat)
-    assert "366 jours" in notice
+    assert not any("not reviewed" in caveat for caveat in fresh_result.caveats)
+    notice = next(caveat for caveat in stale_result.caveats if "not reviewed" in caveat)
+    assert "366 days" in notice
     assert (TODAY - timedelta(days=366)).isoformat() in notice
 
 
@@ -443,8 +443,8 @@ def test_staleness_follows_the_injected_clock() -> None:
     later = engine(data, today=date(2028, 1, 1)).remediate(finding())
     sooner = engine(data, today=date(2026, 12, 5)).remediate(finding())
 
-    assert any("non relue" in caveat for caveat in later.caveats)
-    assert not any("non relue" in caveat for caveat in sooner.caveats)
+    assert any("not reviewed" in caveat for caveat in later.caveats)
+    assert not any("not reviewed" in caveat for caveat in sooner.caveats)
 
 
 def test_result_is_deterministic_and_immutable() -> None:
@@ -471,7 +471,7 @@ def test_snippets_are_carried_over() -> None:
 
 
 def test_engine_loads_the_packaged_or_repository_base_by_default() -> None:
-    base = RemediationEngine.from_knowledge_base(clock=lambda: TODAY)
+    base = RemediationEngine.from_knowledge_base(clock=lambda: date(2026, 12, 22))
 
     assert base.remediate(finding(cve_id="CVE-2021-23017")).match is RemediationMatch.CVE
 
@@ -482,13 +482,13 @@ def test_invalid_base_is_refused_with_its_errors(tmp_path: Path) -> None:
     with pytest.raises(KnowledgeBaseError) as error:
         RemediationEngine.from_knowledge_base(tmp_path, clock=lambda: TODAY)
 
-    assert "invalide" in str(error.value)
+    assert "Invalid" in str(error.value)
     assert error.value.issues
     assert error.value.issues[0].path == "cves/cve-2026-0001.yaml"
 
 
 def test_missing_base_directory_is_refused(tmp_path: Path) -> None:
-    with pytest.raises(KnowledgeBaseError, match="dossier introuvable"):
+    with pytest.raises(KnowledgeBaseError, match="directory not found"):
         RemediationEngine.from_knowledge_base(tmp_path / "absent", clock=lambda: TODAY)
 
 

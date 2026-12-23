@@ -158,7 +158,7 @@ patchwork scan https://lab.example --i-am-authorized --check-cve   --format json
 ```
 
 The files have fixed names, unrelated to the target: `patchwork-report.json`, `patchwork-report.md` and
-`patchwork-report.html`. The JSON uses the `schema_version: 3` format and follows the published schema `src/patchwork/report/schemas/report-v3.schema.json` (the v1 and v2 schemas remain published, unchanged, for older reports); the HTML is
+`patchwork-report.html`. The JSON uses the `schema_version: 4` format and follows the published schema `src/patchwork/report/schemas/report-v4.schema.json` (the v1, v2 and v3 schemas remain published, unchanged, for older reports); the HTML is
 a standalone page with no script or external resource. No file is overwritten without `--force` (the check is done
 before the scan, for all the requested formats). Each file is written atomically: a report is never half-written and no
 temporary file remains after a failure. `--output` refuses a folder located inside Patchwork's code or its remediation
@@ -189,8 +189,9 @@ Robustness of `--check-cve`:
 - Requests are spaced according to the limits published by NVD: 6 s without an API key, 0.6 s with a key.
 - If KEV or EPSS is unavailable, the NVD correlations are kept: the missing enrichment is marked "unavailable", the
   priority is flagged "incomplete" and a warning is displayed.
-- If NVD is unavailable for a component, the others are still evaluated; the components not evaluated are listed and
-  the exit code is `3`. With no NVD data at all, the command fails with code `3` instead of announcing "no CVE".
+- If NVD is unavailable for a component, the others are still evaluated; the components not evaluated are listed and the
+  exit code is `3`. With no NVD data at all, the command fails with code `3` instead of announcing
+  `No applicable CVE was found`.
 - Offline, a cache that is still fresh is enough. A stale cache is only used if you request it with
   `--allow-stale-cache`; it is then flagged by a warning and by a marker on each result.
 - A corrupted cache file produces a clear message and exit code `3`; delete `~/.patchwork/cache.sqlite3` to recreate

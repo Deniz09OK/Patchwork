@@ -27,7 +27,7 @@ def test_the_rejection_code_and_its_fixed_label() -> None:
     assert Rejection.FIELD_NAME_STEP.value == "field_name_step"
     error = OutputRejectedError(Rejection.FIELD_NAME_STEP)
 
-    assert str(error) == "Sortie IA rejetée : étape égale à un nom de champ."
+    assert str(error) == "AI output rejected: step equal to a field name."
     assert error.detail is None and error.count is None
 
 
@@ -81,10 +81,10 @@ def test_the_scan_report_is_identical_to_any_other_rejection(name: str) -> None:
 @pytest.mark.asyncio
 async def test_the_service_falls_back_with_the_fixed_warning() -> None:
     other = await AdaptationService(ScriptedProvider(raw({**VALID, "summary": ""}))).adapt(
-        remediation(), COMPONENT
+        remediation(), COMPONENT, language="fr"
     )
     outcome = await AdaptationService(ScriptedProvider(LEAK["leak:notes"])).adapt(
-        remediation(), COMPONENT
+        remediation(), COMPONENT, language="fr"
     )
 
     assert outcome.fallback is Fallback.REJECTED and outcome.adapted is None

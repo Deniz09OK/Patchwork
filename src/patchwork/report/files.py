@@ -80,19 +80,19 @@ def prepare(formats: Iterable[ReportFormat], directory: Path, *, force: bool) ->
     for reserved in _reserved_directories():
         if resolved == reserved or reserved in resolved.parents:
             raise ReportOutputError(
-                f"Le dossier {directory} appartient au code ou à la base de Patchwork : "
-                "choisir un autre dossier avec --output."
+                f"The directory {directory} belongs to the code or to the knowledge base of "
+                "Patchwork: choose another directory with --output."
             )
     if directory.exists() and not directory.is_dir():
-        raise ReportOutputError(f"{directory} existe et n'est pas un dossier.")
+        raise ReportOutputError(f"{directory} exists and is not a directory.")
     plan = ReportPlan(selected, directory, force)
     for report_format in selected:
         destination = plan.destination(report_format)
         if destination.is_dir():
-            raise ReportOutputError(f"{destination} est un dossier : impossible d'y écrire.")
+            raise ReportOutputError(f"{destination} is a directory: cannot write to it.")
         if destination.exists() and not force:
             raise ReportOutputError(
-                f"{destination} existe déjà : aucun fichier n'est écrasé sans --force."
+                f"{destination} already exists: no file is overwritten without --force."
             )
     return plan
 
@@ -122,7 +122,7 @@ def write_reports(report: Report, plan: ReportPlan) -> list[Path]:
 
 def _describe(error: OSError) -> str:
     if isinstance(error, FileExistsError):
-        return f"le fichier {error.filename} existe déjà (utiliser --force pour le remplacer)"
+        return f"the file {error.filename} already exists (use --force to replace it)"
     return f"{error.strerror or error} ({error.filename})" if error.filename else str(error)
 
 

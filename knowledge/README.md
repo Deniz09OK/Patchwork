@@ -1,56 +1,55 @@
-# Base de remédiation
+# Remediation knowledge base
 
-Cette base est de la **donnée, pas du code** : un fichier YAML par entrée, relu via une PR et validé par un schéma
-Pydantic (`src/patchwork/remediation/schema.py`). Elle est embarquée dans le paquet installé.
+This base is **data, not code**: one YAML file per entry, reviewed through a PR and validated by a Pydantic schema
+(`src/patchwork/remediation/schema.py`). It is embedded in the installed package.
 
-| Dossier | `kind` | Contenu |
+| Folder | `kind` | Content |
 |---|---|---|
-| `cves/` | `cve` | Remédiation d'une CVE précise (`CVE-AAAA-NNNN.yaml` en minuscules) |
-| `components/` | `component` | Règle « composant + plage de versions affectées -> version corrigée » |
-| `config/` | `config` | Exposition de configuration observée par une sonde active (`EXP-*`) |
+| `cves/` | `cve` | Remediation of a specific CVE (`CVE-YYYY-NNNN.yaml` in lowercase) |
+| `components/` | `component` | Rule "component + affected version range -> fixed version" |
+| `config/` | `config` | Configuration exposure observed by an active probe (`EXP-*`) |
 
-Règles : le fichier s'appelle `<id en minuscules>.yaml`, chaque entrée porte au moins une référence `https://` et
-une date `last_reviewed`, et ne contient que des informations vérifiables (avis éditeur, NVD). Une règle de composant
-indique explicitement `backport_risk` : vrai si le logiciel est livré par des paquets de distribution qui rétroportent
-les correctifs, auquel cas le numéro de version annoncé ne prouve pas l'état des correctifs.
+Rules: the file is named `<id in lowercase>.yaml`, each entry has at least one `https://` reference and a
+`last_reviewed` date, and contains only verifiable information (vendor advisory, NVD). A component rule states
+`backport_risk` explicitly: true if the software is shipped as distribution packages that backport the fixes, in which
+case the advertised version number does not prove the state of the fixes.
 
-## Provenance et relecture
+## Provenance and review
 
-- **Sources officielles uniquement** : avis éditeur, bulletin du projet ou documentation officielle. Aucun agrégateur
-  n'est une source ; un test (`test_kb_content.py`) refuse les références hors liste blanche.
-- **Aucune information non confirmée** : si une plage affectée ou une version corrigée ne peut pas être lue sur la source
-  officielle, l'entrée n'est pas écrite.
-- **Une version corrigée doit être citée par la source** : `fixed_in` n'est écrit que si un avis ou une annonce la
-  désigne comme corrigeant la vulnérabilité. Une page de fin de vie, de branches supportées ou de « dernière version »
-  ne suffit pas : ces règles de simple support ne sont pas représentables avec ce schéma et sont donc absentes (voir
-  PR3). Une règle de composant est liée à des avis précis, qu'elle nomme, et ne garantit pas l'absence d'autres
-  vulnérabilités.
-- `last_reviewed` est la date réelle de vérification de la source. La sévérité est reprise de la source avec son
-  libellé et son échelle (qui n'est pas toujours un CVSS) ; sans source, le niveau « info » est utilisé et le résumé
-  précise que ce n'est pas un score CVSS.
-- `backport_risk: true` signale qu'une distribution peut rétroporter des correctifs sans changer le numéro de version.
-  Patchwork ne vérifie jamais les correctifs réellement installés.
+- **Official sources only**: vendor advisory, project bulletin or official documentation. No aggregator is a source; a
+  test (`test_kb_content.py`) refuses references outside the allow list.
+- **No unconfirmed information**: if an affected range or a fixed version cannot be read on the official source, the
+  entry is not written.
+- **A fixed version must be cited by the source**: `fixed_in` is written only if an advisory or an announcement names it
+  as fixing the vulnerability. An end-of-life, supported-branches or "latest version" page is not enough: these
+  support-only rules cannot be represented with this schema and are therefore absent (see PR3). A component rule is tied
+  to specific advisories, which it names, and does not guarantee the absence of other vulnerabilities.
+- `last_reviewed` is the actual date on which the source was checked. The severity is taken from the source with its
+  label and its scale (which is not always a CVSS); without a source, the "info" level is used and the summary states
+  that it is not a CVSS score.
+- `backport_risk: true` signals that a distribution can backport fixes without changing the version number. Patchwork
+  never checks the fixes actually installed.
 
-## Entrées de configuration (`EXP-*`)
+## Configuration entries (`EXP-*`)
 
-Trois entrées, une par sonde du catalogue : `EXP-GIT-HEAD`, `EXP-SERVER-STATUS`, `EXP-DIR-LISTING`. Le moteur les
-associe par identifiant de sonde exact (`RemediationEngine.remediate_config`), jamais par similarité. Règles propres :
+Three entries, one per probe of the catalog: `EXP-GIT-HEAD`, `EXP-SERVER-STATUS`, `EXP-DIR-LISTING`. The engine
+associates them by exact probe identifier (`RemediationEngine.remediate_config`), never by similarity. Specific rules:
 
-- sources : documentation officielle du serveur ou de l'outil (nginx.org, httpd.apache.org, git-scm.com/docs,
-  learn.microsoft.com/en-us/iis, docs.python.org/3/library) ; chaque extrait reprend une directive documentée, sous forme
-  d'exemple minimal à adapter, jamais présenté comme universel ;
-- une exposition n'est pas une exploitation, et la sévérité n'étant pas établie par la source, le niveau est « info »
-  (pas un score CVSS) ;
-- les étapes commencent par « Correction : » ou « Vérification : » et rappellent de tester une restriction d'accès sans
-  couper le service ;
-- un serveur sans documentation officielle exploitable n'a pas d'extrait : l'entrée dit explicitement qu'aucune
-  remédiation n'est validée pour lui (lighttpd, Caddy, etc. ; nginx pour `EXP-SERVER-STATUS`, car la page reconnue est
-  celle d'Apache).
+- sources: official documentation of the server or tool (nginx.org, httpd.apache.org, git-scm.com/docs,
+  learn.microsoft.com/en-us/iis, docs.python.org/3/library); each snippet reuses a documented directive, as a minimal
+  example to be adapted, never presented as universal;
+- an exposure is not an exploitation, and since the severity is not established by the source, the level is "info" (not
+  a CVSS score);
+- the steps start with "Fix:" or "Verification:" and remind to test an access restriction without cutting off the
+  service;
+- a server without usable official documentation has no snippet: the entry states explicitly that no remediation is
+  validated for it (lighttpd, Caddy, etc.; nginx for `EXP-SERVER-STATUS`, because the recognized page is the Apache
+  one).
 
-Valider la base (aussi exécuté par la CI) :
+Validate the base (also run by the CI):
 
 ```
 uv run python -m patchwork.remediation.validate knowledge
 ```
 
-Une entrée non relue depuis plus de 365 jours produit un avertissement, jamais un échec.
+An entry not reviewed for more than 365 days produces a warning, never a failure.

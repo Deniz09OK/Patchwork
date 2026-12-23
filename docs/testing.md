@@ -82,27 +82,35 @@ run against `127.0.0.1`.
   formats.
 - `tests/fixtures/report/`: reference files (golden) of the passive v2 JSON report (minimal, full, degraded) and of the
   active one (`active_verified`, `active_loopback`, `active_partial`, `active_degraded`), built with a fixed clock and a
-  synthetic remediation knowledge base; they are also validated against the published schema. `tests/fixtures/report/v1/`
-  keeps the old v1 reports, validated against the original `report-v1.schema.json` (whose hash is verified);
-  `tests/fixtures/report/v2/` keeps the original v2 reports (v2 schema: hash verified, read back and rewritten byte for
-  byte); `ai_adapted`, `ai_mixed`, `ai_fallback` and `ai_no_eligible` are the v3 reports with AI. The active renderings
-  have their own `active_*.md` and `active_*.html` files; `tests/unit/test_report_render_active.py` checks the probe
-  states, the absence of the token, the consistency with the JSON and a hostile scenario (booby-trapped probe
-  remediations, booby-trapped origin). `tests/unit/test_report_v2.py` checks the v2 blocks, the absence of the token, of
-  the full hash and of response content in all the artifacts, and that the model and the schema reject the same
-  inconsistent mutations. `tests/unit/test_report_v3.py` (v3: v1 and v2 frozen, v3 equal to v2 plus only the new fields,
-  reports without AI, with validated AI, with fallback, mixed and without eligible remediation, no leak of rejected text
-  or of a server message, forged results refused, mutations of the model and of the schema, isolation of the CLI and of
-  the renderings). No network and no Ollama; the safeguards were also verified by mutation (see the PR). The Markdown and
-  HTML renderings are also there (`*.md`, `*.html`); the tests parse the HTML (allowed elements and attributes, CSP,
-  links) and the Markdown (CommonMark parsing: no HTML, no image, no unvalidated link, expected headings) with a hostile
-  scenario. `tests/unit/test_report_render_ai.py` covers the renderings with AI (reference files `ai_*.md` and
-  `ai_*.html`, including `ai_hostile`: without AI nothing is added, the knowledge base text is unchanged and displayed
-  before the adapted text, the « généré, à vérifier » label, fallback, mixed report, remediations that cannot be adapted,
-  no rejected text or server message, hostile adapted text escaped in both formats, consistency with the JSON, same HTML
-  safeguards); the safeguards were verified by mutation. To regenerate them deliberately:
-  `PATCHWORK_UPDATE_GOLDEN=1 uv run pytest tests/unit/test_report.py`, then review the diff. The current schema (v3) is regenerated with
-  `uv run python -m patchwork.report.export > src/patchwork/report/schemas/report-v3.schema.json` (v1 and v2 are never regenerated).
+  synthetic remediation knowledge base; they are also validated against the published schema.
+  `tests/fixtures/report/v1/` keeps the old v1 reports, validated against the original `report-v1.schema.json` (whose
+  hash is verified); `tests/fixtures/report/v2/` keeps the original v2 reports (v2 schema: hash verified, read back and
+  rewritten byte for byte); `tests/fixtures/report/v3/` keeps the v3 reports published by 0.5.1 (v3 schema: hash
+  verified, same checks); `ai_adapted`, `ai_mixed`, `ai_fallback` and `ai_no_eligible` are the reports with AI. The
+  active renderings have their own `active_*.md` and `active_*.html` files; `tests/unit/test_report_render_active.py`
+  checks the probe states, the absence of the token, the consistency with the JSON and a hostile scenario (booby-trapped
+  probe remediations, booby-trapped origin). `tests/unit/test_report_v2.py` checks the v2 blocks, the absence of the
+  token, of the full hash and of response content in all the artifacts, and that the model and the schema reject the
+  same inconsistent mutations. `tests/unit/test_report_v3.py` (v3: v1 and v2 frozen, v3 equal to v2 plus only the new
+  fields and the translated texts, reports without AI, with validated AI, with fallback, mixed and without eligible
+  remediation, no leak of rejected text or of a server message, forged results refused, mutations of the model and of
+  the schema, isolation of the CLI and of the renderings). `tests/unit/test_report_v4.py` checks that v3 is frozen
+  (schema hash, reports read back byte for byte, incoherent reports still refused) and that v4 has the same structure
+  and the same rules: blocks compared field by field, same code in the validators, same incoherent reports refused. It
+  also checks the only differences: the number, the fixed texts listed in `tests/unit/report_translations.py`, the title
+  and the descriptions of the schema and the wording of the validation messages. Each version refuses the fallback
+  warnings of the other, so a v3 report that contains one is refused once renumbered to 4. No network and no Ollama; the
+  safeguards were also verified by mutation (see the PR). The Markdown and HTML renderings are also there (`*.md`,
+  `*.html`); the tests parse the HTML (allowed elements and attributes, CSP, links) and the Markdown (CommonMark
+  parsing: no HTML, no image, no unvalidated link, expected headings) with a hostile scenario.
+  `tests/unit/test_report_render_ai.py` covers the renderings with AI (reference files `ai_*.md` and `ai_*.html`,
+  including `ai_hostile`: without AI nothing is added, the knowledge base text is unchanged and displayed before the
+  adapted text, the `AI-adapted text: generated, to be verified before use` label, fallback, mixed report, remediations
+  that cannot be adapted, no rejected text or server message, hostile adapted text escaped in both formats, consistency
+  with the JSON, same HTML safeguards); the safeguards were verified by mutation. To regenerate them deliberately:
+  `PATCHWORK_UPDATE_GOLDEN=1 uv run pytest tests/unit/test_report.py`, then review the diff. The current schema (v4) is
+  regenerated with `uv run python -m patchwork.report.export > src/patchwork/report/schemas/report-v4.schema.json` (v1,
+  v2 and v3 are never regenerated).
 - Local AI in the CLI (M6, step 6): `tests/unit/test_cli_ai.py` (options and validation before the scan, without an AI
   option nothing changes, successful AI, fallback for unavailable, timeout, connection refused, server error, rejected
   or hostile response, stop after two errors, cache used, bypassed or failing on opening, on reading and on writing,
@@ -193,6 +201,23 @@ uv run pytest -m integration       # integration tests only (local HTTP/TLS serv
 uv run ruff check . && uv run ruff format --check .
 uv run mypy --strict src/
 ```
+
+### The "English only" rule
+
+`tests/unit/test_english_only.py` refuses French text in the shipped files: string literals of `src/patchwork/` and
+`tools/`, report templates and schemas, knowledge base, demo lab, workflows, issue templates and English documents (list
+in `french_text.ZONES`). Tests, French documents (`*.fr.md`, `docs/fr/`), docstrings and the comments of the Python code
+and of the workflows are not covered, and the frozen models and schemas of versions 1 to 3 are exempt.
+
+- `PENDING` lists the files that are still to be translated. It can only shrink: a listed file that no longer contains
+  French text must be removed from it.
+- `MAX_PENDING` is the largest size allowed for `PENDING`. Lower it when a file leaves the list; never raise it.
+- `ALLOWED_TEXT` lists, for each file, the exact French texts that stay on purpose, such as a quotation.
+
+When the test fails, it names the file, the line and the text. Translate the text; if the file has no French text left,
+remove it from `PENDING` and lower `MAX_PENDING`. Add an exact text to `ALLOWED_TEXT` only if it must stay in French,
+and justify it in the PR. Never add a file to `PENDING`. The detector is a safety net: it can miss a very short text
+without accents, so a review is still needed.
 
 ## 8. Manual checks before a release
 

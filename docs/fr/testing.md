@@ -81,28 +81,36 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1`.
   pannes, cache périmé, scan partiel, seuils ; la résolution DNS publique est bloquée pendant ces tests) ;
   `tests/integration/test_cli_wheel.py` exécute le CLI installé depuis la wheel, hors du dépôt, avec les trois formats.
 - `tests/fixtures/report/` : fichiers de référence (golden) du rapport JSON v2 passif (minimal, complet, dégradé) et
-  actif (`active_verified`, `active_loopback`, `active_partial`, `active_degraded`), construits avec une horloge fixe
-  et une base de remédiation synthétique ; ils sont aussi validés contre le schéma publié. `tests/fixtures/report/v1/`
+  actif (`active_verified`, `active_loopback`, `active_partial`, `active_degraded`), construits avec une horloge fixe et
+  une base de remédiation synthétique ; ils sont aussi validés contre le schéma publié. `tests/fixtures/report/v1/`
   conserve les anciens rapports v1, validés contre `report-v1.schema.json` d'origine (dont l'empreinte est vérifiée) ;
-  `tests/fixtures/report/v2/` conserve les rapports v2 d'origine (schéma v2 : empreinte vérifiée, relecture et réécriture
-  octet pour octet) ; `ai_adapted`, `ai_mixed`, `ai_fallback` et `ai_no_eligible` sont les rapports v3 avec IA.
-  Les rendus actifs ont leurs propres fichiers `active_*.md` et `active_*.html` ;
-  `tests/unit/test_report_render_active.py` vérifie les états de sondes, l'absence de jeton, la cohérence avec le JSON et
-  un scénario hostile (remédiations de sondes piégées, origine piégée).
-  `tests/unit/test_report_v2.py` vérifie les blocs v2, l'absence de jeton, de hachage complet et de contenu de réponse
-  dans tous les artefacts, et que le modèle et le schéma refusent les mêmes mutations incohérentes.
-  `tests/unit/test_report_v3.py` (v3 : v1 et v2 gelés, v3 égal à v2 plus les seuls nouveaux champs, rapports sans IA, avec
-  IA validée, avec repli, mixtes et sans remédiation éligible, aucune fuite de texte rejeté ou de message de serveur,
-  résultats falsifiés refusés, mutations du modèle et du schéma, isolation du CLI et des rendus). Aucun réseau ni Ollama ;
-  les garde-fous ont aussi été vérifiés par mutation (voir la PR).
-  Les rendus Markdown et HTML y figurent aussi (`*.md`, `*.html`) ; les tests analysent le HTML (éléments et
-  attributs autorisés, CSP, liens) et le Markdown (analyse CommonMark : ni HTML, ni image, ni lien non validé, titres
-  attendus) avec un scénario hostile. `tests/unit/test_report_render_ai.py` couvre les rendus avec IA (fichiers de
-  référence `ai_*.md` et `ai_*.html`, dont `ai_hostile` : sans IA rien n'est ajouté, texte de la base inchangé et affiché
-  avant le texte adapté, étiquette « généré, à vérifier », repli, rapport mixte, remédiations non adaptables, aucun texte
-  rejeté ni message de serveur, texte adapté hostile échappé dans les deux formats, cohérence avec le JSON, mêmes
-  garde-fous HTML) ; les garde-fous ont été vérifiés par mutation. Les régénérer volontairement : `PATCHWORK_UPDATE_GOLDEN=1 uv run pytest tests/unit/test_report.py`, puis relire
-  le diff. Le schéma courant (v3) se régénère avec `uv run python -m patchwork.report.export > src/patchwork/report/schemas/report-v3.schema.json` (les v1 et v2 ne se régénèrent jamais).
+  `tests/fixtures/report/v2/` conserve les rapports v2 d'origine (schéma v2 : empreinte vérifiée, relecture et
+  réécriture octet pour octet) ; `tests/fixtures/report/v3/` conserve les rapports v3 publiés par la 0.5.1 (schéma v3 :
+  empreinte vérifiée, mêmes contrôles) ; `ai_adapted`, `ai_mixed`, `ai_fallback` et `ai_no_eligible` sont les rapports
+  avec IA. Les rendus actifs ont leurs propres fichiers `active_*.md` et `active_*.html` ;
+  `tests/unit/test_report_render_active.py` vérifie les états de sondes, l'absence de jeton, la cohérence avec le JSON
+  et un scénario hostile (remédiations de sondes piégées, origine piégée). `tests/unit/test_report_v2.py` vérifie les
+  blocs v2, l'absence de jeton, de hachage complet et de contenu de réponse dans tous les artefacts, et que le modèle et
+  le schéma refusent les mêmes mutations incohérentes. `tests/unit/test_report_v3.py` (v3 : v1 et v2 gelés, v3 égal à v2
+  plus les seuls nouveaux champs, rapports sans IA, avec IA validée, avec repli, mixtes et sans remédiation éligible,
+  aucune fuite de texte rejeté ou de message de serveur, résultats falsifiés refusés, mutations du modèle et du schéma,
+  isolation du CLI et des rendus). `tests/unit/test_report_v4.py` vérifie que la v3 est gelée (empreinte du schéma,
+  rapports relus octet pour octet, rapports incohérents toujours refusés) et que la v4 a la même structure et les mêmes
+  règles : blocs comparés champ par champ, même code dans les validateurs, mêmes rapports incohérents refusés. Il
+  vérifie aussi les seules différences : le numéro, les textes fixes listés dans `tests/unit/report_translations.py`, le
+  titre et les descriptions du schéma et la formulation des messages de validation. Chaque version refuse les
+  avertissements de repli de l'autre : un rapport v3 qui en contient un est refusé une fois renuméroté en 4. Aucun
+  réseau ni Ollama ; les garde-fous ont aussi été vérifiés par mutation (voir la PR). Les rendus Markdown et HTML y
+  figurent aussi (`*.md`, `*.html`) ; les tests analysent le HTML (éléments et attributs autorisés, CSP, liens) et le
+  Markdown (analyse CommonMark : ni HTML, ni image, ni lien non validé, titres attendus) avec un scénario hostile.
+  `tests/unit/test_report_render_ai.py` couvre les rendus avec IA (fichiers de référence `ai_*.md` et `ai_*.html`, dont
+  `ai_hostile` : sans IA rien n'est ajouté, texte de la base inchangé et affiché avant le texte adapté, étiquette
+  `AI-adapted text: generated, to be verified before use`, repli, rapport mixte, remédiations non adaptables, aucun
+  texte rejeté ni message de serveur, texte adapté hostile échappé dans les deux formats, cohérence avec le JSON, mêmes
+  garde-fous HTML) ; les garde-fous ont été vérifiés par mutation. Les régénérer volontairement :
+  `PATCHWORK_UPDATE_GOLDEN=1 uv run pytest tests/unit/test_report.py`, puis relire le diff. Le schéma courant (v4) se
+  régénère avec `uv run python -m patchwork.report.export > src/patchwork/report/schemas/report-v4.schema.json` (les v1,
+  v2 et v3 ne se régénèrent jamais).
 - IA locale dans le CLI (M6, étape 6) : `tests/unit/test_cli_ai.py` (options et validation avant scan, sans option IA rien
   ne change, IA réussie, repli pour indisponible, délai, connexion refusée, erreur de serveur, réponse rejetée ou hostile,
   arrêt après deux erreurs, cache utilisé, contourné ou en panne à l'ouverture, à la lecture et à l'écriture, erreurs
@@ -198,6 +206,25 @@ uv run pytest -m integration       # tests d'intégration seulement (serveurs HT
 uv run ruff check . && uv run ruff format --check .
 uv run mypy --strict src/
 ```
+
+### La règle « English only »
+
+`tests/unit/test_english_only.py` refuse tout texte français dans les fichiers livrés : chaînes de `src/patchwork/` et
+de `tools/`, gabarits et schémas des rapports, base de remédiation, laboratoire de démonstration, workflows, formulaires
+d'issue et documents anglais (liste dans `french_text.ZONES`). Les tests, les documents français (`*.fr.md`,
+`docs/fr/`), les docstrings et les commentaires du code Python et des workflows ne sont pas couverts, et les modèles et
+schémas gelés des versions 1 à 3 sont exemptés.
+
+- `PENDING` liste les fichiers qui restent à traduire. Elle ne peut que diminuer : un fichier listé qui ne contient plus
+  de texte français doit en être retiré.
+- `MAX_PENDING` est la taille maximale autorisée pour `PENDING`. Baissez-la quand un fichier quitte la liste ; ne
+  l'augmentez jamais.
+- `ALLOWED_TEXT` liste, par fichier, les textes français exacts qui restent volontairement, par exemple une citation.
+
+Quand le test échoue, il nomme le fichier, la ligne et le texte. Traduisez le texte ; si le fichier n'a plus de texte
+français, retirez-le de `PENDING` et baissez `MAX_PENDING`. N'ajoutez un texte exact à `ALLOWED_TEXT` que s'il doit
+rester en français, et justifiez-le dans la PR. N'ajoutez jamais de fichier à `PENDING`. Le détecteur est un filet de
+sécurité : il peut manquer un texte très court sans accent, une relecture reste donc nécessaire.
 
 ## 8. Vérifications manuelles avant une version
 

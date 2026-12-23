@@ -63,13 +63,13 @@ def build_prompt(request: AdaptationRequest) -> Prompt:
     for text in request.allowed_text():
         # Un texte modifié par le masquage contient un secret : refusé, jamais corrigé.
         if redact(text) != text:
-            raise UnsafeInputError("Une donnée du prompt ressemble à un secret.")
+            raise UnsafeInputError("A value of the prompt looks like a secret.")
     document = json.dumps(payload, ensure_ascii=True, separators=(",", ":"), sort_keys=True)
     if len(document) > MAX_PAYLOAD or "\n" in document or "\r" in document:
-        raise UnsafeInputError("Les données du prompt sont trop volumineuses.")
+        raise UnsafeInputError("The data of the prompt is too large.")
     user = f"{BEGIN}\n{document}\n{END}"
     if user.count(BEGIN) != 1 or user.count(END) != 1:
-        raise UnsafeInputError("Une donnée du prompt imite un délimiteur.")
+        raise UnsafeInputError("A value of the prompt imitates a delimiter.")
     return Prompt(system=SYSTEM, user=user)
 
 

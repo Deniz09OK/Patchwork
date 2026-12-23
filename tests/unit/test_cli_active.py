@@ -90,7 +90,7 @@ def test_a_refused_proof_stops_before_any_reconnaissance(
     )
 
     assert result.exit_code == code and nothing_else_runs == []
-    assert "Vérification refusée" in result.output
+    assert "Verification refused" in result.output
 
 
 def test_a_non_public_address_asks_for_allow_private(monkeypatch, nothing_else_runs) -> None:
@@ -110,7 +110,7 @@ def test_an_unreachable_target_during_verification_is_an_execution_error(
     monkeypatch, nothing_else_runs
 ) -> None:
     async def refuse(store, origin, **options):
-        raise InvalidTargetError("hôte introuvable")
+        raise InvalidTargetError("host not found")
 
     monkeypatch.setattr(cli, "verify_ownership", refuse)
 

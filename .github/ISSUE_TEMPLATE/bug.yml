@@ -27,7 +27,7 @@ body:
     attributes:
       label: Patchwork version
       description: Output of `patchwork --version`.
-      placeholder: patchwork 0.5.0
+      placeholder: patchwork 0.6.0
     validations:
       required: true
   - type: input

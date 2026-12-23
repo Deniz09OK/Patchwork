@@ -1,22 +1,22 @@
 {% if remediation.available %}
 {% if remediation.title %}
-- Remédiation : {{ remediation.title }}
+- Remediation: {{ remediation.title }}
 {% endif %}
-- Résumé : {{ remediation.summary }}
+- Summary: {{ remediation.summary }}
 {% if remediation.fixed_in %}
-- Version(s) corrigée(s) selon la base : {{ remediation.fixed_in|join(", ") }}
+- Fixed version(s) according to the knowledge base: {{ remediation.fixed_in|join(", ") }}
 {% endif %}
 {% if remediation.reviewed_on %}
-- Dernière relecture de l'entrée : {{ remediation.reviewed_on }}
+- Last review of the entry: {{ remediation.reviewed_on }}
 {% endif %}
 {% if remediation.steps %}
-- Étapes :
+- Steps:
 {% for step in remediation.steps %}
   {{ loop.index }}. {{ step }}
 {% endfor %}
 {% endif %}
 {% if remediation.references %}
-- Références :
+- References:
 {% for reference in remediation.references %}
   - {{ reference|link }}
 {% endfor %}
@@ -29,7 +29,7 @@
 - {{ remediation.summary }}
 {% endif %}
 {% if remediation.caveats %}
-- Mises en garde :
+- Caveats:
 {% for caveat in remediation.caveats %}
   - {{ caveat }}
 {% endfor %}
@@ -40,14 +40,14 @@
 {% if adaptation.text %}
 **{{ adaptation.heading }}**
 
-- Origine : {{ adaptation.origin_label }}
-- Résumé : {{ adaptation.text.summary }}
-- Étapes :
+- Origin: {{ adaptation.origin_label }}
+- Summary: {{ adaptation.text.summary }}
+- Steps:
 {% for step in adaptation.text.steps %}
   {{ loop.index }}. {{ step }}
 {% endfor %}
 {% if adaptation.text.notes %}
-- Notes :
+- Notes:
 {% for note in adaptation.text.notes %}
   - {{ note }}
 {% endfor %}

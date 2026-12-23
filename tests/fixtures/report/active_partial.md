@@ -1,107 +1,107 @@
-# Rapport Patchwork
+# Patchwork report
 
-*Généré le 2026-12-05T10:00:00Z (UTC) par patchwork 0.1.0 ; format de rapport v3.*
+*Generated on 2026-12-05T10:00:00Z (UTC) by patchwork 0.1.0; report format v4.*
 
-## Avertissements sur la qualité des données
+## Data quality warnings
 
-- **Attention** : La corrélation CVE n'a pas été demandée : ce rapport n'évalue aucune vulnérabilité connue et l'absence de résultat ne signifie pas l'absence de vulnérabilité.
-- **Attention** : Sondes actives partielles : pas de conclusion pour Dépôt Git : /.git/HEAD, Page d'état Apache : /server-status, Listing de répertoire : /. L'exposition correspondante est inconnue, jamais « non exposée ».
-- **Attention** : Les sondes ont été arrêtées avant la fin (limitation de débit, erreurs répétées ou durée) : les sondes suivantes n'ont pas été lancées.
+- **Warning**: CVE correlation was not requested: this report does not assess any known vulnerability and the absence of a result does not mean the absence of a vulnerability.
+- **Warning**: Partial active probes: no conclusion for Git repository: /.git/HEAD, Apache status page: /server-status, Directory listing: /. The corresponding exposure is unknown, never "not exposed".
+- **Warning**: The probes were halted before the end (rate limiting, repeated errors or duration): the following probes were not run.
 
-## Résumé du scan
+## Scan summary
 
-- Cible : `https://lab.example/`
-- Mode : active-safe (exploration passive, puis trois sondes actives après preuve de propriété)
-- Pages explorées : 1
-- Preuve de propriété : vérifiée : le défi a été publié sur la cible
-- Sondes actives : partielles : au moins une sonde n'a pas de conclusion
-- Limite : 2 requête(s) par seconde, 2 connexion(s) simultanée(s)
-- Limite : 25 page(s) au plus, profondeur 2
-- Limite : délai par requête 10 s, durée du scan 300 s, réponse limitée à 2097152 octets
-- Limite : adresses non publiques refusées
+- Target: `https://lab.example/`
+- Mode: active-safe (passive crawl, then three active probes after the proof of ownership)
+- Pages explored: 1
+- Proof of ownership: verified: the challenge was published on the target
+- Active probes: partial: at least one probe has no conclusion
+- Limit: 2 request(s) per second, 2 simultaneous connection(s)
+- Limit: 25 page(s) at most, depth 2
+- Limit: timeout per request 10 s, scan duration 300 s, response limited to 2097152 bytes
+- Limit: non-public addresses refused
 
-## Preuve de propriété
+## Proof of ownership
 
-- Statut : vérifiée : le défi a été publié sur la cible
-- Méthode : balise meta patchwork-verify dans l'en-tête de la page d'accueil
-- Origine : `https://lab.example`
-- Vérifiée le : 2026-12-05T10:00:00Z
-- Valable jusqu'au : 2026-12-06T10:00:00Z
-- Identifiant du défi : `0123456789ab` (identifiant court du défi ; ni le jeton ni son empreinte complète ne figurent dans le rapport)
+- Status: verified: the challenge was published on the target
+- Method: meta tag patchwork-verify in the head of the home page
+- Origin: `https://lab.example`
+- Verified on: 2026-12-05T10:00:00Z
+- Valid until: 2026-12-06T10:00:00Z
+- Challenge identifier: `0123456789ab` (short identifier of the challenge; neither the token nor its full hash is shown in the report)
 
-## Sondes actives
+## Active probes
 
-- État : partielles : au moins une sonde n'a pas de conclusion
-- Budget : 12 requêtes au plus, nouvelles tentatives comprises
-- Qualité des données : Une sonde non exécutée ou sans conclusion n'est jamais présentée comme « non exposée ».
-- Qualité des données : Sondes arrêtées avant la fin (limitation de débit, erreurs répétées ou durée).
-- Qualité des données : Sondes non lancées : Page d'état Apache : /server-status, Listing de répertoire : /.
-- Qualité des données : Sondes en erreur ou interrompues : Dépôt Git : /.git/HEAD, Page d'état Apache : /server-status, Listing de répertoire : /.
+- State: partial: at least one probe has no conclusion
+- Budget: 12 requests at most, retries included
+- Data quality: A probe that was not run or has no conclusion is never presented as "not exposed".
+- Data quality: Probes halted before the end (rate limiting, repeated errors or duration).
+- Data quality: Probes not run: Apache status page: /server-status, Directory listing: /.
+- Data quality: Probes in error or interrupted: Git repository: /.git/HEAD, Apache status page: /server-status, Directory listing: /.
 
-### Dépôt Git : /.git/HEAD
+### Git repository: /.git/HEAD
 
-- Résultat : **SONDE INTERROMPUE (aucune conclusion)**
-- Requête : `GET /.git/HEAD`
-- Réponse : aucune réponse obtenue
-- Confiance : aucune conclusion
-- Signature : aucune
-- Raison : la sonde n'a pas pu être envoyée ou terminée
-- Corps tronqué : non
-- Sévérité éditoriale : sans objet
+- Result: **PROBE INTERRUPTED (no conclusion)**
+- Request: `GET /.git/HEAD`
+- Response: no response obtained
+- Confidence: no conclusion
+- Signature: none
+- Reason: the probe could not be sent or completed
+- Truncated body: no
+- Editorial severity: not applicable
 
-### Page d'état Apache : /server-status
+### Apache status page: /server-status
 
-- Résultat : **SONDE NON LANCÉE (sondes arrêtées)**
-- Requête : `GET /server-status`
-- Réponse : aucune réponse obtenue
-- Confiance : aucune conclusion
-- Signature : aucune
-- Raison : sondes arrêtées avant cette sonde (limitation de débit, erreurs ou durée)
-- Corps tronqué : non
-- Sévérité éditoriale : sans objet
+- Result: **PROBE NOT RUN (probes halted)**
+- Request: `GET /server-status`
+- Response: no response obtained
+- Confidence: no conclusion
+- Signature: none
+- Reason: probes halted before this probe (rate limiting, errors or duration)
+- Truncated body: no
+- Editorial severity: not applicable
 
-### Listing de répertoire : /
+### Directory listing: /
 
-- Résultat : **SONDE NON LANCÉE**
-- Requête : `GET /`
-- Réponse : aucune réponse obtenue
-- Confiance : aucune conclusion
-- Signature : aucune
-- Raison : aucun résultat enregistré pour cette sonde
-- Corps tronqué : non
-- Sévérité éditoriale : sans objet
+- Result: **PROBE NOT RUN**
+- Request: `GET /`
+- Response: no response obtained
+- Confidence: no conclusion
+- Signature: none
+- Reason: no result recorded for this probe
+- Truncated body: no
+- Editorial severity: not applicable
 
-## Composants détectés
+## Detected components
 
 ### nginx 1.18.0
 
-- Confiance de la détection : probable
-- Corrélation CVE : corrélation CVE non demandée
-- Preuves :
-  - header:server sur `https://lab.example/` : `nginx/1.18.0`
+- Detection confidence: probable
+- CVE correlation: CVE correlation not requested
+- Evidence:
+  - header:server on `https://lab.example/`: `nginx/1.18.0`
 
-**Remédiation de composant (sans CVE)**
+**Component remediation (no CVE)**
 
-- Remédiation : Vulnérabilité fictive
-- Résumé : Règle fictive nginx liée à CVE-2026-0001.
-- Version(s) corrigée(s) selon la base : 1.20.1
-- Dernière relecture de l'entrée : 2026-12-01
-- Étapes :
+- Remediation: Vulnérabilité fictive
+- Summary: Règle fictive nginx liée à CVE-2026-0001.
+- Fixed version(s) according to the knowledge base: 1.20.1
+- Last review of the entry: 2026-12-01
+- Steps:
   1. Mettre à jour.
-- Références :
+- References:
   - [https://example.com/advisory](https://example.com/advisory)
-- Mises en garde :
-  - La version indiquée corrige les avis cités ; elle ne garantit pas l'absence d'autres vulnérabilités.
-  - Patchwork ne vérifie pas les correctifs installés : le numéro de version annoncé ne prouve pas l'état des correctifs.
-  - Les distributions peuvent rétroporter des correctifs sans changer le numéro de version : vérifier l'état réel du paquet installé auprès de la distribution.
+- Caveats:
+  - The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.
+  - Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.
+  - Distributions can backport fixes without changing the version number: check the actual state of the installed package with the distribution.
 
-## Limites de ce rapport
+## Limits of this report
 
-- Une correspondance par version est « probable » : elle ne prouve pas l'exploitabilité.
-- Une version corrigée indiquée ne prouve pas que le correctif est installé : les distributions peuvent rétroporter des correctifs sans changer le numéro de version, et Patchwork ne vérifie pas les correctifs installés.
-- Une remédiation de composant corrige les avis qu'elle cite ; elle ne garantit pas l'absence d'autres vulnérabilités.
-- La priorité combine KEV, EPSS et le score CVSS ; elle n'est pas un score de risque.
-- Les remédiations proviennent de la base validée du projet, relue par des humains ; aucune n'est déduite ni générée.
-- Les sondes actives sont un catalogue fermé de trois requêtes GET sans paramètre, envoyées seulement après une preuve de propriété ; elles n'exploitent aucune vulnérabilité.
-- Une exposition observée ne prouve pas qu'elle a été exploitée ; une sonde sans conclusion ne prouve pas l'absence d'exposition.
-- La sévérité éditoriale d'une exposition vient de la base de remédiation validée ; ce n'est pas un score CVSS et elle n'a pas de priorité numérique.
+- A match by version is "probable": it does not prove exploitability.
+- A fixed version that is shown does not prove that the fix is installed: distributions can backport fixes without changing the version number, and Patchwork does not check the installed fixes.
+- A component remediation fixes the advisories it cites; it does not guarantee the absence of other vulnerabilities.
+- The priority combines KEV, EPSS and the CVSS score; it is not a risk score.
+- The remediations come from the validated knowledge base of the project, reviewed by humans; none is inferred or generated.
+- The active probes are a closed catalog of three GET requests without parameters, sent only after a proof of ownership; they do not exploit any vulnerability.
+- An observed exposure does not prove that it was exploited; a probe without a conclusion does not prove the absence of an exposure.
+- The editorial severity of an exposure comes from the validated remediation knowledge base; it is not a CVSS score and it has no numeric priority.

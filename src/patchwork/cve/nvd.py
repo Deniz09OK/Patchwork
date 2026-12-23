@@ -63,7 +63,7 @@ class NVDClient(PublicDataClient):
             items, page_total = _read_page(payload, start)
             if page > 1 and page_total != total:
                 raise _incomplete(
-                    f"totalResults a changé en cours de pagination ({total} puis {page_total})"
+                    f"totalResults changed during pagination ({total} then {page_total})"
                 )
             total = page_total
             collected.extend(
@@ -74,14 +74,12 @@ class NVDClient(PublicDataClient):
             start += len(items)
             if start == total:
                 return tuple(collected)
-        raise _incomplete(
-            f"plafond de {MAX_PAGES} pages atteint avec {start} résultats sur {total}"
-        )
+        raise _incomplete(f"limit of {MAX_PAGES} pages reached with {start} results out of {total}")
 
 
 def _incomplete(reason: str) -> IncompleteDataError:
     return IncompleteDataError(
-        f"{NVDClient.source} : résultat incomplet ({reason}).", source=NVDClient.source
+        f"{NVDClient.source}: incomplete result ({reason}).", source=NVDClient.source
     )
 
 
@@ -103,25 +101,25 @@ def _read_page(payload: dict[str, Any], start: int) -> tuple[list[Any], int]:
     """
     items = payload.get("vulnerabilities")
     if not isinstance(items, list):
-        raise _incomplete("liste vulnerabilities absente")
+        raise _incomplete("vulnerabilities list missing")
     total = _count(payload, "totalResults")
     announced_start = _count(payload, "startIndex")
     per_page = _count(payload, "resultsPerPage")
     if announced_start != start:
-        raise _incomplete(f"startIndex {announced_start} renvoyé pour {start} demandé")
+        raise _incomplete(f"startIndex {announced_start} returned for {start} requested")
     if per_page != len(items):
-        raise _incomplete(f"resultsPerPage {per_page} pour {len(items)} résultats reçus")
+        raise _incomplete(f"resultsPerPage {per_page} for {len(items)} results received")
     if start + len(items) > total:
-        raise _incomplete(f"{start + len(items)} résultats reçus pour totalResults {total}")
+        raise _incomplete(f"{start + len(items)} results received for totalResults {total}")
     if not items and start < total:
-        raise _incomplete(f"page vide à startIndex {start} alors que {total - start} manquent")
+        raise _incomplete(f"empty page at startIndex {start} while {total - start} are missing")
     return items, total
 
 
 def _count(payload: dict[str, Any], name: str) -> int:
     value = payload.get(name)
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-        raise _incomplete(f"champ {name} absent ou invalide")
+        raise _incomplete(f"field {name} missing or invalid")
     return value
 
 

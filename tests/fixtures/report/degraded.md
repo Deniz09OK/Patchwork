@@ -1,111 +1,111 @@
-# Rapport Patchwork
+# Patchwork report
 
-*Généré le 2026-12-05T10:00:00Z (UTC) par patchwork 0.1.0 ; format de rapport v3.*
+*Generated on 2026-12-05T10:00:00Z (UTC) by patchwork 0.1.0; report format v4.*
 
-## Avertissements sur la qualité des données
+## Data quality warnings
 
-- **Attention** : CISA KEV indisponible : l'exploitation active n'a pas pu être vérifiée.
-- **Attention** : FIRST EPSS indisponible : les probabilités d'exploitation sont inconnues.
-- **Attention** : Composants non évalués faute de données NVD : wordpress 5.8. L'absence de CVE affichée ne les concerne pas.
-- **Attention** : 1 résultat(s) avec une priorité incomplète : KEV ou EPSS manquait, la valeur est un minorant.
-- **Attention** : L'exploration s'est arrêtée avant la fin (erreur du scan) : les résultats sont partiels.
-- **Attention** : 1 page(s) non explorée(s) : voir la section dédiée.
+- **Warning**: CISA KEV unavailable: active exploitation could not be verified.
+- **Warning**: FIRST EPSS unavailable: the exploitation probabilities are unknown.
+- **Warning**: Components not assessed for lack of NVD data: wordpress 5.8. The absence of CVEs shown does not apply to them.
+- **Warning**: 1 result(s) with an incomplete priority: KEV or EPSS was missing, the value is a lower bound.
+- **Warning**: The crawl stopped before the end (scan error): the results are partial.
+- **Warning**: 1 page(s) not explored: see the dedicated section.
 
-## Résumé du scan
+## Scan summary
 
-- Cible : `http://127.0.0.1:8080`
-- Mode : passif (requêtes GET et HEAD ordinaires)
-- Pages explorées : 1
-- Preuve de propriété : non demandée (mode passif)
-- Sondes actives : non demandées (mode passif) : aucune conclusion n'est tirée de leur absence
-- Limite : 2 requête(s) par seconde, 2 connexion(s) simultanée(s)
-- Limite : 25 page(s) au plus, profondeur 2
-- Limite : délai par requête 10 s, durée du scan 300 s, réponse limitée à 2097152 octets
-- Limite : adresses privées autorisées (laboratoire local)
+- Target: `http://127.0.0.1:8080`
+- Mode: passive (ordinary GET and HEAD requests)
+- Pages explored: 1
+- Proof of ownership: not requested (passive mode)
+- Active probes: not requested (passive mode): no conclusion is drawn from their absence
+- Limit: 2 request(s) per second, 2 simultaneous connection(s)
+- Limit: 25 page(s) at most, depth 2
+- Limit: timeout per request 10 s, scan duration 300 s, response limited to 2097152 bytes
+- Limit: private addresses allowed (local lab)
 
-## Sources de données
+## Data sources
 
-- NVD : données fraîches
-- CISA KEV : INDISPONIBLE
-- FIRST EPSS : INDISPONIBLE
+- NVD: fresh data
+- CISA KEV: UNAVAILABLE
+- FIRST EPSS: UNAVAILABLE
 
-## Composants détectés
+## Detected components
 
 ### nginx 1.18.0
 
-- Confiance de la détection : probable
-- Corrélation CVE : CVE évaluées
-- Preuves :
-  - header:server sur `https://lab.example/` : `nginx/1.18.0`
+- Detection confidence: probable
+- CVE correlation: CVEs assessed
+- Evidence:
+  - header:server on `https://lab.example/`: `nginx/1.18.0`
 
-**Remédiation de composant (sans CVE)**
+**Component remediation (no CVE)**
 
-- Remédiation : Vulnérabilité fictive
-- Résumé : Règle fictive nginx liée à CVE-2026-0001.
-- Version(s) corrigée(s) selon la base : 1.20.1
-- Dernière relecture de l'entrée : 2026-12-01
-- Étapes :
+- Remediation: Vulnérabilité fictive
+- Summary: Règle fictive nginx liée à CVE-2026-0001.
+- Fixed version(s) according to the knowledge base: 1.20.1
+- Last review of the entry: 2026-12-01
+- Steps:
   1. Mettre à jour.
-- Références :
+- References:
   - [https://example.com/advisory](https://example.com/advisory)
-- Mises en garde :
-  - La version indiquée corrige les avis cités ; elle ne garantit pas l'absence d'autres vulnérabilités.
-  - Patchwork ne vérifie pas les correctifs installés : le numéro de version annoncé ne prouve pas l'état des correctifs.
-  - Les distributions peuvent rétroporter des correctifs sans changer le numéro de version : vérifier l'état réel du paquet installé auprès de la distribution.
+- Caveats:
+  - The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.
+  - Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.
+  - Distributions can backport fixes without changing the version number: check the actual state of the installed package with the distribution.
 
 ### wordpress 5.8
 
-- Confiance de la détection : possible (à vérifier manuellement)
-- Corrélation CVE : CVE non évaluées (NVD indisponible)
-- Preuves :
-  - html:asset-path sur `https://lab.example/` : `/wp-content/`
+- Detection confidence: possible (to be verified manually)
+- CVE correlation: CVEs not assessed (NVD unavailable)
+- Evidence:
+  - html:asset-path on `https://lab.example/`: `/wp-content/`
 
-**Pas encore de remédiation validée** (à vérifier manuellement)
+**No validated remediation yet** (to be verified manually)
 
-- Pas encore de remédiation validée dans la base pour wordpress 5.8. Aucune remédiation n'est déduite ni inventée : consulter les avis du projet ou de l'éditeur.
-- Mises en garde :
-  - À vérifier manuellement avant application : la détection ou la corrélation n'est que « possible ».
+- No validated remediation yet in the knowledge base for wordpress 5.8. No remediation is deduced or invented: consult the advisories of the project or of the vendor.
+- Caveats:
+  - To be verified manually before applying: the detection or the correlation is rated only as possible.
 
-## Vulnérabilités connues (CVE)
+## Known vulnerabilities (CVE)
 
-### CVE-2026-0001 sur nginx 1.18.0
+### CVE-2026-0001 on nginx 1.18.0
 
-- Confiance : probable
-- Score CVSS : 9.8 (niveau CVSS : critique)
-- Priorité : 98 (incomplète : FIRST EPSS et CISA KEV manquant)
-- Exploitation active (KEV) : inconnu (source CISA KEV indisponible)
-- Probabilité d'exploitation (EPSS) : inconnu (source FIRST EPSS indisponible)
-- Fiche : [CVE-2026-0001 sur la NVD](https://nvd.nist.gov/vuln/detail/CVE-2026-0001)
-- Description : Description fictive de CVE-2026-0001.
+- Confidence: probable
+- CVSS score: 9.8 (CVSS level: critical)
+- Priority: 98 (incomplete: FIRST EPSS and CISA KEV missing)
+- Active exploitation (KEV): unknown (CISA KEV source unavailable)
+- Exploitation probability (EPSS): unknown (FIRST EPSS source unavailable)
+- Entry: [CVE-2026-0001 on the NVD](https://nvd.nist.gov/vuln/detail/CVE-2026-0001)
+- Description: Description fictive de CVE-2026-0001.
 
-**Remédiation propre à cette CVE**
+**Remediation specific to this CVE**
 
-- Remédiation : Vulnérabilité fictive
-- Résumé : Entrée fictive de CVE.
-- Version(s) corrigée(s) selon la base : 1.20.1
-- Dernière relecture de l'entrée : 2026-12-01
-- Étapes :
+- Remediation: Vulnérabilité fictive
+- Summary: Entrée fictive de CVE.
+- Fixed version(s) according to the knowledge base: 1.20.1
+- Last review of the entry: 2026-12-01
+- Steps:
   1. Mettre à jour.
-- Références :
+- References:
   - [https://example.com/advisory](https://example.com/advisory)
-- Mises en garde :
-  - La version indiquée corrige les avis cités ; elle ne garantit pas l'absence d'autres vulnérabilités.
-  - Patchwork ne vérifie pas les correctifs installés : le numéro de version annoncé ne prouve pas l'état des correctifs.
+- Caveats:
+  - The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.
+  - Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.
 
-## Composants non évalués
+## Components not assessed
 
 - wordpress 5.8
 
-## Pages non explorées
+## Pages not explored
 
-L'exploration a été interrompue : les résultats sont partiels.
+The crawl was interrupted: the results are partial.
 
-- `http://127.0.0.1:8080/b` : ReadError : `https://x.example/y` réinitialisée (a interrompu l'exploration)
+- `http://127.0.0.1:8080/b`: ReadError : `https://x.example/y` réinitialisée (interrupted the crawl)
 
-## Limites de ce rapport
+## Limits of this report
 
-- Une correspondance par version est « probable » : elle ne prouve pas l'exploitabilité.
-- Une version corrigée indiquée ne prouve pas que le correctif est installé : les distributions peuvent rétroporter des correctifs sans changer le numéro de version, et Patchwork ne vérifie pas les correctifs installés.
-- Une remédiation de composant corrige les avis qu'elle cite ; elle ne garantit pas l'absence d'autres vulnérabilités.
-- La priorité combine KEV, EPSS et le score CVSS ; elle n'est pas un score de risque.
-- Les remédiations proviennent de la base validée du projet, relue par des humains ; aucune n'est déduite ni générée.
+- A match by version is "probable": it does not prove exploitability.
+- A fixed version that is shown does not prove that the fix is installed: distributions can backport fixes without changing the version number, and Patchwork does not check the installed fixes.
+- A component remediation fixes the advisories it cites; it does not guarantee the absence of other vulnerabilities.
+- The priority combines KEV, EPSS and the CVSS score; it is not a risk score.
+- The remediations come from the validated knowledge base of the project, reviewed by humans; none is inferred or generated.

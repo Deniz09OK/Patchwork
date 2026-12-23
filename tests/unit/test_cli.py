@@ -1,5 +1,6 @@
 import sqlite3
 
+import pytest
 from typer.testing import CliRunner
 
 from patchwork import __version__
@@ -31,7 +32,31 @@ def test_scan_requires_explicit_authorization() -> None:
 
     assert result.exit_code == 2
     assert "--i-am-authorized" in result.output
-    assert "Un scan non autorisé peut être illégal" in result.output
+    assert "Unauthorized scanning may be illegal" in result.output
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [["scan", "https://example.com"], ["verify", "https://example.com", "--check"]],
+)
+def test_missing_authorization_shows_the_legal_warning_on_stderr_and_sends_nothing(
+    monkeypatch, arguments
+) -> None:
+    def no_request(*args, **kwargs):
+        raise AssertionError("no request may be sent without authorization")
+
+    monkeypatch.setattr("patchwork.cli._collect", no_request)
+    monkeypatch.setattr("patchwork.cli.verify_ownership", no_request)
+    monkeypatch.setattr("patchwork.cli.run_probes", no_request)
+
+    result = runner.invoke(app, arguments)
+
+    assert result.exit_code == 2
+    assert result.stdout == ""
+    assert (
+        "Only scan systems that you own or for which you have explicit written authorization. "
+        "Unauthorized scanning may be illegal."
+    ) in result.stderr
 
 
 def test_environment_variables_cannot_replace_the_authorization_flag() -> None:
@@ -82,8 +107,8 @@ def test_authorized_scan_reports_crawled_pages_and_components(monkeypatch) -> No
 
     assert result.exit_code == 0
     assert calls == [("http://lab.test", True, 3, 1)]
-    assert "1 page(s) explorée(s)" in result.output
-    assert "nginx — 1.18.0 — confiance : probable" in result.output
+    assert "1 page(s) explored" in result.output
+    assert "nginx — 1.18.0 — confidence: probable" in result.output
 
 
 def test_scan_without_detected_component_says_so(monkeypatch) -> None:
@@ -94,18 +119,18 @@ def test_scan_without_detected_component_says_so(monkeypatch) -> None:
     result = runner.invoke(app, ["scan", "https://example.com", "--i-am-authorized"])
 
     assert result.exit_code == 0
-    assert "Aucune technologie détectée" in result.output
+    assert "No technology detected" in result.output
 
 
 def test_scan_reports_reconnaissance_errors(monkeypatch) -> None:
     async def fail_collect(*args, **kwargs):
-        raise InvalidTargetError("URL invalide")
+        raise InvalidTargetError("The target URL is invalid.")
 
     monkeypatch.setattr("patchwork.cli._collect", fail_collect)
     result = runner.invoke(app, ["scan", "invalid", "--i-am-authorized"])
 
     assert result.exit_code == 3
-    assert "Échec de la reconnaissance : URL invalide" in result.output
+    assert "Reconnaissance failed: The target URL is invalid." in result.output
 
 
 def test_check_cve_reports_enriched_findings(monkeypatch) -> None:
@@ -192,7 +217,7 @@ def test_check_cve_without_applicable_finding_says_so(monkeypatch) -> None:
     )
 
     assert result.exit_code == 0
-    assert "Aucune CVE applicable" in result.output
+    assert "No applicable CVE was found" in result.output
 
 
 def test_check_cve_corrupted_cache_is_a_clean_error(monkeypatch) -> None:
@@ -222,7 +247,7 @@ def test_check_cve_corrupted_cache_is_a_clean_error(monkeypatch) -> None:
     )
 
     assert result.exit_code == 3
-    assert "cache local" in result.output
+    assert "local cache" in result.output
     assert "file is not a database" in result.output
     assert "Traceback" not in result.output
     assert result.exception is None or isinstance(result.exception, SystemExit)
@@ -254,7 +279,7 @@ def test_check_cve_with_a_real_corrupted_cache_file(monkeypatch, tmp_path) -> No
     )
 
     assert result.exit_code == 3
-    assert "Échec de la corrélation CVE" in result.output
+    assert "CVE correlation failed" in result.output
     assert "Traceback" not in result.output
 
 
@@ -324,8 +349,8 @@ def test_check_cve_shows_the_finding_confidence(monkeypatch) -> None:
     result, _ = scan_with(monkeypatch, assessment)
 
     assert result.exit_code == 0
-    assert "confiance : probable" in result.output
-    assert "à vérifier manuellement" not in result.output
+    assert "confidence: probable" in result.output
+    assert "to be verified manually" not in result.output
 
 
 def test_check_cve_flags_possible_findings_as_needing_manual_verification(monkeypatch) -> None:
@@ -336,7 +361,7 @@ def test_check_cve_flags_possible_findings_as_needing_manual_verification(monkey
 
     result, _ = scan_with(monkeypatch, assessment)
 
-    assert "confiance : possible (à vérifier manuellement)" in result.output
+    assert "confidence: possible (to be verified manually)" in result.output
 
 
 def test_check_cve_kev_outage_is_explicit_and_keeps_the_results(monkeypatch) -> None:
@@ -348,10 +373,10 @@ def test_check_cve_kev_outage_is_explicit_and_keeps_the_results(monkeypatch) -> 
 
     assert result.exit_code == 0
     assert "CVE-2026-0001" in result.output
-    assert "KEV indisponible" in result.output
-    assert "priorité 575 (incomplète)" in result.output
-    assert "Avertissement : CISA KEV indisponible" in result.output
-    assert "non listée KEV" not in result.output
+    assert "KEV unavailable" in result.output
+    assert "priority 575 (incomplete)" in result.output
+    assert "Warning: CISA KEV unavailable" in result.output
+    assert "not listed in KEV" not in result.output
 
 
 def test_check_cve_epss_outage_is_explicit_and_keeps_the_results(monkeypatch) -> None:
@@ -362,9 +387,9 @@ def test_check_cve_epss_outage_is_explicit_and_keeps_the_results(monkeypatch) ->
     result, _ = scan_with(monkeypatch, assessment)
 
     assert result.exit_code == 0
-    assert "EPSS indisponible" in result.output
-    assert "EPSS inconnu" not in result.output
-    assert "Avertissement : FIRST EPSS indisponible" in result.output
+    assert "EPSS unavailable" in result.output
+    assert "EPSS unknown" not in result.output
+    assert "Warning: FIRST EPSS unavailable" in result.output
 
 
 def test_check_cve_partial_nvd_outage_prints_results_then_fails_with_code_3(monkeypatch) -> None:
@@ -374,8 +399,8 @@ def test_check_cve_partial_nvd_outage_prints_results_then_fails_with_code_3(monk
 
     assert result.exit_code == 3
     assert "CVE-2026-0001" in result.output
-    assert "NVD indisponible pour : php 7.4.3" in result.output
-    assert "n'ont pas été évalués" in result.output
+    assert "NVD unavailable for: php 7.4.3" in result.output
+    assert "were not assessed" in result.output
 
 
 def test_check_cve_incomplete_nvd_result_is_reported_as_incomplete_with_code_3(
@@ -389,9 +414,9 @@ def test_check_cve_incomplete_nvd_result_is_reported_as_incomplete_with_code_3(
 
     assert result.exit_code == 3
     assert "CVE-2026-0001" in result.output
-    assert "NVD : résultat incomplet pour : php 7.4.3" in result.output
-    assert "n'ont pas été évalués" in result.output
-    assert "NVD indisponible pour" not in result.output
+    assert "NVD: incomplete result for: php 7.4.3" in result.output
+    assert "were not assessed" in result.output
+    assert "NVD unavailable for" not in result.output
 
 
 def test_check_cve_separates_unreachable_and_incomplete_nvd_components(monkeypatch) -> None:
@@ -405,8 +430,8 @@ def test_check_cve_separates_unreachable_and_incomplete_nvd_components(monkeypat
     result, _ = scan_with(monkeypatch, assessment)
 
     assert result.exit_code == 3
-    assert "NVD indisponible pour : php 7.4.3" in result.output
-    assert "NVD : résultat incomplet pour : drupal 9.0.0" in result.output
+    assert "NVD unavailable for: php 7.4.3" in result.output
+    assert "NVD: incomplete result for: drupal 9.0.0" in result.output
 
 
 def test_check_cve_with_only_incomplete_nvd_results_fails_without_blaming_the_network(
@@ -417,8 +442,8 @@ def test_check_cve_with_only_incomplete_nvd_results_fails_without_blaming_the_ne
     result, _ = scan_with(monkeypatch, assessment)
 
     assert result.exit_code == 3
-    assert "incomplets ou incohérents" in result.output
-    assert "Aucune CVE applicable" not in result.output
+    assert "incomplete or inconsistent" in result.output
+    assert "No applicable CVE was found" not in result.output
 
 
 def test_check_cve_without_any_nvd_data_fails_and_suggests_the_stale_option(monkeypatch) -> None:
@@ -427,9 +452,9 @@ def test_check_cve_without_any_nvd_data_fails_and_suggests_the_stale_option(monk
     result, _ = scan_with(monkeypatch, assessment)
 
     assert result.exit_code == 3
-    assert "aucune donnée NVD disponible" in result.output
+    assert "no NVD data available" in result.output
     assert "--allow-stale-cache" in result.output
-    assert "Aucune CVE applicable" not in result.output
+    assert "No applicable CVE was found" not in result.output
 
 
 def test_check_cve_without_any_nvd_data_even_stale_says_so(monkeypatch) -> None:
@@ -439,7 +464,7 @@ def test_check_cve_without_any_nvd_data_even_stale_says_so(monkeypatch) -> None:
 
     assert seen["allow_stale"] is True
     assert result.exit_code == 3
-    assert "Aucune donnée en cache n'est disponible non plus" in result.output
+    assert "No cached data is available either" in result.output
 
 
 def test_check_cve_marks_stale_data_and_never_presents_it_as_fresh(monkeypatch) -> None:
@@ -454,18 +479,16 @@ def test_check_cve_marks_stale_data_and_never_presents_it_as_fresh(monkeypatch) 
 
     assert seen["allow_stale"] is True
     assert result.exit_code == 0
-    assert "données périmées : kev, nvd" in result.output
-    assert "Avertissement : données NVD périmées (récupérées le 2026-12-02 12:00 UTC)" in (
-        result.output
-    )
-    assert "Avertissement : données KEV périmées" in result.output
+    assert "stale data: kev, nvd" in result.output
+    assert "Warning: stale NVD data (fetched on 2026-12-02 12:00 UTC)" in (result.output)
+    assert "Warning: stale KEV data" in result.output
 
 
 def test_fresh_data_carries_no_stale_marker(monkeypatch) -> None:
     result, _ = scan_with(monkeypatch, CVEAssessment(findings=(finding(),), assessed=(NGINX,)))
 
-    assert "périmées" not in result.output
-    assert "Avertissement" not in result.output
+    assert "stale" not in result.output
+    assert "Warning" not in result.output
 
 
 def test_allow_stale_cache_requires_check_cve() -> None:
@@ -496,20 +519,20 @@ def test_page_errors_are_reported_without_losing_the_scan(monkeypatch) -> None:
             (
                 CrawlError(
                     "https://example.com/redir",
-                    "La redirection vers une autre origine est interdite.",
+                    "A redirect to another origin is forbidden.",
                 ),
             ),
         ),
     )
 
     assert result.exit_code == 0
-    assert "1 page(s) explorée(s)." in result.output
+    assert "1 page(s) explored." in result.output
     assert "nginx — 1.18.0" in result.output
     assert (
-        "Avertissement : page non explorée https://example.com/redir : "
-        "La redirection vers une autre origine est interdite." in result.output
+        "Warning: page not explored https://example.com/redir: "
+        "A redirect to another origin is forbidden." in result.output
     )
-    assert "résultats sont partiels" not in result.output
+    assert "results are partial" not in result.output
 
 
 def test_interrupted_crawl_keeps_the_results_but_exits_with_code_3(monkeypatch) -> None:
@@ -520,7 +543,7 @@ def test_interrupted_crawl_keeps_the_results_but_exits_with_code_3(monkeypatch) 
             (
                 CrawlError(
                     "https://example.com/b",
-                    "La cible reste injoignable après trois tentatives.",
+                    "The target is still unreachable after three attempts.",
                     fatal=True,
                 ),
             ),
@@ -529,8 +552,8 @@ def test_interrupted_crawl_keeps_the_results_but_exits_with_code_3(monkeypatch) 
 
     assert result.exit_code == 3
     assert "nginx — 1.18.0" in result.output
-    assert "page non explorée https://example.com/b" in result.output
-    assert "les résultats sont partiels" in result.output
+    assert "page not explored https://example.com/b" in result.output
+    assert "the results are partial" in result.output
 
 
 def test_interrupted_crawl_still_exits_with_code_3_without_component(monkeypatch) -> None:
@@ -539,11 +562,20 @@ def test_interrupted_crawl_still_exits_with_code_3_without_component(monkeypatch
     )
     result = scan_crawl(
         monkeypatch,
-        CrawlResult((empty_page,), (CrawlError("https://example.com/a", "délai dépassé", True),)),
+        CrawlResult(
+            (empty_page,),
+            (
+                CrawlError(
+                    "https://example.com/a",
+                    "The target is still unreachable after three attempts.",
+                    True,
+                ),
+            ),
+        ),
     )
 
     assert result.exit_code == 3
-    assert "Aucune technologie détectée." in result.output
+    assert "No technology detected." in result.output
 
 
 def test_interrupted_crawl_still_runs_the_cve_stage_before_failing(monkeypatch) -> None:
@@ -553,26 +585,35 @@ def test_interrupted_crawl_still_runs_the_cve_stage_before_failing(monkeypatch) 
     monkeypatch.setattr("patchwork.cli._assess", fake_assess)
     result = scan_crawl(
         monkeypatch,
-        CrawlResult((observation(),), (CrawlError("https://example.com/a", "arrêt", True),)),
+        CrawlResult(
+            (observation(),),
+            (
+                CrawlError(
+                    "https://example.com/a",
+                    "The target is still unreachable after three attempts.",
+                    True,
+                ),
+            ),
+        ),
         "--check-cve",
     )
 
     assert result.exit_code == 3
-    assert "Aucune CVE applicable" in result.output
+    assert "No applicable CVE was found" in result.output
 
 
 def test_unresolvable_target_fails_the_scan_with_an_error_message(monkeypatch) -> None:
     async def unresolvable(self, host: str, port: int) -> tuple[str, ...]:
-        raise InvalidTargetError(f"Impossible de résoudre l'hôte {host!r}.")
+        raise InvalidTargetError(f"Cannot resolve the host {host!r}.")
 
     monkeypatch.setattr("patchwork.safety.policy.HostResolver.resolve", unresolvable)
 
     result = runner.invoke(app, ["scan", "https://hote-inconnu.test", "--i-am-authorized"])
 
     assert result.exit_code == 3
-    assert "Échec de la reconnaissance" in result.output
-    assert "Impossible de résoudre l'hôte 'hote-inconnu.test'" in result.output
-    assert "page(s) explorée(s)" not in result.output
+    assert "Reconnaissance failed" in result.output
+    assert "Cannot resolve the host 'hote-inconnu.test'" in result.output
+    assert "page(s) explored" not in result.output
 
 
 def test_allow_private_does_not_unlock_the_cloud_metadata_address(monkeypatch) -> None:
@@ -586,7 +627,7 @@ def test_allow_private_does_not_unlock_the_cloud_metadata_address(monkeypatch) -
     )
 
     assert result.exit_code == 3
-    assert "Échec de la reconnaissance" in result.output
+    assert "Reconnaissance failed" in result.output
     assert "169.254.169.254" in result.output
-    assert "--allow-private ne" in result.output
-    assert "page(s) explorée(s)" not in result.output
+    assert "--allow-private does not" in result.output
+    assert "page(s) explored" not in result.output

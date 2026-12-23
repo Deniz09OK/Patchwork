@@ -103,7 +103,7 @@ async def test_an_empty_page_while_results_are_missing_is_reported_and_not_cache
 
     client, transport, _ = client_for(tmp_path, handler)
 
-    with pytest.raises(IncompleteDataError, match="nvd.*incomplet") as error:
+    with pytest.raises(IncompleteDataError, match="nvd: incomplete result") as error:
         await client.vulnerabilities(NGINX_CPE)
     assert isinstance(error.value, PublicDataError)
     assert error.value.source == "nvd"
@@ -120,7 +120,7 @@ async def test_an_empty_page_while_results_are_missing_is_reported_and_not_cache
 async def test_reaching_the_page_limit_is_reported_as_incomplete(tmp_path) -> None:
     client, transport, _ = client_for(tmp_path, paged(total=MAX_PAGES * 2 + 1, per_page=2))
 
-    with pytest.raises(IncompleteDataError, match=rf"{MAX_PAGES} pages"):
+    with pytest.raises(IncompleteDataError, match=rf"limit of {MAX_PAGES} pages reached"):
         await client.vulnerabilities(NGINX_CPE)
 
     assert len(transport.requests) == MAX_PAGES  # on s'arrête, on ne demande pas la suivante
@@ -146,7 +146,7 @@ async def test_total_results_changing_between_pages_is_reported(tmp_path) -> Non
 
     client, _, _ = client_for(tmp_path, handler)
 
-    with pytest.raises(IncompleteDataError, match="totalResults"):
+    with pytest.raises(IncompleteDataError, match="totalResults changed during pagination"):
         await client.vulnerabilities(NGINX_CPE)
     await client.aclose()
 

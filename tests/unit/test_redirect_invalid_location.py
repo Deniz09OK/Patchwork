@@ -157,5 +157,5 @@ def test_cli_exit_code_for_a_malformed_redirect_on_the_root_page(monkeypatch, lo
 
     assert result.exception is None or isinstance(result.exception, SystemExit)
     assert result.exit_code == 3  # EXECUTION_ERROR ; 1 (FINDINGS) serait trompeur
-    assert "Échec de la reconnaissance" in result.output
+    assert "Reconnaissance failed" in result.output
     assert location not in result.output

@@ -113,7 +113,7 @@ Limits to know:
    checks do not trigger (GitHub limitation): **close then reopen the PR** to start the CI. Review the PR, then merge it
    with **squash** into `develop`.
 5. **Minor version only** (`X.Y.0`): update the supported-versions line of `SECURITY.md` and `SECURITY.fr.md` (today
-   « 0.5.x ») to the new minor series, in a separate documentation PR into `develop` (the release PR may only change
+   « 0.6.x ») to the new minor series, in a separate documentation PR into `develop` (the release PR may only change
    `CHANGELOG.md`, `pyproject.toml` and `uv.lock`), so that it reaches `main` with the same promotion.
 6. `main` receives the version at the next `develop` -> `main` promotion (merge commit). Never merge it there any other
    way. The `vX.Y.Z` tag is created **automatically** by the `Tag release` workflow as soon as the promotion reaches

@@ -1,0 +1,94 @@
+# Patchwork demo lab.
+#
+# WARNING: these images are OUTDATED AND VULNERABLE ON PURPOSE. They are published on 127.0.0.1
+# only. Never expose them on a network, never run them on a server, never change a port below
+# to anything but "127.0.0.1:...". See README.md.
+#
+#   docker compose -f demo/compose.yaml up -d --build --wait
+#   docker compose -f demo/compose.yaml down
+#
+# The "recorder" service is not part of the lab: only demo/scripts/record.sh starts it.
+
+name: patchwork-demo
+
+services:
+  apache-lab:
+    build:
+      context: ./targets
+      dockerfile: apache/Dockerfile
+    image: patchwork-demo/apache-lab:2.4.49
+    ports:
+      - "127.0.0.1:8081:8081"
+    user: "65534:65534"
+    read_only: true
+    tmpfs:
+      - /usr/local/apache2/logs:mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 128m
+    pids_limit: 256
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 2s
+
+  nginx-lab:
+    build:
+      context: ./targets
+      dockerfile: nginx/Dockerfile
+    image: patchwork-demo/nginx-lab:1.18.0
+    ports:
+      - "127.0.0.1:8082:8082"
+    user: "65534:65534"
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 64m
+    pids_limit: 64
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8082/"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 2s
+
+  # Records the terminal demo. Only demo/scripts/record.sh starts it: the profile keeps it out of
+  # the "up" command above. It shares the network of nginx-lab, so that 127.0.0.1:8082 is the target
+  # itself, and it publishes no port. Nothing of the host is mounted: the recording leaves the
+  # container through "docker compose exec".
+  recorder:
+    profiles: ["record"]
+    build:
+      context: ..
+      dockerfile: demo/recorder/Dockerfile
+    image: patchwork-demo/recorder:local
+    network_mode: "service:nginx-lab"
+    depends_on:
+      nginx-lab:
+        condition: service_healthy
+    user: "1976:1976"
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777
+      - /vhs:uid=1976,gid=1976,mode=755
+    volumes:
+      - recorder-cache:/home/recorder/.patchwork
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 1g
+    pids_limit: 256
+
+# The NVD, CISA KEV and EPSS answers of the recorder, never those of your own ~/.patchwork.
+volumes:
+  recorder-cache:

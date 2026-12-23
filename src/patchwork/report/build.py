@@ -134,7 +134,7 @@ def build_report(
     d'adaptation (texte adapté ou repli) ; la remédiation de la base reste inchangée.
     """
     if (ownership is None) != (probe_results is None):
-        raise ValueError("Le mode actif exige à la fois la preuve de propriété et les sondes.")
+        raise ValueError("Active mode requires both the proof of ownership and the probes.")
     ordered_components = sorted(components, key=_component_key)
     scan = _scan_info(target, limits, allow_private, crawl, active=ownership is not None)
     correlation = _correlation_info(assessment, correlation_requested)
@@ -145,7 +145,7 @@ def build_report(
     ]
     findings = _findings(assessment, engine, ai)
     return Report(
-        schema_version=3,
+        schema_version=4,
         generated_at=_timestamp(clock()),
         tool=ToolInfo(name="patchwork", version=tool_version),
         scan=scan,
@@ -369,11 +369,11 @@ def _adaptation_info(
         )
     outcome = ai.outcome_for(remediation, component)
     if outcome.remediation != remediation:
-        raise ValueError("Le résultat d'adaptation ne porte pas la remédiation de la base.")
+        raise ValueError("The adaptation result does not carry the knowledge base remediation.")
     if outcome.fallback is Fallback.NOT_ELIGIBLE or (outcome.adapted is None) == (
         outcome.fallback is None
     ):
-        raise ValueError("Résultat d'adaptation incohérent avec une remédiation éligible.")
+        raise ValueError("Adaptation result inconsistent with an eligible remediation.")
     if outcome.adapted is not None:
         return AdaptationInfo(
             status="adapted",
@@ -471,7 +471,7 @@ def _probes_info(
     by_probe: dict[ProbeId, ProbeResult] = {}
     for result in results:
         if result.probe_id in by_probe:
-            raise ValueError(f"Résultat en double pour la sonde {result.probe_id.value}.")
+            raise ValueError(f"Duplicate result for the probe {result.probe_id.value}.")
         by_probe[result.probe_id] = result
     # Une sonde sans résultat n'a pas été lancée : jamais « non exposée ».
     infos = [

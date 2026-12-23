@@ -1,0 +1,2247 @@
+{
+  "$defs": {
+    "AdaptationInfo": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "not_requested",
+                  "not_eligible"
+                ]
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "fallback_reason": {
+                "type": "null"
+              },
+              "from_cache": {
+                "type": "null"
+              },
+              "text": {
+                "type": "null"
+              },
+              "warning": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "adapted"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "fallback_reason": {
+                "type": "null"
+              },
+              "from_cache": {
+                "type": "boolean"
+              },
+              "text": {
+                "type": "object"
+              },
+              "warning": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "fallback"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "fallback_reason": {
+                      "const": "disabled"
+                    }
+                  },
+                  "required": [
+                    "fallback_reason"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "warning": {
+                      "const": "AI adaptation skipped: AI is disabled; the knowledge-base text is kept."
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "fallback_reason": {
+                      "const": "unsafe_input"
+                    }
+                  },
+                  "required": [
+                    "fallback_reason"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "warning": {
+                      "const": "AI adaptation skipped: some data of the entry cannot be sent to the model; the knowledge-base text is kept."
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "fallback_reason": {
+                      "const": "unavailable"
+                    }
+                  },
+                  "required": [
+                    "fallback_reason"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "warning": {
+                      "const": "AI adaptation skipped: the AI provider is unavailable or returned an invalid response; the knowledge-base text is kept."
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "fallback_reason": {
+                      "const": "rejected"
+                    }
+                  },
+                  "required": [
+                    "fallback_reason"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "warning": {
+                      "const": "AI adaptation skipped: the model response was rejected by the checks; the knowledge-base text is kept."
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "fallback_reason": {
+                      "const": "error"
+                    }
+                  },
+                  "required": [
+                    "fallback_reason"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "warning": {
+                      "const": "AI adaptation skipped: the AI layer reported an error; the knowledge-base text is kept."
+                    }
+                  }
+                }
+              }
+            ],
+            "properties": {
+              "fallback_reason": {
+                "type": "string"
+              },
+              "from_cache": {
+                "type": "null"
+              },
+              "text": {
+                "type": "null"
+              },
+              "warning": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      ],
+      "description": "Result of the AI adaptation of a remediation.\n\n- ``not_requested``: the AI is not used in this report;\n- ``not_eligible``: the AI is used, but this remediation is not an available CVE or component\n  remediation (no remediation, or configuration exposure);\n- ``adapted``: text generated and validated in ``text``; ``from_cache`` tells whether it comes\n  from the local cache;\n- ``fallback``: the knowledge base text is kept; ``fallback_reason`` is a closed code and\n  ``warning`` a fixed text. No provider message and no rejected text is published.",
+      "properties": {
+        "fallback_reason": {
+          "anyOf": [
+            {
+              "enum": [
+                "disabled",
+                "unsafe_input",
+                "unavailable",
+                "rejected",
+                "error"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Fallback Reason"
+        },
+        "from_cache": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "From Cache"
+        },
+        "status": {
+          "enum": [
+            "not_requested",
+            "not_eligible",
+            "adapted",
+            "fallback"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AdaptedTextInfo"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "warning": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Warning"
+        }
+      },
+      "required": [
+        "status",
+        "text",
+        "from_cache",
+        "fallback_reason",
+        "warning"
+      ],
+      "title": "AdaptationInfo",
+      "type": "object"
+    },
+    "AdaptedTextInfo": {
+      "additionalProperties": false,
+      "description": "Text generated by the AI and validated, **to be verified before use**.\n\nProse only: never code, a snippet, a link or a version that is missing from the knowledge base\nentry. It neither replaces nor completes the knowledge base text, which stays in the\nremediation.",
+      "properties": {
+        "notes": {
+          "items": {
+            "maxLength": 300,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 3,
+          "title": "Notes",
+          "type": "array"
+        },
+        "steps": {
+          "items": {
+            "maxLength": 400,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "title": "Steps",
+          "type": "array"
+        },
+        "summary": {
+          "maxLength": 600,
+          "minLength": 1,
+          "title": "Summary",
+          "type": "string"
+        }
+      },
+      "required": [
+        "summary",
+        "steps",
+        "notes"
+      ],
+      "title": "AdaptedTextInfo",
+      "type": "object"
+    },
+    "AiInfo": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "not_requested"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "adapted": {
+                "type": "null"
+              },
+              "eligible": {
+                "type": "null"
+              },
+              "fallback": {
+                "type": "null"
+              },
+              "model": {
+                "type": "null"
+              },
+              "provider": {
+                "type": "null"
+              },
+              "warnings": {
+                "maxItems": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "completed"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "adapted": {
+                "type": "integer"
+              },
+              "eligible": {
+                "type": "integer"
+              },
+              "fallback": {
+                "const": 0
+              },
+              "provider": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "provider"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "partial"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "adapted": {
+                "type": "integer"
+              },
+              "eligible": {
+                "type": "integer"
+              },
+              "fallback": {
+                "minimum": 1
+              },
+              "provider": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "provider"
+            ]
+          }
+        }
+      ],
+      "description": "Use of the AI in this report; everything is null (or empty) if it is not requested.\n\n``not_requested``: no AI, all the remediations are those of the knowledge base. Otherwise\n``completed`` (each eligible remediation has an adapted text) or ``partial`` (at least one\nfallback to the knowledge base text). The counts and the warnings are **computed** from the\nremediations of the report, never entered by hand. A fallback is neither a scan error nor\nmissing data: the knowledge base text is complete and remains the source of truth.",
+      "properties": {
+        "adapted": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Adapted"
+        },
+        "eligible": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Eligible"
+        },
+        "fallback": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Fallback"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Model"
+        },
+        "provider": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9-]{0,39}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Provider"
+        },
+        "status": {
+          "enum": [
+            "not_requested",
+            "completed",
+            "partial"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "warnings": {
+          "items": {
+            "enum": [
+              "AI adaptation skipped: AI is disabled; the knowledge-base text is kept.",
+              "AI adaptation skipped: some data of the entry cannot be sent to the model; the knowledge-base text is kept.",
+              "AI adaptation skipped: the AI provider is unavailable or returned an invalid response; the knowledge-base text is kept.",
+              "AI adaptation skipped: the model response was rejected by the checks; the knowledge-base text is kept.",
+              "AI adaptation skipped: the AI layer reported an error; the knowledge-base text is kept."
+            ]
+          },
+          "title": "Warnings",
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "status",
+        "provider",
+        "model",
+        "eligible",
+        "adapted",
+        "fallback",
+        "warnings"
+      ],
+      "title": "AiInfo",
+      "type": "object"
+    },
+    "ComponentInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "$ref": "#/$defs/Confidence"
+        },
+        "cve_check": {
+          "enum": [
+            "assessed",
+            "unassessed",
+            "not_applicable",
+            "not_requested"
+          ],
+          "title": "Cve Check",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/EvidenceInfo"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "remediation": {
+          "$ref": "#/$defs/RemediationInfo"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Version"
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "confidence",
+        "evidence",
+        "cve_check",
+        "remediation"
+      ],
+      "title": "ComponentInfo",
+      "type": "object"
+    },
+    "ComponentRef": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Version"
+        }
+      },
+      "required": [
+        "name",
+        "version"
+      ],
+      "title": "ComponentRef",
+      "type": "object"
+    },
+    "Confidence": {
+      "enum": [
+        "confirmed",
+        "probable",
+        "possible"
+      ],
+      "title": "Confidence",
+      "type": "string"
+    },
+    "CrawlErrorInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "fatal": {
+          "title": "Fatal",
+          "type": "boolean"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "url": {
+          "title": "Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url",
+        "message",
+        "fatal"
+      ],
+      "title": "CrawlErrorInfo",
+      "type": "object"
+    },
+    "CveCorrelation": {
+      "additionalProperties": false,
+      "properties": {
+        "complete": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Complete"
+        },
+        "requested": {
+          "title": "Requested",
+          "type": "boolean"
+        },
+        "sources": {
+          "$ref": "#/$defs/DataSources"
+        },
+        "unassessed_components": {
+          "items": {
+            "$ref": "#/$defs/ComponentRef"
+          },
+          "title": "Unassessed Components",
+          "type": "array"
+        }
+      },
+      "required": [
+        "requested",
+        "complete",
+        "unassessed_components",
+        "sources"
+      ],
+      "title": "CveCorrelation",
+      "type": "object"
+    },
+    "CvssInfo": {
+      "additionalProperties": false,
+      "description": "CVSS base score and its qualitative level (never an editorial severity).",
+      "properties": {
+        "base_score": {
+          "title": "Base Score",
+          "type": "number"
+        },
+        "rating": {
+          "enum": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "critical"
+          ],
+          "title": "Rating",
+          "type": "string"
+        }
+      },
+      "required": [
+        "base_score",
+        "rating"
+      ],
+      "title": "CvssInfo",
+      "type": "object"
+    },
+    "DataQuality": {
+      "additionalProperties": false,
+      "description": "What is missing or partial in this report, by data source.",
+      "properties": {
+        "crawl_complete": {
+          "title": "Crawl Complete",
+          "type": "boolean"
+        },
+        "cve_complete": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Cve Complete"
+        },
+        "probes": {
+          "$ref": "#/$defs/ProbeQuality"
+        }
+      },
+      "required": [
+        "crawl_complete",
+        "cve_complete",
+        "probes"
+      ],
+      "title": "DataQuality",
+      "type": "object"
+    },
+    "DataSources": {
+      "additionalProperties": false,
+      "properties": {
+        "epss": {
+          "$ref": "#/$defs/SourceStatus"
+        },
+        "kev": {
+          "$ref": "#/$defs/SourceStatus"
+        },
+        "nvd": {
+          "$ref": "#/$defs/SourceStatus"
+        }
+      },
+      "required": [
+        "nvd",
+        "kev",
+        "epss"
+      ],
+      "title": "DataSources",
+      "type": "object"
+    },
+    "EditorialSeverity": {
+      "additionalProperties": false,
+      "description": "Editorial rating taken from the knowledge base entry: it is not a CVSS score.",
+      "properties": {
+        "basis": {
+          "const": "knowledge-base",
+          "title": "Basis",
+          "type": "string"
+        },
+        "entry_id": {
+          "title": "Entry Id",
+          "type": "string"
+        },
+        "level": {
+          "enum": [
+            "info",
+            "low",
+            "medium",
+            "high",
+            "critical"
+          ],
+          "title": "Level",
+          "type": "string"
+        }
+      },
+      "required": [
+        "level",
+        "basis",
+        "entry_id"
+      ],
+      "title": "EditorialSeverity",
+      "type": "object"
+    },
+    "EvidenceInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "detail": {
+          "title": "Detail",
+          "type": "string"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "url": {
+          "title": "Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url",
+        "source",
+        "detail"
+      ],
+      "title": "EvidenceInfo",
+      "type": "object"
+    },
+    "FindingInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "component": {
+          "$ref": "#/$defs/ComponentRef"
+        },
+        "confidence": {
+          "$ref": "#/$defs/Confidence"
+        },
+        "cvss": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CvssInfo"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "epss": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Epss"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kev": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Kev"
+        },
+        "kind": {
+          "const": "cve",
+          "title": "Kind",
+          "type": "string"
+        },
+        "priority": {
+          "$ref": "#/$defs/PriorityInfo"
+        },
+        "remediation": {
+          "$ref": "#/$defs/RemediationInfo"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "description",
+        "component",
+        "confidence",
+        "cvss",
+        "priority",
+        "kev",
+        "epss",
+        "remediation"
+      ],
+      "title": "FindingInfo",
+      "type": "object"
+    },
+    "LimitsInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "max_concurrent_requests": {
+          "title": "Max Concurrent Requests",
+          "type": "integer"
+        },
+        "max_depth": {
+          "title": "Max Depth",
+          "type": "integer"
+        },
+        "max_pages": {
+          "title": "Max Pages",
+          "type": "integer"
+        },
+        "max_response_bytes": {
+          "title": "Max Response Bytes",
+          "type": "integer"
+        },
+        "request_timeout_seconds": {
+          "title": "Request Timeout Seconds",
+          "type": "number"
+        },
+        "requests_per_second": {
+          "title": "Requests Per Second",
+          "type": "number"
+        },
+        "scan_duration_seconds": {
+          "title": "Scan Duration Seconds",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "requests_per_second",
+        "max_concurrent_requests",
+        "max_pages",
+        "max_depth",
+        "request_timeout_seconds",
+        "scan_duration_seconds",
+        "max_response_bytes"
+      ],
+      "title": "LimitsInfo",
+      "type": "object"
+    },
+    "OwnershipInfo": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "not_requested"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "challenge_fingerprint": {
+                "type": "null"
+              },
+              "expires_at": {
+                "type": "null"
+              },
+              "method": {
+                "type": "null"
+              },
+              "origin": {
+                "type": "null"
+              },
+              "verified_at": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "verified"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "challenge_fingerprint": {
+                "type": "string"
+              },
+              "expires_at": {
+                "type": "string"
+              },
+              "method": {
+                "enum": [
+                  "well-known",
+                  "meta"
+                ]
+              },
+              "origin": {
+                "type": "string"
+              },
+              "verified_at": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "loopback_exempt"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "challenge_fingerprint": {
+                "type": "null"
+              },
+              "expires_at": {
+                "type": "string"
+              },
+              "method": {
+                "const": "loopback"
+              },
+              "origin": {
+                "type": "string"
+              },
+              "verified_at": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      ],
+      "description": "Proof of ownership of the target, required before any active probe.\n\n``not_requested``: passive mode, no proof requested. ``verified``: token published\n(``well-known`` file or ``meta`` tag). ``loopback_exempt``: loopback target, proof waived\nwithout a challenge. Neither the token, nor its hash, nor the published content appear in the\nreport; ``challenge_fingerprint`` (12 characters) only identifies the challenge.",
+      "properties": {
+        "challenge_fingerprint": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{12}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Challenge Fingerprint"
+        },
+        "expires_at": {
+          "anyOf": [
+            {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Expires At"
+        },
+        "method": {
+          "anyOf": [
+            {
+              "enum": [
+                "well-known",
+                "meta",
+                "loopback"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Method"
+        },
+        "origin": {
+          "anyOf": [
+            {
+              "pattern": "^https?://[^/?#\\s@]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Origin"
+        },
+        "status": {
+          "enum": [
+            "not_requested",
+            "verified",
+            "loopback_exempt"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "verified_at": {
+          "anyOf": [
+            {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Verified At"
+        }
+      },
+      "required": [
+        "status",
+        "method",
+        "origin",
+        "verified_at",
+        "expires_at",
+        "challenge_fingerprint"
+      ],
+      "title": "OwnershipInfo",
+      "type": "object"
+    },
+    "PriorityInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "complete": {
+          "title": "Complete",
+          "type": "boolean"
+        },
+        "missing_inputs": {
+          "items": {
+            "enum": [
+              "epss",
+              "kev"
+            ],
+            "type": "string"
+          },
+          "title": "Missing Inputs",
+          "type": "array"
+        },
+        "value": {
+          "title": "Value",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "value",
+        "complete",
+        "missing_inputs"
+      ],
+      "title": "PriorityInfo",
+      "type": "object"
+    },
+    "ProbeInfo": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "outcome": {
+                "const": "exposed"
+              }
+            },
+            "required": [
+              "outcome"
+            ]
+          },
+          "then": {
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "remediation": {
+                      "properties": {
+                        "status": {
+                          "const": "available"
+                        }
+                      },
+                      "required": [
+                        "status"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "remediation"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "editorial_severity": {
+                      "type": "object"
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "not": {
+                    "properties": {
+                      "remediation": {
+                        "properties": {
+                          "status": {
+                            "const": "available"
+                          }
+                        },
+                        "required": [
+                          "status"
+                        ],
+                        "type": "object"
+                      }
+                    },
+                    "required": [
+                      "remediation"
+                    ]
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "editorial_severity": {
+                      "type": "null"
+                    }
+                  }
+                }
+              }
+            ],
+            "properties": {
+              "confidence": {
+                "const": "confirmed"
+              },
+              "reason": {
+                "const": "signature_observed"
+              },
+              "remediation": {
+                "type": "object"
+              },
+              "signature": {
+                "type": "string"
+              },
+              "status_code": {
+                "type": "integer"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "outcome": {
+                "const": "not_exposed"
+              }
+            },
+            "required": [
+              "outcome"
+            ]
+          },
+          "then": {
+            "properties": {
+              "confidence": {
+                "enum": [
+                  "probable",
+                  "possible"
+                ]
+              },
+              "editorial_severity": {
+                "type": "null"
+              },
+              "reason": {
+                "enum": [
+                  "access_refused",
+                  "not_found",
+                  "not_html",
+                  "signature_absent"
+                ]
+              },
+              "remediation": {
+                "type": "null"
+              },
+              "signature": {
+                "type": "null"
+              },
+              "status_code": {
+                "type": "integer"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "outcome": {
+                "const": "inconclusive"
+              }
+            },
+            "required": [
+              "outcome"
+            ]
+          },
+          "then": {
+            "properties": {
+              "confidence": {
+                "type": "null"
+              },
+              "editorial_severity": {
+                "type": "null"
+              },
+              "reason": {
+                "enum": [
+                  "binary_content",
+                  "redirect_not_followed",
+                  "truncated",
+                  "undecodable",
+                  "unexpected_layout",
+                  "unexpected_status",
+                  "unsupported_charset"
+                ]
+              },
+              "remediation": {
+                "type": "null"
+              },
+              "signature": {
+                "type": "null"
+              },
+              "status_code": {
+                "type": "integer"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "outcome": {
+                "const": "error"
+              }
+            },
+            "required": [
+              "outcome"
+            ]
+          },
+          "then": {
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "reason": {
+                      "enum": [
+                        "budget_exhausted",
+                        "not_run",
+                        "probe_failed",
+                        "probes_halted"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "reason"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "status_code": {
+                      "type": "null"
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "reason": {
+                      "const": "server_error"
+                    }
+                  },
+                  "required": [
+                    "reason"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "status_code": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            ],
+            "properties": {
+              "confidence": {
+                "type": "null"
+              },
+              "editorial_severity": {
+                "type": "null"
+              },
+              "reason": {
+                "enum": [
+                  "budget_exhausted",
+                  "not_run",
+                  "probe_failed",
+                  "probes_halted",
+                  "server_error"
+                ]
+              },
+              "remediation": {
+                "type": "null"
+              },
+              "signature": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ],
+      "description": "Result of a probe: no content of the response, only closed codes.",
+      "properties": {
+        "confidence": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Confidence"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "editorial_severity": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EditorialSeverity"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "enum": [
+            "git-head",
+            "server-status",
+            "directory-listing"
+          ],
+          "title": "Id",
+          "type": "string"
+        },
+        "outcome": {
+          "enum": [
+            "exposed",
+            "not_exposed",
+            "inconclusive",
+            "error"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "path": {
+          "enum": [
+            "/.git/HEAD",
+            "/server-status",
+            "/"
+          ],
+          "title": "Path",
+          "type": "string"
+        },
+        "reason": {
+          "enum": [
+            "signature_observed",
+            "access_refused",
+            "not_found",
+            "signature_absent",
+            "not_html",
+            "redirect_not_followed",
+            "unexpected_status",
+            "server_error",
+            "truncated",
+            "binary_content",
+            "undecodable",
+            "unsupported_charset",
+            "unexpected_layout",
+            "probe_failed",
+            "budget_exhausted",
+            "probes_halted",
+            "not_run"
+          ],
+          "title": "Reason",
+          "type": "string"
+        },
+        "remediation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RemediationInfo"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "signature": {
+          "anyOf": [
+            {
+              "enum": [
+                "git-head-ref",
+                "git-head-detached",
+                "apache-server-status",
+                "directory-listing-nginx",
+                "directory-listing-apache",
+                "directory-listing-python",
+                "directory-listing-iis"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Signature"
+        },
+        "status_code": {
+          "anyOf": [
+            {
+              "maximum": 599,
+              "minimum": 100,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Status Code"
+        },
+        "truncated": {
+          "title": "Truncated",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "path",
+        "status_code",
+        "outcome",
+        "confidence",
+        "signature",
+        "reason",
+        "truncated",
+        "editorial_severity",
+        "remediation"
+      ],
+      "title": "ProbeInfo",
+      "type": "object"
+    },
+    "ProbeQuality": {
+      "additionalProperties": false,
+      "description": "Quality of the probes; everything is null (or empty) if they were not requested.",
+      "properties": {
+        "budget_exhausted": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Budget Exhausted"
+        },
+        "complete": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Complete"
+        },
+        "errors": {
+          "items": {
+            "enum": [
+              "git-head",
+              "server-status",
+              "directory-listing"
+            ],
+            "type": "string"
+          },
+          "title": "Errors",
+          "type": "array"
+        },
+        "halted": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Halted"
+        },
+        "inconclusive": {
+          "items": {
+            "enum": [
+              "git-head",
+              "server-status",
+              "directory-listing"
+            ],
+            "type": "string"
+          },
+          "title": "Inconclusive",
+          "type": "array"
+        },
+        "not_run": {
+          "items": {
+            "enum": [
+              "git-head",
+              "server-status",
+              "directory-listing"
+            ],
+            "type": "string"
+          },
+          "title": "Not Run",
+          "type": "array"
+        },
+        "requested": {
+          "title": "Requested",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "requested",
+        "complete",
+        "budget_exhausted",
+        "halted",
+        "not_run",
+        "errors",
+        "inconclusive"
+      ],
+      "title": "ProbeQuality",
+      "type": "object"
+    },
+    "ProbesInfo": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "not_requested"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "max_requests": {
+                "type": "null"
+              },
+              "results": {
+                "maxItems": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "completed",
+                  "partial"
+                ]
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "max_requests": {
+                "const": 12
+              },
+              "results": {
+                "maxItems": 3,
+                "minItems": 3
+              }
+            }
+          }
+        }
+      ],
+      "description": "Active probes. ``not_requested``: passive mode, no probe, therefore no conclusion.\n\nIn active mode, ``results`` contains exactly the three probes of the catalog, in the order of\nthe catalog; ``completed`` if they all have a conclusion (exposed or not_exposed), otherwise\n``partial``.",
+      "properties": {
+        "max_requests": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Max Requests"
+        },
+        "results": {
+          "items": {
+            "$ref": "#/$defs/ProbeInfo"
+          },
+          "title": "Results",
+          "type": "array"
+        },
+        "status": {
+          "enum": [
+            "not_requested",
+            "completed",
+            "partial"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "max_requests",
+        "results"
+      ],
+      "title": "ProbesInfo",
+      "type": "object"
+    },
+    "RemediationInfo": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "adaptation": {
+                "properties": {
+                  "status": {
+                    "const": "adapted"
+                  }
+                },
+                "required": [
+                  "status"
+                ]
+              }
+            },
+            "required": [
+              "adaptation"
+            ]
+          },
+          "then": {
+            "properties": {
+              "source": {
+                "const": "kb+ai"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "not": {
+              "properties": {
+                "adaptation": {
+                  "properties": {
+                    "status": {
+                      "const": "adapted"
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                }
+              },
+              "required": [
+                "adaptation"
+              ]
+            }
+          },
+          "then": {
+            "properties": {
+              "source": {
+                "const": "kb"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "adaptation": {
+                "properties": {
+                  "status": {
+                    "enum": [
+                      "adapted",
+                      "fallback"
+                    ]
+                  }
+                },
+                "required": [
+                  "status"
+                ]
+              }
+            },
+            "required": [
+              "adaptation"
+            ]
+          },
+          "then": {
+            "properties": {
+              "match": {
+                "enum": [
+                  "cve",
+                  "component"
+                ]
+              },
+              "status": {
+                "const": "available"
+              }
+            },
+            "required": [
+              "status",
+              "match"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "adaptation": {
+                "properties": {
+                  "status": {
+                    "const": "not_eligible"
+                  }
+                },
+                "required": [
+                  "status"
+                ]
+              }
+            },
+            "required": [
+              "adaptation"
+            ]
+          },
+          "then": {
+            "not": {
+              "properties": {
+                "match": {
+                  "enum": [
+                    "cve",
+                    "component"
+                  ]
+                },
+                "status": {
+                  "const": "available"
+                }
+              },
+              "required": [
+                "status",
+                "match"
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Remediation from the validated knowledge base, possibly with an adapted text.\n\n``match``: ``cve``, ``component``, ``config`` (exposure observed by a probe) or ``none``.\n``relation``: ``direct`` (entry of the CVE, rule that cites this CVE, or entry of the probe),\n``indirect`` (component rule that does not cite this CVE: to be verified), ``component``\n(remediation of a component, without a CVE) or ``none`` (no validated remediation yet).\n``source``: ``kb`` (knowledge base text only) or ``kb+ai`` (the knowledge base, plus an adapted\ntext in ``adaptation.text``). The fields for the text, the snippets, the versions and the\nreferences are **those of the knowledge base, unchanged**, whatever the state of the adaptation.",
+      "properties": {
+        "adaptation": {
+          "$ref": "#/$defs/AdaptationInfo"
+        },
+        "caveats": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Caveats",
+          "type": "array"
+        },
+        "confidence": {
+          "$ref": "#/$defs/Confidence"
+        },
+        "entry_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Entry Id"
+        },
+        "fixed_in": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Fixed In",
+          "type": "array"
+        },
+        "manual_verification_required": {
+          "title": "Manual Verification Required",
+          "type": "boolean"
+        },
+        "match": {
+          "enum": [
+            "cve",
+            "component",
+            "config",
+            "none"
+          ],
+          "title": "Match",
+          "type": "string"
+        },
+        "references": {
+          "items": {
+            "type": "string"
+          },
+          "title": "References",
+          "type": "array"
+        },
+        "relation": {
+          "enum": [
+            "direct",
+            "indirect",
+            "component",
+            "none"
+          ],
+          "title": "Relation",
+          "type": "string"
+        },
+        "reviewed_on": {
+          "anyOf": [
+            {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reviewed On"
+        },
+        "snippets": {
+          "items": {
+            "$ref": "#/$defs/SnippetInfo"
+          },
+          "title": "Snippets",
+          "type": "array"
+        },
+        "source": {
+          "enum": [
+            "kb",
+            "kb+ai"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "available",
+            "none"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "steps": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Steps",
+          "type": "array"
+        },
+        "summary": {
+          "title": "Summary",
+          "type": "string"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Title"
+        }
+      },
+      "required": [
+        "status",
+        "match",
+        "relation",
+        "source",
+        "entry_id",
+        "title",
+        "summary",
+        "steps",
+        "snippets",
+        "fixed_in",
+        "references",
+        "reviewed_on",
+        "confidence",
+        "manual_verification_required",
+        "caveats",
+        "adaptation"
+      ],
+      "title": "RemediationInfo",
+      "type": "object"
+    },
+    "ScanInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "allow_private": {
+          "title": "Allow Private",
+          "type": "boolean"
+        },
+        "crawl_interrupted": {
+          "title": "Crawl Interrupted",
+          "type": "boolean"
+        },
+        "limits": {
+          "$ref": "#/$defs/LimitsInfo"
+        },
+        "mode": {
+          "enum": [
+            "passive",
+            "active-safe"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "pages_explored": {
+          "title": "Pages Explored",
+          "type": "integer"
+        },
+        "pages_not_explored": {
+          "items": {
+            "$ref": "#/$defs/CrawlErrorInfo"
+          },
+          "title": "Pages Not Explored",
+          "type": "array"
+        },
+        "target": {
+          "title": "Target",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target",
+        "mode",
+        "allow_private",
+        "limits",
+        "pages_explored",
+        "pages_not_explored",
+        "crawl_interrupted"
+      ],
+      "title": "ScanInfo",
+      "type": "object"
+    },
+    "SnippetInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "platform": {
+          "title": "Platform",
+          "type": "string"
+        }
+      },
+      "required": [
+        "platform",
+        "code"
+      ],
+      "title": "SnippetInfo",
+      "type": "object"
+    },
+    "SourceStatus": {
+      "additionalProperties": false,
+      "properties": {
+        "stale_since": {
+          "anyOf": [
+            {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Stale Since"
+        },
+        "status": {
+          "enum": [
+            "fresh",
+            "stale",
+            "unavailable",
+            "not_queried"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "stale_since"
+      ],
+      "title": "SourceStatus",
+      "type": "object"
+    },
+    "ToolInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version"
+      ],
+      "title": "ToolInfo",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "scan": {
+            "properties": {
+              "mode": {
+                "const": "passive"
+              }
+            },
+            "required": [
+              "mode"
+            ]
+          }
+        },
+        "required": [
+          "scan"
+        ]
+      },
+      "then": {
+        "properties": {
+          "ownership": {
+            "properties": {
+              "status": {
+                "const": "not_requested"
+              }
+            }
+          },
+          "probes": {
+            "properties": {
+              "status": {
+                "const": "not_requested"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "scan": {
+            "properties": {
+              "mode": {
+                "const": "active-safe"
+              }
+            },
+            "required": [
+              "mode"
+            ]
+          }
+        },
+        "required": [
+          "scan"
+        ]
+      },
+      "then": {
+        "properties": {
+          "ownership": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "verified",
+                  "loopback_exempt"
+                ]
+              }
+            }
+          },
+          "probes": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "completed",
+                  "partial"
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "properties": {
+    "ai": {
+      "$ref": "#/$defs/AiInfo"
+    },
+    "components": {
+      "items": {
+        "$ref": "#/$defs/ComponentInfo"
+      },
+      "title": "Components",
+      "type": "array"
+    },
+    "cve_correlation": {
+      "$ref": "#/$defs/CveCorrelation"
+    },
+    "data_quality": {
+      "$ref": "#/$defs/DataQuality"
+    },
+    "findings": {
+      "items": {
+        "$ref": "#/$defs/FindingInfo"
+      },
+      "title": "Findings",
+      "type": "array"
+    },
+    "generated_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$",
+      "title": "Generated At",
+      "type": "string"
+    },
+    "ownership": {
+      "$ref": "#/$defs/OwnershipInfo"
+    },
+    "probes": {
+      "$ref": "#/$defs/ProbesInfo"
+    },
+    "scan": {
+      "$ref": "#/$defs/ScanInfo"
+    },
+    "schema_version": {
+      "const": 4,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "tool": {
+      "$ref": "#/$defs/ToolInfo"
+    }
+  },
+  "required": [
+    "schema_version",
+    "generated_at",
+    "tool",
+    "scan",
+    "ownership",
+    "components",
+    "cve_correlation",
+    "findings",
+    "probes",
+    "data_quality",
+    "ai"
+  ],
+  "title": "Patchwork report (schema_version 4)",
+  "type": "object"
+}

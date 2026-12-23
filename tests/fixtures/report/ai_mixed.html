@@ -1,363 +1,363 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; style-src &#39;sha256-y5hire7WYBzEgryrnmYWHnqBXD/CI0WkVbmABAnElJY=&#39;; img-src &#39;none&#39;; script-src &#39;none&#39;; connect-src &#39;none&#39;; font-src &#39;none&#39;; frame-src &#39;none&#39;; object-src &#39;none&#39;; base-uri &#39;none&#39;; form-action &#39;none&#39;">
+<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; style-src &#39;sha256-umFkwXNC+L6CNG0SfOZMtrzM8kejehS8MehnhRiKrvQ=&#39;; img-src &#39;none&#39;; script-src &#39;none&#39;; connect-src &#39;none&#39;; font-src &#39;none&#39;; frame-src &#39;none&#39;; object-src &#39;none&#39;; base-uri &#39;none&#39;; form-action &#39;none&#39;">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Rapport Patchwork : https://lab.example/app</title>
+<title>Patchwork report: https://lab.example/app</title>
 <style>
-:root { color-scheme: light dark; --fond: #ffffff; --texte: #1b1f24; --discret: #57606a; --bord: #d0d7de; --carte: #f6f8fa; --alerte: #9a6700; --alerte-fond: #fff8c5; --danger: #cf222e; --ok: #1a7f37; }
-@media (prefers-color-scheme: dark) { :root { --fond: #0d1117; --texte: #e6edf3; --discret: #9198a1; --bord: #30363d; --carte: #161b22; --alerte: #d29922; --alerte-fond: #272115; --danger: #ff7b72; --ok: #3fb950; } }
+:root { color-scheme: light dark; --background: #ffffff; --text: #1b1f24; --muted: #57606a; --border: #d0d7de; --card: #f6f8fa; --alert: #9a6700; --alert-background: #fff8c5; --danger: #cf222e; --ok: #1a7f37; }
+@media (prefers-color-scheme: dark) { :root { --background: #0d1117; --text: #e6edf3; --muted: #9198a1; --border: #30363d; --card: #161b22; --alert: #d29922; --alert-background: #272115; --danger: #ff7b72; --ok: #3fb950; } }
 * { box-sizing: border-box; }
-body { margin: 0 auto; max-width: 62rem; padding: 1.5rem 1rem 3rem; background: var(--fond); color: var(--texte); font: 16px/1.55 system-ui, sans-serif; }
+body { margin: 0 auto; max-width: 62rem; padding: 1.5rem 1rem 3rem; background: var(--background); color: var(--text); font: 16px/1.55 system-ui, sans-serif; }
 h1, h2, h3 { line-height: 1.25; }
-h2 { margin-top: 2.2rem; padding-bottom: .3rem; border-bottom: 1px solid var(--bord); }
+h2 { margin-top: 2.2rem; padding-bottom: .3rem; border-bottom: 1px solid var(--border); }
 code, pre { font-family: ui-monospace, monospace; font-size: .9em; overflow-wrap: anywhere; }
-pre { padding: .8rem; background: var(--carte); border: 1px solid var(--bord); border-radius: 6px; overflow-x: auto; white-space: pre-wrap; }
+pre { padding: .8rem; background: var(--card); border: 1px solid var(--border); border-radius: 6px; overflow-x: auto; white-space: pre-wrap; }
 a { color: inherit; text-decoration: underline; }
-.discret { color: var(--discret); }
-.alertes { padding: .6rem 1rem; background: var(--alerte-fond); border: 1px solid var(--alerte); border-radius: 6px; }
-.alertes li { margin: .3rem 0; }
-.carte { margin: 1rem 0; padding: .8rem 1rem; background: var(--carte); border: 1px solid var(--bord); border-radius: 6px; }
-.carte h3 { margin-top: 0; }
-.etiquette { display: inline-block; padding: 0 .5rem; border: 1px solid var(--bord); border-radius: 1rem; font-size: .85em; }
-.verifier, .stale, .unavailable, .incomplete { border-color: var(--alerte); color: var(--alerte); font-weight: 600; }
+.muted { color: var(--muted); }
+.alerts { padding: .6rem 1rem; background: var(--alert-background); border: 1px solid var(--alert); border-radius: 6px; }
+.alerts li { margin: .3rem 0; }
+.card { margin: 1rem 0; padding: .8rem 1rem; background: var(--card); border: 1px solid var(--border); border-radius: 6px; }
+.card h3 { margin-top: 0; }
+.badge { display: inline-block; padding: 0 .5rem; border: 1px solid var(--border); border-radius: 1rem; font-size: .85em; }
+.verify, .stale, .unavailable, .incomplete { border-color: var(--alert); color: var(--alert); font-weight: 600; }
 .direct { border-color: var(--ok); color: var(--ok); }
-.indirect { border-color: var(--alerte); color: var(--alerte); font-weight: 600; }
+.indirect { border-color: var(--alert); color: var(--alert); font-weight: 600; }
 .none { border-color: var(--danger); color: var(--danger); }
-.sonde-exposed { border-color: var(--danger); color: var(--danger); font-weight: 600; }
-.sonde-not_exposed { border-color: var(--ok); color: var(--ok); }
-.sonde-inconclusive, .sonde-error { border-color: var(--alerte); color: var(--alerte); font-weight: 600; }
+.probe-exposed { border-color: var(--danger); color: var(--danger); font-weight: 600; }
+.probe-not_exposed { border-color: var(--ok); color: var(--ok); }
+.probe-inconclusive, .probe-error { border-color: var(--alert); color: var(--alert); font-weight: 600; }
 dl { display: grid; grid-template-columns: max-content 1fr; gap: .2rem 1rem; margin: .5rem 0; }
-dt { color: var(--discret); }
+dt { color: var(--muted); }
 dd { margin: 0; overflow-wrap: anywhere; }
 @media (max-width: 40rem) { dl { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
 <header>
-<h1>Rapport Patchwork</h1>
-<p class="discret">Généré le 2026-12-05T10:00:00Z (UTC) par patchwork 0.1.0 ; format de rapport v3.</p>
+<h1>Patchwork report</h1>
+<p class="muted">Generated on 2026-12-05T10:00:00Z (UTC) by patchwork 0.1.0; report format v4.</p>
 </header>
 <main>
-<section aria-labelledby="avertissements">
-<h2 id="avertissements">Avertissements sur la qualité des données</h2>
-<ul class="alertes">
-<li><strong>Attention</strong> : Données NVD périmées (récupérées le 2026-12-02T12:00:00Z) : elles ont été utilisées faute de source disponible et ne sont pas à jour.</li>
-<li><strong>Attention</strong> : 2 résultat(s) à vérifier manuellement : confiance « possible » ou remédiation indirecte.</li>
-<li><strong>Attention</strong> : 1 résultat(s) sans remédiation validée dans la base : aucune n&#39;est déduite.</li>
-<li><strong>Attention</strong> : 1 page(s) non explorée(s) : voir la section dédiée.</li>
+<section aria-labelledby="warnings">
+<h2 id="warnings">Data quality warnings</h2>
+<ul class="alerts">
+<li><strong>Warning</strong>: Stale NVD data (fetched on 2026-12-02T12:00:00Z): it was used for lack of an available source and is not up to date.</li>
+<li><strong>Warning</strong>: 2 result(s) to be verified manually: confidence is possible or remediation is indirect.</li>
+<li><strong>Warning</strong>: 1 result(s) without a validated remediation in the knowledge base: none is inferred.</li>
+<li><strong>Warning</strong>: 1 page(s) not explored: see the dedicated section.</li>
 </ul>
 </section>
-<section aria-labelledby="resume">
-<h2 id="resume">Résumé du scan</h2>
+<section aria-labelledby="summary">
+<h2 id="summary">Scan summary</h2>
 <dl>
-<dt>Cible</dt><dd><code>https://lab.example/app</code></dd>
-<dt>Mode</dt><dd>passif (requêtes GET et HEAD ordinaires)</dd>
-<dt>Pages explorées</dt><dd>2</dd>
-<dt>Preuve de propriété</dt><dd>non demandée (mode passif)</dd>
-<dt>Sondes actives</dt><dd>non demandées (mode passif) : aucune conclusion n&#39;est tirée de leur absence</dd>
-<dt>Limites</dt><dd>2 requête(s) par seconde, 2 connexion(s) simultanée(s) ; 10 page(s) au plus, profondeur 1 ; délai par requête 10 s, durée du scan 300 s, réponse limitée à 2097152 octets ; adresses privées autorisées (laboratoire local)</dd>
+<dt>Target</dt><dd><code>https://lab.example/app</code></dd>
+<dt>Mode</dt><dd>passive (ordinary GET and HEAD requests)</dd>
+<dt>Pages explored</dt><dd>2</dd>
+<dt>Proof of ownership</dt><dd>not requested (passive mode)</dd>
+<dt>Active probes</dt><dd>not requested (passive mode): no conclusion is drawn from their absence</dd>
+<dt>Limits</dt><dd>2 request(s) per second, 2 simultaneous connection(s); 10 page(s) at most, depth 1; timeout per request 10 s, scan duration 300 s, response limited to 2097152 bytes; private addresses allowed (local lab)</dd>
 </dl>
 </section>
 <section aria-labelledby="sources">
-<h2 id="sources">Sources de données</h2>
+<h2 id="sources">Data sources</h2>
 <ul>
-<li><span class="etiquette stale">NVD : données PÉRIMÉES, récupérées le 2026-12-02T12:00:00Z</span></li>
-<li><span class="etiquette fresh">CISA KEV : données fraîches</span></li>
-<li><span class="etiquette fresh">FIRST EPSS : données fraîches</span></li>
+<li><span class="badge stale">NVD: STALE data, fetched on 2026-12-02T12:00:00Z</span></li>
+<li><span class="badge fresh">CISA KEV: fresh data</span></li>
+<li><span class="badge fresh">FIRST EPSS: fresh data</span></li>
 </ul>
 </section>
-<section aria-labelledby="ia">
-<h2 id="ia">Adaptation par IA</h2>
+<section aria-labelledby="ai">
+<h2 id="ai">AI adaptation</h2>
 <dl>
-<dt>État</dt><dd>partielle : au moins une remédiation est restée sur le texte de la base</dd>
-<dt>Fournisseur</dt><dd><code>ollama</code></dd>
-<dt>Modèle</dt><dd><code>qwen3.5:4b-q4_K_M</code></dd>
-<dt>Remédiations</dt><dd>5 remédiation(s) adaptable(s) : 1 adaptée(s) par l&#39;IA, 4 restée(s) sur le texte de la base ; 4 non adaptable(s) (aucune remédiation validée ou exposition de configuration)</dd>
+<dt>State</dt><dd>partial: at least one remediation kept the knowledge base text</dd>
+<dt>Provider</dt><dd><code>ollama</code></dd>
+<dt>Model</dt><dd><code>qwen3.5:4b-q4_K_M</code></dd>
+<dt>Remediations</dt><dd>5 adaptable remediation(s): 1 adapted by the AI, 4 kept on the knowledge base text; 4 not adaptable (no validated remediation or configuration exposure)</dd>
 </dl>
-<ul class="alertes">
-<li><strong>Attention</strong> : Adaptation par IA ignorée : la réponse du modèle a été rejetée par les contrôles ; le texte de la base est conservé.</li>
-<li><strong>Attention</strong> : Adaptation par IA ignorée : le fournisseur d&#39;IA est indisponible ou a répondu de façon invalide ; le texte de la base est conservé.</li>
+<ul class="alerts">
+<li><strong>Warning</strong>: AI adaptation skipped: the AI provider is unavailable or returned an invalid response; the knowledge-base text is kept.</li>
+<li><strong>Warning</strong>: AI adaptation skipped: the model response was rejected by the checks; the knowledge-base text is kept.</li>
 </ul>
-<p class="discret">Le texte adapté par IA est affiché sous le texte de la base de chaque remédiation concernée, signalé comme généré et à vérifier avant application. La base de remédiation reste la seule source de vérité.</p>
+<p class="muted">The AI-adapted text is shown under the knowledge base text of each remediation concerned, flagged as generated and to be verified before use. The remediation knowledge base remains the only source of truth.</p>
 </section>
-<section aria-labelledby="composants">
-<h2 id="composants">Composants détectés</h2>
-<article class="carte">
+<section aria-labelledby="components">
+<h2 id="components">Detected components</h2>
+<article class="card">
 <h3>hugo 0.120.0</h3>
 <dl>
-<dt>Confiance de la détection</dt><dd>probable</dd>
-<dt>Corrélation CVE</dt><dd>pas de corrélation CVE possible (version ou technologie sans table CPE)</dd>
+<dt>Detection confidence</dt><dd>probable</dd>
+<dt>CVE correlation</dt><dd>no CVE correlation possible (version or technology without a CPE table)</dd>
 </dl>
-<p>Preuves :</p>
+<p>Evidence:</p>
 <ul>
-<li>header:x-generator sur <code>https://lab.example/</code> : <code>[masqué] [masqué]</code></li>
+<li>header:x-generator on <code>https://lab.example/</code>: <code>[masked] [masked]</code></li>
 </ul>
-<p><span class="etiquette none">Pas encore de remédiation validée</span></p>
-<p>Pas encore de remédiation validée dans la base pour hugo 0.120.0. Aucune remédiation n&#39;est déduite ni inventée : consulter les avis du projet ou de l&#39;éditeur.</p>
+<p><span class="badge none">No validated remediation yet</span></p>
+<p>No validated remediation yet in the knowledge base for hugo 0.120.0. No remediation is deduced or invented: consult the advisories of the project or of the vendor.</p>
 </article>
-<article class="carte">
+<article class="card">
 <h3>jquery 3.4.1</h3>
 <dl>
-<dt>Confiance de la détection</dt><dd>probable</dd>
-<dt>Corrélation CVE</dt><dd>CVE évaluées</dd>
+<dt>Detection confidence</dt><dd>probable</dd>
+<dt>CVE correlation</dt><dd>CVEs assessed</dd>
 </dl>
-<p>Preuves :</p>
+<p>Evidence:</p>
 <ul>
-<li>html:asset-url sur <code>https://lab.example/page</code> : <code>https://cdn.example/jquery-3.4.1.min.js</code></li>
+<li>html:asset-url on <code>https://lab.example/page</code>: <code>https://cdn.example/jquery-3.4.1.min.js</code></li>
 </ul>
-<p><span class="etiquette component">Remédiation de composant (sans CVE)</span></p>
+<p><span class="badge component">Component remediation (no CVE)</span></p>
 <dl>
-<dt>Remédiation</dt><dd>Vulnérabilité fictive</dd>
-<dt>Résumé</dt><dd>Règle fictive jQuery liée à CVE-2026-0002.</dd>
-<dt>Version(s) corrigée(s) selon la base</dt><dd>3.5.0</dd>
-<dt>Dernière relecture</dt><dd>2026-12-01</dd>
+<dt>Remediation</dt><dd>Vulnérabilité fictive</dd>
+<dt>Summary</dt><dd>Règle fictive jQuery liée à CVE-2026-0002.</dd>
+<dt>Fixed version(s) according to the knowledge base</dt><dd>3.5.0</dd>
+<dt>Last review</dt><dd>2026-12-01</dd>
 </dl>
-<p>Étapes :</p>
+<p>Steps:</p>
 <ol>
 <li>Mettre à jour.</li>
 </ol>
-<p>Références :</p>
+<p>References:</p>
 <ul>
 <li><a href="https://example.com/advisory" rel="noopener noreferrer">https://example.com/advisory</a></li>
 </ul>
-<p>Mises en garde :</p>
+<p>Caveats:</p>
 <ul>
-<li>La version indiquée corrige les avis cités ; elle ne garantit pas l&#39;absence d&#39;autres vulnérabilités.</li>
-<li>Patchwork ne vérifie pas les correctifs installés : le numéro de version annoncé ne prouve pas l&#39;état des correctifs.</li>
+<li>The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.</li>
+<li>Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.</li>
 </ul>
-<article class="carte">
-<p><span class="etiquette incomplete">Texte de la base conservé : adaptation par IA non appliquée</span> (fournisseur d&#39;IA indisponible ou réponse invalide).</p>
+<article class="card">
+<p><span class="badge incomplete">Knowledge base text kept: AI adaptation not applied</span> (AI provider unavailable or invalid response).</p>
 </article>
 </article>
-<article class="carte">
+<article class="card">
 <h3>nginx 1.18.0</h3>
 <dl>
-<dt>Confiance de la détection</dt><dd>probable</dd>
-<dt>Corrélation CVE</dt><dd>CVE évaluées</dd>
+<dt>Detection confidence</dt><dd>probable</dd>
+<dt>CVE correlation</dt><dd>CVEs assessed</dd>
 </dl>
-<p>Preuves :</p>
+<p>Evidence:</p>
 <ul>
-<li>header:server sur <code>https://lab.example/</code> : <code>nginx/1.18.0</code></li>
+<li>header:server on <code>https://lab.example/</code>: <code>nginx/1.18.0</code></li>
 </ul>
-<p><span class="etiquette component">Remédiation de composant (sans CVE)</span></p>
+<p><span class="badge component">Component remediation (no CVE)</span></p>
 <dl>
-<dt>Remédiation</dt><dd>Vulnérabilité fictive</dd>
-<dt>Résumé</dt><dd>Règle fictive nginx liée à CVE-2026-0001.</dd>
-<dt>Version(s) corrigée(s) selon la base</dt><dd>1.20.1</dd>
-<dt>Dernière relecture</dt><dd>2026-12-01</dd>
+<dt>Remediation</dt><dd>Vulnérabilité fictive</dd>
+<dt>Summary</dt><dd>Règle fictive nginx liée à CVE-2026-0001.</dd>
+<dt>Fixed version(s) according to the knowledge base</dt><dd>1.20.1</dd>
+<dt>Last review</dt><dd>2026-12-01</dd>
 </dl>
-<p>Étapes :</p>
+<p>Steps:</p>
 <ol>
 <li>Mettre à jour.</li>
 </ol>
-<p>Références :</p>
+<p>References:</p>
 <ul>
 <li><a href="https://example.com/advisory" rel="noopener noreferrer">https://example.com/advisory</a></li>
 </ul>
-<p>Mises en garde :</p>
+<p>Caveats:</p>
 <ul>
-<li>La version indiquée corrige les avis cités ; elle ne garantit pas l&#39;absence d&#39;autres vulnérabilités.</li>
-<li>Patchwork ne vérifie pas les correctifs installés : le numéro de version annoncé ne prouve pas l&#39;état des correctifs.</li>
-<li>Les distributions peuvent rétroporter des correctifs sans changer le numéro de version : vérifier l&#39;état réel du paquet installé auprès de la distribution.</li>
+<li>The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.</li>
+<li>Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.</li>
+<li>Distributions can backport fixes without changing the version number: check the actual state of the installed package with the distribution.</li>
 </ul>
-<article class="carte">
-<p><span class="etiquette incomplete">Texte de la base conservé : adaptation par IA non appliquée</span> (réponse du modèle rejetée par les contrôles).</p>
+<article class="card">
+<p><span class="badge incomplete">Knowledge base text kept: AI adaptation not applied</span> (model response rejected by the checks).</p>
 </article>
 </article>
-<article class="carte">
-<h3>php (version inconnue)</h3>
+<article class="card">
+<h3>php (unknown version)</h3>
 <dl>
-<dt>Confiance de la détection</dt><dd>possible (à vérifier manuellement)</dd>
-<dt>Corrélation CVE</dt><dd>pas de corrélation CVE possible (version ou technologie sans table CPE)</dd>
+<dt>Detection confidence</dt><dd>possible (to be verified manually)</dd>
+<dt>CVE correlation</dt><dd>no CVE correlation possible (version or technology without a CPE table)</dd>
 </dl>
-<p>Preuves :</p>
+<p>Evidence:</p>
 <ul>
-<li>cookie:name sur <code>https://lab.example/</code> : <code>PHPSESSID</code></li>
+<li>cookie:name on <code>https://lab.example/</code>: <code>PHPSESSID</code></li>
 </ul>
-<p><span class="etiquette none">Pas encore de remédiation validée</span> <span class="etiquette verifier">à vérifier manuellement</span></p>
-<p>Pas encore de remédiation validée dans la base pour php. Aucune remédiation n&#39;est déduite ni inventée : consulter les avis du projet ou de l&#39;éditeur.</p>
-<p>Mises en garde :</p>
+<p><span class="badge none">No validated remediation yet</span> <span class="badge verify">to be verified manually</span></p>
+<p>No validated remediation yet in the knowledge base for php. No remediation is deduced or invented: consult the advisories of the project or of the vendor.</p>
+<p>Caveats:</p>
 <ul>
-<li>À vérifier manuellement avant application : la détection ou la corrélation n&#39;est que « possible ».</li>
+<li>To be verified manually before applying: the detection or the correlation is rated only as possible.</li>
 </ul>
 </article>
-<article class="carte">
+<article class="card">
 <h3>wordpress 5.8</h3>
 <dl>
-<dt>Confiance de la détection</dt><dd>possible (à vérifier manuellement)</dd>
-<dt>Corrélation CVE</dt><dd>CVE évaluées</dd>
+<dt>Detection confidence</dt><dd>possible (to be verified manually)</dd>
+<dt>CVE correlation</dt><dd>CVEs assessed</dd>
 </dl>
-<p>Preuves :</p>
+<p>Evidence:</p>
 <ul>
-<li>html:asset-path sur <code>https://lab.example/</code> : <code>/wp-content/</code></li>
+<li>html:asset-path on <code>https://lab.example/</code>: <code>/wp-content/</code></li>
 </ul>
-<p><span class="etiquette none">Pas encore de remédiation validée</span> <span class="etiquette verifier">à vérifier manuellement</span></p>
-<p>Pas encore de remédiation validée dans la base pour wordpress 5.8. Aucune remédiation n&#39;est déduite ni inventée : consulter les avis du projet ou de l&#39;éditeur.</p>
-<p>Mises en garde :</p>
+<p><span class="badge none">No validated remediation yet</span> <span class="badge verify">to be verified manually</span></p>
+<p>No validated remediation yet in the knowledge base for wordpress 5.8. No remediation is deduced or invented: consult the advisories of the project or of the vendor.</p>
+<p>Caveats:</p>
 <ul>
-<li>À vérifier manuellement avant application : la détection ou la corrélation n&#39;est que « possible ».</li>
+<li>To be verified manually before applying: the detection or the correlation is rated only as possible.</li>
 </ul>
 </article>
 </section>
 <section aria-labelledby="cve">
-<h2 id="cve">Vulnérabilités connues (CVE)</h2>
-<article class="carte">
-<h3>CVE-2026-0001 sur nginx 1.18.0</h3>
+<h2 id="cve">Known vulnerabilities (CVE)</h2>
+<article class="card">
+<h3>CVE-2026-0001 on nginx 1.18.0</h3>
 <dl>
-<dt>Confiance</dt><dd>probable</dd>
-<dt>Score CVSS</dt><dd>9.8 (niveau CVSS : critique)</dd>
-<dt>Priorité</dt><dd>11098</dd>
-<dt>Exploitation active (KEV)</dt><dd>oui, activement exploitée (catalogue CISA KEV)</dd>
-<dt>Probabilité d'exploitation (EPSS)</dt><dd>0.900</dd>
-<dt>Fiche</dt><dd><a href="https://nvd.nist.gov/vuln/detail/CVE-2026-0001" rel="noopener noreferrer">CVE-2026-0001 sur la NVD</a></dd>
+<dt>Confidence</dt><dd>probable</dd>
+<dt>CVSS score</dt><dd>9.8 (CVSS level: critical)</dd>
+<dt>Priority</dt><dd>11098</dd>
+<dt>Active exploitation (KEV)</dt><dd>yes, actively exploited (CISA KEV catalog)</dd>
+<dt>Exploitation probability (EPSS)</dt><dd>0.900</dd>
+<dt>Entry</dt><dd><a href="https://nvd.nist.gov/vuln/detail/CVE-2026-0001" rel="noopener noreferrer">CVE-2026-0001 on the NVD</a></dd>
 <dt>Description</dt><dd>Description fictive de CVE-2026-0001.</dd>
 </dl>
-<p><span class="etiquette direct">Remédiation propre à cette CVE</span></p>
+<p><span class="badge direct">Remediation specific to this CVE</span></p>
 <dl>
-<dt>Remédiation</dt><dd>Vulnérabilité fictive</dd>
-<dt>Résumé</dt><dd>Entrée fictive de CVE.</dd>
-<dt>Version(s) corrigée(s) selon la base</dt><dd>1.20.1</dd>
-<dt>Dernière relecture</dt><dd>2026-12-01</dd>
+<dt>Remediation</dt><dd>Vulnérabilité fictive</dd>
+<dt>Summary</dt><dd>Entrée fictive de CVE.</dd>
+<dt>Fixed version(s) according to the knowledge base</dt><dd>1.20.1</dd>
+<dt>Last review</dt><dd>2026-12-01</dd>
 </dl>
-<p>Étapes :</p>
+<p>Steps:</p>
 <ol>
 <li>Mettre à jour.</li>
 </ol>
-<p>Références :</p>
+<p>References:</p>
 <ul>
 <li><a href="https://example.com/advisory" rel="noopener noreferrer">https://example.com/advisory</a></li>
 </ul>
-<p>Mises en garde :</p>
+<p>Caveats:</p>
 <ul>
-<li>La version indiquée corrige les avis cités ; elle ne garantit pas l&#39;absence d&#39;autres vulnérabilités.</li>
-<li>Patchwork ne vérifie pas les correctifs installés : le numéro de version annoncé ne prouve pas l&#39;état des correctifs.</li>
+<li>The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.</li>
+<li>Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.</li>
 </ul>
-<article class="carte">
-<p><span class="etiquette verifier">Texte adapté par l&#39;IA : généré, à vérifier avant application</span></p>
+<article class="card">
+<p><span class="badge verify">AI-adapted text: generated, to be verified before use</span></p>
 <dl>
-<dt>Origine</dt><dd>relu depuis le cache local</dd>
-<dt>Résumé</dt><dd>Résumé adapté fictif.</dd>
+<dt>Origin</dt><dd>read back from the local cache</dd>
+<dt>Summary</dt><dd>Résumé adapté fictif.</dd>
 </dl>
-<p>Étapes :</p>
+<p>Steps:</p>
 <ol>
 <li>Première étape adaptée.</li>
 <li>Seconde étape adaptée.</li>
 </ol>
-<p>Notes :</p>
+<p>Notes:</p>
 <ul>
 <li>Note à relire.</li>
 </ul>
-<p class="discret">Texte généré par IA : il ne remplace pas le texte de la base ci-dessus, qui reste la seule source de vérité. Vérifier avant toute application.</p>
+<p class="muted">AI-generated text: it does not replace the knowledge base text above, which remains the only source of truth. Verify before any use.</p>
 </article>
 </article>
-<article class="carte">
-<h3>CVE-2026-0002 sur jquery 3.4.1</h3>
+<article class="card">
+<h3>CVE-2026-0002 on jquery 3.4.1</h3>
 <dl>
-<dt>Confiance</dt><dd>probable</dd>
-<dt>Score CVSS</dt><dd>7.5 (niveau CVSS : élevée)</dd>
-<dt>Priorité</dt><dd>575</dd>
-<dt>Exploitation active (KEV)</dt><dd>non listée</dd>
-<dt>Probabilité d'exploitation (EPSS)</dt><dd>0.500</dd>
-<dt>Fiche</dt><dd><a href="https://nvd.nist.gov/vuln/detail/CVE-2026-0002" rel="noopener noreferrer">CVE-2026-0002 sur la NVD</a></dd>
+<dt>Confidence</dt><dd>probable</dd>
+<dt>CVSS score</dt><dd>7.5 (CVSS level: high)</dd>
+<dt>Priority</dt><dd>575</dd>
+<dt>Active exploitation (KEV)</dt><dd>not listed</dd>
+<dt>Exploitation probability (EPSS)</dt><dd>0.500</dd>
+<dt>Entry</dt><dd><a href="https://nvd.nist.gov/vuln/detail/CVE-2026-0002" rel="noopener noreferrer">CVE-2026-0002 on the NVD</a></dd>
 <dt>Description</dt><dd>Description fictive de CVE-2026-0002.</dd>
 </dl>
-<p><span class="etiquette direct">Remédiation propre à cette CVE</span></p>
+<p><span class="badge direct">Remediation specific to this CVE</span></p>
 <dl>
-<dt>Remédiation</dt><dd>Vulnérabilité fictive</dd>
-<dt>Résumé</dt><dd>Règle fictive jQuery liée à CVE-2026-0002.</dd>
-<dt>Version(s) corrigée(s) selon la base</dt><dd>3.5.0</dd>
-<dt>Dernière relecture</dt><dd>2026-12-01</dd>
+<dt>Remediation</dt><dd>Vulnérabilité fictive</dd>
+<dt>Summary</dt><dd>Règle fictive jQuery liée à CVE-2026-0002.</dd>
+<dt>Fixed version(s) according to the knowledge base</dt><dd>3.5.0</dd>
+<dt>Last review</dt><dd>2026-12-01</dd>
 </dl>
-<p>Étapes :</p>
+<p>Steps:</p>
 <ol>
 <li>Mettre à jour.</li>
 </ol>
-<p>Références :</p>
+<p>References:</p>
 <ul>
 <li><a href="https://example.com/advisory" rel="noopener noreferrer">https://example.com/advisory</a></li>
 </ul>
-<p>Mises en garde :</p>
+<p>Caveats:</p>
 <ul>
-<li>La version indiquée corrige les avis cités ; elle ne garantit pas l&#39;absence d&#39;autres vulnérabilités.</li>
-<li>Patchwork ne vérifie pas les correctifs installés : le numéro de version annoncé ne prouve pas l&#39;état des correctifs.</li>
+<li>The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.</li>
+<li>Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.</li>
 </ul>
-<article class="carte">
-<p><span class="etiquette incomplete">Texte de la base conservé : adaptation par IA non appliquée</span> (fournisseur d&#39;IA indisponible ou réponse invalide).</p>
+<article class="card">
+<p><span class="badge incomplete">Knowledge base text kept: AI adaptation not applied</span> (AI provider unavailable or invalid response).</p>
 </article>
 </article>
-<article class="carte">
-<h3>CVE-2026-0003 sur wordpress 5.8</h3>
+<article class="card">
+<h3>CVE-2026-0003 on wordpress 5.8</h3>
 <dl>
-<dt>Confiance</dt><dd>possible (à vérifier manuellement)</dd>
-<dt>Score CVSS</dt><dd>4.0 (niveau CVSS : moyenne)</dd>
-<dt>Priorité</dt><dd>40</dd>
-<dt>Exploitation active (KEV)</dt><dd>non listée</dd>
-<dt>Probabilité d'exploitation (EPSS)</dt><dd>0.010</dd>
-<dt>Fiche</dt><dd><a href="https://nvd.nist.gov/vuln/detail/CVE-2026-0003" rel="noopener noreferrer">CVE-2026-0003 sur la NVD</a></dd>
+<dt>Confidence</dt><dd>possible (to be verified manually)</dd>
+<dt>CVSS score</dt><dd>4.0 (CVSS level: medium)</dd>
+<dt>Priority</dt><dd>40</dd>
+<dt>Active exploitation (KEV)</dt><dd>not listed</dd>
+<dt>Exploitation probability (EPSS)</dt><dd>0.010</dd>
+<dt>Entry</dt><dd><a href="https://nvd.nist.gov/vuln/detail/CVE-2026-0003" rel="noopener noreferrer">CVE-2026-0003 on the NVD</a></dd>
 <dt>Description</dt><dd>Description fictive de CVE-2026-0003.</dd>
 </dl>
-<p><span class="etiquette none">Pas encore de remédiation validée</span> <span class="etiquette verifier">à vérifier manuellement</span></p>
-<p>Pas encore de remédiation validée dans la base pour CVE-2026-0003 sur wordpress 5.8. Aucune remédiation n&#39;est déduite ni inventée : consulter les avis du projet ou de l&#39;éditeur.</p>
-<p>Mises en garde :</p>
+<p><span class="badge none">No validated remediation yet</span> <span class="badge verify">to be verified manually</span></p>
+<p>No validated remediation yet in the knowledge base for CVE-2026-0003 on wordpress 5.8. No remediation is deduced or invented: consult the advisories of the project or of the vendor.</p>
+<p>Caveats:</p>
 <ul>
-<li>À vérifier manuellement avant application : la détection ou la corrélation n&#39;est que « possible ».</li>
+<li>To be verified manually before applying: the detection or the correlation is rated only as possible.</li>
 </ul>
 </article>
-<article class="carte">
-<h3>CVE-2099-0001 sur jquery 3.4.1</h3>
+<article class="card">
+<h3>CVE-2099-0001 on jquery 3.4.1</h3>
 <dl>
-<dt>Confiance</dt><dd>probable</dd>
-<dt>Score CVSS</dt><dd>pas de score CVSS</dd>
-<dt>Priorité</dt><dd>0</dd>
-<dt>Exploitation active (KEV)</dt><dd>non listée</dd>
-<dt>Probabilité d'exploitation (EPSS)</dt><dd>aucun score publié</dd>
-<dt>Fiche</dt><dd><a href="https://nvd.nist.gov/vuln/detail/CVE-2099-0001" rel="noopener noreferrer">CVE-2099-0001 sur la NVD</a></dd>
+<dt>Confidence</dt><dd>probable</dd>
+<dt>CVSS score</dt><dd>no CVSS score</dd>
+<dt>Priority</dt><dd>0</dd>
+<dt>Active exploitation (KEV)</dt><dd>not listed</dd>
+<dt>Exploitation probability (EPSS)</dt><dd>no published score</dd>
+<dt>Entry</dt><dd><a href="https://nvd.nist.gov/vuln/detail/CVE-2099-0001" rel="noopener noreferrer">CVE-2099-0001 on the NVD</a></dd>
 <dt>Description</dt><dd>Description fictive de CVE-2099-0001.</dd>
 </dl>
-<p><span class="etiquette indirect">Remédiation indirecte : règle de composant qui ne cite pas cette CVE, à vérifier</span> <span class="etiquette verifier">à vérifier manuellement</span></p>
+<p><span class="badge indirect">Indirect remediation: component rule that does not cite this CVE, to be verified</span> <span class="badge verify">to be verified manually</span></p>
 <dl>
-<dt>Remédiation</dt><dd>Vulnérabilité fictive</dd>
-<dt>Résumé</dt><dd>Règle fictive jQuery liée à CVE-2026-0002.</dd>
-<dt>Version(s) corrigée(s) selon la base</dt><dd>3.5.0</dd>
-<dt>Dernière relecture</dt><dd>2026-12-01</dd>
+<dt>Remediation</dt><dd>Vulnérabilité fictive</dd>
+<dt>Summary</dt><dd>Règle fictive jQuery liée à CVE-2026-0002.</dd>
+<dt>Fixed version(s) according to the knowledge base</dt><dd>3.5.0</dd>
+<dt>Last review</dt><dd>2026-12-01</dd>
 </dl>
-<p>Étapes :</p>
+<p>Steps:</p>
 <ol>
 <li>Mettre à jour.</li>
 </ol>
-<p>Références :</p>
+<p>References:</p>
 <ul>
 <li><a href="https://example.com/advisory" rel="noopener noreferrer">https://example.com/advisory</a></li>
 </ul>
-<p>Mises en garde :</p>
+<p>Caveats:</p>
 <ul>
-<li>Cette règle de composant ne cite pas CVE-2099-0001 : la version indiquée corrige les avis cités (CVE-2026-0002) et ne garantit pas la correction de CVE-2099-0001.</li>
-<li>La version indiquée corrige les avis cités ; elle ne garantit pas l&#39;absence d&#39;autres vulnérabilités.</li>
-<li>Patchwork ne vérifie pas les correctifs installés : le numéro de version annoncé ne prouve pas l&#39;état des correctifs.</li>
+<li>This component rule does not cite CVE-2099-0001: the indicated version fixes the cited advisories (CVE-2026-0002) and does not guarantee that CVE-2099-0001 is fixed.</li>
+<li>The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.</li>
+<li>Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.</li>
 </ul>
-<article class="carte">
-<p><span class="etiquette incomplete">Texte de la base conservé : adaptation par IA non appliquée</span> (fournisseur d&#39;IA indisponible ou réponse invalide).</p>
+<article class="card">
+<p><span class="badge incomplete">Knowledge base text kept: AI adaptation not applied</span> (AI provider unavailable or invalid response).</p>
 </article>
 </article>
 </section>
 <section aria-labelledby="pages">
-<h2 id="pages">Pages non explorées</h2>
+<h2 id="pages">Pages not explored</h2>
 <ul>
-<li><code>https://lab.example/redir</code> : La redirection vers une autre origine est interdite.</li>
+<li><code>https://lab.example/redir</code>: La redirection vers une autre origine est interdite.</li>
 </ul>
 </section>
-<section aria-labelledby="limites">
-<h2 id="limites">Limites de ce rapport</h2>
+<section aria-labelledby="limits">
+<h2 id="limits">Limits of this report</h2>
 <ul>
-<li>Une correspondance par version est « probable » : elle ne prouve pas l&#39;exploitabilité.</li>
-<li>Une version corrigée indiquée ne prouve pas que le correctif est installé : les distributions peuvent rétroporter des correctifs sans changer le numéro de version, et Patchwork ne vérifie pas les correctifs installés.</li>
-<li>Une remédiation de composant corrige les avis qu&#39;elle cite ; elle ne garantit pas l&#39;absence d&#39;autres vulnérabilités.</li>
-<li>La priorité combine KEV, EPSS et le score CVSS ; elle n&#39;est pas un score de risque.</li>
-<li>Les remédiations proviennent de la base validée du projet, relue par des humains ; aucune n&#39;est déduite ni générée.</li>
-<li>Le texte adapté par IA n&#39;est pas issu de la base validée : il est généré à partir d&#39;une entrée de la base et contrôlé par des règles strictes, mais aucune règle ne détecte un contresens exprimé en prose. Il reste à vérifier avant application.</li>
+<li>A match by version is &#34;probable&#34;: it does not prove exploitability.</li>
+<li>A fixed version that is shown does not prove that the fix is installed: distributions can backport fixes without changing the version number, and Patchwork does not check the installed fixes.</li>
+<li>A component remediation fixes the advisories it cites; it does not guarantee the absence of other vulnerabilities.</li>
+<li>The priority combines KEV, EPSS and the CVSS score; it is not a risk score.</li>
+<li>The remediations come from the validated knowledge base of the project, reviewed by humans; none is inferred or generated.</li>
+<li>The AI-adapted text does not come from the validated knowledge base: it is generated from an entry of the knowledge base and checked by strict rules, but no rule detects a misinterpretation expressed in prose. It remains to be verified before use.</li>
 </ul>
 </section>
 </main>

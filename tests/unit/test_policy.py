@@ -248,7 +248,7 @@ def test_link_local_multicast_and_unspecified_are_always_refused(
     with pytest.raises(NonPublicAddressError) as error:
         TargetPolicy(allow_private=allow_private).validate_addresses("exemple.test", [address])
 
-    assert "--allow-private ne" in str(error.value)
+    assert "--allow-private does not" in str(error.value)
     assert address in str(error.value)
 
 

@@ -34,7 +34,7 @@ project; response times are best-effort.
 
 ## Supported versions
 
-Project in version 0.x: only the latest published version (0.5.x today) receives security fixes.
+Project in version 0.x: only the latest published version (0.6.x today) receives security fixes.
 
 ## Researcher protection (safe harbor)
 

@@ -19,6 +19,8 @@ from patchwork.safety.catalog import ProbeId
 from tests.unit.kb_helpers import config_entry, cve_entry
 
 TODAY = date(2026, 12, 5)
+# The real base holds reviews up to this day: an earlier clock would refuse them as future dates.
+LOADED_ON = date(2026, 12, 22)
 ROOT = default_knowledge_root()
 EXPECTED = {
     ProbeId.GIT_HEAD: "EXP-GIT-HEAD",
@@ -27,7 +29,7 @@ EXPECTED = {
 }
 
 
-def real(today: date = TODAY) -> RemediationEngine:
+def real(today: date = LOADED_ON) -> RemediationEngine:
     return RemediationEngine.from_knowledge_base(clock=lambda: today)
 
 
@@ -38,7 +40,7 @@ def engine_with(*entries: dict) -> RemediationEngine:
 
 
 def real_entries() -> dict[str, ConfigEntry]:
-    result = validate_knowledge_base(ROOT, today=TODAY)
+    result = validate_knowledge_base(ROOT, today=LOADED_ON)
     assert result.errors == ()
     return {
         item.entry.id: item.entry for item in result.entries if isinstance(item.entry, ConfigEntry)
@@ -96,14 +98,14 @@ def test_the_confidence_of_the_probe_result_is_kept_and_never_raised() -> None:
     probable = real().remediate_config(ProbeId.GIT_HEAD, Confidence.PROBABLE)
 
     assert possible.confidence is Confidence.POSSIBLE
-    assert any("vérifier manuellement" in caveat for caveat in possible.caveats)
+    assert any("verified manually" in caveat for caveat in possible.caveats)
     assert probable.confidence is Confidence.PROBABLE
 
 
 def test_an_old_review_date_adds_the_stale_caveat() -> None:
     old = real(date(2028, 1, 1)).remediate_config(ProbeId.SERVER_STATUS)
 
-    assert any("non relue depuis" in caveat for caveat in old.caveats)
+    assert any("not reviewed for" in caveat for caveat in old.caveats)
 
 
 # --- Absence, identifiant inconnu, aucune similarité ---
@@ -116,7 +118,7 @@ def test_without_a_validated_entry_the_result_is_no_remediation_yet(probe) -> No
     result = empty.remediate_config(probe)
 
     assert result.match is RemediationMatch.NONE and not result.available
-    assert result.summary.startswith("Pas encore de remédiation validée")
+    assert result.summary.startswith("No validated remediation yet")
     assert str(probe.value) in result.summary
     assert result.steps == () and result.snippets == () and result.references == ()
     assert result.entry_id is None and result.title is None and result.reviewed_on is None
@@ -130,7 +132,7 @@ def test_an_identifier_that_is_not_a_probe_id_gets_nothing(unknown) -> None:
     result = real().remediate_config(unknown)  # type: ignore[arg-type]
 
     assert result.match is RemediationMatch.NONE
-    assert result.summary.startswith("Pas encore de remédiation validée")
+    assert result.summary.startswith("No validated remediation yet")
     assert result.entry_id is None
 
 
@@ -155,7 +157,7 @@ def test_other_config_entries_are_never_used_for_a_probe() -> None:
 
 
 def test_a_duplicate_config_entry_is_a_base_error() -> None:
-    with pytest.raises(KnowledgeBaseError, match="en double"):
+    with pytest.raises(KnowledgeBaseError, match="Duplicate"):
         engine_with(config_entry(id="EXP-GIT-HEAD"), config_entry(id="EXP-GIT-HEAD"))
 
 
@@ -193,23 +195,23 @@ def test_entries_cite_official_documentation_and_a_real_review_date(name) -> Non
     assert {urlsplit(url).hostname for url in entry.references} == OFFICIAL[name]
     assert all(url.startswith("https://") for url in entry.references)
     assert entry.last_reviewed == date(2026, 12, 5)
-    assert entry.severity.value == "info" and "pas un score CVSS" in entry.summary
-    assert "ne prouve" in entry.summary  # une exposition n'est pas une exploitation
+    assert entry.severity.value == "info" and "not a CVSS score" in entry.summary
+    assert "does not prove" in entry.summary  # une exposition n'est pas une exploitation
 
 
 @pytest.mark.parametrize("name", sorted(OFFICIAL))
 def test_steps_separate_fixing_from_verifying_and_warn_about_testing(name) -> None:
     steps = real_entries()[name].steps
 
-    assert any(step.startswith("Correction :") for step in steps)
-    assert any(step.startswith("Vérification :") for step in steps)
-    assert all(step.startswith(("Correction :", "Vérification :")) for step in steps)
+    assert any(step.startswith("Fix:") for step in steps)
+    assert any(step.startswith("Verification:") for step in steps)
+    assert all(step.startswith(("Fix:", "Verification:")) for step in steps)
     assert any(
-        "sans couper" in step
-        or "ne bloque pas" in step
-        or "ne pas couper" in step
-        or "couper les outils" in step
-        or "rien ne dépend" in step
+        "without cutting off" in step
+        or "does not block" in step
+        or "not to cut off" in step
+        or "cut off the tools" in step
+        or "nothing depends" in step
         for step in steps
     )
 
@@ -218,7 +220,7 @@ def test_steps_separate_fixing_from_verifying_and_warn_about_testing(name) -> No
 def test_entries_state_which_servers_are_not_covered(name) -> None:
     summary = real_entries()[name].summary
 
-    assert "aucune remédiation n'est validée" in summary
+    assert "no remediation is validated" in summary
 
 
 def test_the_configuration_snippets_are_the_documented_directives_only() -> None:
@@ -254,5 +256,5 @@ def test_the_configuration_snippets_are_the_documented_directives_only() -> None
 def test_no_snippet_claims_to_be_universal() -> None:
     for entry in real_entries().values():
         for item in entry.snippets:
-            assert "universel" not in item.code.lower()
-        assert "à adapter" in " ".join(entry.steps)
+            assert "universal" not in item.code.lower()
+        assert "to be adapted" in " ".join(entry.steps)

@@ -45,7 +45,7 @@ def test_the_real_provider_is_the_local_ollama_one_and_needs_no_network() -> Non
 
 @pytest.mark.parametrize("model", ["", "a b", "-x", "x" * 101, "é"])
 def test_an_invalid_model_name_is_a_config_error_with_a_fixed_message(model: str) -> None:
-    with pytest.raises(AIConfigError, match="modèle"):
+    with pytest.raises(AIConfigError, match="model name"):
         make_provider(model)
 
 
@@ -201,7 +201,7 @@ def test_a_failing_provider_gives_sorted_distinct_fixed_warnings() -> None:
 
     assert run.adapted == 0 and run.fallback == 3
     assert run.warnings == tuple(sorted(set(run.warnings))) and len(run.warnings) == 1
-    assert "indisponible" in run.warnings[0]
+    assert "is unavailable" in run.warnings[0]
 
 
 def test_the_outcome_lookup_returns_the_precomputed_result() -> None:
@@ -246,7 +246,7 @@ def test_a_cache_failure_is_reported_in_the_run() -> None:
     )
 
     assert run.cache_failed and run.adapted == 3
-    assert "inutilisable" in CACHE_WARNING and "locked" not in CACHE_WARNING
+    assert "unusable" in CACHE_WARNING and "locked" not in CACHE_WARNING
 
 
 def test_without_a_cve_assessment_only_the_components_are_adapted() -> None:
@@ -272,7 +272,7 @@ def test_status_lines_describe_the_layer_and_send_nothing(tmp_path: Path) -> Non
     path.write_bytes(b"")
     present = " ".join(status_lines(path))
 
-    assert "(absent)" in absent and "(présent)" in present
+    assert "(absent)" in absent and "(present)" in present
     for text in (absent, present):
-        assert "désactivée par défaut" in text and DEFAULT_MODEL in text
-        assert "30 jours" in text and "Fournisseur distant : non disponible" in text
+        assert "off by default" in text and DEFAULT_MODEL in text
+        assert "30 days" in text and "Remote provider: not available" in text

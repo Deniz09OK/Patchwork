@@ -20,7 +20,7 @@ from tests.unit.ai_helpers import REQUEST, VALID, raw
 from tests.unit.test_ai_service import ScriptedProvider
 from tests.unit.test_report_v3 import build, through_service
 
-MESSAGE = "Sortie IA rejetée : caractère interdit."
+MESSAGE = "AI output rejected: forbidden character."
 VALIDATE = Path(ai_types.__file__).with_name("validate.py")
 
 # (code attendu, caractère fautif) : un code par caractère de _FORBIDDEN (20).
@@ -261,7 +261,7 @@ async def test_the_service_warning_is_fixed(code: str, character: str) -> None:
     from tests.unit.test_ai_service import COMPONENT, remediation
 
     outcome = await AdaptationService(ScriptedProvider(output(character))).adapt(
-        remediation(), COMPONENT
+        remediation(), COMPONENT, language="fr"
     )
 
     assert outcome.warning is not None and code not in outcome.warning

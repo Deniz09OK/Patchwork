@@ -134,7 +134,7 @@ class BoundedCrawler:
         try:
             response = await self._client.get(str(robots_url))
         except RepeatedThrottleError:
-            return _forbid_all(robots), _unreachable("la cible limite le débit (429/503)")
+            return _forbid_all(robots), _unreachable("the target is rate limiting (429/503)")
         except _ROBOTS_ERRORS as error:
             return _forbid_all(robots), _unreachable(_describe(error))
         status = response.status_code
@@ -147,11 +147,11 @@ class BoundedCrawler:
         return robots, None
 
 
-_ROOT_REFUSED = "exploration interdite : la page racine est refusée par les règles de robots.txt"
+_ROOT_REFUSED = "crawling forbidden: the root page is refused by the robots.txt rules"
 
 
 def _unreachable(reason: str) -> str:
-    return f"exploration interdite : robots.txt injoignable ou inaccessible ({reason}), RFC 9309"
+    return f"crawling forbidden: robots.txt is unreachable or inaccessible ({reason}), RFC 9309"
 
 
 def _forbid_all(robots: RobotFileParser) -> RobotFileParser:
@@ -167,4 +167,4 @@ def _canonical(url: httpx.URL) -> httpx.URL:
 def _describe(error: Exception) -> str:
     if isinstance(error, TargetSafetyError):
         return str(error)
-    return f"{type(error).__name__} : {error}" if str(error) else type(error).__name__
+    return f"{type(error).__name__}: {error}" if str(error) else type(error).__name__

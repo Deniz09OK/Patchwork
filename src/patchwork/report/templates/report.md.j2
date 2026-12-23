@@ -1,28 +1,28 @@
-# Rapport Patchwork
+# Patchwork report
 
-*Généré le {{ r.generated_at }} (UTC) par {{ r.tool }} ; format de rapport v{{ r.schema_version }}.*
+*Generated on {{ r.generated_at }} (UTC) by {{ r.tool }}; report format v{{ r.schema_version }}.*
 {% if r.warnings %}
 
-## Avertissements sur la qualité des données
+## Data quality warnings
 
 {% for warning in r.warnings %}
-- **Attention** : {{ warning }}
+- **Warning**: {{ warning }}
 {% endfor %}
 {% endif %}
 
-## Résumé du scan
+## Scan summary
 
-- Cible : {{ r.target|code }}
-- Mode : {{ r.mode }}
-- Pages explorées : {{ r.pages_explored }}
-- Preuve de propriété : {{ r.ownership.status_label }}
-- Sondes actives : {{ r.probes.status_label }}
+- Target: {{ r.target|code }}
+- Mode: {{ r.mode }}
+- Pages explored: {{ r.pages_explored }}
+- Proof of ownership: {{ r.ownership.status_label }}
+- Active probes: {{ r.probes.status_label }}
 {% for limit in r.limits %}
-- Limite : {{ limit }}
+- Limit: {{ limit }}
 {% endfor %}
 {% if r.correlation_requested %}
 
-## Sources de données
+## Data sources
 
 {% for source in r.sources %}
 - {{ source.label }}
@@ -30,54 +30,54 @@
 {% endif %}
 {% if r.ai %}
 
-## Adaptation par IA
+## AI adaptation
 
-- État : {{ r.ai.status_label }}
-- Fournisseur : {{ r.ai.provider|code }}
+- State: {{ r.ai.status_label }}
+- Provider: {{ r.ai.provider|code }}
 {% if r.ai.model %}
-- Modèle : {{ r.ai.model|code }}
+- Model: {{ r.ai.model|code }}
 {% endif %}
-- Remédiations : {{ r.ai.counts }}
+- Remediations: {{ r.ai.counts }}
 {% for warning in r.ai.warnings %}
-- **Attention** : {{ warning }}
+- **Warning**: {{ warning }}
 {% endfor %}
 - {{ r.ai.notice }}
 {% endif %}
 {% if r.active %}
 
-## Preuve de propriété
+## Proof of ownership
 
-- Statut : {{ r.ownership.status_label }}
-- Méthode : {{ r.ownership.method_label }}
-- Origine : {{ r.ownership.origin|code }}
-- Vérifiée le : {{ r.ownership.verified_at }}
-- Valable jusqu'au : {{ r.ownership.expires_at }}
+- Status: {{ r.ownership.status_label }}
+- Method: {{ r.ownership.method_label }}
+- Origin: {{ r.ownership.origin|code }}
+- Verified on: {{ r.ownership.verified_at }}
+- Valid until: {{ r.ownership.expires_at }}
 {% if r.ownership.fingerprint %}
-- Identifiant du défi : {{ r.ownership.fingerprint|code }} ({{ r.ownership.fingerprint_note }})
+- Challenge identifier: {{ r.ownership.fingerprint|code }} ({{ r.ownership.fingerprint_note }})
 {% endif %}
 
-## Sondes actives
+## Active probes
 
-- État : {{ r.probes.status_label }}
-- Budget : {{ r.probes.budget_label }}
+- State: {{ r.probes.status_label }}
+- Budget: {{ r.probes.budget_label }}
 {% for line in r.probes.quality %}
-- Qualité des données : {{ line }}
+- Data quality: {{ line }}
 {% endfor %}
 {% for probe in r.probes.items %}
 
 ### {{ probe.title }}
 
-- Résultat : **{{ probe.outcome_label }}**
-- Requête : {{ probe.request|code }}
-- Réponse : {{ probe.response }}
-- Confiance : {{ probe.confidence_label }}
-- Signature : {{ probe.signature_label }}
-- Raison : {{ probe.reason_label }}
-- Corps tronqué : {{ probe.truncated_label }}
-- Sévérité éditoriale : {{ probe.severity_label }}
+- Result: **{{ probe.outcome_label }}**
+- Request: {{ probe.request|code }}
+- Response: {{ probe.response }}
+- Confidence: {{ probe.confidence_label }}
+- Signature: {{ probe.signature_label }}
+- Reason: {{ probe.reason_label }}
+- Truncated body: {{ probe.truncated_label }}
+- Editorial severity: {{ probe.severity_label }}
 {% if probe.remediation %}
 
-**{{ probe.remediation.relation_label }}**{% if probe.remediation.manual_verification %} (à vérifier manuellement){% endif +%}
+**{{ probe.remediation.relation_label }}**{% if probe.remediation.manual_verification %} (to be verified manually){% endif +%}
 
 {% with remediation = probe.remediation %}
 {% include "remediation.md.j2" %}
@@ -86,47 +86,47 @@
 {% endfor %}
 {% endif %}
 
-## Composants détectés
+## Detected components
 {% for component in r.components %}
 
 ### {{ component.heading }}
 
-- Confiance de la détection : {{ component.confidence_label }}
-- Corrélation CVE : {{ component.cve_check_label }}
+- Detection confidence: {{ component.confidence_label }}
+- CVE correlation: {{ component.cve_check_label }}
 {% if component.evidence %}
-- Preuves :
+- Evidence:
 {% for item in component.evidence %}
-  - {{ item.source }} sur {{ item.url|code }} : {{ item.detail|code }}
+  - {{ item.source }} on {{ item.url|code }}: {{ item.detail|code }}
 {% endfor %}
 {% endif %}
 
-**{{ component.remediation.relation_label }}**{% if component.remediation.manual_verification %} (à vérifier manuellement){% endif +%}
+**{{ component.remediation.relation_label }}**{% if component.remediation.manual_verification %} (to be verified manually){% endif +%}
 
 {% with remediation = component.remediation %}
 {% include "remediation.md.j2" %}
 {% endwith %}
 {% else %}
 
-Aucun composant détecté.
+No component detected.
 {% endfor %}
 {% if r.findings %}
 
-## Vulnérabilités connues (CVE)
+## Known vulnerabilities (CVE)
 {% for finding in r.findings %}
 
-### {{ finding.id }} sur {{ finding.component }}
+### {{ finding.id }} on {{ finding.component }}
 
-- Confiance : {{ finding.confidence_label }}
-- Score CVSS : {{ finding.cvss_label }}
-- Priorité : {{ finding.priority_label }}
-- Exploitation active (KEV) : {{ finding.kev_label }}
-- Probabilité d'exploitation (EPSS) : {{ finding.epss_label }}
+- Confidence: {{ finding.confidence_label }}
+- CVSS score: {{ finding.cvss_label }}
+- Priority: {{ finding.priority_label }}
+- Active exploitation (KEV): {{ finding.kev_label }}
+- Exploitation probability (EPSS): {{ finding.epss_label }}
 {% if finding.nvd %}
-- Fiche : {{ finding.nvd|link }}
+- Entry: {{ finding.nvd|link }}
 {% endif %}
-- Description : {{ finding.description }}
+- Description: {{ finding.description }}
 
-**{{ finding.remediation.relation_label }}**{% if finding.remediation.manual_verification %} (à vérifier manuellement){% endif +%}
+**{{ finding.remediation.relation_label }}**{% if finding.remediation.manual_verification %} (to be verified manually){% endif +%}
 
 {% with remediation = finding.remediation %}
 {% include "remediation.md.j2" %}
@@ -134,13 +134,13 @@ Aucun composant détecté.
 {% endfor %}
 {% elif r.correlation_requested %}
 
-## Vulnérabilités connues (CVE)
+## Known vulnerabilities (CVE)
 
-Aucune CVE applicable n'a été retenue pour les composants évalués.
+No applicable CVE was found for the assessed components.
 {% endif %}
 {% if r.unassessed %}
 
-## Composants non évalués
+## Components not assessed
 
 {% for name in r.unassessed %}
 - {{ name }}
@@ -148,21 +148,21 @@ Aucune CVE applicable n'a été retenue pour les composants évalués.
 {% endif %}
 {% if r.page_issues or r.crawl_interrupted %}
 
-## Pages non explorées
+## Pages not explored
 {% if r.crawl_interrupted %}
 
-L'exploration a été interrompue : les résultats sont partiels.
+The crawl was interrupted: the results are partial.
 {% endif %}
 {% if r.page_issues %}
 
 {% for issue in r.page_issues %}
-- {{ issue.url|code }} : {{ issue.message }}{% if issue.fatal %} (a interrompu l'exploration){% endif %}
+- {{ issue.url|code }}: {{ issue.message }}{% if issue.fatal %} (interrupted the crawl){% endif %}
 
 {% endfor %}
 {% endif %}
 {% endif %}
 
-## Limites de ce rapport
+## Limits of this report
 
 {% for note in r.general_limits %}
 - {{ note }}
