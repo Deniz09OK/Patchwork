@@ -199,8 +199,7 @@ class Remediation:
 ## 5. Remediation knowledge base
 
 The knowledge base is the heart of the project. It is **data, not code**: YAML files validated by a pydantic schema in
-CI. The identifiers and keys stay in English; the user-facing text is written in French in the repository, and may be
-translated later.
+CI. The identifiers, the keys and the user-facing text are in English.
 
 ```yaml
 # knowledge/config/exp-git-head.yaml (excerpt: some steps, snippets and references are left out)
@@ -320,9 +319,10 @@ than assumed applicable.
 - NVD pagination: all the pages of a CPE are requested (`startIndex`), at most `MAX_PAGES` (10, i.e. 20,000 CVEs), each
   one spaced like the other requests and cached under its own key. The envelope of each page (`totalResults`,
   `startIndex`, `resultsPerPage`) must be present and consistent with the requested page, its content and the previous
-  pages. Otherwise (page ceiling reached, empty page while some are missing, negative or changing `totalResults`, missing
-  field), the component stays « non évalué » (not evaluated; code 3), with the mention « résultat incomplet » (incomplete
-  result) in the CLI output; no partial CVE is displayed as if it were complete, and the inconsistent page is not cached.
+  pages. Otherwise (page ceiling reached, empty page while some are missing, negative or changing `totalResults`,
+  missing field), the component is not assessed (code 3) and the CLI prints the warning
+  `NVD: incomplete result for: <components>`, followed by `These components were not assessed, no partial CVE is shown`;
+  the inconsistent page is not cached.
 - EPSS values: only a finite probability between 0 and 1 inclusive is kept; any other value (`nan`, `inf`, negative,
   greater than 1, unreadable) is ignored for that CVE only.
 - Read order: fresh data from the cache, otherwise the network. The fallback to stale data only happens with
@@ -379,10 +379,13 @@ by default. The Markdown and HTML renderings read these blocks
 (« AI adaptation » section and block under the remediation, described in `docs/ai.md`, section 12); without AI, their
 output does not change.
 
-**Version 4** (current). All the reports produced today are v4. Version 4 is version 3 with a new number and nothing
-else: the same blocks, the same fields, the same rules. The two published schemas only differ by the constant of
-`schema_version` and by the number in their title, and a v3 report with its number changed to 4 is a valid v4 report.
-A consumer that requires `schema_version` 3 must accept 4.
+**Version 4** (current). All the reports produced today are v4. Version 4 has the structure and the rules of version 3:
+the same blocks, the same fields, the same types and the same constraints. Its number changes, and the texts that
+Patchwork writes itself are in English. The two published schemas therefore differ by the constant of `schema_version`,
+the title, the descriptions and the five fallback warnings of the AI layer, which are fixed values of the schema
+(`AI adaptation skipped: <cause>; the knowledge-base text is kept.`); the validation messages of the model are in
+English too. Each version refuses the warnings of the other: a v3 report with its number changed to 4 is a valid v4
+report only if it contains no fallback warning. A consumer that requires `schema_version` 3 must accept 4.
 
 **Choosing the schema.** A reader first reads `schema_version`: `1` -> `report-v1.schema.json`, `2` ->
 `report-v2.schema.json`, `3` -> `report-v3.schema.json`, `4` -> `report-v4.schema.json`. Any other value (missing, `0`,
@@ -390,7 +393,8 @@ A consumer that requires `schema_version` 3 must accept 4.
 valid against the schema of another. The v1, v2 and v3 schemas and their models (`report/model_v1.py`,
 `report/model_v2.py`, `report/model_v3.py`) are **frozen**: tests check the SHA-256 hash of the published schemas, the
 byte-for-byte re-reading of the reference reports (`tests/fixtures/report/v1/`, `v2/` and `v3/`), that a v3 report is a
-v2 report plus only the new fields and that a v4 report is a v3 report with its number changed.
+v2 report plus only the new fields and that a v4 report is a v3 report where only the number and the listed fixed texts
+change.
 
 **Active mode renderings.** The Markdown and HTML renderings show the mode (`passive` or `active-safe`) and, in the
 summary, the state of the proof of ownership and of the probes. In active mode, two sections are added after the
@@ -509,3 +513,5 @@ core. Plugins always go through `safety/`; they cannot open their own connection
 | 2026-12-17 | Documentation in English and French; commits, PRs, CLI messages and reports in English (CLI and reports: migration planned) | French and international audience; replaces the language line of 2026-12-04 |
 | 2026-12-19 | Changelog in English (entries up to 0.5.0 stay in French) | The changelog is written from the PR titles, which are in English; replaces the language line of 2026-12-04 |
 | 2026-12-19 | Package published on PyPI as `patchwork-scan`; the command, the import and the tool name stay `patchwork` | The name `patchwork` is taken on PyPI by another project; publication by Trusted Publishing from a GitHub release, with no secret |
+| 2026-12-21 | The tool, its reports and its knowledge base in English only; report `schema_version: 4` | Carries out the migration planned on 2026-12-17; the frozen versions 1 to 3 keep their French texts, and a test keeps the shipped files in English (`docs/testing.md`, section 7) |
+| 2026-12-23 | Whole changelog in English, entries up to 0.5.0 included | A single language in the file; replaces the changelog line of 2026-12-19 |

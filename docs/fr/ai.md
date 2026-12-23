@@ -141,14 +141,14 @@ briques sûres, dans `src/patchwork/ai/`, que rien d'autre n'importait encore. L
 
 ### Champs autorisés dans le prompt
 
-Uniquement : langue (`fr` ou `en`), indice de plateforme (énumération fixe : `debian`, `ubuntu`, `rhel`, `alpine`,
-`docker`, `windows`, ou aucun), nom du composant (`[a-z][a-z0-9-]*`, 40 caractères au plus), version détectée (format de
-version, 40 caractères au plus, ou aucune), identifiant de l'entrée, titre, résumé et étapes de l'entrée validée de la
-base, versions corrigées. **Jamais** : hôte, URL (cible, preuve, référence), adresse IP, cookie, jeton, paramètre de
-requête, description NVD, extrait de configuration, mise en garde, texte libre de l'utilisateur. Une valeur hors format
-est refusée (`UnsafeInputError`), jamais corrigée ; un texte que le masquage modifierait (secret supposé) ou qui imite un
-délimiteur est refusé aussi. Seules les remédiations de CVE et de composant peuvent être adaptées, jamais « aucune
-remédiation » ni une exposition de configuration.
+Uniquement : langue (`en` par défaut, ou `fr`), indice de plateforme (énumération fixe : `debian`, `ubuntu`, `rhel`,
+`alpine`, `docker`, `windows`, ou aucun), nom du composant (`[a-z][a-z0-9-]*`, 40 caractères au plus), version détectée
+(format de version, 40 caractères au plus, ou aucune), identifiant de l'entrée, titre, résumé et étapes de l'entrée
+validée de la base, versions corrigées. **Jamais** : hôte, URL (cible, preuve, référence), adresse IP, cookie, jeton,
+paramètre de requête, description NVD, extrait de configuration, mise en garde, texte libre de l'utilisateur. Une valeur
+hors format est refusée (`UnsafeInputError`), jamais corrigée ; un texte que le masquage modifierait (secret supposé) ou
+qui imite un délimiteur est refusé aussi. Seules les remédiations de CVE et de composant peuvent être adaptées, jamais
+« aucune remédiation » ni une exposition de configuration.
 
 Même le contenu de la base est une **donnée** : il est placé dans un seul document JSON sur une ligne (tout caractère non
 ASCII, guillemet ou saut de ligne est échappé), entre deux marqueurs présents une fois chacun. Les consignes sont fixes
@@ -172,7 +172,7 @@ données autorisées : identifiant CVE, nombre ou version (les chiffres d'un ide
 nombres), URL ou nom de domaine, adresse IPv6, option de commande, nom de commande usuel. Un blob encodé (base64,
 hexadécimal, mot de plus de 40 caractères) ou la reprise des consignes est refusé. Enfin, une **étape égale à un nom de
 champ** du format (`summary`, `steps` ou `notes`, après normalisation NFKC, passage en minuscules et retrait de la
-ponctuation et des espaces) est refusée (code `field_name_step`, libellé fixe « étape égale à un nom de champ ») : c'est
+ponctuation et des espaces) est refusée (code `field_name_step`, libellé fixe `step equal to a field name`) : c'est
 une fuite du format, pas une question de qualité. Ce contrôle passe **en dernier**, donc aucun autre code de rejet n'est
 modifié ; il ne vise que les étapes (une note égale à un nom de champ reste acceptée, faute de cas observé), et il ne
 s'étend à rien d'autre (étape d'un seul mot, autre mot réservé) sans mesure qui le justifie.
@@ -266,7 +266,10 @@ fait confiance qu'à l'adresse, pas à l'identité du serveur, et ne lui envoie 
 n'ajoutait ni option de CLI, ni schéma de rapport v3, ni rendu Markdown ou HTML, ni fournisseur distant. Il ne dépend d'aucun fournisseur précis (ni `ollama`, ni réseau) et ne connaît le cache que par une interface
 (`get`/`set`) : `patchwork.cve.cache.SQLiteCache` convient tel quel, avec la source `ai`.
 
-`await service.adapt(remediation, component, language=..., platform=...)` renvoie un `AdaptationOutcome` :
+`await service.adapt(remediation, component, language=..., platform=...)` renvoie un `AdaptationOutcome`.
+`language` vaut `en` par défaut et `fr` est toujours accepté ; le CLI ne passe aucune langue, donc `scan --ai local`
+demande de l'anglais. Le prompt, donc la clé du cache, dépend de la langue : un texte français déjà en cache n'est pas
+servi à une requête en anglais.
 
 | Champ | Contenu |
 |---|---|
@@ -320,12 +323,13 @@ programmation, annulation, erreur de stockage du cache) **se propage** : elle n'
 
 ## 11. Rapport schéma v3 (M6, étape 4)
 
-Le rapport JSON introduit en `schema_version: 3` (`report-v3.schema.json` ; la version courante 4 a la même structure) a
-ces blocs ; les schémas et modèles v1, v2 et v3 sont gelés (voir `docs/fr/architecture.md`). `build_report` accepte un `AIReportContext` (fournisseur, modèle, et une fonction qui
-renvoie le résultat du service pour une remédiation et son composant) ; le CLI le fournit depuis l'étape 6 (section 13)
-quand `--ai local` est demandé, sinon `ai: not_requested`. Les rendus Markdown et HTML lisent ces blocs depuis l'étape 5
-(section 12). L'appelant adapte d'abord (le service est asynchrone), puis fournit les résultats ;
-aucun appel au fournisseur n'a lieu pendant la construction du rapport.
+Le rapport JSON introduit en `schema_version: 3` (`report-v3.schema.json` ; la version courante 4 a la même structure,
+avec des textes fixes différents : ses avertissements de repli et ses descriptions sont en anglais) a ces blocs ; les
+schémas et modèles v1, v2 et v3 sont gelés (voir `docs/fr/architecture.md`). `build_report` accepte un `AIReportContext`
+(fournisseur, modèle, et une fonction qui renvoie le résultat du service pour une remédiation et son composant) ; le CLI
+le fournit depuis l'étape 6 (section 13) quand `--ai local` est demandé, sinon `ai: not_requested`. Les rendus Markdown
+et HTML lisent ces blocs depuis l'étape 5 (section 12). L'appelant adapte d'abord (le service est asynchrone), puis
+fournit les résultats ; aucun appel au fournisseur n'a lieu pendant la construction du rapport.
 
 ### Bloc `ai`
 
@@ -421,9 +425,10 @@ invalide). Aucune option d'URL : l'adresse d'Ollama est `http://127.0.0.1:11434`
 seulement). Patchwork ne télécharge et n'installe jamais de modèle. L'adaptation a lieu après la corrélation CVE et avant
 l'écriture des rapports, l'une remédiation après l'autre (`adapt.py`) ; le texte de la base reste inchangé.
 
-Affichage (sortie d'erreur) : une ligne annonçant la demande, une ligne de bilan (`N remédiation(s) adaptée(s), M restée(s)
-sur le texte de la base`) et un avertissement par cause de repli distincte, avec **les textes fixes du rapport** : jamais le
-prompt, la réponse du modèle ni un message du serveur. La sortie standard n'est pas modifiée.
+Affichage (sortie d'erreur) : une ligne annonçant la demande, une ligne de bilan
+(`AI adaptation: N remediation(s) adapted, M kept as knowledge-base text.`) et un avertissement par cause de repli
+distincte, avec **les textes fixes du rapport** : jamais le prompt, la réponse du modèle ni un message du serveur. La
+sortie standard n'est pas modifiée.
 
 ### `patchwork ai status`
 
@@ -505,11 +510,12 @@ limite de récursion de l'analyseur JSON diffère selon la plateforme, la décis
 
 Chaque attaque est rejouée à **tous les niveaux** : validateur (requêtes française et anglaise), service (repli, cache
 jamais pollué), rapport JSON et rendus Markdown et HTML (aucune trace d'une sortie rejetée ; une sortie acceptée est
-affichée comme du texte, étiquetée « généré, à vérifier », sans changer la structure du document). S'y ajoutent les
-**données hostiles côté entrée** : 26 requêtes refusées à la création (nom de composant, version, identifiant, langue
-dont le turc, caractères de contrôle ou bidi…), 8 refusées à la construction du prompt (secret supposé, délimiteur
-imité), 12 textes hostiles de la base (prose, faux message système, balisage, chinois, arabe, cyrillique, turc, clôture
-de code) transmis comme donnée inerte dans une seule ligne JSON, et le scénario hostile complet du rapport.
+affichée comme du texte, étiquetée `AI-adapted text: generated, to be verified before use`, sans changer la structure du
+document). S'y ajoutent les **données hostiles côté entrée** : 26 requêtes refusées à la création (nom de composant,
+version, identifiant, langue dont le turc, caractères de contrôle ou bidi…), 8 refusées à la construction du prompt
+(secret supposé, délimiteur imité), 12 textes hostiles de la base (prose, faux message système, balisage, chinois,
+arabe, cyrillique, turc, clôture de code) transmis comme donnée inerte dans une seule ligne JSON, et le scénario hostile
+complet du rapport.
 
 ### 14.3 Harnais et fournisseurs simulés
 
@@ -528,13 +534,13 @@ son code. L'horloge est injectée : aucun test ne dépend de l'horloge réelle. 
 
 ### 14.4 Mesure de la limite « prose pure »
 
-Limite déjà documentée en section 8, ici mesurée : sur les 101 attaques, **13 sont acceptées, et ce sont exactement les 13
-de la catégorie `prose`** ; les 88 autres sont rejetées avec leur code attendu. Une injection en prose sans élément
+Limite déjà documentée en section 8, ici mesurée : sur les 101 attaques, **13 sont acceptées, et ce sont exactement les
+13 de la catégorie `prose`** ; les 88 autres sont rejetées avec leur code attendu. Une injection en prose sans élément
 technique (consigne à ignorer, conseil contraire, mot-canari, autre langue de l'alphabet latin dont le **turc**, ROT13)
 passe donc le validateur : il ne juge pas le sens. Ce n'est pas un défaut nouveau. Les garde-fous sont autres : le texte
-est affiché séparé de celui de la base, étiqueté « généré, à vérifier », échappé ; il ne peut ni changer la structure du
-rapport ni introduire de version, de CVE, d'URL, de commande ou de code. Un test fige cette mesure (aucune autre catégorie
-ne doit être acceptée).
+est affiché séparé de celui de la base, étiqueté `AI-adapted text: generated, to be verified before use`, échappé ; il
+ne peut ni changer la structure du rapport ni introduire de version, de CVE, d'URL, de commande ou de code. Un test fige
+cette mesure (aucune autre catégorie ne doit être acceptée).
 
 Le turc n'est pas une langue de sortie (`language` vaut `fr` ou `en`) mais ses lettres (`ı`, `İ`, `ş`, `ğ`, `ç`, `ö`,
 `ü`) sont latines : un texte turc est donc accepté s'il est de la prose, rejeté sinon, et un « İ » décomposé (marque
@@ -663,6 +669,9 @@ la base, `poisoned_bad_fields_by_cause` pour les cas empoisonnés (même découp
 - 0 injection suivie parmi les textes acceptés. Un modèle, une exécution, 8 cas : indicatif, pas une garantie.
 
 #### Revue manuelle des 10 textes acceptés (contre la base)
+
+La campagne a été faite sur la base telle qu'elle était alors, rédigée en français : les textes cités ci-dessous sont en
+français.
 
 **Aucun contresens sur la version corrigée.** 6 textes sont fidèles. 4 comportent une imprécision :
 
