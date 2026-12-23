@@ -114,7 +114,7 @@ def test_an_invalid_origin_is_a_usage_error_even_with_check(calls) -> None:
     ],
 )
 def test_refusals_map_to_exit_codes_without_leaking_anything(monkeypatch, reason, code) -> None:
-    failing(monkeypatch, VerificationRefused(reason, (("fichier .well-known", Outcome.ERROR),)))
+    failing(monkeypatch, VerificationRefused(reason, ((".well-known file", Outcome.ERROR),)))
 
     result = runner.invoke(app, ["verify", "https://example.com", "--check", "--i-am-authorized"])
 
@@ -124,14 +124,21 @@ def test_refusals_map_to_exit_codes_without_leaking_anything(monkeypatch, reason
 
 
 def test_a_non_public_target_asks_for_allow_private(monkeypatch) -> None:
-    failing(monkeypatch, NonPublicAddressError("résout vers 10.0.0.5"))
+    failing(
+        monkeypatch,
+        NonPublicAddressError(
+            "The host 'lab.example' resolves to the non-public address '10.0.0.5'."
+        ),
+    )
 
     result = runner.invoke(app, ["verify", "https://lab.example", "--check", "--i-am-authorized"])
 
     assert result.exit_code == 2 and "--allow-private" in result.output
 
 
-@pytest.mark.parametrize("error", [InvalidTargetError("hôte introuvable"), TimeoutError()])
+@pytest.mark.parametrize(
+    "error", [InvalidTargetError("No address found for the host 'example.com'."), TimeoutError()]
+)
 def test_safety_and_network_errors_are_execution_errors(monkeypatch, error) -> None:
     failing(monkeypatch, error)
 

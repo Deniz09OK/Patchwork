@@ -33,8 +33,8 @@
 - Provider: `ollama`
 - Model: `qwen3.5:4b-q4_K_M`
 - Remediations: 5 adaptable remediation(s): 1 adapted by the AI, 4 kept on the knowledge base text; 4 not adaptable (no validated remediation or configuration exposure)
-- **Warning**: Adaptation par IA ignorée : la réponse du modèle a été rejetée par les contrôles ; le texte de la base est conservé.
-- **Warning**: Adaptation par IA ignorée : le fournisseur d'IA est indisponible ou a répondu de façon invalide ; le texte de la base est conservé.
+- **Warning**: AI adaptation skipped: the AI provider is unavailable or returned an invalid response; the knowledge-base text is kept.
+- **Warning**: AI adaptation skipped: the model response was rejected by the checks; the knowledge-base text is kept.
 - The AI-adapted text is shown under the knowledge base text of each remediation concerned, flagged as generated and to be verified before use. The remediation knowledge base remains the only source of truth.
 
 ## Detected components

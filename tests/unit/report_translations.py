@@ -1,7 +1,9 @@
 """The fixed texts of the report data that were translated to English after version 3.
 
 The frozen reference reports (versions 2 and 3) keep the French texts. A current report must be
-equal to them except for these exact values: nothing else may differ.
+equal to them except for these exact values: nothing else may differ. The fallback warnings are a
+case apart: they are fixed values of the published schema, so each version refuses those of the
+other one.
 """
 
 from typing import Any
@@ -90,16 +92,58 @@ TRANSLATED_TEXTS = {
     ),
 }
 
+# The five fallback warnings: version 3 -> version 4. Written in full, not read from the models.
+FALLBACK_TEXTS = {
+    (
+        "Adaptation par IA ignorée : l'IA est désactivée ; le texte de la base est conservé."
+    ): "AI adaptation skipped: AI is disabled; the knowledge-base text is kept.",
+    (
+        "Adaptation par IA ignorée : une donnée de l'entrée ne peut pas être envoyée au modèle ; "
+        "le texte de la base est conservé."
+    ): (
+        "AI adaptation skipped: some data of the entry cannot be sent to the model; "
+        "the knowledge-base text is kept."
+    ),
+    (
+        "Adaptation par IA ignorée : le fournisseur d'IA est indisponible ou a répondu de façon "
+        "invalide ; le texte de la base est conservé."
+    ): (
+        "AI adaptation skipped: the AI provider is unavailable or returned an invalid response; "
+        "the knowledge-base text is kept."
+    ),
+    (
+        "Adaptation par IA ignorée : la réponse du modèle a été rejetée par les contrôles ; "
+        "le texte de la base est conservé."
+    ): (
+        "AI adaptation skipped: the model response was rejected by the checks; "
+        "the knowledge-base text is kept."
+    ),
+    (
+        "Adaptation par IA ignorée : la couche IA a signalé une erreur ; "
+        "le texte de la base est conservé."
+    ): "AI adaptation skipped: the AI layer reported an error; the knowledge-base text is kept.",
+}
+
+
+def replaced(document: Any, values: dict[str, str]) -> Any:
+    """The document with each string value found in ``values`` replaced (the keys never are)."""
+    if isinstance(document, dict):
+        return {key: replaced(value, values) for key, value in document.items()}
+    if isinstance(document, list):
+        return [replaced(item, values) for item in document]
+    return values.get(document, document) if isinstance(document, str) else document
+
+
+def with_fallbacks(document: Any, values: dict[str, str]) -> Any:
+    """The document with its fallback warnings translated; ``ai.warnings`` is sorted again."""
+    result = replaced(document, values)
+    result["ai"]["warnings"].sort()
+    return result
+
 
 def translated(document: Any) -> Any:
-    """The document with each value listed above replaced by its English text."""
-    if isinstance(document, dict):
-        return {key: translated(value) for key, value in document.items()}
-    if isinstance(document, list):
-        return [translated(item) for item in document]
-    if isinstance(document, str):
-        return TRANSLATED_TEXTS.get(document, document)
-    return document
+    """The document with each value of ``TRANSLATED_TEXTS`` replaced by its English text."""
+    return replaced(document, TRANSLATED_TEXTS)
 
 
 def texts(document: Any) -> set[str]:

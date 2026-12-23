@@ -124,13 +124,13 @@ def test_scan_without_detected_component_says_so(monkeypatch) -> None:
 
 def test_scan_reports_reconnaissance_errors(monkeypatch) -> None:
     async def fail_collect(*args, **kwargs):
-        raise InvalidTargetError("URL invalide")
+        raise InvalidTargetError("The target URL is invalid.")
 
     monkeypatch.setattr("patchwork.cli._collect", fail_collect)
     result = runner.invoke(app, ["scan", "invalid", "--i-am-authorized"])
 
     assert result.exit_code == 3
-    assert "Reconnaissance failed: URL invalide" in result.output
+    assert "Reconnaissance failed: The target URL is invalid." in result.output
 
 
 def test_check_cve_reports_enriched_findings(monkeypatch) -> None:
@@ -519,7 +519,7 @@ def test_page_errors_are_reported_without_losing_the_scan(monkeypatch) -> None:
             (
                 CrawlError(
                     "https://example.com/redir",
-                    "La redirection vers une autre origine est interdite.",
+                    "A redirect to another origin is forbidden.",
                 ),
             ),
         ),
@@ -530,7 +530,7 @@ def test_page_errors_are_reported_without_losing_the_scan(monkeypatch) -> None:
     assert "nginx — 1.18.0" in result.output
     assert (
         "Warning: page not explored https://example.com/redir: "
-        "La redirection vers une autre origine est interdite." in result.output
+        "A redirect to another origin is forbidden." in result.output
     )
     assert "results are partial" not in result.output
 
@@ -543,7 +543,7 @@ def test_interrupted_crawl_keeps_the_results_but_exits_with_code_3(monkeypatch) 
             (
                 CrawlError(
                     "https://example.com/b",
-                    "La cible reste injoignable après trois tentatives.",
+                    "The target is still unreachable after three attempts.",
                     fatal=True,
                 ),
             ),
@@ -562,7 +562,16 @@ def test_interrupted_crawl_still_exits_with_code_3_without_component(monkeypatch
     )
     result = scan_crawl(
         monkeypatch,
-        CrawlResult((empty_page,), (CrawlError("https://example.com/a", "délai dépassé", True),)),
+        CrawlResult(
+            (empty_page,),
+            (
+                CrawlError(
+                    "https://example.com/a",
+                    "The target is still unreachable after three attempts.",
+                    True,
+                ),
+            ),
+        ),
     )
 
     assert result.exit_code == 3
@@ -576,7 +585,16 @@ def test_interrupted_crawl_still_runs_the_cve_stage_before_failing(monkeypatch) 
     monkeypatch.setattr("patchwork.cli._assess", fake_assess)
     result = scan_crawl(
         monkeypatch,
-        CrawlResult((observation(),), (CrawlError("https://example.com/a", "arrêt", True),)),
+        CrawlResult(
+            (observation(),),
+            (
+                CrawlError(
+                    "https://example.com/a",
+                    "The target is still unreachable after three attempts.",
+                    True,
+                ),
+            ),
+        ),
         "--check-cve",
     )
 
@@ -586,7 +604,7 @@ def test_interrupted_crawl_still_runs_the_cve_stage_before_failing(monkeypatch) 
 
 def test_unresolvable_target_fails_the_scan_with_an_error_message(monkeypatch) -> None:
     async def unresolvable(self, host: str, port: int) -> tuple[str, ...]:
-        raise InvalidTargetError(f"Impossible de résoudre l'hôte {host!r}.")
+        raise InvalidTargetError(f"Cannot resolve the host {host!r}.")
 
     monkeypatch.setattr("patchwork.safety.policy.HostResolver.resolve", unresolvable)
 
@@ -594,7 +612,7 @@ def test_unresolvable_target_fails_the_scan_with_an_error_message(monkeypatch) -
 
     assert result.exit_code == 3
     assert "Reconnaissance failed" in result.output
-    assert "Impossible de résoudre l'hôte 'hote-inconnu.test'" in result.output
+    assert "Cannot resolve the host 'hote-inconnu.test'" in result.output
     assert "page(s) explored" not in result.output
 
 

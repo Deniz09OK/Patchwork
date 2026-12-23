@@ -60,8 +60,8 @@ _OUTPUT_SCHEMA = {
 def _loopback_origin(base_url: str) -> tuple[str, int]:
     """Adresse littérale de bouclage et port d'une URL de base, sinon ``ProviderConfigError``."""
     refusal = ProviderConfigError(
-        "L'URL d'Ollama doit être http://<adresse de bouclage>[:port] "
-        "(127.0.0.1, ::1 ou localhost) sans identifiant, chemin ni paramètre."
+        "The Ollama URL must be http://<loopback address>[:port] "
+        "(127.0.0.1, ::1 or localhost) without credentials, path or parameters."
     )
     if not isinstance(base_url, str) or not base_url.isascii():
         raise refusal
@@ -114,7 +114,7 @@ class _LoopbackGuard(httpx.AsyncBaseTransport):
             or url.query
             or url.fragment
         ):
-            raise ProviderError("Requête refusée : le fournisseur local ne joint que le loopback.")
+            raise ProviderError("Request refused: the local provider only contacts the loopback.")
         return await self._inner.handle_async_request(request)
 
     async def aclose(self) -> None:
@@ -147,7 +147,7 @@ class OllamaProvider:
     ) -> None:
         self._host, self._port = _loopback_origin(base_url)
         if not isinstance(model, str) or _MODEL.fullmatch(model) is None:
-            raise ProviderConfigError("Nom de modèle Ollama invalide.")
+            raise ProviderConfigError("Invalid Ollama model name.")
         self.model = model
         self._transport = transport  # seulement pour les tests : le garde s'applique quand même
 
@@ -163,12 +163,12 @@ class OllamaProvider:
             or not math.isfinite(timeout_seconds)
             or timeout_seconds <= 0
         ):
-            raise ProviderConfigError("Limites de sortie ou de délai invalides.")
+            raise ProviderConfigError("Invalid output or timeout limits.")
         try:
             async with asyncio.timeout(timeout_seconds):
                 body = await self._post(prompt, max_output_bytes, timeout_seconds)
         except TimeoutError:
-            raise ProviderError("Ollama n'a pas répondu dans le délai imparti.") from None
+            raise ProviderError("Ollama did not answer within the time limit.") from None
         return self._content(body, max_output_bytes)
 
     def _payload(self, prompt: Prompt, max_output_bytes: int) -> bytes:
@@ -224,34 +224,34 @@ class OllamaProvider:
         except ProviderError:
             raise
         except httpx.TimeoutException:
-            raise ProviderError("Ollama n'a pas répondu dans le délai imparti.") from None
+            raise ProviderError("Ollama did not answer within the time limit.") from None
         except httpx.HTTPError:
-            raise ProviderError("Ollama est injoignable sur le loopback.") from None
+            raise ProviderError("Ollama is unreachable on the loopback.") from None
 
     @staticmethod
     async def _read(response: httpx.Response, cap: int) -> bytes:
         status = response.status_code
         if 300 <= status < 400:
-            raise ProviderError("Redirection refusée : elle n'est jamais suivie.")
+            raise ProviderError("Redirect refused: it is never followed.")
         if status == httpx.codes.NOT_FOUND:
-            raise ProviderError("Ollama ne connaît pas ce modèle ou ce point d'entrée (404).")
+            raise ProviderError("Ollama does not know this model or this endpoint (404).")
         if status != httpx.codes.OK:
-            raise ProviderError(f"Ollama a répondu HTTP {status}.")
+            raise ProviderError(f"Ollama answered HTTP {status}.")
         content_type = response.headers.get("content-type", "").split(";")[0].strip().lower()
         if content_type != "application/json":
-            raise ProviderError("Ollama a renvoyé un type de contenu inattendu.")
+            raise ProviderError("Ollama returned an unexpected content type.")
         chunks: list[bytes] = []
         size = 0
         async for chunk in response.aiter_raw():
             size += len(chunk)
             if size > cap:
-                raise ProviderError("La réponse d'Ollama est trop volumineuse.")
+                raise ProviderError("The Ollama response is too large.")
             chunks.append(chunk)
         return b"".join(chunks)
 
     @staticmethod
     def _content(body: bytes, max_output_bytes: int) -> str:
-        invalid = ProviderError("Ollama a renvoyé une réponse invalide.")
+        invalid = ProviderError("Ollama returned an invalid response.")
         try:
             envelope = json.loads(
                 body.decode("utf-8"),
@@ -271,8 +271,8 @@ class OllamaProvider:
         ):
             raise invalid
         if envelope.get("done_reason") == "length":
-            raise ProviderError("La réponse d'Ollama a été tronquée (limite de longueur).")
+            raise ProviderError("The Ollama response was truncated (length limit).")
         text: str = message["content"]
         if len(text.encode("utf-8")) > max_output_bytes:
-            raise ProviderError("La réponse d'Ollama dépasse la taille autorisée.")
+            raise ProviderError("The Ollama response exceeds the allowed size.")
         return text  # message.thinking et tout autre champ sont ignorés

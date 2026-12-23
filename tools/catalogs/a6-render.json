@@ -1,0 +1,10 @@
+{
+ "Adaptation par IA ignorée : l'IA est désactivée ; le texte de la base est conservé.": "AI adaptation skipped: AI is disabled; the knowledge-base text is kept.",
+ "Adaptation par IA ignorée : une donnée de l'entrée ne peut pas être envoyée au modèle ; le texte de la base est conservé.": "AI adaptation skipped: some data of the entry cannot be sent to the model; the knowledge-base text is kept.",
+ "Adaptation par IA ignorée : le fournisseur d'IA est indisponible ou a répondu de façon invalide ; le texte de la base est conservé.": "AI adaptation skipped: the AI provider is unavailable or returned an invalid response; the knowledge-base text is kept.",
+ "Adaptation par IA ignorée : la réponse du modèle a été rejetée par les contrôles ; le texte de la base est conservé.": "AI adaptation skipped: the model response was rejected by the checks; the knowledge-base text is kept.",
+ "Adaptation par IA ignorée : la couche IA a signalé une erreur ; le texte de la base est conservé.": "AI adaptation skipped: the AI layer reported an error; the knowledge-base text is kept.",
+ "Adaptation par IA ignorée : l&#39;IA est désactivée ; le texte de la base est conservé.": "AI adaptation skipped: AI is disabled; the knowledge-base text is kept.",
+ "Adaptation par IA ignorée : une donnée de l&#39;entrée ne peut pas être envoyée au modèle ; le texte de la base est conservé.": "AI adaptation skipped: some data of the entry cannot be sent to the model; the knowledge-base text is kept.",
+ "Adaptation par IA ignorée : le fournisseur d&#39;IA est indisponible ou a répondu de façon invalide ; le texte de la base est conservé.": "AI adaptation skipped: the AI provider is unavailable or returned an invalid response; the knowledge-base text is kept."
+}

@@ -33,4 +33,4 @@ class DisabledProvider:
     async def generate(
         self, prompt: Prompt, *, max_output_bytes: int, timeout_seconds: float
     ) -> str:
-        raise AIDisabledError("L'IA est désactivée : aucun fournisseur n'est appelé.")
+        raise AIDisabledError("AI is disabled: no provider is called.")

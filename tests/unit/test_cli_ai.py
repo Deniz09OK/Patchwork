@@ -170,7 +170,7 @@ def test_an_invalid_model_name_is_refused_before_any_scan(scan, model) -> None:
     result = run("--ai-model", model)
 
     assert result.exit_code == 2
-    assert "AI setting refused" in result.output and "modèle" in result.output
+    assert "AI setting refused" in result.output and "Invalid Ollama model name." in result.output
     assert scan.collect_calls == 0
 
 

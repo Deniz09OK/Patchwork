@@ -25,6 +25,7 @@ from patchwork.ai.types import (
 from patchwork.ai.validate import validate_output
 from patchwork.remediation.schema import ComponentEntry, CVEEntry
 from patchwork.remediation.validate import validate_knowledge_base
+from patchwork.report import sanitize
 from tests.unit.ai_helpers import REQUEST
 
 ROOT = Path(patchwork.ai.__file__).parent
@@ -81,7 +82,26 @@ def test_ordinary_text_is_left_untouched(text: str) -> None:
 
 
 def test_the_mask_marker_is_stable() -> None:
-    assert MASK == "[masqué]" and redact("token=abc") == f"token={MASK}"
+    assert MASK == "[masked]" and redact("token=abc") == f"token={MASK}"
+    assert MASK == sanitize.MASK
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        MASK,
+        f"token={MASK}",
+        f"Authorization: Bearer {MASK}",
+        f"Cookie: {MASK}",
+        f"password={MASK} api_key={MASK}",
+        f"{MASK}{MASK}",
+        f"https://example.com/a {MASK}",
+    ],
+)
+def test_the_mask_is_never_masked_again(text: str) -> None:
+    once = redact(text)
+
+    assert redact(once) == once and MASK in once
 
 
 # --- Journaux et erreurs ---
@@ -134,7 +154,7 @@ def test_exceptions_never_carry_the_data_they_were_built_from() -> None:
 def test_every_rejection_has_a_generic_label_without_content() -> None:
     for reason in Rejection:
         message = str(OutputRejectedError(reason))
-        assert message.startswith("Sortie IA rejetée : ") and message.endswith(".")
+        assert message.startswith("AI output rejected: ") and message.endswith(".")
         assert len(message) < 90
 
 
@@ -153,7 +173,7 @@ def test_the_disabled_provider_refuses_without_any_network_call(monkeypatch) -> 
     provider = DisabledProvider()
     prompt = build_prompt(REQUEST)
 
-    with pytest.raises(AIDisabledError, match="désactivée"):
+    with pytest.raises(AIDisabledError, match="AI is disabled"):
         asyncio.run(provider.generate(prompt, max_output_bytes=4096, timeout_seconds=1.0))
     assert provider.name == "disabled" and provider.kind == "disabled"
 

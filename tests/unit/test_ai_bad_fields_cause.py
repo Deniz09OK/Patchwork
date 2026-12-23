@@ -18,7 +18,7 @@ from tests.unit.test_ai_service import ScriptedProvider
 from tests.unit.test_report_v3 import build, through_service
 
 STEP = "Vérifier ensuite que le site répond normalement."
-MESSAGE = "Sortie IA rejetée : champs invalides."
+MESSAGE = "AI output rejected: invalid fields."
 VALIDATE = Path(ai_types.__file__).with_name("validate.py")
 
 # (code attendu, sortie, nombre observé attendu)
@@ -151,7 +151,7 @@ async def test_the_service_warning_is_fixed(code: str) -> None:
 
     outputs = {item[0]: item[1] for item in CAUSES}
     outcome = await AdaptationService(ScriptedProvider(outputs[code])).adapt(
-        remediation(), COMPONENT
+        remediation(), COMPONENT, language="fr"
     )
 
     assert outcome.warning is not None and code not in outcome.warning

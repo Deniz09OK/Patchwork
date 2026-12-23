@@ -45,7 +45,7 @@ def test_the_real_provider_is_the_local_ollama_one_and_needs_no_network() -> Non
 
 @pytest.mark.parametrize("model", ["", "a b", "-x", "x" * 101, "é"])
 def test_an_invalid_model_name_is_a_config_error_with_a_fixed_message(model: str) -> None:
-    with pytest.raises(AIConfigError, match="modèle"):
+    with pytest.raises(AIConfigError, match="model name"):
         make_provider(model)
 
 
@@ -201,7 +201,7 @@ def test_a_failing_provider_gives_sorted_distinct_fixed_warnings() -> None:
 
     assert run.adapted == 0 and run.fallback == 3
     assert run.warnings == tuple(sorted(set(run.warnings))) and len(run.warnings) == 1
-    assert "indisponible" in run.warnings[0]
+    assert "is unavailable" in run.warnings[0]
 
 
 def test_the_outcome_lookup_returns_the_precomputed_result() -> None:

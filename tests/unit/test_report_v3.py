@@ -450,7 +450,7 @@ HOSTILE_PROVIDERS = {
 
 def through_service(service: AdaptationService) -> AIReportContext:
     def outcome_for(remediation: Remediation, component: Component) -> AdaptationOutcome:
-        return asyncio.run(service.adapt(remediation, component))
+        return asyncio.run(service.adapt(remediation, component, language="fr"))
 
     return context(outcome_for)
 

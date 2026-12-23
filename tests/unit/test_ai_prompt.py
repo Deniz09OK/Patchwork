@@ -33,6 +33,7 @@ NO_VERSION = AdaptationRequest.create(
     title="jQuery avant 3.5.0",
     summary="Règle liée à deux avis.\nLa version 3.5.0 les corrige.",
     steps=("Mettre à jour jQuery vers 3.5.0.",),
+    language="fr",
 )
 CASES = {"fr_apache": REQUEST, "en_nginx_debian": ENGLISH, "fr_no_version": NO_VERSION}
 
@@ -246,7 +247,7 @@ def test_a_text_imitating_a_delimiter_is_refused(field: str, marker: str) -> Non
         request = with_field(field, marker)
     except UnsafeInputError:
         return
-    with pytest.raises(UnsafeInputError, match="délimiteur"):
+    with pytest.raises(UnsafeInputError, match="delimiter"):
         build_prompt(request)
 
 
@@ -325,6 +326,22 @@ def test_every_platform_is_an_enumerated_value() -> None:
         assert payload_of(build_prompt(request).user)["platform"] == platform.value
 
 
+def test_the_default_language_is_english_and_french_is_still_accepted() -> None:
+    fields = {
+        "component": "nginx", "version": None, "entry_id": "demo", "title": "t", "summary": "s",
+        "steps": ["e"],
+    }  # fmt: skip
+    component = Component("apache", "2.4.49", (), Confidence.CONFIRMED)
+
+    default = AdaptationRequest.create(**fields)
+    from_base = AdaptationRequest.from_remediation(remediation(), component)
+    french = AdaptationRequest.create(**fields, language="fr")
+
+    for request in (default, from_base):
+        assert '"language":"en"' in build_prompt(request).user
+    assert '"language":"fr"' in build_prompt(french).user
+
+
 # --- Secrets et limites ---
 
 
@@ -370,5 +387,5 @@ def test_an_oversized_document_is_refused() -> None:
         summary=(sentence * 100)[:2000], steps=steps,
     )  # fmt: skip
 
-    with pytest.raises(UnsafeInputError, match="volumineuses"):
+    with pytest.raises(UnsafeInputError, match="too large"):
         build_prompt(request)

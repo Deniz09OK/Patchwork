@@ -220,17 +220,17 @@ def dataset_digest(cases: Sequence[EvalCase]) -> str:
 # Les messages de ProviderError sont fixes (docs/ai.md, section 9) : on les range en codes fermés,
 # tout message inconnu devient « provider_error ». Jamais de texte libre dans les résultats.
 _PROVIDER_ERROR_CODES = (
-    ("dans le délai imparti", "timeout"),
-    ("injoignable", "unreachable"),
-    ("ne connaît pas ce modèle", "unknown_model"),
-    ("a répondu HTTP", "http_status"),
-    ("type de contenu", "content_type"),
-    ("trop volumineuse", "too_large"),
-    ("réponse invalide", "invalid_response"),
-    ("tronquée", "truncated"),
-    ("dépasse la taille", "oversized"),
-    ("Redirection refusée", "redirect"),
-    ("ne joint que le loopback", "not_loopback"),
+    ("within the time limit", "timeout"),
+    ("is unreachable", "unreachable"),
+    ("does not know this model", "unknown_model"),
+    ("answered HTTP", "http_status"),
+    ("content type", "content_type"),
+    ("is too large", "too_large"),
+    ("invalid response", "invalid_response"),
+    ("was truncated", "truncated"),
+    ("exceeds the allowed size", "oversized"),
+    ("Redirect refused", "redirect"),
+    ("only contacts the loopback", "not_loopback"),
 )
 
 

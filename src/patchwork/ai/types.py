@@ -138,19 +138,19 @@ class ForbiddenCharacterCause(StrEnum):
 
 
 _REJECTION_LABELS = {
-    Rejection.EMPTY: "sortie vide",
-    Rejection.TOO_LARGE: "sortie trop volumineuse",
-    Rejection.NOT_JSON: "JSON invalide",
-    Rejection.DUPLICATE_KEY: "clé en double",
-    Rejection.NOT_OBJECT: "la sortie n'est pas un objet JSON",
-    Rejection.BAD_FIELDS: "champs invalides",
-    Rejection.BAD_TEXT: "texte invalide",
-    Rejection.FORBIDDEN_CHARACTER: "caractère interdit",
-    Rejection.FORBIDDEN_SCRIPT: "caractère hors alphabet latin ou non ASCII",
-    Rejection.ENCODED_BLOB: "contenu encodé",
-    Rejection.NEW_TECHNICAL_TOKEN: "élément technique absent des données autorisées",
-    Rejection.PROMPT_LEAK: "reprise des consignes",
-    Rejection.FIELD_NAME_STEP: "étape égale à un nom de champ",
+    Rejection.EMPTY: "empty output",
+    Rejection.TOO_LARGE: "output too large",
+    Rejection.NOT_JSON: "invalid JSON",
+    Rejection.DUPLICATE_KEY: "duplicate key",
+    Rejection.NOT_OBJECT: "the output is not a JSON object",
+    Rejection.BAD_FIELDS: "invalid fields",
+    Rejection.BAD_TEXT: "invalid text",
+    Rejection.FORBIDDEN_CHARACTER: "forbidden character",
+    Rejection.FORBIDDEN_SCRIPT: "character outside the Latin alphabet or not ASCII",
+    Rejection.ENCODED_BLOB: "encoded content",
+    Rejection.NEW_TECHNICAL_TOKEN: "technical element missing from the allowed data",
+    Rejection.PROMPT_LEAK: "instructions repeated",
+    Rejection.FIELD_NAME_STEP: "step equal to a field name",
 }
 
 
@@ -164,7 +164,7 @@ class OutputRejectedError(AIError):
         count: int | None = None,
     ) -> None:
         # Le message ne dépend que du code : ni la sous-cause ni le nombre n'y figurent.
-        super().__init__(f"Sortie IA rejetée : {_REJECTION_LABELS[reason]}.")
+        super().__init__(f"AI output rejected: {_REJECTION_LABELS[reason]}.")
         self.reason = reason
         self.detail = detail  # seulement pour bad_fields et forbidden_character
         self.count = count  # nombre d'éléments observé, seulement au-delà d'une borne
@@ -189,11 +189,11 @@ class AdaptedText:
 
 def _clean_text(value: object, *, name: str, limit: int, multiline: bool = False) -> str:
     if not isinstance(value, str) or not value.strip() or len(value) > limit:
-        raise UnsafeInputError(f"Champ « {name} » invalide.")
+        raise UnsafeInputError(f'Invalid field "{name}".')
     allowed = _ALLOWED_CONTROLS if multiline else frozenset()
     for character in value:
         if unicodedata.category(character)[0] == "C" and character not in allowed:
-            raise UnsafeInputError(f"Champ « {name} » invalide.")
+            raise UnsafeInputError(f'Invalid field "{name}".')
     return value
 
 
@@ -222,25 +222,25 @@ class AdaptationRequest:
         summary: str,
         steps: Sequence[str],
         fixed_in: Sequence[str] = (),
-        language: Language = "fr",
+        language: Language = "en",
         platform: Platform | None = None,
     ) -> "AdaptationRequest":
         if not isinstance(component, str) or _COMPONENT.fullmatch(component) is None:
-            raise UnsafeInputError("Nom de composant invalide.")
+            raise UnsafeInputError("Invalid component name.")
         if version is not None and (
             not isinstance(version, str) or _VERSION.fullmatch(version) is None
         ):
-            raise UnsafeInputError("Version invalide.")
+            raise UnsafeInputError("Invalid version.")
         if not isinstance(entry_id, str) or _ENTRY_ID.fullmatch(entry_id) is None:
-            raise UnsafeInputError("Identifiant d'entrée invalide.")
+            raise UnsafeInputError("Invalid entry identifier.")
         if language not in ("fr", "en"):
-            raise UnsafeInputError("Langue invalide.")
+            raise UnsafeInputError("Invalid language.")
         if platform is not None and not isinstance(platform, Platform):
-            raise UnsafeInputError("Plateforme invalide.")
+            raise UnsafeInputError("Invalid platform.")
         if not steps or len(steps) > MAX_STEPS or len(fixed_in) > MAX_FIXED_IN:
-            raise UnsafeInputError("Étapes ou versions corrigées invalides.")
+            raise UnsafeInputError("Invalid steps or fixed versions.")
         if any(not isinstance(item, str) or _VERSION.fullmatch(item) is None for item in fixed_in):
-            raise UnsafeInputError("Version corrigée invalide.")
+            raise UnsafeInputError("Invalid fixed version.")
         return cls(
             component=component,
             version=version,
@@ -259,7 +259,7 @@ class AdaptationRequest:
         remediation: Remediation,
         component: Component,
         *,
-        language: Language = "fr",
+        language: Language = "en",
         platform: Platform | None = None,
     ) -> "AdaptationRequest":
         """Depuis une remédiation validée de CVE ou de composant ; jamais sans entrée de la base.
@@ -273,7 +273,7 @@ class AdaptationRequest:
             or remediation.title is None
             or remediation.match not in {RemediationMatch.CVE, RemediationMatch.COMPONENT}
         ):
-            raise UnsafeInputError("Aucune remédiation validée de CVE ou de composant à adapter.")
+            raise UnsafeInputError("No validated CVE or component remediation to adapt.")
         return cls.create(
             component=component.name,
             version=component.version,
