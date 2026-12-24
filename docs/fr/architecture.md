@@ -105,7 +105,7 @@ Patchwork/
 │   │   ├── changelog.yml      # entrée du journal ajoutée après chaque fusion dans develop
 │   │   ├── publish.yml        # construction et contrôles du paquet PyPI ; publication à une release GitHub
 │   │   ├── release.yml        # préparation d'une version : branche et PR de release (déclenchement manuel)
-│   │   └── tag.yml            # tag annoté vX.Y.Z posé à la promotion sur main
+│   │   └── tag.yml            # tag annoté vX.Y.Z et brouillon de release, créés à la promotion sur main
 │   ├── dependabot.yml         # mises à jour hebdomadaires des actions et des dépendances uv, vers develop
 │   ├── CODEOWNERS             # propriétaire du code du dépôt
 │   ├── ISSUE_TEMPLATE/        # formulaires d'issue (bug, fonctionnalité) et désactivation des issues vides

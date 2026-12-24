@@ -102,7 +102,7 @@ Patchwork/
 │   │   ├── changelog.yml      # changelog entry added after every merge into develop
 │   │   ├── publish.yml        # build and checks of the PyPI package; publication on a GitHub release
 │   │   ├── release.yml        # preparation of a version: release branch and PR (manual trigger)
-│   │   └── tag.yml            # annotated tag vX.Y.Z created at the promotion to main
+│   │   └── tag.yml            # annotated tag vX.Y.Z and draft release, created at the promotion to main
 │   ├── dependabot.yml         # weekly updates of the actions and uv dependencies, to develop
 │   ├── CODEOWNERS             # code owner of the repository
 │   ├── ISSUE_TEMPLATE/        # issue forms (bug, feature) and disabling of blank issues

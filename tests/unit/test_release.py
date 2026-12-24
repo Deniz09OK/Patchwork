@@ -7,6 +7,7 @@ from datetime import date
 from pathlib import Path
 
 import pytest
+from markdown_it import MarkdownIt
 
 ROOT = Path(__file__).parent.parent.parent
 spec = importlib.util.spec_from_file_location("release_tool", ROOT / "tools" / "release.py")
@@ -180,6 +181,82 @@ def test_an_unreleased_section_at_the_end_of_the_file_is_handled() -> None:
     text = "# Journal\n\n## [Unreleased]\n\n- Seule entrée.\n"
 
     assert "## [0.2.0] - 2026-12-06" in release.update_changelog(text, "0.2.0", TODAY)
+
+
+# --- Notes of a GitHub release ---
+
+PUBLISHED = """\
+# Changelog
+
+## [Unreleased]
+
+- not published yet
+
+## [0.3.0] - 2026-12-06
+
+### Added
+
+- a first entry that continues
+  on a second line, then
+  `on a third one` (#2)
+- a short entry (#3)
+
+### Fixed
+
+- the last entry (#4)
+
+## [0.2.0] - 2026-12-05
+
+First version.
+"""
+
+
+def test_the_release_notes_are_the_section_of_the_version_with_whole_entries() -> None:
+    assert release.release_notes(PUBLISHED, "0.3.0") == (
+        "### Added\n\n"
+        "- a first entry that continues on a second line, then `on a third one` (#2)\n"
+        "- a short entry (#3)\n\n"
+        "### Fixed\n\n"
+        "- the last entry (#4)"
+    )
+    assert release.release_notes(PUBLISHED, "0.2.0") == "First version."
+
+
+@pytest.mark.parametrize(
+    ("section", "expected"),
+    [
+        ("- a\n  b\n  - c\n    d\n  1. e\n- f", "- a b\n  - c\n    d\n  1. e\n- f"),
+        ("- a\n\n  second\n  paragraph", "- a\n\n  second paragraph"),
+        ("- a\n  b\n\n  ```\n  c\n  d\n  ```", "- a\n  b\n\n  ```\n  c\n  d\n  ```"),
+    ],
+    ids=["nested list", "two paragraphs", "code block"],
+)
+def test_the_release_notes_only_join_the_lines_of_a_paragraph(section: str, expected: str) -> None:
+    changelog = f"# Changelog\n\n## [0.3.0] - 2026-12-06\n\n{section}\n"
+
+    assert release.release_notes(changelog, "0.3.0") == expected
+
+
+def test_the_release_notes_refuse_a_missing_an_empty_and_an_invalid_version() -> None:
+    with pytest.raises(release.ReleaseError, match=r"^CHANGELOG\.md has no section for .* 0\.4\.0"):
+        release.release_notes(PUBLISHED, "0.4.0")
+    with pytest.raises(release.ReleaseError, match=r"^The section of version 0\.2\.0 is empty"):
+        release.release_notes(PUBLISHED.replace("First version.", ""), "0.2.0")
+    with pytest.raises(release.ReleaseError, match="^Invalid version: "):
+        release.release_notes(PUBLISHED, "Unreleased")
+
+
+def test_no_line_break_is_left_inside_the_notes_of_the_real_versions() -> None:
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    versions = release.changelog_versions(changelog)
+
+    assert {"0.6.0", "0.6.1"} <= versions
+    for version in versions:
+        notes = release.release_notes(changelog, version)
+        section = changelog.split(f"## [{version}]")[1].split("\n## [")[0].split("\n", 1)[1]
+        inline = [token for block in MarkdownIt().parse(notes) for token in block.children or []]
+        assert notes.split() == section.split(), version  # the same words, in the same order
+        assert not [token for token in inline if token.type in {"softbreak", "hardbreak"}], version
 
 
 # --- Doublons ---

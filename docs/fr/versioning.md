@@ -118,17 +118,18 @@ Limites à connaître :
    `develop` (la PR de release ne peut modifier que `CHANGELOG.md`, `pyproject.toml` et `uv.lock`), pour qu'elle arrive
    sur `main` avec la même promotion.
 6. `main` reçoit la version lors de la prochaine promotion `develop` -> `main` (merge commit). Ne jamais l'y fusionner
-   autrement. Le tag `vX.Y.Z` est posé **automatiquement** par le workflow `Tag release` dès que la promotion arrive sur
-   `main` (voir « Tags des versions publiées ») : plus rien à lancer à la main.
-7. Une fois le tag posé, publier la version sur PyPI (voir « Publication sur PyPI ») : sur GitHub, créer la release
-   `vX.Y.Z` à partir du tag, avec la section `## [X.Y.Z]` de `CHANGELOG.md` comme notes. Cela lance le workflow
-   **Publish** : approuver son job `publish` dans l'environnement `pypi`, puis vérifier la version sur pypi.org et avec
-   `pipx install patchwork-scan`.
+   autrement. Le tag `vX.Y.Z`, puis le brouillon de la release GitHub, sont créés **automatiquement** par le workflow
+   `Tag release` dès que la promotion arrive sur `main` (voir « Tags des versions publiées ») : plus rien à lancer à la
+   main.
+7. Publier la version sur PyPI (voir « Publication sur PyPI ») : sur GitHub, relire le brouillon de la release `vX.Y.Z`,
+   puis le publier. Cela lance le workflow **Publish** : approuver son job `publish` dans l'environnement `pypi`, puis
+   vérifier la version sur pypi.org et avec `pipx install patchwork-scan`.
 8. Supprimer la branche `release/vX.Y.Z`. Mettre à jour son dépôt local avec `uv sync`.
 
-Le workflow de release ne crée ni **tag** ni **release GitHub**. Le tag d'une version publiée est créé par le
-workflow `Tag release` à la promotion sur `main` (voir « Tags des versions publiées »). Aucune release GitHub n'est
-créée automatiquement : elle se crée à la main (étape 7), ce qui lance la publication sur PyPI.
+Le workflow de release ne crée ni **tag** ni **release GitHub**. Le tag d'une version publiée et le brouillon de sa
+release GitHub sont créés par le workflow `Tag release` à la promotion sur `main` (voir « Tags des versions publiées »).
+Aucune release GitHub n'est publiée automatiquement : elle se publie à la main (étape 7), ce qui lance la publication
+sur PyPI.
 
 ### Niveau « auto »
 
@@ -221,8 +222,8 @@ depuis `develop` ni une branche de travail. Deux déclenchements :
   tag posé sur la tête de `main` validée par la simulation. À utiliser si l'automatique a échoué ou pour un tag
   manquant.
 
-La logique de décision (`skip`, `create` ou erreur) est dans `tools/release.py auto-tag` ; le script du job de création
-est exécuté pour de bon par les tests, dans des dépôts Git temporaires.
+La logique de décision (`skip`, `create` ou erreur) est dans `tools/release.py auto-tag` ; les scripts des jobs qui
+créent le tag et le brouillon sont exécutés pour de bon par les tests, dans des dépôts Git temporaires.
 
 Garde-fous (tous vérifiés par `tools/release.py check-tag` et par des tests) :
 
@@ -234,8 +235,19 @@ Garde-fous (tous vérifiés par `tools/release.py check-tag` et par des tests) :
   dans le workflow) ;
 - le tag est **annoté** (`git tag -a`), posé sur le commit de `main` validé par la simulation ; si `main` a bougé entre la
   simulation et la création, le workflow s'arrête ;
-- permissions minimales : `contents: read` partout, `contents: write` seulement pour le job qui pousse le tag, durée
-  limitée à quelques minutes ; aucun secret ; aucune release GitHub.
+- permissions minimales : `contents: read` partout, `contents: write` seulement pour les deux jobs qui créent le tag et
+  le brouillon, durée limitée à quelques minutes ; aucun secret.
+
+### Brouillon de la release GitHub
+
+Une fois le tag créé, le job `draft-release` prépare la release GitHub `vX.Y.Z` en **brouillon**. Ses notes sont la
+section `## [X.Y.Z]` du `CHANGELOG.md` du commit tagué (`tools/release.py release-notes`), avec les lignes de chaque
+entrée recollées, car une page de release affiche chaque retour à la ligne.
+
+Un brouillon n'est visible que des personnes qui peuvent écrire dans le dépôt, et il ne lance aucun workflow : sa
+publication reste une action manuelle (voir « Publier une version »). Une release qui existe déjà pour ce tag, en
+brouillon ou publiée, n'est jamais modifiée. Si ce job échoue, le tag reste : relancer le job en échec, ou créer la
+release à la main depuis le tag.
 
 ### Secours : créer un tag manquant à la main
 
@@ -245,12 +257,12 @@ fusionnés depuis, pas seulement le commit de la release. Procédure, **uniqueme
 
 1. GitHub, onglet **Actions**, workflow **Tag release**, **Run workflow** : branche **main**, version du tag manquant
    (`X.Y.Z`), **dry_run coché**. Vérifier dans le résumé : tag `vX.Y.Z` autorisé, commit de `main` visé attendu.
-2. Relancer avec **dry_run décoché** pour créer le tag annoté `vX.Y.Z` sur ce commit.
+2. Relancer avec **dry_run décoché** pour créer le tag annoté `vX.Y.Z` sur ce commit, puis le brouillon de sa release
+   GitHub.
 3. Vérifier en local : `git fetch --tags`, `git cat-file -t vX.Y.Z` (affiche `tag`) et `git show vX.Y.Z`.
 
-Si le tag est posé sur un mauvais commit, le workflow ne le corrigera jamais : la décision (et toute suppression ou
-remplacement) revient à une action manuelle, volontaire et documentée. Une release GitHub éventuelle se crée ensuite à la
-main depuis le tag, sans automatisation.
+Si le tag est posé sur un mauvais commit, le workflow ne le corrigera jamais, ni son brouillon : ne pas publier ce
+brouillon. La décision (et toute suppression ou remplacement) revient à une action manuelle, volontaire et documentée.
 
 ## Publication sur PyPI
 
@@ -270,8 +282,8 @@ Le workflow **Publish** (`.github/workflows/publish.yml`) a deux jobs :
   la version de `pyproject.toml` ;
 - **`publish`**, uniquement quand une **release GitHub est publiée**, après `build` : envoie l'artefact `dist` sur PyPI.
 
-Il n'y a aucun déclenchement sur un tag : un tag poussé par `GITHUB_TOKEN` (le workflow `Tag release`) ne lance aucun
-autre workflow, la publication part donc de la release GitHub créée à la main.
+Il n'y a aucun déclenchement sur un tag ni sur un brouillon : ce que crée `GITHUB_TOKEN` (le workflow `Tag release`) ne
+lance aucun autre workflow, la publication part donc de la release GitHub publiée à la main.
 
 La publication utilise le **Trusted Publishing** (OpenID Connect) : aucun jeton, mot de passe ni secret PyPI nulle part.
 Le job `publish` s'exécute dans l'environnement `pypi` (relecteur requis) avec pour seule permission `id-token: write`,
@@ -299,9 +311,11 @@ image en `/blob/` et une image épinglée sur une autre référence.
 
 ### Publier une version
 
-1. La version est sur `main` et son tag `vX.Y.Z` existe (étapes 1 à 6 de la procédure de release).
-2. Sur GitHub, **Releases > Draft a new release** : choisir le tag existant `vX.Y.Z`, titre `vX.Y.Z`, notes = la section
-   `## [X.Y.Z]` de `CHANGELOG.md`. **Ne pas** cocher « pre-release ». **Publish release**.
+1. La version est sur `main`, et son tag `vX.Y.Z` existe avec un brouillon de sa release (étapes 1 à 6 de la procédure
+   de release).
+2. Sur GitHub, **Releases** : ouvrir le brouillon `vX.Y.Z`, relire ses notes et ajouter une introduction si elle est
+   utile. **Ne pas** cocher « pre-release ». **Publish release**. Sans brouillon (job en échec), passer par **Draft a
+   new release** : tag existant `vX.Y.Z`, titre `vX.Y.Z`, notes = la section `## [X.Y.Z]` de `CHANGELOG.md`.
 3. Le workflow **Publish** démarre. Vérifier que `build` est vert, puis **approuver** le job `publish` quand GitHub
    demande la relecture de l'environnement `pypi`.
 4. Vérifier <https://pypi.org/project/patchwork-scan/> (version, README, liens), puis `pipx install patchwork-scan` (ou

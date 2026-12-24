@@ -60,6 +60,7 @@ class Repo:
         (self.path / "CHANGELOG.md").write_text(
             CHANGELOG.format(version=section) if section else "# Journal\n\n## [Unreleased]\n",
             encoding="utf-8",
+            newline="\n",  # as in the repository, on Windows too
         )
 
     def commit(self, message: str) -> str:
@@ -191,6 +192,8 @@ def test_a_commit_that_is_no_longer_in_main_is_an_error(repo: Repo) -> None:
 def test_the_commit_must_be_a_full_hexadecimal_identifier(repo: Repo, sha: str) -> None:
     with pytest.raises(release.ReleaseError, match="^Invalid commit: the identifier must have 40 "):
         repo.decide(sha)
+    with pytest.raises(release.ReleaseError, match="^Invalid commit: the identifier must have 40 "):
+        release.commit_notes(sha, repo.path)
 
 
 def test_an_unknown_commit_is_an_error(repo: Repo) -> None:
@@ -219,6 +222,18 @@ def test_the_command_line_prints_the_decision_and_nothing_else(
         ["auto-tag", "--sha", sha, "--refs", str(refs), "--main", "main", "--develop", "develop"]
     )
     assert code == 0 and capsys.readouterr().out == "skip v0.5.0\n"
+
+
+def test_the_release_notes_are_read_in_the_commit_not_in_the_files(
+    repo: Repo, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sha = repo.promote()
+    (repo.path / "CHANGELOG.md").write_text("## [0.5.0]\n\n- later\n", encoding="utf-8")
+    monkeypatch.chdir(repo.path)
+
+    code = release.main(["release-notes", "--sha", sha])
+
+    assert code == 0 and capsys.readouterr().out == "### Added\n\n- x\n"
 
 
 def test_the_command_line_fails_with_a_clear_message_when_a_guard_refuses(

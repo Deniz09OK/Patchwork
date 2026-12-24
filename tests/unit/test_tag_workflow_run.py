@@ -1,7 +1,8 @@
-"""Exécution réelle du script du job de création de tag, dans des dépôts Git temporaires.
+"""Runs the scripts of the tag workflow for real, in temporary Git repositories.
 
-Le bloc ``run`` est extrait de ``tag.yml`` puis exécuté avec bash contre un dépôt « origin » nu
-(branches main et develop), le vrai ``tools/release.py`` et un faux ``uv`` (le Python courant).
+The ``run`` blocks are taken from ``tag.yml`` and run by bash against a bare "origin" repository
+(branches main and develop), with the real ``tools/release.py``, a fake ``uv`` (the current Python)
+and a fake ``gh``, which records its calls and contacts nothing.
 """
 
 import os
@@ -33,11 +34,17 @@ pytestmark = pytest.mark.skipif(
 
 PYPROJECT = '[project]\nname = "demo"\nversion = "{version}"\n'
 CHANGELOG = "# Journal\n\n## [Unreleased]\n\n## [{version}] - 2026-12-14\n\n### Added\n\n- x\n"
+# Without a list of releases, "gh api" fails, as when GitHub does not answer.
+FAKE_GH = """\
+#!/usr/bin/env bash
+echo "$*" >> "$RUNNER_TEMP/gh.txt"
+if [ "$1" = "api" ]; then cat "$RUNNER_TEMP/existing.txt"; else echo "https://example.org/draft"; fi
+"""
 
 
-def create_script() -> str:
+def last_script(job: str) -> str:
     data: dict[str, Any] = yaml.safe_load(TAG_WORKFLOW.read_text(encoding="utf-8"))
-    return str(data["jobs"]["create-tag"]["steps"][-1]["run"])
+    return str(data["jobs"][job]["steps"][-1]["run"])
 
 
 class Scenario:
@@ -66,6 +73,8 @@ class Scenario:
             f'#!/usr/bin/env bash\nshift 3\nexec "{python}" "$@"\n'.encode()
         )
         (self.bin / "uv").chmod(0o755)
+        (self.bin / "gh").write_bytes(FAKE_GH.encode())
+        (self.bin / "gh").chmod(0o755)
         self.git(base, "init", "--bare", "-b", "main", str(self.origin))
         self.git(base, "clone", str(self.origin), str(self.seed))
         self.git(self.seed, "switch", "-c", "develop")
@@ -116,11 +125,11 @@ class Scenario:
         self.git(self.base, "clone", "-q", str(self.origin), str(self.runner))
 
     def run(
-        self, sha: str, event: str = "push", version: str = ""
+        self, sha: str, event: str = "push", version: str = "", job: str = "create-tag"
     ) -> subprocess.CompletedProcess[str]:
         assert BASH is not None
         script = self.base / "run.sh"
-        script.write_bytes(create_script().encode("utf-8"))
+        script.write_bytes(last_script(job).encode("utf-8"))
         identity = {
             "GIT_AUTHOR_NAME",
             "GIT_AUTHOR_EMAIL",
@@ -134,6 +143,11 @@ class Scenario:
             "EVENT": event,
             "VERSION": version,
             "PLANNED_SHA": sha,
+            "SHA": sha,
+            "TAG": "v0.5.0",
+            "GH_REPO": "example/demo",
+            "GH_TOKEN": "fake",
+            "GITHUB_STEP_SUMMARY": (self.temp / "summary.md").as_posix(),
             "PATH": f"{self.bin}{os.pathsep}{self.env['PATH']}",
         }
         return subprocess.run(
@@ -148,6 +162,15 @@ class Scenario:
 
     def tags(self) -> list[str]:
         return self.git(self.origin, "tag", "--list").split()
+
+    def draft(self, sha: str, existing: str | None) -> subprocess.CompletedProcess[str]:
+        """The draft-release job, with the tags of the releases that GitHub already has."""
+        if existing is not None:
+            (self.temp / "existing.txt").write_bytes(existing.encode())
+        return self.run(sha, job="draft-release")
+
+    def gh_calls(self) -> list[str]:
+        return (self.temp / "gh.txt").read_text(encoding="utf-8").splitlines()
 
 
 @pytest.fixture
@@ -269,3 +292,54 @@ def test_the_manual_dispatch_keeps_its_behaviour(scenario: Scenario) -> None:
     assert result.returncode == 0, result.stdout + result.stderr
     assert scenario.git(scenario.origin, "cat-file", "-t", "v0.5.0") == "tag"
     assert scenario.git(scenario.origin, "rev-parse", "v0.5.0^{commit}") == sha
+
+
+# --- Draft of the GitHub release ---
+
+
+def test_the_draft_has_the_notes_of_the_tagged_commit(scenario: Scenario) -> None:
+    sha = scenario.promote()
+    changelog = scenario.seed / "CHANGELOG.md"
+    changelog.write_bytes(changelog.read_bytes().replace(b"- x", b"- changed later"))
+    scenario.commit("docs: reword the changelog on main")
+    scenario.git(scenario.seed, "push", "-q", "origin", "main")
+    scenario.checkout_runner()
+
+    result = scenario.draft(sha, existing="v0.4.0\nv0.5.0-rc.1\nv0-5-0\n")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    notes = scenario.temp / "notes.md"
+    assert notes.read_text(encoding="utf-8") == "### Added\n\n- x\n"
+    assert scenario.gh_calls() == [
+        "api --paginate repos/example/demo/releases --jq .[].tag_name",
+        "release create v0.5.0 --draft --verify-tag --title v0.5.0 --notes-file "
+        + notes.as_posix(),
+    ]
+    summary = (scenario.temp / "summary.md").read_text(encoding="utf-8")
+    assert "[Read the draft](https://example.org/draft)" in summary
+
+
+def test_an_existing_release_or_draft_is_left_as_it_is(scenario: Scenario) -> None:
+    sha = scenario.promote()
+    scenario.checkout_runner()
+
+    result = scenario.draft(sha, existing="v0.5.0\nv0.4.0\n")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "Release v0.5.0 already exists" in result.stdout
+    assert [call.split()[0] for call in scenario.gh_calls()] == ["api"]
+
+
+@pytest.mark.parametrize(
+    ("section", "existing"), [("0.5.0", None), (None, "")], ids=["no answer", "no section"]
+)
+def test_no_draft_is_created_without_the_list_of_releases_or_without_notes(
+    scenario: Scenario, section: str | None, existing: str | None
+) -> None:
+    sha = scenario.promote("0.5.0", section)
+    scenario.checkout_runner()
+
+    result = scenario.draft(sha, existing)
+
+    assert result.returncode != 0
+    assert [call.split()[0] for call in scenario.gh_calls()] == ["api"]

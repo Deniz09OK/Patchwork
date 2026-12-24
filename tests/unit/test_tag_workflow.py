@@ -1,5 +1,6 @@
-"""Analyse statique du workflow de tag : main seulement, simulation par défaut, sans déplacement."""
+"""Static analysis of the tag workflow: main only, dry run by default, one tag and one draft."""
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -50,13 +51,17 @@ def test_every_checkout_is_main_with_the_full_history(job: str) -> None:
     checkouts = [item for item in steps(job) if "actions/checkout" in item.get("uses", "")]
 
     assert len(checkouts) == 1
-    assert checkouts[0]["with"] == {"ref": "main", "fetch-depth": 0}
+    options = dict(checkouts[0]["with"])
+    if job == "draft-release":  # nothing is pushed with Git
+        assert options.pop("persist-credentials") is False
+    assert options == {"ref": "main", "fetch-depth": 0}
 
 
-def test_permissions_are_minimal_and_only_the_tag_job_can_write() -> None:
+def test_permissions_are_minimal_and_only_the_jobs_that_create_can_write() -> None:
     assert WORKFLOW["permissions"] == {"contents": "read"}
     assert JOBS["plan"]["permissions"] == {"contents": "read"}
     assert JOBS["create-tag"]["permissions"] == {"contents": "write"}  # pas de pull-requests
+    assert JOBS["draft-release"]["permissions"] == {"contents": "write"}
     assert JOBS["create-tag"]["needs"] == "plan"
     condition = JOBS["create-tag"]["if"]
     assert condition == "${{ needs.plan.outputs.action == 'create' && !inputs.dry_run }}"
@@ -66,11 +71,10 @@ def test_permissions_are_minimal_and_only_the_tag_job_can_write() -> None:
     assert WORKFLOW["concurrency"] == {"group": "tag-release", "cancel-in-progress": False}
 
 
-def test_no_secret_no_release_and_no_input_in_a_shell_script() -> None:
+def test_no_secret_and_no_input_in_a_shell_script() -> None:
     assert "secrets." not in TEXT and "GITHUB_TOKEN" not in TEXT.replace(
         "GITHUB_STEP_SUMMARY", ""
     ).replace("GITHUB_OUTPUT", "")
-    assert "gh release" not in TEXT and "gh " not in TEXT.replace("github", "")
     for job in JOBS:
         for step in steps(job):
             assert "${{ inputs." not in step.get("run", ""), step["name"]
@@ -96,6 +100,22 @@ def test_the_tag_job_rechecks_everything_and_pins_the_planned_commit() -> None:
     assert script.index('git rev-parse HEAD)" != "$PLANNED_SHA"') < script.index("git tag -a")
     assert 'git tag -a "$tag" -m "Version $VERSION" "$PLANNED_SHA"' in script
     assert steps("plan")[-2]["id"] == "check" and "check-tag" in steps("plan")[-2]["run"]
+
+
+def test_the_release_is_a_draft_on_the_existing_tag_and_is_never_changed_or_published() -> None:
+    job, last = JOBS["draft-release"], steps("draft-release")[-1]
+    script = last["run"]
+
+    assert job["needs"] == ["plan", "create-tag"]
+    assert "if" not in job  # skipped with create-tag: dry run, or tag that already exists
+    assert re.findall(r"\bgh (\w+ \S+)", TEXT) == ["api --paginate", "release create"]
+    assert 'gh release create "$TAG" --draft --verify-tag --title "$TAG" --notes-file ' in script
+    assert script.index("gh api") < script.index("exit 0") < script.index("gh release create")
+    for forbidden in ("--draft=", "--prerelease", "--target", "--method", " -X ", "actions: write"):
+        assert forbidden not in TEXT, forbidden
+    assert TEXT.count("github.token") == 1 and last["env"]["GH_TOKEN"] == "${{ github.token }}"
+    assert last["env"]["TAG"] == "${{ needs.plan.outputs.tag }}"
+    assert last["env"]["SHA"] == "${{ needs.plan.outputs.sha }}"
 
 
 def test_it_is_a_separate_workflow_that_the_release_workflow_does_not_call() -> None:
