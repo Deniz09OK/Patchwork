@@ -236,7 +236,7 @@ def test_a_refused_push_is_retried_after_a_rebase_and_the_checks_run_again(
     result = scenario.run()
 
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "reprise par rebase" in result.stdout
+    assert "Push refused (attempt 1/3): develop moved, resuming with a rebase.\n" in result.stdout
     assert result.stdout.count("The changelog only contains the expected entry.") == 2
     pushed = scenario.origin_head()
     assert scenario.git(scenario.origin, "rev-parse", f"{pushed}^") == other
@@ -254,7 +254,8 @@ def test_a_conflicting_rebase_pushes_nothing_and_fails(scenario: Scenario) -> No
     result = scenario.run()
 
     assert result.returncode != 0
-    assert "conflit" in result.stdout + result.stderr
+    # The whole message of the script: Git also prints the word "conflict" on its own.
+    assert "::error::The rebase of the changelog commit failed (conflict): " in result.stdout
     assert scenario.origin_head() == other
     assert scenario.git(scenario.runner, "status", "--porcelain") == ""  # rebase abandonné
 

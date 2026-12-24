@@ -235,6 +235,7 @@ def test_a_tag_that_appeared_after_the_plan_is_never_replaced(scenario: Scenario
     result = scenario.run(sha)
 
     assert result.returncode != 0
+    assert "::error::The tag no longer has to be created (skip v0.5.0)." in result.stdout
     assert scenario.git(scenario.origin, "rev-parse", "v0.5.0") == before
 
 
@@ -260,7 +261,7 @@ def test_the_manual_dispatch_keeps_its_behaviour(scenario: Scenario) -> None:
     assert wrong.returncode != 0 and scenario.tags() == []
     assert "pyproject.toml says 0.5.0, not 0.9.9" in wrong.stderr
     moved = scenario.run("0" * 40, event="workflow_dispatch", version="0.5.0")
-    assert moved.returncode != 0 and "main a changé" in moved.stdout + moved.stderr
+    assert moved.returncode != 0 and "::error::main changed since the plan: " in moved.stdout
     assert scenario.tags() == []
 
     result = scenario.run(sha, event="workflow_dispatch", version="0.5.0")

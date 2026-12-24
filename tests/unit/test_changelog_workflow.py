@@ -86,7 +86,7 @@ def test_every_job_starts_by_refusing_any_other_ref_event_or_repository(
     first = steps(workflow["jobs"][job])[0]
     script = first["run"]
 
-    assert "develop" in first["name"]
+    assert first["name"] == "Refuse any run outside develop"
     assert 'if [ "$REF" != "refs/heads/develop" ]; then' in script and "exit 1" in script
     assert '"$EVENT" != "push"' in script and '"$EVENT" != "workflow_dispatch"' in script
     assert 'if [ "$REPOSITORY" != "$EXPECTED_REPOSITORY" ]; then' in script

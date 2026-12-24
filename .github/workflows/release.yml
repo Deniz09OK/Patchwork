@@ -11,12 +11,12 @@ on:
   workflow_dispatch:
     inputs:
       bump:
-        description: "Niveau : auto (calculé depuis les commits depuis le dernier tag), patch (correctif), minor (fonctionnalité), major (incompatibilité)"
+        description: "Level: auto (computed from the commits since the last tag), patch (fix), minor (feature), major (incompatible change)"
         type: choice
         options: [auto, patch, minor, major]
         required: true
       dry_run:
-        description: "Simulation : calcule et vérifie sans créer de branche ni de PR"
+        description: "Dry run: computes and checks without creating a branch or a PR"
         type: boolean
         default: true
 
@@ -32,7 +32,7 @@ env:
 
 jobs:
   plan:
-    name: Plan (calcul et garde-fous)
+    name: Plan (computation and safeguards)
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -42,15 +42,15 @@ jobs:
       version: ${{ steps.next.outputs.version }}
       action: ${{ steps.decide.outputs.action }}
     steps:
-      - name: Refuse toute exécution hors de develop
+      - name: Refuse any run outside develop
         env:
           REF: ${{ github.ref }}
           EVENT: ${{ github.event_name }}
           REPOSITORY: ${{ github.repository }}
         run: |
-          if [ "$EVENT" != "workflow_dispatch" ]; then echo "::error::Déclenchement manuel uniquement."; exit 1; fi
-          if [ "$REPOSITORY" != "$EXPECTED_REPOSITORY" ]; then echo "::error::Dépôt inattendu : $REPOSITORY."; exit 1; fi
-          if [ "$REF" != "refs/heads/develop" ]; then echo "::error::Ce workflow ne s'exécute que depuis develop (reçu : $REF)."; exit 1; fi
+          if [ "$EVENT" != "workflow_dispatch" ]; then echo "::error::Manual trigger only."; exit 1; fi
+          if [ "$REPOSITORY" != "$EXPECTED_REPOSITORY" ]; then echo "::error::Unexpected repository: $REPOSITORY."; exit 1; fi
+          if [ "$REF" != "refs/heads/develop" ]; then echo "::error::This workflow only runs from develop (received: $REF)."; exit 1; fi
 
       - name: Check out develop
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -63,7 +63,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Résout le niveau (auto est calculé depuis les commits depuis le dernier tag)
+      - name: Resolve the level (auto is computed from the commits since the last tag)
         id: level
         env:
           BUMP: ${{ inputs.bump }}
@@ -76,18 +76,18 @@ jobs:
           if [ -s "$RUNNER_TEMP/level.md" ]; then cat "$RUNNER_TEMP/level.md" >> "$GITHUB_STEP_SUMMARY"; fi
           if [ "$code" -ne 0 ]; then exit "$code"; fi
           echo "level=$level" >> "$GITHUB_OUTPUT"
-          echo "Niveau : $level"
+          echo "Level: $level"
 
-      - name: Calcule la version suivante
+      - name: Compute the next version
         id: next
         env:
           BUMP: ${{ steps.level.outputs.level }}
         run: |
           version="$(uv run --no-project python tools/release.py next --bump "$BUMP")"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "Version suivante : $version"
+          echo "Next version: $version"
 
-      - name: Contrôle la capacité de GitHub Actions à créer une PR
+      - name: Check the ability of GitHub Actions to create a PR
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
@@ -101,7 +101,7 @@ jobs:
           echo "$result" >> "$GITHUB_STEP_SUMMARY"
           exit "$code"
 
-      - name: Choisit l'action (création, reprise ou rien à faire)
+      - name: Choose the action (creation, resumption or nothing to do)
         id: decide
         env:
           GH_TOKEN: ${{ github.token }}
@@ -111,9 +111,9 @@ jobs:
           gh pr list --head "release/v$VERSION" --state all --json number,state,url,headRefName > "$RUNNER_TEMP/prs.json"
           action="$(uv run --no-project python tools/release.py decide --version "$VERSION" --refs "$RUNNER_TEMP/refs.txt" --prs "$RUNNER_TEMP/prs.json")"
           echo "action=$action" >> "$GITHUB_OUTPUT"
-          echo "Action : $action"
+          echo "Action: $action"
 
-      - name: Résumé
+      - name: Summary
         env:
           VERSION: ${{ steps.next.outputs.version }}
           BUMP: ${{ steps.level.outputs.level }}
@@ -122,16 +122,16 @@ jobs:
         run: |
           {
             echo "## Release $VERSION ($BUMP)"
-            echo "Action prévue : $ACTION"
+            echo "Planned action: $ACTION"
             if [ "$DRY_RUN" = "true" ]; then
-              echo "Simulation : aucune branche ni PR créée."
+              echo "Dry run: no branch or PR created."
             else
-              echo "Le job suivant appliquera cette action."
+              echo "The next job will apply this action."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
   open-release-pr:
-    name: Ouvre la PR de release
+    name: Open the release PR
     needs: plan
     if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-latest
@@ -139,15 +139,15 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      - name: Refuse toute exécution hors de develop
+      - name: Refuse any run outside develop
         env:
           REF: ${{ github.ref }}
           EVENT: ${{ github.event_name }}
           REPOSITORY: ${{ github.repository }}
         run: |
-          if [ "$EVENT" != "workflow_dispatch" ]; then echo "::error::Déclenchement manuel uniquement."; exit 1; fi
-          if [ "$REPOSITORY" != "$EXPECTED_REPOSITORY" ]; then echo "::error::Dépôt inattendu : $REPOSITORY."; exit 1; fi
-          if [ "$REF" != "refs/heads/develop" ]; then echo "::error::Ce workflow ne s'exécute que depuis develop (reçu : $REF)."; exit 1; fi
+          if [ "$EVENT" != "workflow_dispatch" ]; then echo "::error::Manual trigger only."; exit 1; fi
+          if [ "$REPOSITORY" != "$EXPECTED_REPOSITORY" ]; then echo "::error::Unexpected repository: $REPOSITORY."; exit 1; fi
+          if [ "$REF" != "refs/heads/develop" ]; then echo "::error::This workflow only runs from develop (received: $REF)."; exit 1; fi
 
       - name: Check out develop
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -160,7 +160,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Recalcule le niveau et la version, identiques à ceux du plan (sinon arrêt)
+      - name: Recompute the level and the version, identical to those of the plan (stop otherwise)
         env:
           BUMP: ${{ inputs.bump }}
           PLAN_LEVEL: ${{ needs.plan.outputs.level }}
@@ -169,7 +169,7 @@ jobs:
           uv run --no-project python tools/release.py resolve-level --bump "$BUMP" --ref HEAD \
             --expect-level "$PLAN_LEVEL" --expect-version "$PLAN_VERSION"
 
-      - name: Contrôle la capacité de GitHub Actions à créer une PR avant de pousser quoi que ce soit
+      - name: Check the ability of GitHub Actions to create a PR before pushing anything
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
@@ -183,7 +183,7 @@ jobs:
           echo "$result" >> "$GITHUB_STEP_SUMMARY"
           exit "$code"
 
-      - name: Recalcule l'action (l'état a pu changer depuis le plan)
+      - name: Recompute the action (the state may have changed since the plan)
         id: decide
         env:
           GH_TOKEN: ${{ github.token }}
@@ -193,9 +193,9 @@ jobs:
           gh pr list --head "release/v$VERSION" --state all --json number,state,url,headRefName > "$RUNNER_TEMP/prs.json"
           action="$(uv run --no-project python tools/release.py decide --version "$VERSION" --refs "$RUNNER_TEMP/refs.txt" --prs "$RUNNER_TEMP/prs.json")"
           echo "action=$action" >> "$GITHUB_OUTPUT"
-          echo "Action : $action"
+          echo "Action: $action"
 
-      - name: Crée la branche de release et applique la version
+      - name: Create the release branch and apply the version
         if: ${{ steps.decide.outputs.action == 'create-branch-and-pr' }}
         env:
           VERSION: ${{ needs.plan.outputs.version }}
@@ -209,14 +209,14 @@ jobs:
           uv run --no-project python tools/release.py check-lock --version "$VERSION"
           changed="$(git status --porcelain | awk '{print $2}' | sort | tr '\n' ' ')"
           if [ "$changed" != "CHANGELOG.md pyproject.toml uv.lock " ]; then
-            echo "::error::Fichiers modifiés inattendus : $changed"; exit 1
+            echo "::error::Unexpected changed files: $changed"; exit 1
           fi
           git add CHANGELOG.md pyproject.toml uv.lock
           git commit -m "chore(release): prepare version $VERSION"
           uv run --no-project python tools/release.py assess --version "$VERSION" --branch HEAD --base origin/develop
           git push origin "release/v$VERSION"
 
-      - name: Ouvre la PR vers develop
+      - name: Open the PR to develop
         if: ${{ steps.decide.outputs.action != 'nothing-to-do' }}
         env:
           GH_TOKEN: ${{ github.token }}
@@ -226,10 +226,10 @@ jobs:
             --title "chore(release): prepare version $VERSION" \
             --body "Prepares version $VERSION: pyproject.toml, uv.lock and CHANGELOG.md. Squash-merge into develop after review; the version reaches main at the next develop → main promotion. No tag or public release is created. Automatic checks do not run on a PR opened by this workflow: close and reopen the PR to trigger them (see docs/versioning.md)."
 
-      - name: Rien à faire
+      - name: Nothing to do
         if: ${{ steps.decide.outputs.action == 'nothing-to-do' }}
         env:
           VERSION: ${{ needs.plan.outputs.version }}
         run: |
-          echo "La branche release/v$VERSION et sa PR ouverte existent déjà : rien à faire."
+          echo "Branch release/v$VERSION and its open PR already exist: nothing to do."
           cat "$RUNNER_TEMP/prs.json"

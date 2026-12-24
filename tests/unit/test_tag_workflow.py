@@ -36,7 +36,7 @@ def test_the_triggers_are_a_push_on_main_and_a_manual_dispatch_with_a_simulation
 def test_every_job_starts_by_refusing_any_ref_other_than_main(job: str) -> None:
     first = steps(job)[0]
 
-    assert "main" in first["name"]
+    assert first["name"] == "Refuse any run outside main"
     assert 'if [ "$REF" != "refs/heads/main" ]; then' in first["run"] and "exit 1" in first["run"]
     assert (
         '"$EVENT" != "push"' in first["run"] and '"$EVENT" != "workflow_dispatch"' in first["run"]

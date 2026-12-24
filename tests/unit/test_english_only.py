@@ -64,14 +64,11 @@ ALLOWED_TEXT: dict[str, tuple[str, ...]] = {
 PENDING = frozenset(
     {
         # A7: maintainer tools, workflows and the documents that quote them
-        ".github/workflows/changelog.yml",
-        ".github/workflows/release.yml",
-        ".github/workflows/tag.yml",
         "docs/versioning.md",
         "tools/ai_eval.py",
     }
 )
-MAX_PENDING = 5
+MAX_PENDING = 2
 
 
 def audit(
