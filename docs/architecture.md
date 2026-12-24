@@ -121,6 +121,7 @@ Patchwork/
 │   ├── adapt.py               # local AI adaptation of the remediations, before the report is built
 │   ├── cli.py                 # typer entry point
 │   ├── config.py              # settings, default values, strict ceilings
+│   ├── markup.py              # HTML parser class shared by recon/, exposure/ and safety/
 │   ├── models.py              # Component, Finding, Evidence, Report (pydantic)
 │   ├── safety/                # authorization, IP validation, rate limiter, HTTP gateway
 │   ├── recon/                 # HTTP/TLS collection, crawler

@@ -16,6 +16,9 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
   the `server-status` and `directory-listing` probes now answer `not_exposed` (confidence `possible`, `truncated` true)
   when the title of the cut page rules every signature out, whatever follows. In any doubt, the result stays
   `inconclusive`. The Markdown and HTML reports then say that the body was cut instead of "complete response" (#116)
+- A page of the target that contains a malformed `<![` section, such as `<![ x]>`, no longer stops the command with an
+  unexpected error and code 1. This happened with some releases of Python 3.12, such as 3.12.10. The section is now
+  skipped up to the next `>`, as later releases do, and the rest of the page is read (#117)
 
 ## [0.6.0] - 2026-12-23
 

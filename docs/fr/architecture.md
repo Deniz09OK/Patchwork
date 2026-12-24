@@ -124,6 +124,7 @@ Patchwork/
 │   ├── adapt.py               # adaptation IA locale des remédiations, avant la construction du rapport
 │   ├── cli.py                 # point d'entrée typer
 │   ├── config.py              # réglages, valeurs par défaut, plafonds stricts
+│   ├── markup.py              # classe d'analyse HTML commune à recon/, exposure/ et safety/
 │   ├── models.py              # Component, Finding, Evidence, Report (pydantic)
 │   ├── safety/                # autorisation, validation IP, limiteur de débit, passerelle HTTP
 │   ├── recon/                 # collecte HTTP/TLS, crawler

@@ -494,6 +494,7 @@ SETTLED = {
     "tag cut after the title": '<title>Home</title><meta content="a',
     "section cut after the title": "<title>Home</title><![",
     "comment closed at once after the title": "<title>Home</title><!-->",
+    "malformed section before the title": "<![ x]><title>Home</title>",
 }
 OPEN = {
     "nothing": "",
@@ -623,9 +624,8 @@ def test_a_comment_closed_at_once_never_hides_what_follows(probe, page) -> None:
 
 def test_random_cut_pages_never_deny_what_a_longer_page_exposes() -> None:
     generator = random.Random(20261224)
-    settled = [page for name, page in SETTLED.items() if name != "section cut after the title"]
-    pieces = [*settled, *OPEN.values(), *CLOSERS, "<head>", "<body>", '</p a =">', "&am"]
-    pieces += ["<!-->", "<!--->"]
+    pieces = [*SETTLED.values(), *OPEN.values(), *CLOSERS, "<head>", "<body>", '</p a =">', "&am"]
+    pieces += ["<!-->", "<!--->", "<![ x]>", "<![x"]
     outcomes = set()
     for _ in range(1500):
         start = "".join(generator.choices(pieces, k=generator.randint(1, 4)))
