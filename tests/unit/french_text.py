@@ -7,6 +7,8 @@ or enough French function words. It never decides anything about the *meaning* o
 Scanners return ``Finding`` items (line number and a short excerpt) for each kind of file:
 
 - ``python_findings``: string literals of a Python module (docstrings and comments are ignored);
+  the module-level constants that hold data in French can be left out by name, and
+  ``data_problems`` checks that each of these names is still a constant that needs it;
 - ``template_findings``: text nodes of a Jinja template (markup, CSS and tags are ignored);
 - ``yaml_findings`` and ``json_findings``: string values of a YAML or JSON document (keys and,
   for YAML, comments are ignored);
@@ -18,7 +20,8 @@ Scanners return ``Finding`` items (line number and a short excerpt) for each kin
 import ast
 import json
 import re
-from collections.abc import Iterator
+from collections import Counter
+from collections.abc import Collection, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -144,14 +147,70 @@ def string_literals(tree: ast.AST) -> Iterator[tuple[int, str]]:
             yield node.lineno, node.value
 
 
-def python_findings(source: str) -> list[Finding]:
-    """French string literals of a module, in line order (docstrings and comments excluded)."""
+def _french_literals(tree: ast.AST) -> list[Finding]:
     found = [
-        Finding(line, _oneline(text))
-        for line, text in string_literals(ast.parse(source))
-        if looks_french(text)
+        Finding(line, _oneline(text)) for line, text in string_literals(tree) if looks_french(text)
     ]
     return sorted(found, key=lambda item: (item.line, item.text))
+
+
+def _constant_name(node: ast.stmt) -> str | None:
+    """Name of a plain constant definition (``NAME = value`` or ``NAME: type = value``)."""
+    if isinstance(node, ast.Assign) and len(node.targets) == 1:
+        target = node.targets[0]
+    elif isinstance(node, ast.AnnAssign) and node.value is not None:
+        target = node.target
+    else:
+        return None
+    return target.id if isinstance(target, ast.Name) else None
+
+
+def python_findings(source: str, *, data: Collection[str] = ()) -> list[Finding]:
+    """French string literals of a module, in line order (docstrings and comments excluded).
+
+    ``data``: exact names of the module-level constants whose value is not read. Everything else
+    in the module is still read, including a variable with the same name inside a function.
+    """
+    tree = ast.parse(source)
+    tree.body = [node for node in tree.body if _constant_name(node) not in data]
+    return _french_literals(tree)
+
+
+def _bound_names(tree: ast.AST) -> Iterator[str]:
+    """Names bound by an assignment, a definition, an argument or an import, at any level."""
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
+            yield node.id
+        elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+            yield node.name
+        elif isinstance(node, ast.arg):
+            yield node.arg
+        elif isinstance(node, ast.alias):
+            yield (node.asname or node.name).split(".")[0]
+
+
+def data_problems(source: str, data: Collection[str]) -> list[str]:
+    """Why a name of ``data`` cannot be exempt: one message per problem, in the order of ``data``.
+
+    An exempt name is defined exactly once, by a plain assignment at module level, and its value
+    still contains French text.
+    """
+    tree = ast.parse(source)
+    bound = Counter(_bound_names(tree))
+    problems: list[str] = []
+    for name in data:
+        constants = [node for node in tree.body if _constant_name(node) == name]
+        if not bound[name]:
+            problems.append(f"{name} is not defined")
+        elif not constants:
+            problems.append(f"{name} is not a constant defined at module level")
+        elif len(constants) > 1:
+            problems.append(f"{name} is defined {len(constants)} times at module level")
+        elif bound[name] > 1:
+            problems.append(f"{name} is also defined outside its module-level constant")
+        elif not _french_literals(constants[0]):
+            problems.append(f"{name} has no French text left")
+    return problems
 
 
 # --- Templates, YAML, text ------------------------------------------------------------------
@@ -273,11 +332,13 @@ def scanned_files(root: Path) -> dict[str, str]:
     return found
 
 
-def file_findings(root: Path, relative: str, kind: str) -> list[Finding]:
-    """French findings of one file of ``scanned_files``."""
+def file_findings(
+    root: Path, relative: str, kind: str, *, data: Collection[str] = ()
+) -> list[Finding]:
+    """French findings of one file of ``scanned_files`` (``data``: see ``python_findings``)."""
     source = (root / relative).read_bytes().decode("utf-8")
     if kind == "python":
-        return python_findings(source)
+        return python_findings(source, data=data)
     if kind == "template":
         return template_findings(source)
     if kind == "json":
