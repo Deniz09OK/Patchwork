@@ -27,7 +27,8 @@ the steps testable in isolation and replaceable.
   redirect loop) only stops that branch: the destination is refused and never followed, the page is reported and the
   observations already collected are kept. An error that concerns the scan (target unreachable or rate-limiting after
   three attempts, maximum duration exceeded) stops the crawl, keeping its observations and marking it interrupted. An
-  error on the root page makes the scan fail, for lack of an observation to keep.
+  error on the root page makes the scan fail, for lack of an observation to keep. The message of an error is a fixed
+  sentence for its type (`describe_error`): the text of the HTTP library is never shown, because it quotes the response.
 - **safety/ownership** creates the local ownership challenges of the active-safe mode (random token, only the hash on
   disk, one origin = one 24 h challenge) and defines `OwnershipProof`, the capability that only the verification can
   produce; it makes no network request.

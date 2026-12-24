@@ -1,0 +1,192 @@
+"""An error message never quotes what the target sent, on the terminal or in a report.
+
+The target is a raw local server: an ordinary HTTP server refuses to send these malformed answers.
+"""
+
+import functools
+import json
+import socketserver
+import ssl
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+
+import httpx
+import pytest
+from typer.testing import CliRunner
+
+import patchwork.cli as cli
+from patchwork.safety.ownership import ChallengeStore, Origin
+from patchwork.safety.rate_limiter import AsyncRateLimiter
+from patchwork.safety.verification import verify_ownership
+
+pytestmark = pytest.mark.integration
+
+MARKER = "zq7Marker"  # under 32 characters: a report already masks a longer sequence
+SENTENCE = "The HTTP response is invalid or incomplete (RemoteProtocolError)."
+REPORTS = ("patchwork-report.json", "patchwork-report.md", "patchwork-report.html")
+MALFORMED = {
+    "zero byte in a cookie": b"HTTP/1.1 200 OK\r\nSet-Cookie: session=zq7Marker\0; Path=/\r\n\r\n",
+    "invalid header name": b"HTTP/1.1 200 OK\r\nBad zq7Marker name: x\r\n\r\n",
+    "invalid status line": b"HTTP/1.1 OK zq7Marker\r\n\r\n",
+    "folded header": b"HTTP/1.1 200 OK\r\nSet-Cookie: session=\r\n zq7Marker\0\r\n\r\n",
+    "invalid chunk size": b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nzq7Marker\r\n",
+    "invalid redirect": b"HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:zq7Marker/\r\n\r\n",
+}
+each_malformed_answer = pytest.mark.parametrize("answer", MALFORMED.values(), ids=MALFORMED)
+
+
+def answer_with(status: str, body: bytes = b"", *headers: str) -> bytes:
+    lines = [f"HTTP/1.1 {status}", "Content-Type: text/html", *headers, "Connection: close"]
+    return "\r\n".join([*lines, f"Content-Length: {len(body)}", "", ""]).encode() + body
+
+
+HOME = answer_with("200 OK", b'<a href="/page">page</a>')
+NOT_FOUND = answer_with("404 Not Found")
+
+
+class RawSite(socketserver.ThreadingTCPServer):
+    """Sends the exact bytes given for a path, whether they are valid HTTP or not."""
+
+    daemon_threads = True
+
+    def __init__(self, answers: dict[str, bytes], default: bytes) -> None:
+        self.answers = answers
+        self.default = default
+        self.hits: list[str] = []
+        super().__init__(("127.0.0.1", 0), RawHandler)
+
+    @property
+    def origin(self) -> str:
+        return f"http://127.0.0.1:{self.server_address[1]}"
+
+
+class RawHandler(socketserver.StreamRequestHandler):
+    def handle(self) -> None:
+        site: RawSite = self.server  # type: ignore[assignment]
+        path = self.rfile.readline().split()[1].decode()
+        while self.rfile.readline().strip():
+            pass
+        site.hits.append(path)
+        self.wfile.write(site.answers.get(path, site.default))
+
+
+@contextmanager
+def serve(answers: dict[str, bytes], default: bytes = NOT_FOUND) -> Iterator[RawSite]:
+    site = RawSite(answers, default)
+    thread = threading.Thread(target=site.serve_forever, args=(0.01,), daemon=True)
+    thread.start()
+    try:
+        yield site
+    finally:
+        site.shutdown()
+        site.server_close()
+        thread.join(timeout=5)
+
+
+@pytest.fixture(scope="module")
+def tls() -> ssl.SSLContext:
+    return httpx.create_ssl_context()
+
+
+@pytest.fixture(autouse=True)
+def without_waiting(monkeypatch, tls: ssl.SSLContext) -> None:
+    """The rate of the requests has its own tests, and no answer here comes over TLS.
+
+    Reading the list of authorities takes up to one second for each client.
+    """
+
+    async def acquire(self: AsyncRateLimiter) -> None:
+        return None
+
+    transport = httpx.AsyncHTTPTransport
+    monkeypatch.setattr(AsyncRateLimiter, "acquire", acquire)
+    monkeypatch.setattr(
+        httpx, "AsyncHTTPTransport", lambda **options: transport(**{**options, "verify": tls})
+    )
+
+
+def run(site: RawSite, out: Path, *arguments: str) -> tuple[int, str, str, dict]:
+    """The exit code, the output, everything that was written, and the messages of the report."""
+    result = CliRunner().invoke(cli.app, [*arguments, "--i-am-authorized", "--allow-private"])
+    texts = [(out / name).read_text(encoding="utf-8") for name in REPORTS if out.exists()]
+    pages = json.loads(texts[0])["scan"]["pages_not_explored"] if texts else []
+    messages = {item["url"].removeprefix(site.origin): item["message"] for item in pages}
+    return result.exit_code, result.stderr, "\n".join([result.output, *texts]), messages
+
+
+def scan(site: RawSite, out: Path, mode: str) -> tuple[int, str, str, dict]:
+    formats = [item for name in ("json", "markdown", "html") for item in ("--format", name)]
+    return run(site, out, "scan", site.origin, "--mode", mode, *formats, "--output", str(out))
+
+
+@pytest.mark.parametrize("mode", ["passive", "active-safe"])
+@each_malformed_answer
+def test_a_malformed_first_page_is_not_quoted(tmp_path, answer: bytes, mode: str) -> None:
+    with serve({"/": answer}) as site:
+        code, stderr, everything, _ = scan(site, tmp_path / "out", mode)
+
+    assert "/" in site.hits and code == 3
+    assert MARKER not in everything
+    assert f"Reconnaissance failed: {SENTENCE}\n" in stderr
+
+
+@pytest.mark.parametrize("mode", ["passive", "active-safe"])
+@each_malformed_answer
+def test_a_malformed_linked_page_is_not_quoted(tmp_path, answer: bytes, mode: str) -> None:
+    with serve({"/": HOME, "/page": answer}) as site:
+        code, stderr, everything, messages = scan(site, tmp_path / "out", mode)
+
+    assert "/page" in site.hits and code == 0
+    assert MARKER not in everything
+    assert messages == {"/page": SENTENCE}
+    assert f"page not explored {site.origin}/page: {SENTENCE}\n" in stderr
+
+
+@pytest.mark.parametrize("mode", ["passive", "active-safe"])
+@each_malformed_answer
+def test_a_malformed_robots_file_is_not_quoted(tmp_path, answer: bytes, mode: str) -> None:
+    with serve({"/robots.txt": answer, "/": HOME}) as site:
+        code, _, everything, messages = scan(site, tmp_path / "out", mode)
+
+    assert "/robots.txt" in site.hits and code == 0
+    assert MARKER not in everything
+    assert list(messages) == ["/"] and SENTENCE in messages["/"]
+
+
+@each_malformed_answer
+def test_a_malformed_answer_to_a_probe_is_not_quoted(tmp_path, answer: bytes) -> None:
+    with serve({"/": HOME, "/page": HOME, "/robots.txt": NOT_FOUND}, default=answer) as site:
+        code, _, everything, _ = scan(site, tmp_path / "out", "active-safe")
+
+    assert "/.git/HEAD" in site.hits and code == 3
+    assert MARKER not in everything
+
+
+@pytest.mark.parametrize("command", ["verify", "scan"])
+@each_malformed_answer
+def test_a_malformed_answer_to_the_verification_is_not_quoted(
+    monkeypatch, tmp_path, answer: bytes, command: str
+) -> None:
+    monkeypatch.setattr(
+        cli, "verify_ownership", functools.partial(verify_ownership, exempt_loopback=False)
+    )
+    with serve({}, default=answer) as site:
+        ChallengeStore(cli.CHALLENGE_PATH).issue(Origin.parse(site.origin))
+        if command == "verify":
+            code, _, everything, _ = run(site, tmp_path / "out", "verify", site.origin, "--check")
+        else:
+            code, _, everything, _ = scan(site, tmp_path / "out", "active-safe")
+
+    assert site.hits[0] == "/.well-known/patchwork-verify.txt" and code == 3
+    assert MARKER not in everything
+
+
+def test_the_value_of_a_cookie_on_two_lines_is_not_shown(tmp_path) -> None:
+    folded = answer_with("200 OK", b"", "Set-Cookie: session=\r\n zq7Marker; Path=/")
+    with serve({"/": folded}) as site:
+        code, _, everything, _ = scan(site, tmp_path / "out", "passive")
+
+    assert code == 0 and "1 page(s) explored." in everything
+    assert MARKER not in everything

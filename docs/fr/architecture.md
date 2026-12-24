@@ -28,7 +28,8 @@ sortie, ce qui rend les étapes testables isolément et remplaçables.
   jamais suivie, la page est signalée et les observations déjà collectées sont conservées. Une erreur qui concerne le
   scan (cible injoignable ou qui limite le débit après trois essais, durée maximale dépassée) arrête le crawl en
   conservant ses observations et le marque interrompu. Une erreur sur la page racine fait échouer le scan, faute
-  d'observation à conserver.
+  d'observation à conserver. Le message d'une erreur est une phrase fixe selon son type (`describe_error`) : le texte de
+  la bibliothèque HTTP n'est jamais affiché, car il cite la réponse.
 - **safety/ownership** crée les défis de propriété locaux du mode active-safe (jeton aléatoire, hachage seul sur disque,
   une origine = un défi de 24 h) et définit `OwnershipProof`, la capacité que seule la vérification peut produire ; il
   ne fait aucune requête réseau.

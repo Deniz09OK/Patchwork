@@ -15,7 +15,7 @@ from patchwork.safety.errors import (
     RepeatedConnectionError,
     RepeatedThrottleError,
     ResponseTooLargeError,
-    TargetSafetyError,
+    describe_error,
 )
 from patchwork.safety.policy import origin
 
@@ -94,12 +94,12 @@ class BoundedCrawler:
             except _FATAL_ERRORS as error:
                 if depth == 0 and not observations:
                     raise
-                errors.append(CrawlError(url, str(error), fatal=True))
+                errors.append(CrawlError(url, describe_error(error), fatal=True))
                 break
             except _PAGE_ERRORS as error:
                 if depth == 0 and not observations:
                     raise
-                errors.append(CrawlError(url, _describe(error)))
+                errors.append(CrawlError(url, describe_error(error)))
                 continue
             observations.append(observation)
             if depth >= self._client.limits.max_depth:
@@ -136,7 +136,7 @@ class BoundedCrawler:
         except RepeatedThrottleError:
             return _forbid_all(robots), _unreachable("the target is rate limiting (429/503)")
         except _ROBOTS_ERRORS as error:
-            return _forbid_all(robots), _unreachable(_describe(error))
+            return _forbid_all(robots), _unreachable(describe_error(error))
         status = response.status_code
         if status in {401, 403} or status >= 500:
             return _forbid_all(robots), _unreachable(f"HTTP {status}")
@@ -162,9 +162,3 @@ def _forbid_all(robots: RobotFileParser) -> RobotFileParser:
 def _canonical(url: httpx.URL) -> httpx.URL:
     """Écrit le chemin vide en « / » : « http://hote » et « http://hote/ » sont la même page."""
     return url.copy_with(raw_path=url.raw_path)
-
-
-def _describe(error: Exception) -> str:
-    if isinstance(error, TargetSafetyError):
-        return str(error)
-    return f"{type(error).__name__}: {error}" if str(error) else type(error).__name__
