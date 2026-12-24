@@ -40,6 +40,7 @@ from patchwork.report.files import (
     prepare,
     write_reports,
 )
+from patchwork.report.sanitize import sanitize_url
 from patchwork.safety.authorization import AuthorizationError, require_authorization
 from patchwork.safety.client import TargetClient
 from patchwork.safety.errors import NonPublicAddressError, TargetSafetyError, describe_error
@@ -479,7 +480,7 @@ def scan(
     typer.echo(f"{len(crawl.observations)} page(s) explored.")
     for crawl_error in crawl.errors:
         typer.secho(
-            f"Warning: page not explored {crawl_error.url}: {crawl_error.message}",
+            f"Warning: page not explored {sanitize_url(crawl_error.url)}: {crawl_error.message}",
             err=True,
             fg=typer.colors.YELLOW,
         )

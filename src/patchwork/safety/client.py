@@ -1,11 +1,15 @@
 import asyncio
 import ssl
 import time
+import warnings
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
+from http.client import HTTPResponse
+from http.cookiejar import CookieJar
 from types import TracebackType
+from urllib.request import Request
 
 import httpx
 
@@ -74,6 +78,20 @@ def _backoff_delay(attempt: int, response: TargetResponse | None = None) -> floa
     return min(MAX_BACKOFF_SECONDS, max(delay, retry_after))
 
 
+class _TargetCookies(CookieJar):
+    """Keeps the cookies of the target in memory and sends them back to it, as a browser does.
+
+    For a header that it cannot read, such as ``Max-Age`` without a value, Python writes a warning
+    of 14 lines on the terminal. Only this warning is hidden, and only here. Nothing is awaited in
+    this method: the filter never covers another request.
+    """
+
+    def extract_cookies(self, response: HTTPResponse, request: Request) -> None:
+        with warnings.catch_warnings():
+            warnings.filterwarnings("ignore", category=UserWarning, module=r"http\.cookiejar\Z")
+            super().extract_cookies(response, request)
+
+
 class TargetClient:
     def __init__(
         self,
@@ -108,6 +126,7 @@ class TargetClient:
             follow_redirects=False,
             timeout=httpx.Timeout(self.limits.request_timeout_seconds),
             headers={"User-Agent": USER_AGENT},
+            cookies=_TargetCookies(),
         )
 
     async def __aenter__(self) -> "TargetClient":

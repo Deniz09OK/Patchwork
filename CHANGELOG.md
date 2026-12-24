@@ -23,6 +23,11 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
   XenForo, phpMyAdmin) can now appear, without a version and so without a CVE, or disappear when this name was only an
   attribute of another cookie. `Set-Cookie` headers without a cookie name are ignored: one warning gives their number,
   and the exit code stays the same. The format of the reports does not change (#125)
+- The warning about a page that was not explored no longer shows the parameters and the fragment of its address on the
+  terminal: they can hold a token. The reports already left them out. The address that you type is still repeated as you
+  typed it (#126)
+- A cookie of the target with a `Max-Age` without a value no longer writes a technical warning of 14 lines on the
+  terminal (#126)
 
 ## [0.6.1] - 2026-12-24
 

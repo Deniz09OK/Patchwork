@@ -5,8 +5,11 @@ The target is a raw local server: an ordinary HTTP server refuses to send these 
 
 import functools
 import json
+import os
 import socketserver
 import ssl
+import subprocess
+import sys
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -116,9 +119,10 @@ def run(site: RawSite, out: Path, *arguments: str) -> tuple[int, str, str, dict]
     return result.exit_code, result.stderr, "\n".join([result.output, *texts]), messages
 
 
-def scan(site: RawSite, out: Path, mode: str) -> tuple[int, str, str, dict]:
+def scan(site: RawSite, out: Path, mode: str, typed: str = "") -> tuple[int, str, str, dict]:
     formats = [item for name in ("json", "markdown", "html") for item in ("--format", name)]
-    return run(site, out, "scan", site.origin, "--mode", mode, *formats, "--output", str(out))
+    target = site.origin + typed
+    return run(site, out, "scan", target, "--mode", mode, *formats, "--output", str(out))
 
 
 @pytest.mark.parametrize("mode", ["passive", "active-safe"])
@@ -221,3 +225,55 @@ def test_headers_without_a_cookie_name_only_add_one_line_on_the_terminal(tmp_pat
     assert MARKER not in everything + everything_else
     assert reports[0] == reports[1]
     assert [component["name"] for component in reports[0]["components"]] == ["php"]
+
+
+# --- The address of a page can hold a token ---------------------------------------------------
+
+
+@pytest.mark.parametrize("mode", ["passive", "active-safe"])
+def test_the_parameters_of_a_linked_page_are_not_shown(tmp_path, mode: str) -> None:
+    home = answer_with("200 OK", b'<a href="/page?token=zq7Marker&amp;a=1#zq7Marker">page</a>')
+    broken = MALFORMED["invalid status line"]
+    with serve({"/": home, "/page?token=zq7Marker&a=1": broken}) as site:
+        code, stderr, everything, messages = scan(site, tmp_path / "out", mode)
+
+    assert "/page?token=zq7Marker&a=1" in site.hits and code == 0
+    assert MARKER not in everything
+    assert messages == {"/page": SENTENCE}
+    assert f"\nWarning: page not explored {site.origin}/page: {SENTENCE}\n" in stderr
+
+
+@pytest.mark.parametrize("typed", ["/?token=zq7Marker", "/#zq7Marker", "/?a=zq7Marker#zq7Marker"])
+def test_only_the_address_that_was_typed_is_repeated_in_full(tmp_path, typed: str) -> None:
+    refused = answer_with("200 OK", b"User-agent: *\nDisallow: /")
+    with serve({"/robots.txt": refused}) as site:
+        _, stderr, everything, _ = scan(site, tmp_path / "out", "passive", typed)
+    first_line, _, rest = everything.partition("\n")
+
+    assert first_line == f"Authorization confirmed for {site.origin}{typed}."
+    assert MARKER not in rest
+    assert f"\nWarning: page not explored {site.origin}/: crawling forbidden: " in stderr
+
+
+def test_a_cookie_that_python_cannot_read_writes_nothing_on_the_terminal(tmp_path) -> None:
+    header = "Set-Cookie: sid=zq7Marker; Max-Age"
+    home = {"HOME": str(tmp_path), "USERPROFILE": str(tmp_path)}
+    with serve(
+        {"/": answer_with("200 OK", b"", header)}, answer_with("404 No", b"", header)
+    ) as site:
+        command = [sys.executable, "-m", "patchwork", "scan", site.origin, "--mode", "active-safe"]
+        done = subprocess.run(  # noqa: S603
+            [*command, "--i-am-authorized", "--allow-private"],
+            capture_output=True,
+            cwd=tmp_path,
+            encoding="utf-8",
+            env={**os.environ, **home, "PYTHONIOENCODING": "utf-8"},
+            timeout=60,
+        )
+
+    assert len(site.hits) == 5 and done.returncode == 0  # robots.txt, the page and three probes
+    assert done.stderr.splitlines() == [
+        f"Authorization confirmed for {site.origin}.",
+        f"active-safe mode: verifying ownership of {site.origin}.",
+        "Ownership proof: loopback_exempt (loopback).",
+    ]
