@@ -444,7 +444,7 @@ indisponibilité ne se constate qu'au scan, sous forme de repli).
 | IA indisponible, lente (délai de 60 s par appel), réponse invalide ou rejetée par le validateur, donnée non envoyable | repli sur le texte de la base, avertissement fixe, rapport `ai.status: partial` |
 | deux erreurs consécutives du fournisseur | il n'est plus appelé pour le reste du scan (règle du service) ; les entrées en cache restent servies |
 | cache en panne (`sqlite3.Error` ou `OSError` : fichier verrouillé, disque, fichier illisible ou impossible à ouvrir) | un avertissement fixe, le cache n'est plus touché pour la suite du scan, le scan continue |
-| erreur imprévue (programmation) ou annulation | **se propage** : traceback et code d'erreur habituel, jamais un repli silencieux |
+| erreur imprévue (programmation) ou annulation | **se propage**, jamais un repli silencieux : code `3` avec le type et la pile de l'erreur, ou code `130` pour Ctrl-C |
 
 Un repli n'est pas une erreur du scan : les codes `0` (complet), `1` (seuil ou exposition), `2` (usage) et `3`
 (exécution ou résultat partiel) sont exactement ceux qu'aurait le même scan sans IA. L'IA n'influence jamais le code.

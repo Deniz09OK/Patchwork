@@ -332,10 +332,11 @@ _TAILS = ("", '" x="', "' x='", "-->")
 def _title_is_settled(text: str) -> bool:
     """Whether the title of a cut page stays the same whatever follows the cut.
 
-    ``close()`` is never called here: it reads an unfinished comment, script or tag as if it were
-    text and tags, while ``feed()`` waits for its end. What ``feed()`` can still read differently
-    later is a tag with an open quote and, in some versions of Python, a comment closed at once:
-    "<!-->" is a whole comment only as long as no "-->" follows. Hence the tails.
+    ``close()`` is never called here: it ends the page, and this one is only cut. It drops an
+    unfinished tag or comment, as a browser does at the real end of a page, while ``feed()`` waits
+    for the end that may still follow. What ``feed()`` can still read differently later is a tag
+    with an open quote and, in some versions of Python, a comment closed at once: "<!-->" is a
+    whole comment only as long as no "-->" follows. Hence the tails.
     """
     for tail in _TAILS:
         page = _Page()
