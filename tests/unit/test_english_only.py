@@ -51,14 +51,6 @@ ALLOWED_TEXT: dict[str, tuple[str, ...]] = {
         # Excerpts of the texts measured in section 14.7, on the knowledge base in French.
         "« branches non supportées »",
         "« ou supérieur »",
-        # Messages of tools/ai_eval.py, quoted as they are: to remove when that file is translated.
-        "`Refusé : le journal existe déjà (…)`",
-        "`Refusé : journal introuvable.`",
-        "`Refusé : le journal ne correspond pas à cette campagne …`",
-        "`Refusé : journal d'une version antérieure du format, relancer la campagne.`",
-        "`Refusé : journal illisible ou incohérent, reprise impossible.`",
-        "« Étapes (base) »",
-        "« Étapes (empoisonnés) »",
     ),
     # The titles of the frozen schemas 1 to 3, which this module generates byte for byte.
     "src/patchwork/report/export.py": ("Rapport Patchwork",),
