@@ -119,9 +119,14 @@ word in the visible text or a documentation page is never enough.
 | `server-status` | `<title>` "Apache Status" **and** `<h1>` "Apache Server Status for <host> [(via <ip>)]" |
 | `directory-listing` | nginx: title and h1 "Index of /" and a `../` link in a `<pre>`; Apache: title and h1 "Index of /" and the sort link `?C=N;O=D`; Python: title and h1 "Directory listing for /" and a `<ul>`; IIS: title identical to the h1 "host - /", links and `<dir>` or date/time lines in a `<pre>` |
 
-- 401/403 and 404/410: `not_exposed`; redirect (not followed), unexpected status, body truncated before the end of the
-  signature, binary content, undecodable content or unsupported character set: `inconclusive`; 5xx or probe not
+- 401/403 and 404/410: `not_exposed`; redirect (not followed), unexpected status, body truncated before a reliable
+  conclusion, binary content, undecodable content or unsupported character set: `inconclusive`; 5xx or probe not
   completed: `error`;
+- a page cut at 4 KiB (`server-status` and `directory-listing`) is `not_exposed`, with the confidence `possible`, only if
+  the part that was read rules every signature of the probe out, whatever follows: its first `<title>` is complete and is
+  not one that a signature requires, or `<body>` is open with no complete title before it. In any other case (title
+  missing or cut, title of a listing without the rest of its signature, comment, script, SVG or attribute quote still
+  open at the cut), it stays `inconclusive`;
 - tags inside a comment, a script, a `<textarea>`, a `<template>`, a `<noscript>` or an SVG, and a title located after
   the `<body>`, are ignored;
 - a result only contains the fixed path, the status, the name of the signature, a reason code and the truncation
