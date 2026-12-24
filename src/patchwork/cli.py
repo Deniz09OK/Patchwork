@@ -483,6 +483,13 @@ def scan(
             err=True,
             fg=typer.colors.YELLOW,
         )
+    unreadable = sum(len(page.unreadable_cookies) for page in crawl.observations)
+    if unreadable:
+        typer.secho(
+            f"Warning: {unreadable} Set-Cookie header(s) without a cookie name were ignored.",
+            err=True,
+            fg=typer.colors.YELLOW,
+        )
     if crawl.interrupted:
         typer.secho(
             "Warning: the crawl stopped before the end; the results are partial.",

@@ -155,9 +155,24 @@ class CookieObservation:
     secure: bool
     http_only: bool
     same_site: str | None
+    deleted: bool = False  # by the server: Max-Age of zero or less, or Expires in the past
+
+
+class UnreadableReason(StrEnum):
+    NO_EQUAL_SIGN = "no_equal_sign"
+    EMPTY_NAME = "empty_name"
+
+
+@dataclass(frozen=True, slots=True)
+class UnreadableCookie:
+    """A ``Set-Cookie`` header that gives no cookie. Its text is not kept: it can be a value."""
+
+    source_url: str
+    reason: UnreadableReason
 
 
 @dataclass(frozen=True, slots=True)
 class ReconObservation:
     http: HttpObservation
     cookies: tuple[CookieObservation, ...]
+    unreadable_cookies: tuple[UnreadableCookie, ...] = ()

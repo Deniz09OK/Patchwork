@@ -17,6 +17,12 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
   message of a page that was not explored: read it before you share it. The message is now a fixed sentence with the type
   of the error (#124)
 - When the maximum duration of the scan ends during a request, the message now says so: it was empty (#124)
+- The cookies of the target are now read as RFC 6265 describes. An attribute that Python does not know (`SameParty`,
+  `Priority=High`, and `Partitioned` with Python 3.12), a date in another form, a space, an accent or JSON was enough to
+  lose the cookie, or to give a cookie that does not exist. A technology recognized by the name of a cookie (PHP, phpBB,
+  XenForo, phpMyAdmin) can now appear, without a version and so without a CVE, or disappear when this name was only an
+  attribute of another cookie. `Set-Cookie` headers without a cookie name are ignored: one warning gives their number,
+  and the exit code stays the same. The format of the reports does not change (#125)
 
 ## [0.6.1] - 2026-12-24
 

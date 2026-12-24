@@ -190,3 +190,34 @@ def test_the_value_of_a_cookie_on_two_lines_is_not_shown(tmp_path) -> None:
 
     assert code == 0 and "1 page(s) explored." in everything
     assert MARKER not in everything
+
+
+def pages_with(cookies: dict[str, list[str]]) -> dict[str, bytes]:
+    headers = {path: [f"Set-Cookie: {item}" for item in items] for path, items in cookies.items()}
+    return {
+        "/": answer_with("200 OK", b'<a href="/old">page</a>', *headers["/"]),
+        "/old": answer_with("302 Found", b"", "Location: /page", *headers["/old"]),
+        "/page": answer_with("200 OK", b"", *headers["/page"]),
+    }
+
+
+def test_headers_without_a_cookie_name_only_add_one_line_on_the_terminal(tmp_path) -> None:
+    named = {
+        "/": ["sid=zq7Marker; Path=/; Secure", 'prefs={"id":"zq7Marker"}; Partitioned'],
+        "/old": ["gone=zq7Marker; Max-Age=0"],
+        "/page": ["PHPSESSID=zq7Marker; Path=/;; HttpOnly", "sid==zq7Marker; Priority=High"],
+    }
+    nameless = {"/": ["zq7Marker; Secure", "=zq7Marker"], "/old": ["zq7Marker"], "/page": ["; a"]}
+    with serve(pages_with(named)) as site:
+        code, stderr, everything, _ = scan(site, tmp_path / "named", "passive")
+        site.answers = pages_with({path: [*nameless[path], *named[path]] for path in named})
+        same_code, warned, everything_else, _ = scan(site, tmp_path / "both", "passive")
+    texts = [(tmp_path / name / REPORTS[0]).read_text("utf-8") for name in ("named", "both")]
+    reports = [json.loads(text) | {"generated_at": None} for text in texts]
+
+    assert code == same_code == 0
+    assert "Warning" not in stderr and warned.count("Warning") == 1
+    assert "\nWarning: 4 Set-Cookie header(s) without a cookie name were ignored.\n" in warned
+    assert MARKER not in everything + everything_else
+    assert reports[0] == reports[1]
+    assert [component["name"] for component in reports[0]["components"]] == ["php"]
