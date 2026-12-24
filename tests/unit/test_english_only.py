@@ -1,7 +1,8 @@
 """The shipped files are in English: a ratchet that only lets the migration move forward.
 
 The tool, its reports and its documentation are English-only (decision of 2026-12-21). The
-migration is done in separate pull requests; until a file is migrated it is listed in ``PENDING``.
+migration was done in separate pull requests; a file was listed in ``PENDING`` until its turn. The
+list is now empty.
 
 - A file that is not in ``PENDING`` must contain no French text.
 - A file in ``PENDING`` that no longer contains French must be removed from the list.
@@ -91,15 +92,9 @@ ALLOWED_DATA: dict[str, tuple[str, ...]] = {
     ),
 }
 
-# Files that still contain French text, with the pull request of the migration that removes them.
-# Remove a file as soon as it is migrated; never add one.
-PENDING = frozenset(
-    {
-        # A7: the last maintainer tool
-        "tools/ai_eval.py",
-    }
-)
-MAX_PENDING = 1
+# Files that still contain French text. The migration is finished: the list stays empty.
+PENDING: frozenset[str] = frozenset()
+MAX_PENDING = 0
 
 
 def audit(

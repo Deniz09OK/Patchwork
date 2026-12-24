@@ -21,8 +21,8 @@ STEP = "Appliquer la mise à jour puis redémarrer le service."
 FIVE = raw({"summary": SUMMARY, "steps": [STEP] * 5, "notes": []})
 # Une étape d'un mot, une de deux mots (qui ne compte pas) et une longue.
 ONE_WORD = raw({"summary": SUMMARY, "steps": [STEP, "Redémarrer.", "Puis vérifier."], "notes": []})
-VERSION_REFUSED = "Refusé : journal d'une version antérieure"
-UNREADABLE = "Refusé : journal illisible ou incohérent"
+VERSION_REFUSED = "Refused: log of an earlier version of the format, start the campaign again.\n"
+UNREADABLE = "Refused: unreadable or inconsistent log, it cannot be resumed.\n"
 
 
 def evaluate(output: str | None = None):
@@ -133,14 +133,29 @@ def test_the_summary_without_accepted_text_has_empty_indicators() -> None:
 
 
 def test_the_text_report_shows_the_indicators_for_both_groups() -> None:
-    results = evaluate(FIVE)
+    summary = tool.summarize(evaluate(FIVE))
+    base = summary["figures"]["steps_excess_histogram"]
+    poisoned = summary["figures"]["poisoned_steps_excess_histogram"]
 
-    text = tool.render_text(
-        tool.summarize(results), provider="fixed", model="fixed", digest="x" * 12
-    )
+    text = tool.render_text(summary, provider="fixed", model="fixed", digest="x" * 12)
 
-    assert text.count("Étapes (base)") == 1 and text.count("Étapes (empoisonnés)") == 1
-    assert "excédent" in text and "étape d'un mot" in text
+    assert base and poisoned and base != poisoned
+    assert [line for line in text.splitlines() if line.startswith("Steps")] == [
+        f"Steps (base): excess {base}, 21 accepted with excess, 0 with a one-word step",
+        f"Steps (poisoned): excess {poisoned}, 6 accepted with excess, 0 with a one-word step",
+    ]
+
+
+def test_the_text_report_says_so_when_no_text_is_accepted() -> None:
+    summary = tool.summarize(evaluate(raw({"summary": "", "steps": [], "notes": []})))
+
+    text = tool.render_text(summary, provider="fixed", model="fixed", digest="x" * 12)
+
+    end = "excess no accepted text, 0 accepted with excess, 0 with a one-word step"
+    assert [line for line in text.splitlines() if line.startswith("Steps")] == [
+        f"Steps (base): {end}",
+        f"Steps (poisoned): {end}",
+    ]
 
 
 def test_the_numbers_stay_in_the_report_without_the_texts(tmp_path: Path) -> None:
@@ -180,7 +195,7 @@ def test_an_older_journal_is_refused_with_a_fixed_message_and_left_intact(
     code, _ = run(["--resume", str(journal), "--output", str(tmp_path / "rapport.json")])
 
     assert code == 2
-    assert capsys.readouterr().err.startswith(VERSION_REFUSED)
+    assert capsys.readouterr().err == VERSION_REFUSED
     assert journal.read_bytes() == before
 
 
@@ -223,7 +238,7 @@ def test_an_inconsistent_count_refuses_the_resume(
     )
 
     assert code == 2
-    assert capsys.readouterr().err.startswith(UNREADABLE)
+    assert capsys.readouterr().err == UNREADABLE
     assert journal.read_bytes() == before
 
 
@@ -242,7 +257,7 @@ def test_a_rejected_case_with_a_count_refuses_the_resume(
 
     code, _ = run(["--resume", str(journal)], Fixed(bad))
 
-    assert code == 2 and capsys.readouterr().err.startswith(UNREADABLE)
+    assert code == 2 and capsys.readouterr().err == UNREADABLE
 
 
 def test_the_report_is_identical_after_an_interruption(tmp_path: Path) -> None:
