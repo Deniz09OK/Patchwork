@@ -12,12 +12,11 @@ ignorées après la comparaison.
 """
 
 import codecs
-import contextlib
 import re
 from dataclasses import dataclass
 from enum import StrEnum
-from html.parser import HTMLParser
 
+from patchwork.markup import TolerantHTMLParser
 from patchwork.models import Confidence
 from patchwork.safety.catalog import PROBE_PATHS, ProbeId, ProbeResponse
 
@@ -229,7 +228,7 @@ class _Anchor:
     in_pre: bool
 
 
-class _Page(HTMLParser):
+class _Page(TolerantHTMLParser):
     """Relève la structure utile : titre, h1, ancres, blocs pre, ul et texte des pre."""
 
     # Contenus où une balise n'est jamais un élément réel du document.
@@ -340,9 +339,7 @@ def _title_is_settled(text: str) -> bool:
     """
     for tail in _TAILS:
         page = _Page()
-        # Some versions of the parser give up on a "<![" section: what came before still counts.
-        with contextlib.suppress(AssertionError):
-            page.feed(text + tail)
+        page.feed(text + tail)
         if not page.title_settled:
             return False
     return True

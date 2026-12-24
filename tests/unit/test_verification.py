@@ -25,7 +25,7 @@ from patchwork.safety.verification import (
     VerificationRefused,
     verify_ownership,
 )
-from tests.fakes import FakeResolver, RecordingTransport
+from tests.fakes import FakeResolver, RecordingTransport, give_up_on_sections
 
 T0 = datetime(2026, 12, 5, 10, 0, 0, tzinfo=UTC)
 TOKEN = "Tk3n-" + "A" * 38
@@ -272,6 +272,45 @@ async def test_unsafe_or_malformed_meta_tags_never_prove_ownership(
 
     expected = {Outcome.ABSENT, Outcome.NOT_IN_HEAD} if outcome is TEXT_ONLY else {outcome}
     assert error.attempts[1][1] in expected, label
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("simulated", [False, True])
+@pytest.mark.parametrize(
+    ("html", "outcome"),
+    [
+        (page(f"<![ {meta()} ]>"), Outcome.ABSENT),
+        (page(f"<![x[ {meta()} ]]>"), Outcome.ABSENT),
+        (page(f"<![- {meta()}"), Outcome.ABSENT),
+        (page("<![ x]>", body=f"<![ x]>{meta()}"), Outcome.NOT_IN_HEAD),
+        (f"<html><head></head><![ x]>{meta()}<body></body></html>", Outcome.NOT_IN_HEAD),
+        (page(f"<![ x]><noscript><![ x]>{meta()}</noscript>"), Outcome.NOT_IN_HEAD),
+        (page(f"<![ x]>{meta()}<![ x]>{meta()}"), Outcome.AMBIGUOUS),
+    ],
+)
+async def test_a_malformed_section_never_helps_to_prove_ownership(
+    monkeypatch, tmp_path, html, outcome, simulated
+) -> None:
+    if simulated:
+        give_up_on_sections(monkeypatch)
+
+    error = await refused(setup_store(tmp_path), served({"/": html}))
+
+    assert error.attempts[1][1] is outcome
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("simulated", [False, True])
+@pytest.mark.parametrize("section", ["<![ x]>", "<![x>", "<![->", "<![ <b>"])
+async def test_a_valid_tag_after_a_malformed_section_of_the_head_is_accepted(
+    monkeypatch, tmp_path, section, simulated
+) -> None:
+    if simulated:
+        give_up_on_sections(monkeypatch)
+
+    proof = await verify(setup_store(tmp_path), served({"/": page(section + meta())}))
+
+    assert proof.method is OwnershipMethod.META
 
 
 @pytest.mark.asyncio

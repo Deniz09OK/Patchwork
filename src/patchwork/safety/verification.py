@@ -20,11 +20,11 @@ import ipaddress
 from collections.abc import Callable
 from datetime import UTC, datetime
 from enum import StrEnum
-from html.parser import HTMLParser
 
 import httpx
 
 from patchwork.config import ScanLimits
+from patchwork.markup import TolerantHTMLParser
 from patchwork.safety.client import REDIRECT_STATUSES, TargetClient
 from patchwork.safety.errors import InvalidTargetError, ResponseTooLargeError, TargetSafetyError
 from patchwork.safety.ownership import (
@@ -284,7 +284,7 @@ async def _check_page(
     return None if _matches(value, challenge) else Outcome.MISMATCH
 
 
-class _HeadMetaParser(HTMLParser):
+class _HeadMetaParser(TolerantHTMLParser):
     """Relève les balises <meta name="patchwork-verify"> et si elles sont dans le <head>."""
 
     def __init__(self) -> None:

@@ -29,6 +29,7 @@ from patchwork.safety.catalog import ProbeId
 from patchwork.safety.ownership import ChallengeStore, Origin
 from patchwork.safety.probes import PROBE_BODY_LIMIT_BYTES, ActiveProbeClient
 from patchwork.safety.verification import FILE_PATH, verify_ownership
+from tests.fakes import give_up_on_sections
 
 pytestmark = pytest.mark.integration
 
@@ -456,6 +457,22 @@ def test_a_long_page_with_the_title_of_a_listing_still_makes_the_scan_partial(tm
     assert result.exit_code == 3, result.output
     item = report(tmp_path)["probes"]["results"][2]
     assert (item["outcome"], item["reason"]) == ("inconclusive", "truncated")
+
+
+# --- Page with a malformed section ---
+
+
+@pytest.mark.parametrize("mode", ["passive", "active-safe"])
+def test_a_malformed_section_does_not_stop_the_scan(monkeypatch, tmp_path, mode) -> None:
+    give_up_on_sections(monkeypatch)
+    page = b'<![ x]><html><head><title>Home</title></head><body><![ x]><a href="/a">a</a></body>'
+    with serve(clean_routes(**{"/": html(page), "/server-status": html(page)})) as lab:
+        result = scan(lab, output=tmp_path, mode=mode)
+
+    assert result.exit_code == 0, result.output
+    assert "/a" in lab.paths()  # the link that follows the sections is still found
+    probes = report(tmp_path)["probes"]["results"]
+    assert [item["outcome"] for item in probes] == ["not_exposed"] * (3 if mode != "passive" else 0)
 
 
 # --- Redirection, incidents ---
