@@ -116,10 +116,10 @@ Patchwork/
 │   └── ai_eval.py             # offline evaluation of the AI layer
 ├── src/patchwork/
 │   ├── __init__.py
-│   ├── __main__.py            # python -m patchwork
+│   ├── __main__.py            # entry point of the command: unexpected errors give code 3
 │   ├── active.py              # execution of the active-safe mode probes
 │   ├── adapt.py               # local AI adaptation of the remediations, before the report is built
-│   ├── cli.py                 # typer entry point
+│   ├── cli.py                 # typer application: commands, options, exit codes
 │   ├── config.py              # settings, default values, strict ceilings
 │   ├── markup.py              # HTML parser class shared by recon/, exposure/ and safety/
 │   ├── models.py              # Component, Finding, Evidence, Report (pydantic)

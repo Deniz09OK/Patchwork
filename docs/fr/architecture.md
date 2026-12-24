@@ -119,10 +119,10 @@ Patchwork/
 │   └── ai_eval.py             # évaluation hors ligne de la couche IA
 ├── src/patchwork/
 │   ├── __init__.py
-│   ├── __main__.py            # python -m patchwork
+│   ├── __main__.py            # point d'entrée de la commande : une erreur inattendue donne le code 3
 │   ├── active.py              # exécution des sondes du mode active-safe
 │   ├── adapt.py               # adaptation IA locale des remédiations, avant la construction du rapport
-│   ├── cli.py                 # point d'entrée typer
+│   ├── cli.py                 # application typer : commandes, options, codes de sortie
 │   ├── config.py              # réglages, valeurs par défaut, plafonds stricts
 │   ├── markup.py              # classe d'analyse HTML commune à recon/, exposure/ et safety/
 │   ├── models.py              # Component, Finding, Evidence, Report (pydantic)
