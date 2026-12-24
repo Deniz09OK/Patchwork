@@ -493,6 +493,7 @@ SETTLED = {
     "listing title in an SVG": "<svg><title>Index of /</title></svg><title>Home</title>",
     "tag cut after the title": '<title>Home</title><meta content="a',
     "section cut after the title": "<title>Home</title><![",
+    "comment closed at once after the title": "<title>Home</title><!-->",
 }
 OPEN = {
     "nothing": "",
@@ -602,10 +603,29 @@ def test_a_cut_page_never_denies_what_a_longer_page_exposes(probe, page, probes)
     assert (concluded > 0) is (probe in probes)
 
 
+@pytest.mark.parametrize("probe", [STATUS, LISTING])
+@pytest.mark.parametrize(
+    "page", ["<!--><title>Home</title>", "<!--><body>", "<!---><title>Home</title>"]
+)
+def test_a_comment_closed_at_once_never_hides_what_follows(probe, page) -> None:
+    # Depending on the version of Python, "<!-->" is a whole comment, or only as long as no "-->"
+    # follows. The cut page is then conclusive or not: only the property is the same everywhere.
+    cut = html(probe, page, truncated=True).outcome
+    longer = {
+        html(probe, page + closer + hostile).outcome
+        for closer in (*CLOSERS, "--!>", " text -->")
+        for hostile in HOSTILE[probe]
+    }
+
+    assert cut in {Outcome.NOT_EXPOSED, Outcome.INCONCLUSIVE}
+    assert not (cut is Outcome.NOT_EXPOSED and Outcome.EXPOSED in longer)
+
+
 def test_random_cut_pages_never_deny_what_a_longer_page_exposes() -> None:
     generator = random.Random(20261224)
     settled = [page for name, page in SETTLED.items() if name != "section cut after the title"]
     pieces = [*settled, *OPEN.values(), *CLOSERS, "<head>", "<body>", '</p a =">', "&am"]
+    pieces += ["<!-->", "<!--->"]
     outcomes = set()
     for _ in range(1500):
         start = "".join(generator.choices(pieces, k=generator.randint(1, 4)))
@@ -613,7 +633,7 @@ def test_random_cut_pages_never_deny_what_a_longer_page_exposes() -> None:
             cut = html(probe, start, truncated=True)
             outcomes.add(cut.outcome)
             if cut.outcome is Outcome.NOT_EXPOSED:
-                for closer in CLOSERS[:6]:
+                for closer in CLOSERS[:7]:  # up to "-->"
                     longer = html(probe, start + closer + bodies[0])
                     assert longer.outcome is Outcome.NOT_EXPOSED, start
 

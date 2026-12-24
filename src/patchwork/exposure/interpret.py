@@ -324,17 +324,19 @@ def _clean(value: str) -> str:
     return " ".join(value.split())
 
 
-#: What may follow a cut page. If a quote of an attribute is still open, one of these tails closes
-#: it and opens another: that tag, and everything read after it, are then unfinished again.
-_TAILS = ("", '" x="', "' x='")
+#: What may follow a cut page. If a quote of an attribute is still open, one of the first tails
+#: closes it and opens another: that tag, and everything read after it, are then unfinished again.
+#: "-->" does the same to a comment that was closed at once ("<!-->"): it extends to that tail.
+_TAILS = ("", '" x="', "' x='", "-->")
 
 
 def _title_is_settled(text: str) -> bool:
     """Whether the title of a cut page stays the same whatever follows the cut.
 
     ``close()`` is never called here: it reads an unfinished comment, script or tag as if it were
-    text and tags, while ``feed()`` waits for its end. The only thing that ``feed()`` can still read
-    differently later is a tag with an open quote, hence the tails.
+    text and tags, while ``feed()`` waits for its end. What ``feed()`` can still read differently
+    later is a tag with an open quote and, in some versions of Python, a comment closed at once:
+    "<!-->" is a whole comment only as long as no "-->" follows. Hence the tails.
     """
     for tail in _TAILS:
         page = _Page()
