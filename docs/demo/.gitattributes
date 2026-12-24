@@ -1,0 +1,8 @@
+# The files of the recording are published as the tool wrote them: Git never touches their bytes,
+# whatever core.autocrlf says.
+*.gif binary
+*.png binary
+report/* -text
+*.md text eol=lf
+report/*.md -text
+.gitattributes text eol=lf

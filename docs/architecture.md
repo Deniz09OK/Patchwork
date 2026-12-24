@@ -66,7 +66,7 @@ the steps testable in isolation and replaceable.
 | CLI | `typer` | Typed, self-documenting CLI |
 | HTTP | `httpx` (async) | Timeouts, HTTP/2, easy to simulate |
 | Models / validation | `pydantic` v2 | Typed results, validation of the knowledge base schema |
-| HTML parsing | `html.parser.HTMLParser` (standard library, `recon/html_parser.py`) | Parsing with no extra dependency for detection |
+| HTML parsing | `html.parser.HTMLParser` (standard library, adapted in `markup.py`) | Parsing with no extra dependency for detection |
 | Version handling | `packaging` (+ in-house range logic) | Version comparison for CVE ranges |
 | Templates | `jinja2` | HTML/Markdown reports |
 | Cache | SQLite (`sqlite3` from the standard library) | Local cache with no dependency for NVD/KEV/EPSS |
@@ -116,11 +116,12 @@ Patchwork/
 │   └── ai_eval.py             # offline evaluation of the AI layer
 ├── src/patchwork/
 │   ├── __init__.py
-│   ├── __main__.py            # python -m patchwork
+│   ├── __main__.py            # entry point of the command: unexpected errors give code 3
 │   ├── active.py              # execution of the active-safe mode probes
 │   ├── adapt.py               # local AI adaptation of the remediations, before the report is built
-│   ├── cli.py                 # typer entry point
+│   ├── cli.py                 # typer application: commands, options, exit codes
 │   ├── config.py              # settings, default values, strict ceilings
+│   ├── markup.py              # HTML parser class shared by recon/, exposure/ and safety/
 │   ├── models.py              # Component, Finding, Evidence, Report (pydantic)
 │   ├── safety/                # authorization, IP validation, rate limiter, HTTP gateway
 │   ├── recon/                 # HTTP/TLS collection, crawler
@@ -485,9 +486,9 @@ is invalid). Details, degradation and limits: [`docs/ai.md`](ai.md), section 13.
   request** (incompatible options, reports destination refused, existing file without `--force`, `--fail-on` without
   `--check-cve`); `3` runtime error or incomplete result (reconnaissance impossible, exploration interrupted, incomplete
   CVE correlation or without NVD data, unreadable cache, invalid remediation knowledge base, report could not be
-  written); `1` `--fail-on` threshold reached or, with `--fail-on-exposure`, exposure confirmed by a probe, only if the
-  scan is complete; `0` otherwise. A partial scan (code `3`) therefore always takes precedence over the threshold,
-  because an incomplete result does not prove the absence of a more serious vulnerability.
+  written, unexpected error); `1` `--fail-on` threshold reached or, with `--fail-on-exposure`, exposure confirmed by a
+  probe, only if the scan is complete; `0` otherwise. A partial scan (code `3`) therefore always takes precedence over
+  the threshold, because an incomplete result does not prove the absence of a more serious vulnerability.
 - Reports (`--format`, `--output`, `--force`): without `--format`, no file is written. The files have fixed names
   (`patchwork-report.json`, `.md`, `.html`), independent of the target. Each file is written to a temporary file in the
   same folder then replaced atomically; if a write fails, the files created by the call are removed and no temporary file

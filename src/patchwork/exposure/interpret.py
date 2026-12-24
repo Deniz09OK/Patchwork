@@ -15,8 +15,8 @@ import codecs
 import re
 from dataclasses import dataclass
 from enum import StrEnum
-from html.parser import HTMLParser
 
+from patchwork.markup import TolerantHTMLParser
 from patchwork.models import Confidence
 from patchwork.safety.catalog import PROBE_PATHS, ProbeId, ProbeResponse
 
@@ -34,7 +34,7 @@ class Reason(StrEnum):
     SIGNATURE_OBSERVED = "signature_observed"
     ACCESS_REFUSED = "access_refused"  # 401 / 403
     NOT_FOUND = "not_found"  # 404 / 410
-    SIGNATURE_ABSENT = "signature_absent"  # corps complet, aucune signature
+    SIGNATURE_ABSENT = "signature_absent"  # none, and none possible after a cut
     NOT_HTML = "not_html"
     REDIRECT_NOT_FOLLOWED = "redirect_not_followed"
     UNEXPECTED_STATUS = "unexpected_status"
@@ -197,14 +197,17 @@ def _interpret_html(response: ProbeResponse) -> ProbeResult:
         return _result(response, Outcome.INCONCLUSIVE, Reason.UNDECODABLE)
 
     page = _Page.parse(text)
+    candidates = _candidates(response.probe_id, page)
     signature = (
-        _server_status(page) if response.probe_id is ProbeId.SERVER_STATUS else _listing(page)
+        _server_status(page, candidates)
+        if response.probe_id is ProbeId.SERVER_STATUS
+        else _listing(page, candidates)
     )
     if signature is not None:
         return _result(
             response, Outcome.EXPOSED, Reason.SIGNATURE_OBSERVED, Confidence.CONFIRMED, signature
         )
-    if response.truncated:
+    if response.truncated and (candidates or not _title_is_settled(text)):
         return _result(response, Outcome.INCONCLUSIVE, Reason.TRUNCATED)
     return _result(response, Outcome.NOT_EXPOSED, Reason.SIGNATURE_ABSENT, Confidence.POSSIBLE)
 
@@ -225,7 +228,7 @@ class _Anchor:
     in_pre: bool
 
 
-class _Page(HTMLParser):
+class _Page(TolerantHTMLParser):
     """Relève la structure utile : titre, h1, ancres, blocs pre, ul et texte des pre."""
 
     # Contenus où une balise n'est jamais un élément réel du document.
@@ -310,40 +313,87 @@ class _Page(HTMLParser):
     def title_text(self) -> str:
         return _clean("".join(self.title)) if self._title_done else ""
 
+    @property
+    def title_settled(self) -> bool:
+        """The title is complete, or the body started without one: a later title is ignored."""
+        return self._title_done or (self._body_seen and not self._in_title)
+
 
 def _clean(value: str) -> str:
     return " ".join(value.split())
+
+
+#: What may follow a cut page. If a quote of an attribute is still open, one of the first tails
+#: closes it and opens another: that tag, and everything read after it, are then unfinished again.
+#: "-->" does the same to a comment that was closed at once ("<!-->"): it extends to that tail.
+_TAILS = ("", '" x="', "' x='", "-->")
+
+
+def _title_is_settled(text: str) -> bool:
+    """Whether the title of a cut page stays the same whatever follows the cut.
+
+    ``close()`` is never called here: it ends the page, and this one is only cut. It drops an
+    unfinished tag or comment, as a browser does at the real end of a page, while ``feed()`` waits
+    for the end that may still follow. What ``feed()`` can still read differently later is a tag
+    with an open quote and, in some versions of Python, a comment closed at once: "<!-->" is a
+    whole comment only as long as no "-->" follows. Hence the tails.
+    """
+    for tail in _TAILS:
+        page = _Page()
+        page.feed(text + tail)
+        if not page.title_settled:
+            return False
+    return True
 
 
 # --- Signatures --------------------------------------------------------------------------------
 
 _APACHE_STATUS_H1 = re.compile(r"Apache Server Status for \S+(?: \(via [0-9A-Fa-f:.]+\))?")
 _APACHE_SORT_LINK = re.compile(r"\?C=[NMSD][;&]O=[AD]")
-_IIS_TITLE = re.compile(r"\S+ - /")
 _IIS_ROW = re.compile(r"<dir>|\d{1,2}/\d{1,2}/\d{4}\s+\d{1,2}:\d{2}\s+[AP]M\s+\d", re.IGNORECASE)
 
+#: Title required by each HTML signature: the only definition. The functions below only look at the
+#: signatures that the title allows, so one that is missing here is never recognized at all.
+_REQUIRED_TITLES: dict[ProbeId, dict[Signature, re.Pattern[str]]] = {
+    ProbeId.SERVER_STATUS: {
+        Signature.APACHE_SERVER_STATUS: re.compile(r"Apache Status"),
+    },
+    ProbeId.DIRECTORY_LISTING: {
+        Signature.LISTING_NGINX: re.compile(r"Index of /"),
+        Signature.LISTING_APACHE: re.compile(r"Index of /"),
+        Signature.LISTING_PYTHON: re.compile(r"Directory listing for /"),
+        Signature.LISTING_IIS: re.compile(r"\S+ - /"),
+    },
+}
 
-def _server_status(page: _Page) -> Signature | None:
+
+def _candidates(probe_id: ProbeId, page: _Page) -> frozenset[Signature]:
+    """Signatures of the probe that the title of the page allows."""
+    titles = _REQUIRED_TITLES[probe_id]
+    return frozenset(item for item in titles if titles[item].fullmatch(page.title_text))
+
+
+def _server_status(page: _Page, candidates: frozenset[Signature]) -> Signature | None:
     """Page de mod_status : title « Apache Status » et h1 « Apache Server Status for ... »."""
-    if page.title_text != "Apache Status":
+    if Signature.APACHE_SERVER_STATUS not in candidates:
         return None
     if any(_APACHE_STATUS_H1.fullmatch(heading) for heading in page.h1):
         return Signature.APACHE_SERVER_STATUS
     return None
 
 
-def _listing(page: _Page) -> Signature | None:
-    title = page.title_text
-    headings = set(page.h1)
-    if title == "Index of /" and "Index of /" in headings:
+def _listing(page: _Page, candidates: frozenset[Signature]) -> Signature | None:
+    if page.title_text not in page.h1:  # every listing repeats its title in a h1
+        return None
+    if Signature.LISTING_NGINX in candidates:
         if any(anchor.in_pre and anchor.href == "../" for anchor in page.anchors):
             return Signature.LISTING_NGINX
+    if Signature.LISTING_APACHE in candidates:
         if any(_APACHE_SORT_LINK.fullmatch(anchor.href) for anchor in page.anchors):
             return Signature.LISTING_APACHE
-        return None
-    if title == "Directory listing for /" and "Directory listing for /" in headings:
-        return Signature.LISTING_PYTHON if page.has_ul else None
-    if _IIS_TITLE.fullmatch(title) and title in headings:
+    if Signature.LISTING_PYTHON in candidates and page.has_ul:
+        return Signature.LISTING_PYTHON
+    if Signature.LISTING_IIS in candidates:
         rows = _clean(" ".join(page.pre_text))
         if any(anchor.in_pre for anchor in page.anchors) and _IIS_ROW.search(rows):
             return Signature.LISTING_IIS

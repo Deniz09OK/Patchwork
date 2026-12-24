@@ -89,6 +89,8 @@ REASON_LABELS = {
     "probes_halted": "probes halted before this probe (rate limiting, errors or duration)",
     "not_run": "no result recorded for this probe",
 }
+#: Replaces the label of ``signature_absent`` when the body was cut: the response is not complete.
+TRUNCATED_ABSENT_LABEL = "body cut, but the part that was read rules the expected signature out"
 SIGNATURE_LABELS = {
     "git-head-ref": "Git HEAD file (branch reference)",
     "git-head-detached": "Git HEAD file (direct commit)",
@@ -643,6 +645,12 @@ def _outcome_label(probe: ProbeInfo) -> str:
     return OUTCOME_LABELS[probe.outcome]
 
 
+def _reason_label(probe: ProbeInfo) -> str:
+    if probe.truncated and probe.reason == "signature_absent":
+        return TRUNCATED_ABSENT_LABEL
+    return REASON_LABELS[probe.reason]
+
+
 def _probe(probe: ProbeInfo) -> ProbeView:
     severity = probe.editorial_severity
     if severity is not None:
@@ -667,7 +675,7 @@ def _probe(probe: ProbeInfo) -> ProbeView:
         if probe.confidence
         else "no conclusion",
         signature_label=SIGNATURE_LABELS[probe.signature] if probe.signature else "none",
-        reason_label=REASON_LABELS[probe.reason],
+        reason_label=_reason_label(probe),
         truncated_label="yes (body cut at the limit)" if probe.truncated else "no",
         severity_label=severity_label,
         remediation=_remediation(probe.remediation, PROBE_RELATION_LABELS)

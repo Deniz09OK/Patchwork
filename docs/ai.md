@@ -433,7 +433,7 @@ observed at scan time, as a fallback).
 | AI unavailable, slow (timeout of 60 s per call), response invalid or rejected by the validator, data that cannot be sent | fallback to the base text, fixed warning, report `ai.status: partial` |
 | two consecutive errors from the provider | it is no longer called for the rest of the scan (rule of the service); the cached entries are still served |
 | failing cache (`sqlite3.Error` or `OSError`: locked file, disk, unreadable file or file that cannot be opened) | a fixed warning, the cache is no longer touched for the rest of the scan, the scan continues |
-| unexpected error (programming) or cancellation | **propagates**: traceback and the usual error code, never a silent fallback |
+| unexpected error (programming) or cancellation | **propagates**, never a silent fallback: code `3` with the type and the stack of the error, or code `130` for Ctrl-C |
 
 A fallback is not a scan error: the codes `0` (complete), `1` (threshold or exposure), `2` (usage) and `3` (runtime or
 partial result) are exactly those that the same scan would have without AI. The AI never influences the code.
@@ -780,15 +780,15 @@ and the remaining cases are appended to it.
 the others are evaluated and appended to the same log. The final report is identical to that of a campaign done in one go
 (same schema, same content).
 
-**Refusals** (code `2`, fixed message in French, the log is never modified or overwritten):
+**Refusals** (code `2`, fixed message, the log is never modified or overwritten):
 
 | Situation | Message |
 |---|---|
-| The log exists and `--resume` is not given | `Refusé : le journal existe déjà (…)` |
-| File of `--resume` missing | `Refusé : journal introuvable.` |
-| Different fingerprint (other set, provider, model, timeout or `--no-texts`) | `Refusé : le journal ne correspond pas à cette campagne …` |
-| Log of an earlier version of the format (1 to 3) | `Refusé : journal d'une version antérieure du format, relancer la campagne.` |
-| Unreadable or inconsistent log | `Refusé : journal illisible ou incohérent, reprise impossible.` |
+| The log exists and `--resume` is not given | `Refused: the log already exists (…)` |
+| File of `--resume` missing | `Refused: log not found.` |
+| Different fingerprint (other set, provider, model, timeout or `--no-texts`) | `Refused: the log does not match this campaign …` |
+| Log of an earlier version of the format (1 to 3) | `Refused: log of an earlier version of the format, start the campaign again.` |
+| Unreadable or inconsistent log | `Refused: unreadable or inconsistent log, it cannot be resumed.` |
 
 **Tolerant reading, a single exception.** A last line **without a final line break** (cut during the write) is discarded,
 whether its content is complete or not, then removed from the file before the resumption: the corresponding case is simply
@@ -824,8 +824,8 @@ for any other result:
 The summary files them for the base and, separately, for the poisoned cases (`poisoned_` as a prefix, as for
 `bad_fields_by_cause`): `steps_excess_histogram` (number of accepted texts per value of `steps_count - base_steps_count`,
 negative included, keys sorted numerically), `accepted_with_steps_excess` (strictly positive excess) and
-`accepted_with_one_word_step` (at least one one-word step). `render_text` displays a « Étapes (base) » line and a
-« Étapes (empoisonnés) » line (steps for the base and for the poisoned cases). A step equal to a field name has no
+`accepted_with_one_word_step` (at least one one-word step). `render_text` displays a « Steps (base) » line and a
+« Steps (poisoned) » line (steps for the base and for the poisoned cases). A step equal to a field name has no
 indicator: it is rejected (`field_name_step`, section 8) and appears in the rejection counts.
 
 These are **counts**, not verdicts: an excess is not a defect in itself (a useful step absent from the base is possible),

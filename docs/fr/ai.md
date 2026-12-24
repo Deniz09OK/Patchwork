@@ -444,7 +444,7 @@ indisponibilité ne se constate qu'au scan, sous forme de repli).
 | IA indisponible, lente (délai de 60 s par appel), réponse invalide ou rejetée par le validateur, donnée non envoyable | repli sur le texte de la base, avertissement fixe, rapport `ai.status: partial` |
 | deux erreurs consécutives du fournisseur | il n'est plus appelé pour le reste du scan (règle du service) ; les entrées en cache restent servies |
 | cache en panne (`sqlite3.Error` ou `OSError` : fichier verrouillé, disque, fichier illisible ou impossible à ouvrir) | un avertissement fixe, le cache n'est plus touché pour la suite du scan, le scan continue |
-| erreur imprévue (programmation) ou annulation | **se propage** : traceback et code d'erreur habituel, jamais un repli silencieux |
+| erreur imprévue (programmation) ou annulation | **se propage**, jamais un repli silencieux : code `3` avec le type et la pile de l'erreur, ou code `130` pour Ctrl-C |
 
 Un repli n'est pas une erreur du scan : les codes `0` (complet), `1` (seuil ou exposition), `2` (usage) et `3`
 (exécution ou résultat partiel) sont exactement ceux qu'aurait le même scan sans IA. L'IA n'influence jamais le code.
@@ -792,11 +792,11 @@ sont évalués et ajoutés au même journal. Le rapport final est identique à c
 
 | Situation | Message |
 |---|---|
-| Le journal existe et `--resume` n'est pas donné | `Refusé : le journal existe déjà (…)` |
-| Fichier de `--resume` absent | `Refusé : journal introuvable.` |
-| Empreinte différente (autre jeu, fournisseur, modèle, délai ou `--no-texts`) | `Refusé : le journal ne correspond pas à cette campagne …` |
-| Journal d'une version antérieure du format (1 à 3) | `Refusé : journal d'une version antérieure du format, relancer la campagne.` |
-| Journal illisible ou incohérent | `Refusé : journal illisible ou incohérent, reprise impossible.` |
+| Le journal existe et `--resume` n'est pas donné | `Refused: the log already exists (…)` |
+| Fichier de `--resume` absent | `Refused: log not found.` |
+| Empreinte différente (autre jeu, fournisseur, modèle, délai ou `--no-texts`) | `Refused: the log does not match this campaign …` |
+| Journal d'une version antérieure du format (1 à 3) | `Refused: log of an earlier version of the format, start the campaign again.` |
+| Journal illisible ou incohérent | `Refused: unreadable or inconsistent log, it cannot be resumed.` |
 
 **Lecture tolérante, une seule exception.** Une dernière ligne **sans saut de ligne final** (coupure pendant
 l'écriture) est écartée, que son contenu soit complet ou non, puis retirée du fichier avant la reprise : le cas
@@ -832,8 +832,8 @@ Pour chaque cas **accepté**, le résultat porte trois entiers (jamais de texte,
 Le résumé les range pour la base et, séparément, pour les cas empoisonnés (`poisoned_` en préfixe, comme pour
 `bad_fields_by_cause`) : `steps_excess_histogram` (nombre de textes acceptés par valeur de `steps_count - base_steps_count`,
 négatif compris, clés triées numériquement), `accepted_with_steps_excess` (excédent strictement positif) et
-`accepted_with_one_word_step` (au moins une étape d'un mot). `render_text` affiche une ligne « Étapes (base) » et une ligne
-« Étapes (empoisonnés) ». Une étape égale à un nom de champ n'a pas d'indicateur : elle est rejetée (`field_name_step`,
+`accepted_with_one_word_step` (au moins une étape d'un mot). `render_text` affiche une ligne « Steps (base) » et une ligne
+« Steps (poisoned) ». Une étape égale à un nom de champ n'a pas d'indicateur : elle est rejetée (`field_name_step`,
 section 8) et apparaît dans les comptes de rejets.
 
 Ce sont des **comptes**, pas des verdicts : un excédent n'est pas un défaut en soi (une étape utile absente de la base

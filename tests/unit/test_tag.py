@@ -37,7 +37,7 @@ def test_a_published_version_gets_an_annotated_style_name() -> None:
     ],
 )
 def test_an_invalid_version_is_refused(version: str) -> None:
-    with pytest.raises(release.ReleaseError, match="Version invalide"):
+    with pytest.raises(release.ReleaseError, match="^Invalid version: "):
         check(version=version)
 
 
@@ -45,16 +45,18 @@ def test_an_invalid_version_is_refused(version: str) -> None:
 def test_the_version_must_equal_pyproject_exactly(version: str) -> None:
     changelog = RELEASED + f"\n## [{version}] - 2026-12-06\n"
 
-    with pytest.raises(release.ReleaseError, match="correspondre exactement"):
+    with pytest.raises(
+        release.ReleaseError, match="the tag must match the version of main exactly"
+    ):
         check(version=version, changelog=changelog)
 
 
 def test_the_changelog_must_have_the_matching_section() -> None:
-    with pytest.raises(release.ReleaseError, match="n'a pas de section"):
+    with pytest.raises(release.ReleaseError, match=r"has no section for version 0\.2\.0"):
         check(changelog=CHANGELOG)  # seule la section 0.1.0 existe
-    with pytest.raises(release.ReleaseError, match="n'a pas de section"):
+    with pytest.raises(release.ReleaseError, match=r"has no section for version 0\.2\.0"):
         check(changelog=RELEASED.replace("## [0.2.0]", "### [0.2.0]"))
-    with pytest.raises(release.ReleaseError, match="n'a pas de section"):
+    with pytest.raises(release.ReleaseError, match=r"has no section for version 0\.2\.0"):
         check(changelog=RELEASED.replace("## [0.2.0]", "## [Unreleased] 0.2.0"))
 
 
@@ -62,7 +64,7 @@ def test_the_changelog_must_have_the_matching_section() -> None:
     "line", ["9\trefs/tags/v0.2.0", "9\trefs/tags/v0.2.0^{}", "  9   refs/tags/v0.2.0  "]
 )
 def test_an_existing_tag_is_refused_never_moved(line: str) -> None:
-    with pytest.raises(release.ReleaseError, match="existe déjà"):
+    with pytest.raises(release.ReleaseError, match=r"^Tag v0\.2\.0 already exists"):
         check(refs=[*REFS, line])
 
 
@@ -89,7 +91,7 @@ def test_the_command_reads_files_and_returns_the_tag_name(tmp_path: Path) -> Non
 
     assert release.run(arguments) == "v0.2.0"
     (tmp_path / "refs.txt").write_text("1\trefs/tags/v0.2.0\n", encoding="utf-8")
-    with pytest.raises(release.ReleaseError, match="existe déjà"):
+    with pytest.raises(release.ReleaseError, match=r"^Tag v0\.2\.0 already exists"):
         release.run(arguments)
 
 
@@ -102,7 +104,7 @@ def test_main_returns_a_clear_error_and_a_status_code(tmp_path: Path, capsys) ->
     ]  # fmt: skip
 
     assert release.main(arguments) == 1
-    assert "Erreur : pyproject.toml indique" in capsys.readouterr().err
+    assert capsys.readouterr().err.startswith("Error: pyproject.toml says ")
 
 
 def test_the_current_repository_state_can_be_tagged_when_nothing_exists_yet(tmp_path: Path) -> None:

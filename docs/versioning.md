@@ -101,7 +101,7 @@ Limits to know:
 
 1. Check that `develop` is up to date, that its CI is green and that `CHANGELOG.md` describes the changes.
 2. GitHub, **Actions** tab, **Release PR** workflow, **Run workflow**: choose the **develop** branch, the level (`auto`,
-   `patch`, `minor` or `major`: see "The `auto` level") and leave **dry_run** checked. The simulation computes the
+   `patch`, `minor` or `major`: see "The `auto` level") and leave **dry_run** checked. The dry run computes the
    version, checks that it does not exist and shows the result in the summary; it creates nothing.
 3. Run the workflow again with **dry_run** unchecked. It checks the PR creation setting (see below), creates the
    `release/vX.Y.Z` branch from `develop`, updates `pyproject.toml`, `uv.lock` and `CHANGELOG.md` (nothing else), commits
@@ -141,32 +141,32 @@ sentence of the body does not count.
 
 | Commit | Classification |
 |---|---|
-| `type!:` or `type(scope)!:`, or `BREAKING CHANGE:` footer | `rupture` (breaking change): `minor` as long as the major version is 0; from 1.x, `auto` **refuses** (never an automatic `major`: choose `major` explicitly) |
+| `type!:` or `type(scope)!:`, or `BREAKING CHANGE:` footer | `breaking change`: `minor` as long as the major version is 0; from 1.x, `auto` **refuses** (never an automatic `major`: choose `major` explicitly) |
 | `feat` | `minor` |
 | `fix`, `perf`, `refactor` | `patch` |
-| `docs`, `test`, `ci`, `chore`, `style`, `build`, `revert` | `ignoré` (ignored) |
-| `docs(changelog): ...` (Changelog develop workflow), `chore(release): ...`, merge commit | `ignoré` |
-| title not conforming to Conventional Commits | `ignoré` (listed as such) |
+| `docs`, `test`, `ci`, `chore`, `style`, `build`, `revert` | `ignored` |
+| `docs(changelog): ...` (Changelog develop workflow), `chore(release): ...`, merge commit | `ignored` |
+| title not conforming to Conventional Commits | `ignored` (listed as such) |
 
-The final level is the highest one found. With no commit that gives a level, `auto` refuses (« rien à publier », nothing
-to publish). A breaking change counts whatever its type (`chore!:` too): better a level that is too high before 1.0 than
-an unannounced incompatibility.
+The final level is the highest one found. With no commit that gives a level, `auto` refuses ("Nothing to publish"). A
+breaking change counts whatever its type (`chore!:` too): better a level that is too high before 1.0 than an unannounced
+incompatibility.
 
-The summary of the run, including in simulation, shows the starting tag, the computed level, the new version and a table
+The summary of the run, including in a dry run, shows the starting tag, the computed level, the new version and a table
 of all the commits with their classification, even when `auto` refuses:
 
 ```
-## Niveau « auto »
+## "auto" level
 
-- Tag de départ : `v0.4.0`
-- Niveau calculé : minor
-- Nouvelle version : 0.5.0
+- Starting tag: `v0.4.0`
+- Computed level: minor
+- New version: 0.5.0
 
-| Commit | Titre | Classement |
+| Commit | Title | Classification |
 |---|---|---|
 | 1a2b3c4 | feat\(ai\)\: add an option \(\#61\) | minor |
 | 5d6e7f8 | fix\: fix an edge case \(\#60\) | patch |
-| 9a0b1c2 | ci\(changelog\)\: add the automatic changelog \(\#59\) | ignoré |
+| 9a0b1c2 | ci\(changelog\)\: add the automatic changelog \(\#59\) | ignored |
 ```
 
 The commit titles are untrusted data: the tool (`tools/release.py resolve-level`) reads them from Git, they never go
@@ -175,7 +175,7 @@ neutralizes all the punctuation (no injection of a table row, a link, a tag or a
 
 The level is computed a first time by the plan, then **recomputed in the job that creates the branch**: if the level or
 the version differs from those of the plan (a commit arrived in the meantime, a version was published), the job stops
-before any branch or PR and asks to rerun the simulation.
+before any branch or PR and asks to start the dry run again.
 
 ### Repository prerequisites
 
@@ -196,7 +196,7 @@ workflow therefore tries the read (`tools/release.py check-pr-capability`) and d
 | `unknown` | the read is impossible (probable case with the workflow's token) | the workflow continues; **the check then protects against nothing** and only the resumption (below) avoids a blockage |
 
 The ability to create a PR therefore cannot be guaranteed in advance: the check is a partial safeguard, presented as
-such. The verdict is written in the summary of the run, including in simulation (`dry_run`).
+such. The verdict is written in the summary of the run, including in a dry run (`dry_run`).
 
 ## Tags of published versions
 
@@ -212,24 +212,24 @@ release** workflow (`.github/workflows/tag.yml`), separate from the release work
     second one is contained in `develop`** (a real promotion), and remain contained in `main`. Without that, a clear
     error and no tag;
   - the tag is placed **on the pushed commit**, not on the head of `main` at the time of creation: if `main` moved in the
-    meantime, the tag stays on the promotion. There is no simulation on a push: the creation is real as soon as the
+    meantime, the tag stays on the promotion. There is no dry run on a push: the creation is real as soon as the
     safeguards pass;
-- **manual, as a fallback** (`workflow_dispatch`, unchanged): version required, simulation (`dry_run`) by default, tag
-  placed on the head of `main` validated by the simulation. To be used if the automatic one failed or for a missing tag.
+- **manual, as a fallback** (`workflow_dispatch`, unchanged): version required, dry run (`dry_run`) by default, tag
+  placed on the head of `main` validated by the dry run. To be used if the automatic one failed or for a missing tag.
 
 The decision logic (`skip`, `create` or error) is in `tools/release.py auto-tag`; the script of the creation job is really
 executed by the tests, in temporary Git repositories.
 
 Safeguards (all checked by `tools/release.py check-tag` and by tests):
 
-- trigger by a push to `main` or manual (`workflow_dispatch`, **simulation (`dry_run`) by default**), refusal of any other
+- trigger by a push to `main` or manual (`workflow_dispatch`, **dry run (`dry_run`) by default**), refusal of any other
   event, of any reference other than `refs/heads/main` and of any other repository;
 - the requested version must be valid (`X.Y.Z`) and **identical, character for character**, to that of `pyproject.toml`
   on `main`; `CHANGELOG.md` must contain the `## [X.Y.Z]` section;
 - an existing tag is **refused**: a tag is never moved, overwritten or deleted (no `--force`, no deletion in the
   workflow);
-- the tag is **annotated** (`git tag -a`), placed on the commit of `main` validated by the simulation; if `main` moved
-  between the simulation and the creation, the workflow stops;
+- the tag is **annotated** (`git tag -a`), placed on the commit of `main` validated by the dry run; if `main` moved
+  between the dry run and the creation, the workflow stops;
 - minimal permissions: `contents: read` everywhere, `contents: write` only for the job that pushes the tag, duration
   limited to a few minutes; no secret; no GitHub release.
 
@@ -260,8 +260,8 @@ The **Publish** workflow (`.github/workflows/publish.yml`) has two jobs:
 - **`build`**, on every pull request, every push to `develop` or `main`, and every release: builds the sdist and the
   wheel (`uv build`), then checks them with `twine check --strict` and `tools/check_dist.py` (name and version of the
   metadata equal to those of `pyproject.toml`, the knowledge base shipped in the wheel exactly as in `knowledge/`,
-  only the `patchwork` package in the wheel, no relative link left in the README displayed on PyPI). The files are
-  uploaded as the `dist` artifact. A broken package is thus detected in the PR, not at the release. On a release, the
+  only the `patchwork` package in the wheel, no relative link or image left in the README displayed on PyPI). The files
+  are uploaded as the `dist` artifact. A broken package is thus detected in the PR, not at the release. On a release, the
   job also refuses a pre-release, a commit that is not on `main`, and a tag that is not `v` followed by the version of
   `pyproject.toml`;
 - **`publish`**, only when a **GitHub release is published**, after `build`: uploads the `dist` artifact to PyPI.
@@ -280,6 +280,11 @@ version** (`…/blob/vX.Y.Z/…`), not to `main`: the PyPI page of a version is 
 of that version. On a PR the tag does not exist yet and these links lead nowhere until the release, which is expected
 (`tools/check_dist.py` only checks the name of the reference). The `Documentation` and `Changelog` links of the project
 stay on `main`: they are live links.
+
+The images of the README keep a relative path in the repository too. A rule of their own, applied before those of the
+links, points them to the raw file at the same tag (`https://raw.githubusercontent.com/…/vX.Y.Z/…`): a `/blob/` address
+returns an HTML page, so the image would be broken on PyPI. `tools/check_dist.py` refuses a relative image, an image in
+`/blob/` and an image pinned to another reference.
 
 ### Prerequisites of the repository (once)
 
@@ -320,7 +325,7 @@ stays: the workflow never deletes or overwrites a branch. **Running the workflow
 A branch is **conforming** if it has exactly one more commit than `develop`, only modifies `pyproject.toml`, `uv.lock` and
 `CHANGELOG.md`, and if these three files are identical, byte for byte, to those produced by the version computation from
 the parent commit (the date in the changelog is that of the commit). The check is redone before acting: the state may
-have changed since the simulation. If the resumption is refused, fix or delete the branch by hand, then run again. If the
+have changed since the dry run. If the resumption is refused, fix or delete the branch by hand, then run again. If the
 setting stays disabled, open the PR by hand from the conforming branch.
 
 ## Workflow safeguards
@@ -328,7 +333,7 @@ setting stays disabled, open the PR by hand from the conforming branch.
 - **Manual trigger only** (`workflow_dispatch`): no `pull_request`, `pull_request_target`, `push` or scheduled event,
   hence no run from a fork or a working branch.
 - Each job begins by refusing any event other than the manual trigger, any repository other than `Deniz09OK/Patchwork`
-  and any reference other than `refs/heads/develop` (« Ce workflow ne s'exécute que depuis develop »); the checkouts are
+  and any reference other than `refs/heads/develop` ("This workflow only runs from develop"); the checkouts are
   done on `develop`.
 - Minimal permissions: `contents: read` everywhere, except the job that opens the PR (`contents: write` to push the
   `release/*` branch, `pull-requests: write`). No secret: only the ephemeral token of the repository is used.
@@ -354,5 +359,5 @@ The tests cover the three levels, invalid versions and levels, duplicates, the e
 changelog, the consistency of the versions, the resumption (branch absent, conforming without PR, existing PR, diverging
 branch, setting refused or unreadable, on local temporary Git repositories) and the static analysis of the workflow
 (triggers, `develop` guard, permissions, absence of secret, of tag and of push to `develop` or `main`). The workflow
-has already been used for real for the releases published so far; a simulation (`dry_run`) first remains the
+has already been used for real for the releases published so far; a dry run (`dry_run`) first remains the
 recommended practice before any real run.

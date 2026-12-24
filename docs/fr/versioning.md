@@ -143,32 +143,32 @@ milieu d'une phrase du corps ne compte pas.
 
 | Commit | Classement |
 |---|---|
-| `type!:` ou `type(scope)!:`, ou pied `BREAKING CHANGE:` | **rupture** : `minor` tant que la version majeure est 0 ; à partir de 1.x, `auto` **refuse** (jamais de `major` automatique : choisir `major` explicitement) |
+| `type!:` ou `type(scope)!:`, ou pied `BREAKING CHANGE:` | `breaking change` (rupture) : `minor` tant que la version majeure est 0 ; à partir de 1.x, `auto` **refuse** (jamais de `major` automatique : choisir `major` explicitement) |
 | `feat` | `minor` |
 | `fix`, `perf`, `refactor` | `patch` |
-| `docs`, `test`, `ci`, `chore`, `style`, `build`, `revert` | ignoré |
-| `docs(changelog): ...` (workflow Changelog develop), `chore(release): ...`, commit de fusion | ignoré |
-| titre non conforme à Conventional Commits | ignoré (listé comme tel) |
+| `docs`, `test`, `ci`, `chore`, `style`, `build`, `revert` | `ignored` (ignoré) |
+| `docs(changelog): ...` (workflow Changelog develop), `chore(release): ...`, commit de fusion | `ignored` |
+| titre non conforme à Conventional Commits | `ignored` (listé comme tel) |
 
-Le niveau final est le plus haut trouvé. Sans aucun commit qui donne un niveau, `auto` refuse (« rien à publier »).
-Une rupture compte quel que soit son type (`chore!:` aussi) : mieux vaut un niveau trop haut avant 1.0 qu'une
-incompatibilité non annoncée.
+Le niveau final est le plus haut trouvé. Sans aucun commit qui donne un niveau, `auto` refuse (« Nothing to
+publish », rien à publier). Une rupture compte quel que soit son type (`chore!:` aussi) : mieux vaut un niveau trop haut
+avant 1.0 qu'une incompatibilité non annoncée.
 
 Le résumé de l'exécution, y compris en simulation, affiche le tag de départ, le niveau calculé, la nouvelle version et
 un tableau de tous les commits avec leur classement, même quand `auto` refuse :
 
 ```
-## Niveau « auto »
+## "auto" level
 
-- Tag de départ : `v0.4.0`
-- Niveau calculé : minor
-- Nouvelle version : 0.5.0
+- Starting tag: `v0.4.0`
+- Computed level: minor
+- New version: 0.5.0
 
-| Commit | Titre | Classement |
+| Commit | Title | Classification |
 |---|---|---|
 | 1a2b3c4 | feat\(ai\)\: add an option \(\#61\) | minor |
 | 5d6e7f8 | fix\: fix an edge case \(\#60\) | patch |
-| 9a0b1c2 | ci\(changelog\)\: add the automatic changelog \(\#59\) | ignoré |
+| 9a0b1c2 | ci\(changelog\)\: add the automatic changelog \(\#59\) | ignored |
 ```
 
 Les titres de commit sont des données non fiables : l'outil (`tools/release.py resolve-level`) les lit dans Git, ils ne
@@ -264,7 +264,7 @@ Le workflow **Publish** (`.github/workflows/publish.yml`) a deux jobs :
 - **`build`**, à chaque pull request, à chaque push sur `develop` ou `main` et à chaque release : construit le sdist et la
   wheel (`uv build`), puis les contrôle avec `twine check --strict` et `tools/check_dist.py` (nom et version des
   métadonnées égaux à ceux de `pyproject.toml`, base de remédiation embarquée dans la wheel à l'identique de
-  `knowledge/`, seul le paquet `patchwork` dans la wheel, aucun lien relatif restant dans le README affiché sur PyPI).
+  `knowledge/`, seul le paquet `patchwork` dans la wheel, ni lien ni image relatifs restants dans le README de PyPI).
   Les fichiers sont déposés comme artefact `dist`. Un paquet cassé est donc détecté dans la PR, pas à la release. Sur une
   release, le job refuse aussi une pré-release, un commit qui n'est pas sur `main` et un tag qui n'est pas `v` suivi de
   la version de `pyproject.toml` ;
@@ -284,6 +284,11 @@ de la version** (`…/blob/vX.Y.Z/…`), et non sur `main` : la page PyPI d'une 
 documentation de cette version. Sur une PR, le tag n'existe pas encore et ces liens ne mènent nulle part avant la
 release, ce qui est normal (`tools/check_dist.py` ne contrôle que le nom de la référence). Les liens `Documentation` et
 `Changelog` du projet restent sur `main` : ce sont des liens vivants.
+
+Les images du README gardent elles aussi un chemin relatif dans le dépôt. Une règle à part, appliquée avant celles des
+liens, les fait pointer vers le fichier brut au même tag (`https://raw.githubusercontent.com/…/vX.Y.Z/…`) : une adresse
+`/blob/` renvoie une page HTML, l'image serait donc cassée sur PyPI. `tools/check_dist.py` refuse une image relative, une
+image en `/blob/` et une image épinglée sur une autre référence.
 
 ### Prérequis du dépôt (une seule fois)
 
@@ -332,7 +337,7 @@ Si le réglage reste désactivé, ouvrir la PR à la main depuis la branche conf
 - Déclenchement **manuel uniquement** (`workflow_dispatch`) : aucun événement `pull_request`, `pull_request_target`,
   `push` ni planifié, donc aucune exécution depuis un fork ou une branche de travail.
 - Chaque job commence par refuser tout événement autre que le déclenchement manuel, tout dépôt autre que
-  `Deniz09OK/Patchwork` et toute référence autre que `refs/heads/develop` (« Ce workflow ne s'exécute que depuis
+  `Deniz09OK/Patchwork` et toute référence autre que `refs/heads/develop` (« This workflow only runs from
   develop ») ; les extractions se font sur `develop`.
 - Permissions minimales : `contents: read` partout, sauf le job qui ouvre la PR (`contents: write` pour pousser la
   branche `release/*`, `pull-requests: write`). Aucun secret : seul le jeton éphémère du dépôt est utilisé.

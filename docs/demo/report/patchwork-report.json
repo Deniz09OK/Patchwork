@@ -1,0 +1,724 @@
+{
+  "ai": {
+    "adapted": null,
+    "eligible": null,
+    "fallback": null,
+    "model": null,
+    "provider": null,
+    "status": "not_requested",
+    "warnings": []
+  },
+  "components": [
+    {
+      "confidence": "probable",
+      "cve_check": "assessed",
+      "evidence": [
+        {
+          "detail": "http://127.0.0.1:8082/site/js/jquery-3.4.1.min.js",
+          "source": "html:script-src",
+          "url": "http://127.0.0.1:8082/site/"
+        }
+      ],
+      "name": "jquery",
+      "remediation": {
+        "adaptation": {
+          "fallback_reason": null,
+          "from_cache": null,
+          "status": "not_requested",
+          "text": null,
+          "warning": null
+        },
+        "caveats": [
+          "The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.",
+          "Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.",
+          "Distributions can backport fixes without changing the version number: check the actual state of the installed package with the distribution."
+        ],
+        "confidence": "probable",
+        "entry_id": "jquery-lt-3-5-0",
+        "fixed_in": [
+          "3.5.0"
+        ],
+        "manual_verification_required": false,
+        "match": "component",
+        "references": [
+          "https://github.com/jquery/jquery/security/advisories/GHSA-gxr4-xjj5-5px2",
+          "https://github.com/jquery/jquery/security/advisories/GHSA-jpcq-cgw6-v4j6",
+          "https://blog.jquery.com/2020/04/10/jquery-3-5-0-released/"
+        ],
+        "relation": "component",
+        "reviewed_on": "2026-12-22",
+        "snippets": [],
+        "source": "kb",
+        "status": "available",
+        "steps": [
+          "Update jQuery to 3.5.0 or later, including the copies embedded by themes, plugins or libraries.",
+          "Read the 3.5 migration guide before deploying: the htmlPrefilter change can modify the behavior of the application."
+        ],
+        "summary": "Rule tied to two specific security advisories of the jQuery repository, not to a maintenance recommendation. The advisory GHSA-gxr4-xjj5-5px2 (CVE-2020-11022, XSS in jQuery.htmlPrefilter and related methods, rated \"Moderate\") gives the affected versions \">=1.2 <3.5.0\" and the fixed version 3.5.0. The advisory GHSA-jpcq-cgw6-v4j6 (CVE-2020-11023, XSS when appending HTML containing option elements, rated \"Moderate\") gives \">=1.0.3 <3.5.0\" and the same fixed version. Version 3.5.0 therefore fixes these two advisories; it does not guarantee the absence of other vulnerabilities. The jQuery 3.5.0 release post states that the fix may require adapting your own code. The advertised version number does not prove the state of the fixes (a distribution can backport the fix); Patchwork does not check the installed fixes.",
+        "title": "jQuery before 3.5.0: two XSS flaws fixed by 3.5.0"
+      },
+      "version": "3.4.1"
+    },
+    {
+      "confidence": "probable",
+      "cve_check": "assessed",
+      "evidence": [
+        {
+          "detail": "nginx/1.18.0",
+          "source": "header:server",
+          "url": "http://127.0.0.1:8082/"
+        },
+        {
+          "detail": "nginx/1.18.0",
+          "source": "header:server",
+          "url": "http://127.0.0.1:8082/notes.txt"
+        },
+        {
+          "detail": "nginx/1.18.0",
+          "source": "header:server",
+          "url": "http://127.0.0.1:8082/site/"
+        }
+      ],
+      "name": "nginx",
+      "remediation": {
+        "adaptation": {
+          "fallback_reason": null,
+          "from_cache": null,
+          "status": "not_requested",
+          "text": null,
+          "warning": null
+        },
+        "caveats": [],
+        "confidence": "probable",
+        "entry_id": null,
+        "fixed_in": [],
+        "manual_verification_required": false,
+        "match": "none",
+        "references": [],
+        "relation": "none",
+        "reviewed_on": null,
+        "snippets": [],
+        "source": "kb",
+        "status": "none",
+        "steps": [],
+        "summary": "No validated remediation yet in the knowledge base for nginx 1.18.0. No remediation is deduced or invented: consult the advisories of the project or of the vendor.",
+        "title": null
+      },
+      "version": "1.18.0"
+    }
+  ],
+  "cve_correlation": {
+    "complete": true,
+    "requested": true,
+    "sources": {
+      "epss": {
+        "stale_since": null,
+        "status": "fresh"
+      },
+      "kev": {
+        "stale_since": null,
+        "status": "fresh"
+      },
+      "nvd": {
+        "stale_since": null,
+        "status": "fresh"
+      }
+    },
+    "unassessed_components": []
+  },
+  "data_quality": {
+    "crawl_complete": true,
+    "cve_complete": true,
+    "probes": {
+      "budget_exhausted": false,
+      "complete": true,
+      "errors": [],
+      "halted": false,
+      "inconclusive": [],
+      "not_run": [],
+      "requested": true
+    }
+  },
+  "findings": [
+    {
+      "component": {
+        "name": "nginx",
+        "version": "1.18.0"
+      },
+      "confidence": "probable",
+      "cvss": {
+        "base_score": 7.5,
+        "rating": "high"
+      },
+      "description": "The HTTP/2 protocol allows a denial of service (server resource consumption) because request cancellation can reset many streams quickly, as exploited in the wild in August through October 2023.",
+      "epss": 0.99999,
+      "id": "CVE-2023-44487",
+      "kev": true,
+      "kind": "cve",
+      "priority": {
+        "complete": true,
+        "missing_inputs": [],
+        "value": 11075
+      },
+      "remediation": {
+        "adaptation": {
+          "fallback_reason": null,
+          "from_cache": null,
+          "status": "not_requested",
+          "text": null,
+          "warning": null
+        },
+        "caveats": [],
+        "confidence": "probable",
+        "entry_id": null,
+        "fixed_in": [],
+        "manual_verification_required": false,
+        "match": "none",
+        "references": [],
+        "relation": "none",
+        "reviewed_on": null,
+        "snippets": [],
+        "source": "kb",
+        "status": "none",
+        "steps": [],
+        "summary": "No validated remediation yet in the knowledge base for CVE-2023-44487 on nginx 1.18.0. No remediation is deduced or invented: consult the advisories of the project or of the vendor.",
+        "title": null
+      }
+    },
+    {
+      "component": {
+        "name": "jquery",
+        "version": "3.4.1"
+      },
+      "confidence": "probable",
+      "cvss": {
+        "base_score": 6.9,
+        "rating": "medium"
+      },
+      "description": "In jQuery versions greater than or equal to 1.0.3 and before 3.5.0, passing HTML containing <option> elements from untrusted sources - even after sanitizing it - to one of jQuery's DOM manipulation methods (i.e. .html(), .append(), and others) may execute untrusted code. This problem is patched in jQuery 3.5.0.",
+      "epss": 0.84887,
+      "id": "CVE-2020-11023",
+      "kev": true,
+      "kind": "cve",
+      "priority": {
+        "complete": true,
+        "missing_inputs": [],
+        "value": 10918
+      },
+      "remediation": {
+        "adaptation": {
+          "fallback_reason": null,
+          "from_cache": null,
+          "status": "not_requested",
+          "text": null,
+          "warning": null
+        },
+        "caveats": [
+          "The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.",
+          "Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.",
+          "Distributions can backport fixes without changing the version number: check the actual state of the installed package with the distribution."
+        ],
+        "confidence": "probable",
+        "entry_id": "jquery-lt-3-5-0",
+        "fixed_in": [
+          "3.5.0"
+        ],
+        "manual_verification_required": false,
+        "match": "component",
+        "references": [
+          "https://github.com/jquery/jquery/security/advisories/GHSA-gxr4-xjj5-5px2",
+          "https://github.com/jquery/jquery/security/advisories/GHSA-jpcq-cgw6-v4j6",
+          "https://blog.jquery.com/2020/04/10/jquery-3-5-0-released/"
+        ],
+        "relation": "direct",
+        "reviewed_on": "2026-12-22",
+        "snippets": [],
+        "source": "kb",
+        "status": "available",
+        "steps": [
+          "Update jQuery to 3.5.0 or later, including the copies embedded by themes, plugins or libraries.",
+          "Read the 3.5 migration guide before deploying: the htmlPrefilter change can modify the behavior of the application."
+        ],
+        "summary": "Rule tied to two specific security advisories of the jQuery repository, not to a maintenance recommendation. The advisory GHSA-gxr4-xjj5-5px2 (CVE-2020-11022, XSS in jQuery.htmlPrefilter and related methods, rated \"Moderate\") gives the affected versions \">=1.2 <3.5.0\" and the fixed version 3.5.0. The advisory GHSA-jpcq-cgw6-v4j6 (CVE-2020-11023, XSS when appending HTML containing option elements, rated \"Moderate\") gives \">=1.0.3 <3.5.0\" and the same fixed version. Version 3.5.0 therefore fixes these two advisories; it does not guarantee the absence of other vulnerabilities. The jQuery 3.5.0 release post states that the fix may require adapting your own code. The advertised version number does not prove the state of the fixes (a distribution can backport the fix); Patchwork does not check the installed fixes.",
+        "title": "jQuery before 3.5.0: two XSS flaws fixed by 3.5.0"
+      }
+    },
+    {
+      "component": {
+        "name": "jquery",
+        "version": "3.4.1"
+      },
+      "confidence": "probable",
+      "cvss": {
+        "base_score": 6.9,
+        "rating": "medium"
+      },
+      "description": "In jQuery starting with 1.12.0 and before 3.5.0, passing HTML from untrusted sources - even after sanitizing it - to one of jQuery's DOM manipulation methods (i.e. .html(), .append(), and others) may execute untrusted code. This problem is patched in jQuery 3.5.0.",
+      "epss": 0.99215,
+      "id": "CVE-2020-11022",
+      "kev": false,
+      "kind": "cve",
+      "priority": {
+        "complete": true,
+        "missing_inputs": [],
+        "value": 1061
+      },
+      "remediation": {
+        "adaptation": {
+          "fallback_reason": null,
+          "from_cache": null,
+          "status": "not_requested",
+          "text": null,
+          "warning": null
+        },
+        "caveats": [
+          "The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.",
+          "Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes."
+        ],
+        "confidence": "probable",
+        "entry_id": "CVE-2020-11022",
+        "fixed_in": [
+          "3.5.0"
+        ],
+        "manual_verification_required": false,
+        "match": "cve",
+        "references": [
+          "https://github.com/jquery/jquery/security/advisories/GHSA-gxr4-xjj5-5px2",
+          "https://blog.jquery.com/2020/04/10/jquery-3-5-0-released/"
+        ],
+        "relation": "direct",
+        "reviewed_on": "2026-12-22",
+        "snippets": [],
+        "source": "kb",
+        "status": "available",
+        "steps": [
+          "Update jQuery to 3.5.0 or later, including the copies embedded by themes, plugins or libraries.",
+          "Read the 3.5 migration guide before deploying: the htmlPrefilter change can modify the behavior of the application."
+        ],
+        "summary": "The official security advisory of the jQuery repository, \"Potential XSS vulnerability in jQuery.htmlPrefilter and related methods\" (rated \"Moderate\"), gives the affected versions \">=1.2 <3.5.0\" and the fixed version \"3.5.0\". The jQuery 3.5.0 release post states that the fix is the main change of this version and that it may be necessary to adapt your own code. CVE-2020-11023 (another XSS fixed in 3.5.0) is handled by the rule jquery-lt-3-5-0. The advertised version number does not prove the state of the fixes (a distribution can backport the fix); Patchwork does not check the installed fixes.",
+        "title": "jQuery: XSS in jQuery.htmlPrefilter and related methods (CVE-2020-11022)"
+      }
+    },
+    {
+      "component": {
+        "name": "nginx",
+        "version": "1.18.0"
+      },
+      "confidence": "probable",
+      "cvss": {
+        "base_score": 7.7,
+        "rating": "high"
+      },
+      "description": "A security issue in nginx resolver was identified, which might allow an attacker who is able to forge UDP packets from the DNS server to cause 1-byte memory overwrite, resulting in worker process crash or potential other impact.",
+      "epss": 0.53461,
+      "id": "CVE-2021-23017",
+      "kev": false,
+      "kind": "cve",
+      "priority": {
+        "complete": true,
+        "missing_inputs": [],
+        "value": 612
+      },
+      "remediation": {
+        "adaptation": {
+          "fallback_reason": null,
+          "from_cache": null,
+          "status": "not_requested",
+          "text": null,
+          "warning": null
+        },
+        "caveats": [
+          "The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.",
+          "Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes."
+        ],
+        "confidence": "probable",
+        "entry_id": "CVE-2021-23017",
+        "fixed_in": [
+          "1.20.1",
+          "1.21.0"
+        ],
+        "manual_verification_required": false,
+        "match": "cve",
+        "references": [
+          "https://mailman.nginx.org/pipermail/nginx-announce/2021/000300.html",
+          "https://nginx.org/en/security_advisories.html"
+        ],
+        "relation": "direct",
+        "reviewed_on": "2026-12-22",
+        "snippets": [],
+        "source": "kb",
+        "status": "available",
+        "steps": [
+          "Identify the version actually installed (binary or package) and its origin (nginx.org or distribution).",
+          "Check whether the configuration uses the resolver directive: according to the announcement, nginx is affected only in that case.",
+          "Upgrade to nginx 1.20.1 or later in the 1.20 branch, or to 1.21.0 or later.",
+          "If the version comes from a distribution, check in its security tracker that CVE-2021-23017 is fixed in the installed package."
+        ],
+        "summary": "The nginx.org security advisory titled \"1-byte memory overwrite in resolver\" states: \"Vulnerable: 0.6.18-1.20.0\" and \"Not vulnerable: 1.21.0+, 1.20.1+\". The official nginx announcement states: \"The issue affects nginx 0.6.18 - 1.20.0.\" and \"The issue is fixed in nginx 1.21.0, 1.20.1.\". According to the announcement, the issue affects nginx only if the \"resolver\" directive is used in the configuration file. No source that was read gives a severity: the \"info\" level is the minimal editorial level, it is not a CVSS score. The version number advertised by the server does not prove the state of the fixes (a distribution can backport the fix); Patchwork does not check the installed fixes.",
+        "title": "nginx: one-byte memory overwrite in the resolver (CVE-2021-23017)"
+      }
+    },
+    {
+      "component": {
+        "name": "nginx",
+        "version": "1.18.0"
+      },
+      "confidence": "probable",
+      "cvss": {
+        "base_score": 7.4,
+        "rating": "high"
+      },
+      "description": "ALPACA is an application layer protocol content confusion attack, exploiting TLS servers implementing different protocols but using compatible certificates, such as multi-domain or wildcard certificates. A MiTM attacker having access to victim's traffic at the TCP/IP layer can redirect traffic from one subdomain to another, resulting in a valid TLS session. This breaks the authentication of TLS and cross-protocol attacks may be possible where the behavior of one protocol service may compromise the other at the application layer.",
+      "epss": 0.02027,
+      "id": "CVE-2021-3618",
+      "kev": false,
+      "kind": "cve",
+      "priority": {
+        "complete": true,
+        "missing_inputs": [],
+        "value": 94
+      },
+      "remediation": {
+        "adaptation": {
+          "fallback_reason": null,
+          "from_cache": null,
+          "status": "not_requested",
+          "text": null,
+          "warning": null
+        },
+        "caveats": [],
+        "confidence": "probable",
+        "entry_id": null,
+        "fixed_in": [],
+        "manual_verification_required": false,
+        "match": "none",
+        "references": [],
+        "relation": "none",
+        "reviewed_on": null,
+        "snippets": [],
+        "source": "kb",
+        "status": "none",
+        "steps": [],
+        "summary": "No validated remediation yet in the knowledge base for CVE-2021-3618 on nginx 1.18.0. No remediation is deduced or invented: consult the advisories of the project or of the vendor.",
+        "title": null
+      }
+    },
+    {
+      "component": {
+        "name": "nginx",
+        "version": "1.18.0"
+      },
+      "confidence": "probable",
+      "cvss": {
+        "base_score": 7.1,
+        "rating": "high"
+      },
+      "description": "NGINX Open Source before versions 1.23.2 and 1.22.1, NGINX Open Source Subscription before versions R2 P1 and R1 P1, and NGINX Plus before versions R27 P1 and R26 P1 have a vulnerability in the module ngx_http_mp4_module that might allow a local attacker to cause a worker process crash, or might result in worker process memory disclosure by using a specially crafted audio or video file. The issue affects only NGINX products that are built with the module ngx_http_mp4_module, when the mp4 directive is used in the configuration file. Further, the attack is possible only if an attacker can trigger processing of a specially crafted audio or video file with the module ngx_http_mp4_module.",
+      "epss": 0.01193,
+      "id": "CVE-2022-41742",
+      "kev": false,
+      "kind": "cve",
+      "priority": {
+        "complete": true,
+        "missing_inputs": [],
+        "value": 83
+      },
+      "remediation": {
+        "adaptation": {
+          "fallback_reason": null,
+          "from_cache": null,
+          "status": "not_requested",
+          "text": null,
+          "warning": null
+        },
+        "caveats": [],
+        "confidence": "probable",
+        "entry_id": null,
+        "fixed_in": [],
+        "manual_verification_required": false,
+        "match": "none",
+        "references": [],
+        "relation": "none",
+        "reviewed_on": null,
+        "snippets": [],
+        "source": "kb",
+        "status": "none",
+        "steps": [],
+        "summary": "No validated remediation yet in the knowledge base for CVE-2022-41742 on nginx 1.18.0. No remediation is deduced or invented: consult the advisories of the project or of the vendor.",
+        "title": null
+      }
+    },
+    {
+      "component": {
+        "name": "nginx",
+        "version": "1.18.0"
+      },
+      "confidence": "probable",
+      "cvss": {
+        "base_score": 7.0,
+        "rating": "high"
+      },
+      "description": "NGINX Open Source before versions 1.23.2 and 1.22.1, NGINX Open Source Subscription before versions R2 P1 and R1 P1, and NGINX Plus before versions R27 P1 and R26 P1 have a vulnerability in the module ngx_http_mp4_module that might allow a local attacker to corrupt NGINX worker memory, resulting in its termination or potential other impact using a specially crafted audio or video file. The issue affects only NGINX products that are built with the ngx_http_mp4_module, when the mp4 directive is used in the configuration file. Further, the attack is possible only if an attacker can trigger processing of a specially crafted audio or video file with the module ngx_http_mp4_module.",
+      "epss": 0.00821,
+      "id": "CVE-2022-41741",
+      "kev": false,
+      "kind": "cve",
+      "priority": {
+        "complete": true,
+        "missing_inputs": [],
+        "value": 78
+      },
+      "remediation": {
+        "adaptation": {
+          "fallback_reason": null,
+          "from_cache": null,
+          "status": "not_requested",
+          "text": null,
+          "warning": null
+        },
+        "caveats": [],
+        "confidence": "probable",
+        "entry_id": null,
+        "fixed_in": [],
+        "manual_verification_required": false,
+        "match": "none",
+        "references": [],
+        "relation": "none",
+        "reviewed_on": null,
+        "snippets": [],
+        "source": "kb",
+        "status": "none",
+        "steps": [],
+        "summary": "No validated remediation yet in the knowledge base for CVE-2022-41741 on nginx 1.18.0. No remediation is deduced or invented: consult the advisories of the project or of the vendor.",
+        "title": null
+      }
+    },
+    {
+      "component": {
+        "name": "nginx",
+        "version": "1.18.0"
+      },
+      "confidence": "probable",
+      "cvss": {
+        "base_score": 4.3,
+        "rating": "medium"
+      },
+      "description": "When multiple server blocks are configured to share the same IP address and port, an attacker can use session resumption to bypass client certificate authentication requirements on these servers. This vulnerability arises when  TLS Session Tickets https://nginx.org/en/docs/http/ngx_http_ssl_module.html#ssl_session_ticket_key  are used and/or the  SSL session cache https://nginx.org/en/docs/http/ngx_http_ssl_module.html#ssl_session_cache  are used in the default server and the default server is performing client certificate authentication.  \n\nNote: Software versions which have reached End of Technical Support (EoTS) are not evaluated.",
+      "epss": 0.02788,
+      "id": "CVE-2025-23419",
+      "kev": false,
+      "kind": "cve",
+      "priority": {
+        "complete": true,
+        "missing_inputs": [],
+        "value": 71
+      },
+      "remediation": {
+        "adaptation": {
+          "fallback_reason": null,
+          "from_cache": null,
+          "status": "not_requested",
+          "text": null,
+          "warning": null
+        },
+        "caveats": [],
+        "confidence": "probable",
+        "entry_id": null,
+        "fixed_in": [],
+        "manual_verification_required": false,
+        "match": "none",
+        "references": [],
+        "relation": "none",
+        "reviewed_on": null,
+        "snippets": [],
+        "source": "kb",
+        "status": "none",
+        "steps": [],
+        "summary": "No validated remediation yet in the knowledge base for CVE-2025-23419 on nginx 1.18.0. No remediation is deduced or invented: consult the advisories of the project or of the vendor.",
+        "title": null
+      }
+    }
+  ],
+  "generated_at": "2026-12-23T13:06:57Z",
+  "ownership": {
+    "challenge_fingerprint": null,
+    "expires_at": "2026-12-24T13:06:54Z",
+    "method": "loopback",
+    "origin": "http://127.0.0.1:8082",
+    "status": "loopback_exempt",
+    "verified_at": "2026-12-23T13:06:54Z"
+  },
+  "probes": {
+    "max_requests": 12,
+    "results": [
+      {
+        "confidence": "confirmed",
+        "editorial_severity": {
+          "basis": "knowledge-base",
+          "entry_id": "EXP-GIT-HEAD",
+          "level": "info"
+        },
+        "id": "git-head",
+        "outcome": "exposed",
+        "path": "/.git/HEAD",
+        "reason": "signature_observed",
+        "remediation": {
+          "adaptation": {
+            "fallback_reason": null,
+            "from_cache": null,
+            "status": "not_requested",
+            "text": null,
+            "warning": null
+          },
+          "caveats": [
+            "The snippets are minimal examples inspired by the official documentation, to be adapted to your configuration; test any access restriction without cutting off the service. An observed exposure does not prove that it was exploited."
+          ],
+          "confidence": "confirmed",
+          "entry_id": "EXP-GIT-HEAD",
+          "fixed_in": [],
+          "manual_verification_required": false,
+          "match": "config",
+          "references": [
+            "https://git-scm.com/docs/gitrepository-layout",
+            "https://nginx.org/en/docs/http/ngx_http_core_module.html",
+            "https://nginx.org/en/docs/http/ngx_http_access_module.html",
+            "https://httpd.apache.org/docs/2.4/mod/core.html",
+            "https://learn.microsoft.com/en-us/iis/configuration/system.webserver/security/requestfiltering/hiddensegments/"
+          ],
+          "relation": "direct",
+          "reviewed_on": "2026-12-05",
+          "snippets": [
+            {
+              "code": "# In the server block concerned. \"location ~\" syntax (regular expression) and \"deny all\"\n# from the nginx documentation. A \"^~\" prefix location covering this path would take precedence.\nlocation ~ /\\.git(/|$) {\n    deny all;\n}\n",
+              "platform": "nginx"
+            },
+            {
+              "code": "# httpd.conf or virtual host (the <DirectoryMatch> context does not include .htaccess).\n# The expression is compared as a substring of the file system path.\n<DirectoryMatch \"/\\.git/\">\n    Require all denied\n</DirectoryMatch>\n",
+              "platform": "apache"
+            },
+            {
+              "code": "<!-- web.config: hidden segment, following the documentation example (\"_private\") -->\n<configuration>\n   <system.webServer>\n      <security>\n         <requestFiltering>\n            <hiddenSegments>\n               <add segment=\".git\" />\n            </hiddenSegments>\n         </requestFiltering>\n      </security>\n   </system.webServer>\n</configuration>\n",
+              "platform": "iis"
+            }
+          ],
+          "source": "kb",
+          "status": "available",
+          "steps": [
+            "Fix: remove the .git folder (and any repository copy or backup) from the directory served by the web server; publish only the necessary files, for example produced by a build step.",
+            "Fix: in addition, deny at the web server level the URLs containing /.git/ (nginx, Apache and IIS snippets below, to be adapted to your configuration: they are minimal examples, not a universal configuration).",
+            "Fix: if the repository could have been read, consider its content, history included, as known; search it for secrets (keys, passwords, tokens) and renew them where applicable.",
+            "Verification: reload the configuration then request /.git/HEAD again; the response must be a refusal (403 or 404) and not the content of the file. IIS answers 404 (substatus 404.8) for a hidden segment.",
+            "Verification: also test a few normal pages and resources of the site to check that the rule does not block legitimate paths (for example /.github/ or /.well-known/ depending on the expression used), then validate the configuration before deploying it.",
+            "Verification: go through the access logs looking for requests to /.git/ made before the fix to estimate whether the exposure was exploited."
+          ],
+          "summary": "The probe obtained /.git/HEAD, a file of the Git repository folder. The Git documentation describes HEAD as the reference to the active branch (or, in \"detached HEAD\", to a commit); the same folder also contains the references and the object database of the repository. This observation shows that the .git folder can be served by the site; it does not prove that the source code or secrets were read, nor that an exploitation took place: Patchwork never reads another .git file. The severity is not established by the source: the \"info\" level is not a CVSS score. The snippets cover nginx, Apache httpd and IIS, the only servers for which the official documentation provides the directives used; for another server, no remediation is validated in this knowledge base.",
+          "title": "Exposed Git repository: the .git/HEAD file is readable from the web"
+        },
+        "signature": "git-head-ref",
+        "status_code": 200,
+        "truncated": false
+      },
+      {
+        "confidence": "probable",
+        "editorial_severity": null,
+        "id": "server-status",
+        "outcome": "not_exposed",
+        "path": "/server-status",
+        "reason": "not_found",
+        "remediation": null,
+        "signature": null,
+        "status_code": 404,
+        "truncated": false
+      },
+      {
+        "confidence": "confirmed",
+        "editorial_severity": {
+          "basis": "knowledge-base",
+          "entry_id": "EXP-DIR-LISTING",
+          "level": "info"
+        },
+        "id": "directory-listing",
+        "outcome": "exposed",
+        "path": "/",
+        "reason": "signature_observed",
+        "remediation": {
+          "adaptation": {
+            "fallback_reason": null,
+            "from_cache": null,
+            "status": "not_requested",
+            "text": null,
+            "warning": null
+          },
+          "caveats": [
+            "The snippets are minimal examples inspired by the official documentation, to be adapted to your configuration; test any access restriction without cutting off the service. An observed exposure does not prove that it was exploited."
+          ],
+          "confidence": "confirmed",
+          "entry_id": "EXP-DIR-LISTING",
+          "fixed_in": [],
+          "manual_verification_required": false,
+          "match": "config",
+          "references": [
+            "https://nginx.org/en/docs/http/ngx_http_autoindex_module.html",
+            "https://httpd.apache.org/docs/2.4/mod/core.html",
+            "https://httpd.apache.org/docs/2.4/mod/mod_autoindex.html",
+            "https://learn.microsoft.com/en-us/iis/configuration/system.webserver/directorybrowse",
+            "https://docs.python.org/3/library/http.server.html"
+          ],
+          "relation": "direct",
+          "reviewed_on": "2026-12-05",
+          "snippets": [
+            {
+              "code": "# Inspired by the ngx_http_autoindex_module example (\"autoindex on\" -> \"off\", the default value).\nlocation / {\n    autoindex off;\n}\n",
+              "platform": "nginx"
+            },
+            {
+              "code": "# Inspired by the example of the Options directive (\"Options +Includes -Indexes\").\n<Directory \"/path/to/site\">\n    Options -Indexes\n</Directory>\n",
+              "platform": "apache"
+            },
+            {
+              "code": "<!-- web.config: enabled attribute of directoryBrowse (false by default) -->\n<configuration>\n   <system.webServer>\n      <directoryBrowse enabled=\"false\" />\n   </system.webServer>\n</configuration>\n",
+              "platform": "iis"
+            }
+          ],
+          "source": "kb",
+          "status": "available",
+          "steps": [
+            "Fix: disable listing generation on the server concerned (nginx: \"autoindex off\"; Apache: \"Options -Indexes\"; IIS: 'directoryBrowse enabled=\"false\"'), or place an index page in the directory. The snippets below are minimal examples to be adapted.",
+            "Fix: if the page comes from the Python development server (http.server), do not expose it: its documentation advises against it in production; serve the site with a production web server.",
+            "Fix: disabling the listing hides the file names but does not protect the files themselves; check that the listed items (backups, configuration, archives) belong in the published directory, otherwise remove them.",
+            "Verification: after reloading, request / again; the response must be an index page, a 403 or a 404, and not a list of files.",
+            "Verification: browse the site to confirm that nothing depends on the listing (downloads, drop folders) and, under Apache, that the option is indeed applied in the context allowed by AllowOverride if it is set in a .htaccess."
+          ],
+          "summary": "The probe obtained, on /, a page generated by the server that lists the content of a directory (nginx, Apache, Python or IIS signature). According to the official documentation, this behavior is active only if it is requested: nginx enables it with \"autoindex on\" (disabled by default), Apache with \"Options +Indexes\" when no DirectoryIndex exists, IIS with \"directoryBrowse enabled\" (disabled by default); the Python http.server module generates one and its documentation states that it is not recommended for production. A listing shows file names; it does not prove that sensitive content was read or exploited, but it makes forgotten files easier to discover. Only the root \"/\" is examined. The severity is not established by the source: the \"info\" level is not a CVSS score. For another server (lighttpd, Caddy, etc.), no remediation is validated in this knowledge base.",
+          "title": "Server-generated directory listing at the site root"
+        },
+        "signature": "directory-listing-nginx",
+        "status_code": 200,
+        "truncated": false
+      }
+    ],
+    "status": "completed"
+  },
+  "scan": {
+    "allow_private": true,
+    "crawl_interrupted": false,
+    "limits": {
+      "max_concurrent_requests": 2,
+      "max_depth": 2,
+      "max_pages": 25,
+      "max_response_bytes": 2097152,
+      "request_timeout_seconds": 10.0,
+      "requests_per_second": 2.0,
+      "scan_duration_seconds": 300
+    },
+    "mode": "active-safe",
+    "pages_explored": 3,
+    "pages_not_explored": [],
+    "target": "http://127.0.0.1:8082"
+  },
+  "schema_version": 4,
+  "tool": {
+    "name": "patchwork",
+    "version": "0.6.0"
+  }
+}

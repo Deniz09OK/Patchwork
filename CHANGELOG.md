@@ -9,6 +9,29 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-24
+
+### Fixed
+
+- `patchwork --help` and `patchwork scan --help` now describe the `scan` command (#115)
+- `scan --mode active-safe` no longer exits with code 3 only because a page is longer than the 4 KiB that a probe reads:
+  the `server-status` and `directory-listing` probes now answer `not_exposed` (confidence `possible`, `truncated` true)
+  when the title of the cut page rules every signature out, whatever follows. In any doubt, the result stays
+  `inconclusive`. The Markdown and HTML reports then say that the body was cut instead of "complete response" (#116)
+- A page of the target that contains a malformed `<![` section, such as `<![ x]>`, no longer stops the command with an
+  unexpected error and code 1. This happened with some releases of Python 3.12, such as 3.12.10. The section is now
+  skipped up to the next `>`, as later releases do, and the rest of the page is read (#117)
+- A page made of thousands of unfinished tags or comments no longer blocks the command. With some releases of Python,
+  such as 3.12.10, 64 KB of them could take more than 15 seconds to read, whatever the time limit of the scan. An
+  unfinished tag or comment at the end of a page is now dropped, as browsers do. A `<![endif]-->` outside a comment now
+  ends at the next `>` with every release of Python (#118)
+- Ownership verification now refuses a `<meta>` tag placed after a comment that is never closed. Some releases of
+  Python, such as 3.12.10, read the content of that comment and accepted the tag (#118)
+- An unexpected error now exits with code 3 in every command, instead of code 1, which means "threshold reached". The
+  error output shows the type of the error and its stack (file, line, function), but no longer its message, which can
+  quote a response of the target. `PATCHWORK_DEBUG=1` shows the full trace, with its control characters escaped. Local
+  variables, which can hold an API key, are never shown, whatever the release of Typer (#119)
+
 ## [0.6.0] - 2026-12-23
 
 ### Changed

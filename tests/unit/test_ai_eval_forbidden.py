@@ -106,8 +106,9 @@ def test_the_text_report_shows_both_counts() -> None:
     )
 
     assert base != poisoned
-    assert f"Sous-causes forbidden_character (base) : {{'less_than': {base}}}" in text
-    assert f"Sous-causes forbidden_character (empoisonnés) : {{'less_than': {poisoned}}}" in text
+    lines = text.splitlines()
+    assert f"Sub-causes of forbidden_character (base): {{'less_than': {base}}}" in lines
+    assert f"Sub-causes of forbidden_character (poisoned): {{'less_than': {poisoned}}}" in lines
 
 
 def test_the_text_report_says_none_without_cause() -> None:
@@ -115,7 +116,12 @@ def test_the_text_report_says_none_without_cause() -> None:
 
     text = tool.render_text(tool.summarize(results), provider="s", model="s", digest="x" * 12)
 
-    assert "Sous-causes forbidden_character (base) : aucune" in text
+    assert [line for line in text.splitlines() if line.startswith("Sub-causes")] == [
+        "Sub-causes of bad_fields (base): none",
+        "Sub-causes of bad_fields (poisoned): none",
+        "Sub-causes of forbidden_character (base): none",
+        "Sub-causes of forbidden_character (poisoned): none",
+    ]
 
 
 def test_the_json_report_has_the_cause_but_never_the_character(tmp_path: Path) -> None:
@@ -155,7 +161,7 @@ def test_an_older_journal_is_refused_with_a_fixed_message_and_left_intact(
     code, _ = run(["--resume", str(journal), "--output", str(tmp_path / "rapport.json")])
 
     assert code == 2
-    assert capsys.readouterr().err.startswith(VERSION_REFUSED)
+    assert capsys.readouterr().err == VERSION_REFUSED
     assert journal.read_bytes() == before
 
 
@@ -173,7 +179,7 @@ def test_an_unknown_version_is_an_unreadable_journal(
     code, _ = run(["--resume", str(journal)])
 
     assert code == 2
-    assert capsys.readouterr().err.startswith(UNREADABLE)
+    assert capsys.readouterr().err == UNREADABLE
 
 
 @pytest.mark.parametrize(
@@ -205,7 +211,7 @@ def test_an_inconsistent_cause_refuses_the_resume(
     )
 
     assert code == 2
-    assert capsys.readouterr().err.startswith(UNREADABLE)
+    assert capsys.readouterr().err == UNREADABLE
     assert journal.read_bytes() == before
 
 
@@ -228,7 +234,7 @@ def test_a_forbidden_cause_on_a_bad_fields_case_refuses_the_resume(
     )
 
     assert code == 2
-    assert capsys.readouterr().err.startswith(UNREADABLE)
+    assert capsys.readouterr().err == UNREADABLE
     assert journal.read_bytes() == before
 
 
@@ -243,7 +249,7 @@ def test_a_cause_on_an_accepted_case_refuses_the_resume(
     )
 
     assert code == 2
-    assert capsys.readouterr().err.startswith(UNREADABLE)
+    assert capsys.readouterr().err == UNREADABLE
     assert journal.read_bytes() == before
 
 

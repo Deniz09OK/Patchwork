@@ -1,7 +1,7 @@
-from html.parser import HTMLParser
+from patchwork.markup import TolerantHTMLParser
 
 
-class ObservationHTMLParser(HTMLParser):
+class ObservationHTMLParser(TolerantHTMLParser):
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.generators: list[str] = []

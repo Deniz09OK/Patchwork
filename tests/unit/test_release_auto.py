@@ -107,7 +107,7 @@ def test_the_workflow_commits_releases_and_merges_are_ignored(message: str, pare
 def test_a_title_that_is_not_conventional_is_ignored_and_says_why(message: str) -> None:
     result, reason = release.classify(message, 1)
 
-    assert result == "ignored" and "conforme" in reason
+    assert result == "ignored" and reason == "title not conforming to Conventional Commits"
 
 
 # --- Niveau final ---
@@ -137,7 +137,7 @@ def test_a_breaking_change_from_1x_is_refused_and_asks_for_major(current: str) -
     result = report(["feat: a", "fix!: b"], current)
 
     assert result.level is None and result.version is None
-    assert "major" in result.refusal and "explicitement" in result.refusal
+    assert result.refusal.endswith('"auto" never chooses major, choose major explicitly.')
 
 
 def test_from_1x_the_other_levels_still_work() -> None:
@@ -152,7 +152,7 @@ def test_from_1x_the_other_levels_still_work() -> None:
 def test_without_a_publishable_commit_there_is_nothing_to_publish(messages: list[str]) -> None:
     result = report(messages)
 
-    assert result.level is None and "rien à publier" in result.refusal.lower()
+    assert result.level is None and result.refusal.startswith("Nothing to publish: ")
 
 
 # --- Lecture de Git ---
@@ -241,7 +241,9 @@ def test_a_merge_commit_is_read_with_its_two_parents(repo: Path) -> None:
 
 
 def test_a_missing_tag_is_refused_and_asks_for_a_manual_level(repo: Path) -> None:
-    with pytest.raises(release.ReleaseError, match=r"v0\.4\.0.*à la main"):
+    with pytest.raises(
+        release.ReleaseError, match=r"^Tag v0\.4\.0 does not exist: choose the level by hand"
+    ):
         release.resolve_level("auto", "HEAD", PYPROJECT.format(version="0.4.0"), repo)
 
 
@@ -251,7 +253,7 @@ def test_a_manual_level_needs_neither_tag_nor_history(repo: Path) -> None:
             level,
             None,
         )
-    with pytest.raises(release.ReleaseError, match="Niveau invalide"):
+    with pytest.raises(release.ReleaseError, match=r"^Invalid level: .* \(expected: auto, "):
         release.resolve_level("énorme", "HEAD", PYPROJECT.format(version="0.4.0"), repo)
 
 
@@ -269,7 +271,7 @@ def test_auto_resolves_from_the_real_history(repo: Path) -> None:
 # --- Résumé : les titres sont des données non fiables ---
 
 HOSTILE = [
-    "fix: a | b\n| 0123456 | x | rupture |",
+    "fix: a | b\n| 0123456 | x | breaking change |",
     "feat: <script>alert(1)</script> [lien](http://exemple.test) ![img](u)",
     "::error::injection\n::set-output name=x::y",
     "fix: `code` **gras** _it_ ~~barré~~ # titre > citation",
@@ -290,8 +292,9 @@ def test_hostile_titles_cannot_inject_a_row_a_command_or_markup() -> None:
     assert not any(line.startswith("::") for line in lines)
     table = [line for line in lines if line.startswith("| ") and "---" not in line][1:]
     assert len(table) == len(HOSTILE)
+    labels = "breaking change|minor|patch|ignored"
     for line in table:
-        assert re.fullmatch(r"\| [0-9a-f]{7} \| .+ \| (rupture|minor|patch|ignoré) \|", line), line
+        assert re.fullmatch(rf"\| [0-9a-f]{{7}} \| .+ \| ({labels}) \|", line), line
         assert len(re.findall(r"(?<!\\)\|", line)) == 4, line
     for raw in ("<script>", "](", "![", "https://", "&amp;", "\x1b", "\x00", " ", "\r"):
         assert raw not in summary, raw
@@ -304,16 +307,28 @@ def test_the_summary_shows_the_start_tag_the_level_the_version_and_a_row_per_com
 
     summary = release.render_summary(result, "v0.4.0")
 
-    assert "v0.4.0" in summary and "minor" in summary and "0.5.0" in summary
-    assert "| Commit | Titre | Classement |" in summary
-    for label in ("patch", "minor", "ignoré", "rupture"):
+    assert summary.splitlines()[:6] == [
+        '## "auto" level',
+        "",
+        "- Starting tag: `v0.4.0`",
+        "- Computed level: minor",
+        "- New version: 0.5.0",
+        "",
+    ]
+    assert "| Commit | Title | Classification |" in summary
+    for label in ("patch", "minor", "ignored", "breaking change"):
         assert f"| {label} |" in summary
+
+
+def test_a_commit_without_a_title_is_shown_as_empty() -> None:
+    assert "| 0000000 | (empty) | ignored |" in release.render_summary(report([""]), "v0.4.0")
 
 
 def test_a_refusal_is_in_the_summary_too() -> None:
     summary = release.render_summary(report(["docs: a (#1)"]), "v0.4.0")
 
-    assert "refusé" in summary.lower() and "ignoré" in summary
+    assert "- Computed level: refused\n- Refusal: Nothing to publish: " in summary
+    assert "- New version: " not in summary and "| ignored |" in summary
 
 
 # --- Ligne de commande et cohérence avec le job de création ---
@@ -348,8 +363,9 @@ def test_a_refusal_exits_with_an_error_but_still_writes_the_summary(
     )
 
     captured = capsys.readouterr()
-    assert code == 1 and captured.out == "" and "rien à publier" in captured.err.lower()
-    assert "refusé" in summary.read_text(encoding="utf-8").lower()
+    assert code == 1 and captured.out == ""
+    assert captured.err.startswith("Error: Nothing to publish: ")
+    assert "- Computed level: refused" in summary.read_text(encoding="utf-8")
 
 
 def test_the_creation_job_stops_when_the_level_or_the_version_changed_since_the_plan(
@@ -365,7 +381,9 @@ def test_the_creation_job_stops_when_the_level_or_the_version_changed_since_the_
     capsys.readouterr()
     code = release.main([*args, "--expect-level", "patch", "--expect-version", "0.4.1"])
 
-    assert code == 1 and "relancer" in capsys.readouterr().err
+    assert code == 1 and "changed since the plan (plan: patch 0.4.1, now: minor 0.5.0): " in (
+        capsys.readouterr().err
+    )
 
 
 def test_expectations_also_apply_to_a_manual_level(

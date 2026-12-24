@@ -1,18 +1,18 @@
-"""Entrée automatique du journal des modifications, sans dépendance externe.
+"""Automatic changelog entry, without any external dependency.
 
-Utilisé par le workflow ``.github/workflows/changelog.yml`` et testé hors ligne. Le script ne fait
-aucun accès réseau et ne touche pas à Git : il lit des fichiers et écrit CHANGELOG.md.
+Used by the workflow ``.github/workflows/changelog.yml`` and tested offline. The script makes no
+network access and does not touch Git: it reads files and writes CHANGELOG.md.
 
     python tools/changelog.py decide --message M --parents 1 --before B --after A [--output O]
     python tools/changelog.py apply --message M --changelog CHANGELOG.md
-    python tools/changelog.py verify --old OLD --new NEW --names NOMS
+    python tools/changelog.py verify --old OLD --new NEW --names NAMES
     python tools/changelog.py commit-message --sha 1a2b3c4
 
-``decide`` analyse le titre du commit de tête (une PR fusionnée en squash) et choisit : ajouter une
-entrée (``add``), ne rien faire (``skip``) ou avertir d'un titre non conforme (``warn``). ``apply``
-insère l'entrée sous « Unreleased ». ``verify`` contrôle le résultat avant le commit. Le texte d'un
-titre n'est jamais recopié dans les messages ni dans les sorties du workflow, seulement dans
-l'entrée du journal, sur une seule ligne et sans caractère de contrôle.
+``decide`` analyzes the title of the head commit (a PR merged with squash) and chooses: add an entry
+(``add``), do nothing (``skip``) or warn about a non-conforming title (``warn``). ``apply`` inserts
+the entry under "Unreleased". ``verify`` checks the result before the commit. The text of a title is
+never copied into the messages or the outputs of the workflow, only into the changelog entry, on a
+single line and without control characters.
 """
 
 import argparse
@@ -36,7 +36,7 @@ _TITLE = re.compile(
     r"(?P<type>[a-z]+)(?:\((?P<scope>[^()\s][^()]*)\))?(?P<bang>!)?: (?P<description>\S.*)"
 )
 _BREAKING_FOOTER = re.compile(r"^BREAKING[ -]CHANGE: \S", re.MULTILINE)
-_NOT_CONVENTIONAL = "Le titre n'est pas au format Conventional Commits : aucune entrée."
+_NOT_CONVENTIONAL = "The title does not follow the Conventional Commits format: no entry."
 _OWN_COMMIT = re.compile(r"(docs\(changelog\)|chore\(release\))!?:")
 _HEADING = re.compile(r"^## \[Unreleased\]", re.MULTILINE)
 _SECTION = re.compile(r"^## \[", re.MULTILINE)
@@ -72,7 +72,7 @@ def _entry(message: str) -> Decision:
         return Decision("warn", _NOT_CONVENTIONAL)
     kind = match["type"]
     if kind in IGNORED:
-        return Decision("skip", "Type de commit sans entrée de journal.")
+        return Decision("skip", "Commit type without a changelog entry.")
     if kind not in KINDS:
         return Decision("warn", _NOT_CONVENTIONAL)
     breaking = (
@@ -81,7 +81,7 @@ def _entry(message: str) -> Decision:
     section = "Changed" if breaking else KINDS[kind]
     text = description[0].upper() + description[1:]
     entry = f"- {BREAKING_PREFIX if breaking else ''}{text}"
-    return Decision("add", f"Entrée ajoutée dans « {section} ».", section, entry)
+    return Decision("add", f'Entry added under "{section}".', section, entry)
 
 
 # --- Section « Unreleased » ---
@@ -95,7 +95,7 @@ def _locate(text: str) -> tuple[int, int]:
     """Début (après le titre) et fin de la section « Unreleased »."""
     heading = _HEADING.search(text)
     if heading is None:
-        raise ChangelogError(f"Section « {UNRELEASED} » introuvable dans CHANGELOG.md.")
+        raise ChangelogError(f'Section "{UNRELEASED}" not found in CHANGELOG.md.')
     following = _SECTION.search(text, heading.end())
     return heading.end(), following.start() if following else len(text)
 
@@ -114,7 +114,7 @@ def _rank(name: str) -> int:
 def add_entry(changelog: str, section: str, entry: str) -> str:
     """Insère une ligne d'entrée dans la sous-section, sans rien toucher hors de « Unreleased »."""
     if section not in ORDER:
-        raise ChangelogError(f"Sous-section inconnue : {section!r}.")
+        raise ChangelogError(f"Unknown sub-section: {section!r}.")
     start, end = _locate(changelog)
     newline = _newline(changelog)
     lines = changelog[start:end].split(newline)
@@ -143,14 +143,14 @@ def decide(message: str, parents: int, before: str, after: str) -> Decision:
     """Choisit l'action pour le commit de tête ; ``before`` et ``after`` sont ses deux journaux."""
     subject = (message.splitlines() or [""])[0]
     if parents > 1 or subject.startswith("Merge "):
-        return Decision("skip", "Commit de fusion : aucune entrée.")
+        return Decision("skip", "Merge commit: no entry.")
     if _OWN_COMMIT.match(subject):
-        return Decision("skip", "Commit du journal ou d'une release : aucune entrée.")
+        return Decision("skip", "Changelog or release commit: no entry.")
     decision = _entry(message)
     if decision.action != "add":
         return decision
     if unreleased(before) != unreleased(after):
-        return Decision("skip", "La PR a déjà modifié la section « Unreleased » : aucune entrée.")
+        return Decision("skip", 'The PR already changed the "Unreleased" section: no entry.')
     return decision
 
 
@@ -167,18 +167,18 @@ def _added(old: list[str], new: list[str]) -> list[str]:
         else:
             added.append(line)
     if kept != len(old):
-        raise ChangelogError("Une ligne de « Unreleased » a été supprimée ou modifiée.")
+        raise ChangelogError('A line of "Unreleased" was removed or changed.')
     return added
 
 
 def verify(old: str, new: str, names: Sequence[str]) -> None:
     """Refuse tout résultat autre qu'une entrée (et son en-tête) ajoutée sous « Unreleased »."""
     if {name.strip() for name in names if name.strip()} != {CHANGELOG_FILE}:
-        raise ChangelogError(f"Seul {CHANGELOG_FILE} doit être modifié.")
+        raise ChangelogError(f"Only {CHANGELOG_FILE} may be changed.")
     old_start, old_end = _locate(old)
     new_start, new_end = _locate(new)
     if old[:old_start] != new[:new_start] or old[old_end:] != new[new_end:]:
-        raise ChangelogError("Une modification touche le fichier hors de « Unreleased ».")
+        raise ChangelogError('The file was changed outside "Unreleased".')
     newline = _newline(old)
     added = _added(old[old_start:old_end].split(newline), new[new_start:new_end].split(newline))
     filled = [line for line in added if line.strip()]
@@ -187,13 +187,13 @@ def verify(old: str, new: str, names: Sequence[str]) -> None:
     with_heading = len(filled) == 2 and filled[0].startswith("### ") and filled[1].startswith("- ")
     if not (entry or with_heading) or blanks > 2:
         raise ChangelogError(
-            "Il faut une seule entrée ajoutée, plus éventuellement l'en-tête de sous-section."
+            "Exactly one entry must be added, plus possibly the sub-section heading."
         )
 
 
 def commit_message(short_sha: str) -> str:
     if _SHORT_SHA.fullmatch(short_sha) is None:
-        raise ChangelogError(f"Identifiant de commit invalide : {short_sha!r}.")
+        raise ChangelogError(f"Invalid commit identifier: {short_sha!r}.")
     return f"docs(changelog): record {short_sha}"
 
 
@@ -228,25 +228,25 @@ def run(arguments: Sequence[str]) -> str:
         return commit_message(options.sha)
     if options.command == "verify":
         verify(_read(options.old), _read(options.new), _read(options.names).splitlines())
-        return "Le journal ne contient que l'entrée attendue."
+        return "The changelog only contains the expected entry."
     if options.command == "apply":
         decision = _entry(_read(options.message))
         if decision.action != "add":
-            raise ChangelogError("Ce message ne donne pas d'entrée de journal.")
+            raise ChangelogError("This message gives no changelog entry.")
         text = _read(options.changelog)
         options.changelog.write_bytes(add_entry(text, decision.section, decision.entry).encode())
-        return f"Entrée ajoutée dans « {decision.section} »."
+        return f'Entry added under "{decision.section}".'
     result = decide(
         _read(options.message), options.parents, _read(options.before), _read(options.after)
     )
     if options.output is not None:
         with options.output.open("a", encoding="utf-8", newline="\n") as output:
             output.write(f"action={result.action}\n")
-    lines = [f"Décision : {result.action}. {result.reason}"]
+    lines = [f"Decision: {result.action}. {result.reason}"]
     if result.action == "warn":
         lines.append(f"::warning::{result.reason}")
     if result.entry:
-        lines.append(f"Entrée prévue : {result.entry}")
+        lines.append(f"Planned entry: {result.entry}")
     return "\n".join(lines)
 
 
@@ -254,7 +254,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
     try:
         print(run(sys.argv[1:] if arguments is None else arguments))
     except ChangelogError as error:
-        print(f"Erreur : {error}", file=sys.stderr)
+        print(f"Error: {error}", file=sys.stderr)
         return 1
     return 0
 

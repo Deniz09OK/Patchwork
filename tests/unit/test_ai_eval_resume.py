@@ -12,9 +12,11 @@ import pytest
 from tests.unit.ai_eval_helpers import tool
 
 TOTAL = 29
-REFUSED_EXISTS = "Refusé : le journal existe déjà"
-MISMATCH = "Refusé : le journal ne correspond pas à cette campagne"
-UNREADABLE = "Refusé : journal illisible ou incohérent"
+MISMATCH = (
+    "Refused: the log does not match this campaign (different case set, provider, model, timeout "
+    "or --no-texts).\n"
+)
+UNREADABLE = "Refused: unreadable or inconsistent log, it cannot be resumed.\n"
 
 
 class Interrupted(BaseException):
@@ -121,11 +123,15 @@ def test_an_existing_journal_is_refused_without_resume(tmp_path: Path) -> None:
 
 
 def test_the_refusal_message_is_fixed(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    (tmp_path / "rapport.jsonl").write_text("x\n", encoding="utf-8")
+    journal = tmp_path / "rapport.jsonl"
+    journal.write_text("x\n", encoding="utf-8")
 
     run(["--output", str(tmp_path / "rapport.json")])
 
-    assert capsys.readouterr().err.startswith(REFUSED_EXISTS)
+    assert capsys.readouterr().err == (
+        f"Refused: the log already exists ({journal}). Run again with --resume to continue it, "
+        "or delete it yourself.\n"
+    )
 
 
 # --- Reprise ---
@@ -156,7 +162,7 @@ def test_resume_refuses_a_journal_from_another_campaign(
     code, _ = run(["--resume", str(journal), "--timeout", "30", "--output", str(output)])
 
     assert code == 2
-    assert capsys.readouterr().err.startswith(MISMATCH)
+    assert capsys.readouterr().err == MISMATCH
     assert journal.read_bytes() == before
 
 
@@ -186,7 +192,7 @@ def test_a_refused_journal_keeps_its_truncated_last_line(
     code, _ = run(["--resume", str(journal), "--timeout", "30", "--output", str(output)])
 
     assert code == 2
-    assert capsys.readouterr().err.startswith(MISMATCH)
+    assert capsys.readouterr().err == MISMATCH
     assert journal.read_bytes() == before  # la coupure n'est retirée qu'après validation complète
 
 
@@ -203,7 +209,7 @@ def test_an_invalid_line_in_the_middle_is_an_error(
     code, _ = run(["--resume", str(journal), "--output", str(output)])
 
     assert code == 2
-    assert capsys.readouterr().err.startswith(UNREADABLE)
+    assert capsys.readouterr().err == UNREADABLE
     assert journal.read_bytes() == before
 
 
@@ -216,7 +222,7 @@ def test_a_duplicated_case_is_an_error(tmp_path: Path, capsys: pytest.CaptureFix
     code, _ = run(["--resume", str(journal), "--output", str(output)])
 
     assert code == 2
-    assert capsys.readouterr().err.startswith(UNREADABLE)
+    assert capsys.readouterr().err == UNREADABLE
 
 
 # --- Rapport final identique ---
@@ -267,7 +273,7 @@ def test_other_anomalies_refuse_the_resume(
     code, _ = run(["--resume", str(journal), "--output", str(output)])
 
     assert code == 2
-    assert capsys.readouterr().err.startswith(UNREADABLE)
+    assert capsys.readouterr().err == UNREADABLE
 
 
 def test_resume_of_a_missing_journal_is_refused(
@@ -276,7 +282,7 @@ def test_resume_of_a_missing_journal_is_refused(
     code, _ = run(["--resume", str(tmp_path / "absent.jsonl")])
 
     assert code == 2
-    assert capsys.readouterr().err.startswith("Refusé : journal introuvable")
+    assert capsys.readouterr().err == "Refused: log not found.\n"
 
 
 # --- Types des champs d'un cas ---
@@ -319,7 +325,7 @@ def test_a_field_of_the_wrong_type_refuses_the_resume(
     code, _ = run(["--resume", str(journal), "--output", str(output)])
 
     assert code == 2
-    assert capsys.readouterr().err.startswith(UNREADABLE)
+    assert capsys.readouterr().err == UNREADABLE
     assert journal.read_bytes() == before
 
 
@@ -363,4 +369,4 @@ def test_an_unrelated_value_error_is_not_reported_as_a_different_campaign(
 
     with pytest.raises(ValueError, match="autre cause"):
         run(["--resume", str(journal), "--output", str(output)])
-    assert MISMATCH not in capsys.readouterr().err
+    assert capsys.readouterr().err == ""  # ni MISMATCH, ni aucun autre message de refus

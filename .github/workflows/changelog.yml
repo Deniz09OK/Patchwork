@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: "Simulation : calcule et vérifie l'entrée sans commit ni push"
+        description: "Dry run: computes and checks the entry without a commit or a push"
         type: boolean
         default: true
 
@@ -29,7 +29,7 @@ env:
 
 jobs:
   plan:
-    name: Plan (analyse du titre)
+    name: Plan (title analysis)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -37,17 +37,17 @@ jobs:
     outputs:
       action: ${{ steps.decide.outputs.action }}
     steps:
-      - name: Refuse toute exécution hors de develop
+      - name: Refuse any run outside develop
         env:
           REF: ${{ github.ref }}
           EVENT: ${{ github.event_name }}
           REPOSITORY: ${{ github.repository }}
         run: |
-          if [ "$EVENT" != "push" ] && [ "$EVENT" != "workflow_dispatch" ]; then echo "::error::Push ou déclenchement manuel uniquement."; exit 1; fi
-          if [ "$REPOSITORY" != "$EXPECTED_REPOSITORY" ]; then echo "::error::Dépôt inattendu : $REPOSITORY."; exit 1; fi
-          if [ "$REF" != "refs/heads/develop" ]; then echo "::error::Ce workflow ne s'exécute que sur develop (reçu : $REF)."; exit 1; fi
+          if [ "$EVENT" != "push" ] && [ "$EVENT" != "workflow_dispatch" ]; then echo "::error::Push or manual trigger only."; exit 1; fi
+          if [ "$REPOSITORY" != "$EXPECTED_REPOSITORY" ]; then echo "::error::Unexpected repository: $REPOSITORY."; exit 1; fi
+          if [ "$REF" != "refs/heads/develop" ]; then echo "::error::This workflow only runs on develop (received: $REF)."; exit 1; fi
 
-      - name: Check out le commit de tête
+      - name: Check out the head commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
@@ -59,7 +59,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Analyse le titre du commit de tête
+      - name: Analyze the title of the head commit
         id: decide
         run: |
           # Le message vient de Git, écrit dans un fichier : jamais interpolé dans ce script.
@@ -70,7 +70,7 @@ jobs:
             --message "$RUNNER_TEMP/message.txt" --parents "$parents" \
             --before "$RUNNER_TEMP/before.md" --after CHANGELOG.md --output "$GITHUB_OUTPUT"
 
-      - name: Prévisualise et contrôle l'entrée
+      - name: Preview and check the entry
         if: ${{ steps.decide.outputs.action == 'add' }}
         run: |
           cp CHANGELOG.md "$RUNNER_TEMP/old.md"
@@ -79,10 +79,10 @@ jobs:
           echo CHANGELOG.md > "$RUNNER_TEMP/names.txt"
           uv run --no-project python tools/changelog.py verify \
             --old "$RUNNER_TEMP/old.md" --new CHANGELOG.md --names "$RUNNER_TEMP/names.txt"
-          { echo '## Entrée du journal'; echo '```diff'; diff -u "$RUNNER_TEMP/old.md" CHANGELOG.md | tail -n +3 || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo '## Changelog entry'; echo '```diff'; diff -u "$RUNNER_TEMP/old.md" CHANGELOG.md | tail -n +3 || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
   commit:
-    name: Commit du journal
+    name: Commit the changelog
     needs: plan
     if: ${{ needs.plan.outputs.action == 'add' && !inputs.dry_run }}
     runs-on: ubuntu-latest
@@ -90,17 +90,17 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Refuse toute exécution hors de develop
+      - name: Refuse any run outside develop
         env:
           REF: ${{ github.ref }}
           EVENT: ${{ github.event_name }}
           REPOSITORY: ${{ github.repository }}
         run: |
-          if [ "$EVENT" != "push" ] && [ "$EVENT" != "workflow_dispatch" ]; then echo "::error::Push ou déclenchement manuel uniquement."; exit 1; fi
-          if [ "$REPOSITORY" != "$EXPECTED_REPOSITORY" ]; then echo "::error::Dépôt inattendu : $REPOSITORY."; exit 1; fi
-          if [ "$REF" != "refs/heads/develop" ]; then echo "::error::Ce workflow ne s'exécute que sur develop (reçu : $REF)."; exit 1; fi
+          if [ "$EVENT" != "push" ] && [ "$EVENT" != "workflow_dispatch" ]; then echo "::error::Push or manual trigger only."; exit 1; fi
+          if [ "$REPOSITORY" != "$EXPECTED_REPOSITORY" ]; then echo "::error::Unexpected repository: $REPOSITORY."; exit 1; fi
+          if [ "$REF" != "refs/heads/develop" ]; then echo "::error::This workflow only runs on develop (received: $REF)."; exit 1; fi
 
-      - name: Check out le commit de tête
+      - name: Check out the head commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
@@ -111,7 +111,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Ajoute l'entrée, contrôle, commite et pousse
+      - name: Add the entry, check, commit and push
         run: |
           set -eu
           MAX_ATTEMPTS=3
@@ -132,20 +132,20 @@ jobs:
           git config user.name "$AUTHOR_NAME"
           git config user.email "$AUTHOR_EMAIL"
           git add CHANGELOG.md
-          if git diff --cached --quiet; then echo "Rien à commiter : l'entrée existe déjà."; exit 0; fi
+          if git diff --cached --quiet; then echo "Nothing to commit: the entry already exists."; exit 0; fi
           git commit -m "$message"
 
           attempt=1
           while ! git push origin HEAD:refs/heads/develop; do
             if [ "$attempt" -ge "$MAX_ATTEMPTS" ]; then
-              echo "::error::Push refusé après $MAX_ATTEMPTS tentatives : relancer le workflow."; exit 1
+              echo "::error::Push refused after $MAX_ATTEMPTS attempts: run the workflow again."; exit 1
             fi
-            echo "Push refusé (tentative $attempt/$MAX_ATTEMPTS) : develop a avancé, reprise par rebase."
+            echo "Push refused (attempt $attempt/$MAX_ATTEMPTS): develop moved, resuming with a rebase."
             sleep 5
             git fetch origin develop
             if ! git rebase FETCH_HEAD; then
               git rebase --abort || true
-              echo "::error::Le rebase du commit du journal a échoué (conflit) : rien n'est poussé."; exit 1
+              echo "::error::The rebase of the changelog commit failed (conflict): nothing is pushed."; exit 1
             fi
             git diff --name-only HEAD~1 HEAD > "$RUNNER_TEMP/names.txt"
             git show HEAD~1:CHANGELOG.md > "$RUNNER_TEMP/old.md"
@@ -153,4 +153,4 @@ jobs:
               --old "$RUNNER_TEMP/old.md" --new CHANGELOG.md --names "$RUNNER_TEMP/names.txt"
             attempt=$((attempt + 1))
           done
-          echo "Entrée poussée sur develop ($message)."
+          echo "Entry pushed to develop ($message)."

@@ -70,8 +70,9 @@ run against `127.0.0.1`.
   module imports the probes, the passive crawler cannot reach them) and `tests/integration/test_active_probes_local.py`
   (real local servers, passive scan without probes).
 - Probe interpretation: `tests/unit/test_exposure_interpret.py` (realistic positive responses, soft-404, documentation
-  pages, text without structure, hostile HTML, truncation at every position, character sets, absence of content in the
-  results and in the logs, all the states); static analysis checks that the module cannot reach any network code.
+  pages, text without structure, hostile HTML, truncation at every position with hostile continuations, character sets,
+  absence of content in the results and in the logs, all the states); static analysis checks that the module cannot
+  reach any network code.
 - Configuration remediations: `tests/unit/test_remediate_config.py` (validation of the three real entries, exact
   association of each `ProbeId`, no approximate match, official sources, snippets, warnings) and
   `tests/integration/test_remediation_wheel.py` (the three entries are present in the wheel).
@@ -124,7 +125,7 @@ run against `127.0.0.1`.
   name), `test_cli_active.py` and `test_active.py` (proof refusal, clean stop, budget, expiry) and `test_cli_wheel.py`
   (active mode from the installed wheel).
 - Tags: `tests/unit/test_tag.py` (version equal to `pyproject.toml`, changelog section, existing or peeled tag refused)
-  and `test_tag_workflow.py` (static analysis: `main` only, simulation by default, permissions, never moving or deleting
+  and `test_tag_workflow.py` (static analysis: `main` only, dry run by default, permissions, never moving or deleting
   a tag). The tag workflow is never executed by the tests.
 - AI layer (foundations): `tests/unit/test_ai_validate.py` (JSON contract, limits, added technical elements, Unicode,
   encodings, partially valid outputs, fuzz and properties), `test_ai_prompt.py` (reference files `tests/fixtures/ai/`,
@@ -209,15 +210,19 @@ uv run mypy --strict src/
 in `french_text.ZONES`). Tests, French documents (`*.fr.md`, `docs/fr/`), docstrings and the comments of the Python code
 and of the workflows are not covered, and the frozen models and schemas of versions 1 to 3 are exempt.
 
-- `PENDING` lists the files that are still to be translated. It can only shrink: a listed file that no longer contains
-  French text must be removed from it.
-- `MAX_PENDING` is the largest size allowed for `PENDING`. Lower it when a file leaves the list; never raise it.
+- `PENDING` listed the files that were still to be translated. The migration is finished: the list is empty, and it
+  stays empty.
+- `MAX_PENDING` is the largest size allowed for `PENDING`. It is 0; never raise it.
 - `ALLOWED_TEXT` lists, for each file, the exact French texts that stay on purpose, such as a quotation.
+- `ALLOWED_DATA` lists, for each Python file, the exact names of the constants whose value stays in French because it is
+  data, such as the texts that `tools/ai_eval.py` submits to the validator. The rest of the file is still checked. The
+  test fails if a name is absent, defined twice, defined outside the module level or without French text left. Such a
+  constant only holds data, never a text that is displayed.
 
-When the test fails, it names the file, the line and the text. Translate the text; if the file has no French text left,
-remove it from `PENDING` and lower `MAX_PENDING`. Add an exact text to `ALLOWED_TEXT` only if it must stay in French,
-and justify it in the PR. Never add a file to `PENDING`. The detector is a safety net: it can miss a very short text
-without accents, so a review is still needed.
+When the test fails, it names the file, the line and the text. Translate the text. Add an exact text to `ALLOWED_TEXT`
+only if it must stay in French, or a name to `ALLOWED_DATA` only if its value is data, and justify it in the PR. Never
+add a file to `PENDING`. The detector is a safety net: it can miss a very short text without accents, so a review is
+still needed.
 
 ## 8. Manual checks before a release
 

@@ -69,7 +69,7 @@ sortie, ce qui rend les étapes testables isolément et remplaçables.
 | CLI | `typer` | CLI typée et auto-documentée |
 | HTTP | `httpx` (async) | Timeouts, HTTP/2, facile à simuler |
 | Modèles / validation | `pydantic` v2 | Résultats typés, validation du schéma de la base |
-| Parsing HTML | `html.parser.HTMLParser` (bibliothèque standard, `recon/html_parser.py`) | Parsing sans dépendance supplémentaire pour la détection |
+| Parsing HTML | `html.parser.HTMLParser` (bibliothèque standard, adapté dans `markup.py`) | Parsing sans dépendance supplémentaire pour la détection |
 | Gestion des versions | `packaging` (+ logique de plages maison) | Comparaison de versions pour les plages de CVE |
 | Templates | `jinja2` | Rapports HTML/Markdown |
 | Cache | SQLite (`sqlite3` de la bibliothèque standard) | Cache local sans dépendance pour NVD/KEV/EPSS |
@@ -119,11 +119,12 @@ Patchwork/
 │   └── ai_eval.py             # évaluation hors ligne de la couche IA
 ├── src/patchwork/
 │   ├── __init__.py
-│   ├── __main__.py            # python -m patchwork
+│   ├── __main__.py            # point d'entrée de la commande : une erreur inattendue donne le code 3
 │   ├── active.py              # exécution des sondes du mode active-safe
 │   ├── adapt.py               # adaptation IA locale des remédiations, avant la construction du rapport
-│   ├── cli.py                 # point d'entrée typer
+│   ├── cli.py                 # application typer : commandes, options, codes de sortie
 │   ├── config.py              # réglages, valeurs par défaut, plafonds stricts
+│   ├── markup.py              # classe d'analyse HTML commune à recon/, exposure/ et safety/
 │   ├── models.py              # Component, Finding, Evidence, Report (pydantic)
 │   ├── safety/                # autorisation, validation IP, limiteur de débit, passerelle HTTP
 │   ├── recon/                 # collecte HTTP/TLS, crawler
@@ -492,7 +493,8 @@ est invalide). Détails, dégradation et limites : [`docs/fr/ai.md`](ai.md), sec
   `2` erreur d'usage ou d'autorisation, détectée **avant toute requête** (options incompatibles, destination des
   rapports refusée, fichier existant sans `--force`, `--fail-on` sans `--check-cve`) ;
   `3` erreur d'exécution ou résultat incomplet (reconnaissance impossible, exploration interrompue, corrélation CVE
-  incomplète ou sans donnée NVD, cache illisible, base de remédiation invalide, écriture d'un rapport impossible) ;
+  incomplète ou sans donnée NVD, cache illisible, base de remédiation invalide, écriture d'un rapport impossible,
+  erreur inattendue) ;
   `1` seuil `--fail-on` atteint ou, avec `--fail-on-exposure`, exposition confirmée par une sonde, uniquement si le scan
   est complet ; `0` sinon. Un scan partiel (code `3`) l'emporte donc
   toujours sur le seuil, car un résultat incomplet ne prouve pas l'absence de vulnérabilité plus grave.

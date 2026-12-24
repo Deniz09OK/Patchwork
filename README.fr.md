@@ -6,8 +6,9 @@
 
 Patchwork est un outil open source en ligne de commande qui inspecte un site web **dont vous êtes propriétaire ou
 pour lequel vous avez une autorisation de test**. Il détecte les technologies et versions utilisées, les corrèle avec
-les données publiques de vulnérabilités (CVE, CISA KEV, EPSS) et produit un rapport priorisé où chaque faille est
-accompagnée d'une **remédiation concrète et validée**.
+les données publiques de vulnérabilités (CVE, CISA KEV, EPSS) et produit un rapport priorisé, avec une
+**remédiation concrète et validée** pour les failles couvertes par sa base de connaissances. Cette base est encore
+petite : quand elle n'a pas de fiche pour une faille, le rapport le dit et n'invente jamais de correctif.
 
 La plupart des scanners s'arrêtent à « voici une liste de CVE ». L'objectif de Patchwork est l'étape suivante :
 *que dois-je changer, et où ?*
@@ -20,6 +21,20 @@ La plupart des scanners s'arrêtent à « voici une liste de CVE ». L'objectif 
 Les versions suivent le versionnage sémantique ; voir [`CHANGELOG.md`](CHANGELOG.md) et
 [`docs/fr/versioning.md`](docs/fr/versioning.md).
 
+## Démo
+
+![Enregistrement d'un terminal : Patchwork scanne le laboratoire local, liste les expositions, composants et CVE trouvés, puis écrit ses rapports](docs/demo/demo.gif)
+
+Un vrai scan d'un laboratoire local volontairement vulnérable, enregistré avec Patchwork 0.6.0 ; le cache NVD a été
+rempli hors caméra, un premier scan est donc plus lent.
+
+- Rapport d'exemple : en [Markdown](docs/demo/report/patchwork-report.md), lisible sur GitHub, ou en
+  [HTML](docs/demo/report/patchwork-report.html), à télécharger et à ouvrir dans un navigateur.
+- Tous les fichiers de l'enregistrement sont dans [`docs/demo/`](docs/demo/README.fr.md). Pour lancer le laboratoire
+  vous-même, voir [`demo/README.fr.md`](demo/README.fr.md).
+
+Une CVE trouvée par version est à vérifier : ce n'est pas une preuve.
+
 ## Ce que l'outil fait (cible du MVP)
 
 - Reconnaissance passive : en-têtes HTTP, configuration TLS, cookies, détection des technologies et de leurs versions.
@@ -27,9 +42,10 @@ Les versions suivent le versionnage sémantique ; voir [`CHANGELOG.md`](CHANGELO
 - Contrôles de mauvaise configuration. Disponible : expositions de `/.git/HEAD`, de `/server-status` et du listage de
   répertoire (mode `active-safe`). Prévu, pas encore implémenté : en-têtes de sécurité manquants, flags de cookies
   faibles, contrôles TLS.
-- Remédiation : une base de connaissances versionnée et validée (YAML) associe chaque faille à un correctif
-  (version cible, extrait de configuration).
-- Rapport : Markdown / HTML / JSON avec sévérité, priorité, preuve, niveau de confiance et correctif.
+- Remédiation : une base de connaissances versionnée et validée (YAML) associe les failles qu'elle couvre à un
+  correctif (version cible, extrait de configuration).
+- Rapport : Markdown / HTML / JSON avec sévérité, priorité, preuve, niveau de confiance et, quand la base en
+  contient un, le correctif.
 - Couche IA optionnelle (désactivée par défaut, locale en priorité) pour adapter un correctif validé au contexte de
   l'utilisateur. Voir [`docs/fr/ai.md`](docs/fr/ai.md).
 
@@ -177,13 +193,19 @@ n'est jamais compté, et n'est jamais traité comme critique. Tous les résultat
 | `0` | scan complet, aucun seuil `--fail-on` atteint, aucune exposition avec `--fail-on-exposure` |
 | `1` | scan complet, seuil `--fail-on` atteint ou exposition confirmée avec `--fail-on-exposure` |
 | `2` | usage ou autorisation : options incompatibles, destination refusée, fichier existant sans `--force`, `--fail-on` sans `--check-cve`, `--fail-on-exposure` sans `--mode active-safe`, **preuve de propriété absente, expirée ou refusée** (détecté avant toute reconnaissance et toute sonde) |
-| `3` | erreur d'exécution **ou résultat partiel** : reconnaissance impossible, exploration interrompue, corrélation CVE incomplète ou sans donnée NVD, cache illisible, écriture d'un rapport impossible, **cible injoignable pendant la vérification, sonde interrompue, non lancée, en erreur ou non concluante** |
+| `3` | erreur d'exécution, **prévue ou non**, **ou résultat partiel** : reconnaissance impossible, exploration interrompue, corrélation CVE incomplète ou sans donnée NVD, cache illisible, écriture d'un rapport impossible, **cible injoignable pendant la vérification, sonde interrompue, non lancée, en erreur ou non concluante** |
 
 Les codes se résolvent dans cet ordre : `2` avant le scan, puis `3` l'emporte sur `1`, puis `1`, puis `0`. Un scan partiel
 sort donc en `3` même si un seuil est atteint. Les rapports sont tout de même écrits dans ce cas (ils documentent
 l'état dégradé : sources indisponibles ou périmées, composants non évalués, pages non explorées), sauf si la
 reconnaissance a échoué ou si l'étape CVE a planté. Les messages d'état sont affichés sur la sortie d'erreur ; la sortie
 standard reste inchangée.
+
+Une erreur inattendue sort en `3` dans toutes les commandes, et les rapports peuvent alors manquer. La sortie d'erreur
+donne le type de l'erreur et l'endroit où elle s'est produite (fichier, ligne, fonction), mais pas son message, qui peut
+citer une réponse de la cible. La variable d'environnement `PATCHWORK_DEBUG=1` affiche la trace complète, sans les
+variables locales et avec les caractères de contrôle échappés : la relire avant de la partager. Toute autre valeur est
+sans effet.
 
 Robustesse de `--check-cve` :
 
@@ -233,7 +255,8 @@ patchwork ai status
 2. **Docker pour les cibles de test.** Toute cible volontairement vulnérable ou obsolète doit être exécutée dans un
    conteneur Docker isolé, exposé uniquement sur `127.0.0.1` et arrêté après le test. Docker sert aux cibles de
    laboratoire, pas à empaqueter la CLI, qui s'exécute nativement avec `uv`. Ne jamais utiliser une image de labo comme
-   cible de production ni committer les résultats réels d'un scan.
+   cible de production ni committer les résultats réels d'un scan ; seule exception : la démonstration
+   publiée du laboratoire local, dans [`docs/demo/`](docs/demo/README.fr.md).
 3. **Documentation continue et scope stable.** Chaque changement doit mettre à jour les deux README (anglais et
    français) et les documents de [`docs/`](docs/) qui décrivent son comportement, ses tests ou ses limites. La documentation reflète l'état réel du
    code : ne pas annoncer une fonction absente ni élargir le périmètre au-delà du scope validé. Toute évolution du scope
