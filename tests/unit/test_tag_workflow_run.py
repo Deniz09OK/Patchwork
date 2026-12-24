@@ -193,7 +193,7 @@ def test_an_ordinary_commit_on_main_never_creates_a_tag(scenario: Scenario) -> N
 
     result = scenario.run(sha)
 
-    assert result.returncode != 0 and "2 parents" in result.stdout + result.stderr
+    assert result.returncode != 0 and "2 parents expected, 1 found" in result.stderr
     assert scenario.tags() == []
 
 
@@ -209,7 +209,8 @@ def test_a_merge_that_does_not_come_from_develop_never_creates_a_tag(scenario: S
 
     result = scenario.run(sha)
 
-    assert result.returncode != 0 and "develop" in result.stdout + result.stderr
+    assert result.returncode != 0
+    assert "is not contained in origin/develop: it is not a promotion" in result.stderr
     assert scenario.tags() == []
 
 
@@ -219,7 +220,8 @@ def test_a_missing_changelog_section_never_creates_a_tag(scenario: Scenario) -> 
 
     result = scenario.run(sha)
 
-    assert result.returncode != 0 and "CHANGELOG.md" in result.stdout + result.stderr
+    assert result.returncode != 0
+    assert "CHANGELOG.md has no section for version 0.5.0." in result.stderr
     assert scenario.tags() == []
 
 
@@ -245,7 +247,8 @@ def test_a_commit_that_left_main_never_creates_a_tag(scenario: Scenario) -> None
 
     result = scenario.run(sha)
 
-    assert result.returncode != 0 and "main" in result.stdout + result.stderr
+    assert result.returncode != 0
+    assert "The pushed commit is no longer contained in origin/main" in result.stderr
     assert scenario.tags() == []
 
 
@@ -255,6 +258,7 @@ def test_the_manual_dispatch_keeps_its_behaviour(scenario: Scenario) -> None:
 
     wrong = scenario.run(sha, event="workflow_dispatch", version="0.9.9")
     assert wrong.returncode != 0 and scenario.tags() == []
+    assert "pyproject.toml says 0.5.0, not 0.9.9" in wrong.stderr
     moved = scenario.run("0" * 40, event="workflow_dispatch", version="0.5.0")
     assert moved.returncode != 0 and "main a changé" in moved.stdout + moved.stderr
     assert scenario.tags() == []

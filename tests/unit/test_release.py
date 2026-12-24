@@ -74,7 +74,7 @@ def test_bump_from_a_reference_version(current: str, level: str, expected: str) 
     ],
 )  # fmt: skip
 def test_invalid_versions_are_refused(version) -> None:
-    with pytest.raises(release.ReleaseError, match="Version invalide"):
+    with pytest.raises(release.ReleaseError, match="^Invalid version: "):
         release.parse_version(version)
     with pytest.raises(release.ReleaseError):
         release.bump(version, "patch")
@@ -85,7 +85,7 @@ def test_invalid_versions_are_refused(version) -> None:
     ["", "Major", "MINOR", "prerelease", "premajor", " patch", "patch ", None, 1, ["patch"]],
 )
 def test_invalid_levels_are_refused(level) -> None:
-    with pytest.raises(release.ReleaseError, match="Niveau invalide"):
+    with pytest.raises(release.ReleaseError, match="^Invalid level: "):
         release.bump("1.0.0", level)
 
 
@@ -140,7 +140,7 @@ def test_line_endings_are_preserved() -> None:
 def test_setting_an_invalid_version_or_on_a_file_without_the_line_is_refused() -> None:
     with pytest.raises(release.ReleaseError):
         release.set_project_version(PYPROJECT, "1.0")
-    with pytest.raises(release.ReleaseError, match="introuvable"):
+    with pytest.raises(release.ReleaseError, match='^"version" line not found'):
         release.set_project_version("[project]\nname = 'x'\n", "1.0.0")
 
 
@@ -159,20 +159,20 @@ def test_the_changelog_publishes_the_unreleased_section() -> None:
 
 def test_the_changelog_refuses_empty_missing_or_duplicate_sections() -> None:
     empty = CHANGELOG.replace("- Une nouvelle fonctionnalité.", "")
-    with pytest.raises(release.ReleaseError, match="rien à publier"):
+    with pytest.raises(release.ReleaseError, match='^No entry in "Unreleased": nothing to publish'):
         release.update_changelog(empty, "0.2.0", TODAY)
-    with pytest.raises(release.ReleaseError, match="introuvable"):
+    with pytest.raises(release.ReleaseError, match=r"^Section .* not found in CHANGELOG\.md\.$"):
         release.update_changelog("# Journal\n", "0.2.0", TODAY)
-    with pytest.raises(release.ReleaseError, match="contient déjà"):
+    with pytest.raises(release.ReleaseError, match=r"already contains version 0\.1\.0"):
         release.update_changelog(CHANGELOG, "0.1.0", TODAY)
-    with pytest.raises(release.ReleaseError, match="Version invalide"):
+    with pytest.raises(release.ReleaseError, match="^Invalid version: "):
         release.update_changelog(CHANGELOG, "v0.2.0", TODAY)
 
 
 def test_the_former_french_heading_is_no_longer_recognized() -> None:
     former = CHANGELOG.replace("## [Unreleased]", "## [Non publié]")
 
-    with pytest.raises(release.ReleaseError, match="Unreleased"):
+    with pytest.raises(release.ReleaseError, match=r'^Section "## \[Unreleased\]" not found'):
         release.update_changelog(former, "0.2.0", TODAY)
 
 
@@ -194,18 +194,22 @@ REFS = [
 
 
 def test_an_existing_branch_tag_or_changelog_section_is_refused() -> None:
-    with pytest.raises(release.ReleaseError, match=r"existe déjà \(refs/heads/release/v0.3.0\)"):
+    with pytest.raises(
+        release.ReleaseError, match=r"already exists \(refs/heads/release/v0\.3\.0\)"
+    ):
         release.ensure_new("0.3.0", REFS, CHANGELOG)
-    with pytest.raises(release.ReleaseError, match=r"existe déjà \(refs/tags/v0.1.0\)"):
+    with pytest.raises(release.ReleaseError, match=r"already exists \(refs/tags/v0\.1\.0\)"):
         release.ensure_new("0.1.0", REFS, "")
-    with pytest.raises(release.ReleaseError, match="figure déjà"):
+    with pytest.raises(
+        release.ReleaseError, match=r"^Version 0\.1\.0 is already in CHANGELOG\.md\.$"
+    ):
         release.ensure_new("0.1.0", [], CHANGELOG)
 
 
 def test_a_free_version_is_accepted_and_unrelated_refs_are_ignored() -> None:
     release.ensure_new("0.4.0", REFS + ["", "   "], CHANGELOG)
     release.ensure_new("0.1.1", REFS, CHANGELOG)  # préfixe d'une autre version : pas un doublon
-    with pytest.raises(release.ReleaseError, match="Version invalide"):
+    with pytest.raises(release.ReleaseError, match="^Invalid version: "):
         release.ensure_new("0.4", REFS, CHANGELOG)
 
 
@@ -224,9 +228,9 @@ def test_lock_version() -> None:
     )
 
     assert release.lock_version(lock, "demo") == "0.2.0"
-    with pytest.raises(release.ReleaseError, match="absent"):
+    with pytest.raises(release.ReleaseError, match="^Package demo is missing from the lock file"):
         release.lock_version('[[package]]\nname = "httpx"\nversion = "1"\n', "demo")
-    with pytest.raises(release.ReleaseError, match="absent"):
+    with pytest.raises(release.ReleaseError, match="^Package patchwork is missing"):
         release.lock_version(lock, "patchwork")  # un autre nom n'est jamais deviné
 
 
@@ -237,13 +241,13 @@ def test_the_distribution_name_is_read_from_pyproject_and_normalized_like_uv_loc
         "patchwork-scan-tool"
     )
     for text, message in (
-        ("[tool.x]\ny = 1\n", "introuvable"),
-        ("[project]\nversion = '0.1.0'\n", "introuvable"),
-        ("pas du toml [", "introuvable"),
-        ('[project]\nname = ""\n', "invalide"),
-        ('[project]\nname = "-bad"\n', "invalide"),
-        ('[project]\nname = "a b"\n', "invalide"),
-        ("[project]\nname = 3\n", "invalide"),
+        ("[tool.x]\ny = 1\n", "^Name not found in the "),
+        ("[project]\nversion = '0.1.0'\n", "^Name not found in the "),
+        ("pas du toml [", "^Name not found in the "),
+        ('[project]\nname = ""\n', "^Invalid name in the "),
+        ('[project]\nname = "-bad"\n', "^Invalid name in the "),
+        ('[project]\nname = "a b"\n', "^Invalid name in the "),
+        ("[project]\nname = 3\n", "^Invalid name in the "),
     ):
         with pytest.raises(release.ReleaseError, match=message):
             release.read_project_name(text)
@@ -274,7 +278,7 @@ def test_the_next_release_pr_finds_the_project_entry_of_the_real_uv_lock() -> No
     assert release.run(
         ["check-lock", "--version", current, "--pyproject", str(root / "pyproject.toml"),
          "--lock", str(root / "uv.lock")]
-    ) == f"uv.lock est à jour ({current})."  # fmt: skip
+    ) == f"uv.lock is up to date ({current})."  # fmt: skip
 
 
 # --- Commandes ---
@@ -335,7 +339,7 @@ def test_apply_refuses_the_current_older_or_invalid_versions(files, version: str
 def test_apply_refuses_an_invalid_date_without_touching_files(files, date_text: str) -> None:
     before = Path(files["changelog"]).read_text(encoding="utf-8")
 
-    with pytest.raises(release.ReleaseError, match="Date invalide"):
+    with pytest.raises(release.ReleaseError, match=r"^Invalid date: .* \(YYYY-MM-DD\)\.$"):
         release.run(["apply", "--version", "0.2.0", "--date", date_text, *options(files)])
 
     assert Path(files["changelog"]).read_text(encoding="utf-8") == before
@@ -352,13 +356,15 @@ def test_apply_changes_nothing_if_the_changelog_is_refused(files) -> None:
 
 
 def test_check_new_and_check_lock_commands(files) -> None:
-    assert "disponible" in release.run(
-        ["check-new", "--version", "0.2.0", *options(files)], stdin=REFS
-    )
-    with pytest.raises(release.ReleaseError, match="existe déjà"):
+    available = release.run(["check-new", "--version", "0.2.0", *options(files)], stdin=REFS)
+    assert available == "Version 0.2.0 is available."
+    with pytest.raises(release.ReleaseError, match=r"^Version 0\.3\.0 already exists"):
         release.run(["check-new", "--version", "0.3.0", *options(files)], stdin=REFS)
-    assert "à jour" in release.run(["check-lock", "--version", "0.1.0", *options(files)])
-    with pytest.raises(release.ReleaseError, match="relancer uv lock"):
+    locked = release.run(["check-lock", "--version", "0.1.0", *options(files)])
+    assert locked == "uv.lock is up to date (0.1.0)."
+    with pytest.raises(
+        release.ReleaseError, match=r"0\.1\.0 instead of 0\.2\.0: run uv lock again"
+    ):
         release.run(["check-lock", "--version", "0.2.0", *options(files)])
 
 
@@ -366,10 +372,10 @@ def test_main_returns_a_clear_error_and_a_status_code(files, capsys, monkeypatch
     assert release.main(["next", "--bump", "major", *options(files)]) == 0
     assert capsys.readouterr().out.strip() == "1.0.0"
     assert release.main(["next", "--bump", "huge", *options(files)]) == 1
-    assert "Erreur : Niveau invalide" in capsys.readouterr().err
+    assert capsys.readouterr().err.startswith("Error: Invalid level: ")
     monkeypatch.setattr(sys, "stdin", io.StringIO("\n".join(REFS)))
     assert release.main(["check-new", "--version", "0.3.0", *options(files)]) == 1
-    assert "existe déjà" in capsys.readouterr().err
+    assert capsys.readouterr().err.startswith("Error: Version 0.3.0 already exists")
 
 
 def test_the_real_repository_files_can_be_planned_without_changes() -> None:

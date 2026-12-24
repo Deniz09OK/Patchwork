@@ -85,8 +85,8 @@ def test_a_conforming_wheel_and_sdist_have_no_problem(repo: Path) -> None:
     result = check(repo)
 
     assert result.problems == []
-    assert any("3 fichiers de la base de remédiation" in note for note in result.notes)
-    assert any("1 liens GitHub du README épinglés sur v0.5.1" in note for note in result.notes)
+    assert any(": 3 files of the knowledge base." in note for note in result.notes)
+    assert any(": 1 GitHub links of the README pinned to v0.5.1." in note for note in result.notes)
 
 
 def test_the_release_tag_must_be_v_plus_the_package_version(repo: Path) -> None:
@@ -95,7 +95,7 @@ def test_the_release_tag_must_be_v_plus_the_package_version(repo: Path) -> None:
     assert check(repo, "v0.5.1").problems == []
     for wrong in ("v0.5.0", "0.5.1", "V0.5.1", "v0.5.1 ", "v0.5.10", ""):
         problems = check(repo, wrong).problems
-        assert len(problems) == 1 and "ne correspond pas" in problems[0], wrong
+        assert len(problems) == 1 and "does not match the package version" in problems[0], wrong
 
 
 def test_the_github_links_of_the_pypi_readme_must_be_pinned_to_the_version_tag(repo: Path) -> None:
@@ -108,7 +108,7 @@ def test_the_github_links_of_the_pypi_readme_must_be_pinned_to_the_version_tag(r
             problems = check(repo).problems
 
             assert len(problems) == 1, (wrong, kind)
-            assert f"['{wrong}'] au lieu du tag v0.5.1" in problems[0], (wrong, kind)
+            assert f"pinned to ['{wrong}'] instead of tag v0.5.1" in problems[0], (wrong, kind)
 
 
 def test_a_valid_release_tag_means_the_links_point_to_that_exact_tag(repo: Path) -> None:
@@ -117,7 +117,7 @@ def test_a_valid_release_tag_means_the_links_point_to_that_exact_tag(repo: Path)
     result = check(repo, "v0.5.1")
 
     assert result.problems == []
-    assert any("épinglés sur v0.5.1" in note for note in result.notes)
+    assert any("GitHub links of the README pinned to v0.5.1" in note for note in result.notes)
     # un tag qui n'est pas « v » + version est refusé une fois, sans doublon sur les liens
     assert len(check(repo, "v0.5.0").problems) == 1
 
@@ -134,7 +134,7 @@ def test_only_github_file_and_folder_links_are_checked_for_the_tag(repo: Path) -
     result = check(repo)
 
     assert result.problems == []
-    assert not any("liens GitHub" in note for note in result.notes)  # rien à épingler
+    assert not any("GitHub links" in note for note in result.notes)  # rien à épingler
 
 
 def test_the_github_refs_are_read_from_blob_and_tree_links_only() -> None:
@@ -149,10 +149,12 @@ def test_the_github_refs_are_read_from_blob_and_tree_links_only() -> None:
 def test_a_wheel_with_another_version_or_name_is_refused(repo: Path) -> None:
     make_sdist(repo / "dist")
     make_wheel(repo / "dist", version="0.5.0")
-    assert any("Version vaut '0.5.0'" in item for item in check(repo).problems)
+    assert any("Version is '0.5.0', expected '0.5.1'" in item for item in check(repo).problems)
 
     make_wheel(repo / "dist", name="patchwork")  # l'autre projet de PyPI
-    assert any("Name vaut 'patchwork'" in item for item in check(repo).problems)
+    assert any(
+        "Name is 'patchwork', expected 'patchwork-scan'" in item for item in check(repo).problems
+    )
 
 
 def test_the_file_names_must_follow_the_distribution_and_the_version(repo: Path) -> None:
@@ -164,8 +166,8 @@ def test_the_file_names_must_follow_the_distribution_and_the_version(repo: Path)
 
     problems = check(repo).problems
 
-    assert any("attendu patchwork_scan-0.5.1-py3-none-any.whl" in item for item in problems)
-    assert any("attendu patchwork_scan-0.5.1.tar.gz" in item for item in problems)
+    assert any(": expected patchwork_scan-0.5.1-py3-none-any.whl." in item for item in problems)
+    assert any(": expected patchwork_scan-0.5.1.tar.gz." in item for item in problems)
 
 
 def test_the_knowledge_base_must_be_in_the_wheel_exactly_as_in_the_repository(repo: Path) -> None:
@@ -181,7 +183,7 @@ def test_the_knowledge_base_must_be_in_the_wheel_exactly_as_in_the_repository(re
     problems = check(repo).problems
 
     assert len(problems) == 1
-    assert "components/express.yaml" in problems[0] and "extra.yaml" in problems[0]
+    assert "missing: ['components/express.yaml'], extra: ['extra.yaml']" in problems[0]
 
 
 def test_a_wheel_without_any_knowledge_file_is_refused(repo: Path) -> None:
@@ -190,7 +192,7 @@ def test_a_wheel_without_any_knowledge_file_is_refused(repo: Path) -> None:
         archive.writestr("patchwork/__init__.py", "")
         archive.writestr(f"{STEM}.dist-info/METADATA", metadata())
 
-    assert any("patchwork/knowledge/ est absent" in item for item in check(repo).problems)
+    assert any("patchwork/knowledge/ is missing." in item for item in check(repo).problems)
 
 
 def test_a_relative_link_or_an_anchor_in_the_pypi_readme_is_refused(repo: Path) -> None:
@@ -198,7 +200,7 @@ def test_a_relative_link_or_an_anchor_in_the_pypi_readme_is_refused(repo: Path) 
     for readme in ("[a](docs/scope.md)", "[b](README.fr.md)", "[c](#titre)", "[d](docs/)"):
         make_wheel(repo / "dist", readme=readme)
         problems = check(repo).problems
-        assert len(problems) == 1 and "liens relatifs" in problems[0], readme
+        assert len(problems) == 1 and "relative links in the PyPI README" in problems[0], readme
 
 
 RAW = "https://raw.githubusercontent.com/Deniz09OK/Patchwork"
@@ -207,12 +209,12 @@ RAW = "https://raw.githubusercontent.com/Deniz09OK/Patchwork"
 @pytest.mark.parametrize(
     ("image", "expected"),
     [
-        ("docs/demo/demo.gif", "image relative"),
-        ("/docs/demo/demo.gif", "image relative"),
-        (f"{GITHUB}/blob/v0.5.1/docs/demo/demo.gif", "page HTML"),
-        (f"{RAW}/main/docs/demo/demo.gif", "épinglée sur main au lieu du tag v0.5.1"),
-        (f"{RAW}/v0.5.0/docs/demo/demo.gif", "épinglée sur v0.5.0 au lieu du tag v0.5.1"),
-        (f"{RAW}/v0.5.10/docs/demo/demo.gif", "épinglée sur v0.5.10 au lieu du tag v0.5.1"),
+        ("docs/demo/demo.gif", "PyPI README, relative image: "),
+        ("/docs/demo/demo.gif", "PyPI README, relative image: "),
+        (f"{GITHUB}/blob/v0.5.1/docs/demo/demo.gif", "image pointing to an HTML page of GitHub"),
+        (f"{RAW}/main/docs/demo/demo.gif", "image pinned to main instead of tag v0.5.1"),
+        (f"{RAW}/v0.5.0/docs/demo/demo.gif", "image pinned to v0.5.0 instead of tag v0.5.1"),
+        (f"{RAW}/v0.5.10/docs/demo/demo.gif", "image pinned to v0.5.10 instead of tag v0.5.1"),
     ],
 )
 def test_a_broken_or_unpinned_image_in_the_pypi_readme_is_refused(
@@ -252,36 +254,39 @@ def test_only_the_patchwork_package_may_be_at_the_root_of_the_wheel(repo: Path) 
 
     problems = check(repo).problems
 
-    assert len(problems) == 1 and "contenu inattendu à la racine" in problems[0]
+    assert len(problems) == 1 and "unexpected content at the root" in problems[0]
 
 
 def test_the_sdist_needs_a_matching_pkg_info(repo: Path) -> None:
     make_wheel(repo / "dist")
     make_sdist(repo / "dist", with_info=False)
-    assert any("PKG-INFO introuvable" in item for item in check(repo).problems)
+    assert any("/PKG-INFO not found." in item for item in check(repo).problems)
 
     make_sdist(repo / "dist", version="0.5.0")
-    assert any("Sdist" in item and "Version vaut '0.5.0'" in item for item in check(repo).problems)
+    assert any(
+        "Sdist" in item and "Version is '0.5.0', expected '0.5.1'" in item
+        for item in check(repo).problems
+    )
 
 
 def test_exactly_one_wheel_and_one_sdist_are_expected(repo: Path) -> None:
     make_wheel(repo / "dist")
-    assert any("une wheel et un sdist" in item for item in check(repo).problems)
+    assert any("Expected one wheel and one sdist in " in item for item in check(repo).problems)
 
     make_sdist(repo / "dist")
     other = repo / "dist" / "patchwork_scan-0.5.0-py3-none-any.whl"
     other.write_bytes((repo / "dist" / f"{STEM}-py3-none-any.whl").read_bytes())
-    assert any("2 wheel(s)" in item for item in check(repo).problems)
+    assert any("found 2 wheel(s) and 1 sdist(s)" in item for item in check(repo).problems)
 
 
 def test_a_corrupt_wheel_or_a_missing_knowledge_folder_is_reported(repo: Path) -> None:
     make_sdist(repo / "dist")
     (repo / "dist" / f"{STEM}-py3-none-any.whl").write_bytes(b"pas une archive")
-    assert any("archive illisible" in item for item in check(repo).problems)
+    assert any(": unreadable archive." in item for item in check(repo).problems)
 
     make_wheel(repo / "dist")
     result = check_dist.check_distributions(repo / "dist", PYPROJECT, repo / "absent")
-    assert any("invérifiable" in item for item in result.problems)
+    assert any("the knowledge base cannot be checked" in item for item in result.problems)
 
 
 def test_the_identity_comes_from_pyproject_and_is_normalized() -> None:
@@ -313,6 +318,6 @@ def test_the_command_line_returns_a_status_and_prints_the_problems(repo: Path, c
     assert check_dist.main([*arguments, "--tag", "v0.5.1"]) == 0
     assert "Distribution patchwork-scan 0.5.1." in capsys.readouterr().out
     assert check_dist.main([*arguments, "--tag", "v0.5.0"]) == 1
-    assert "ne correspond pas" in capsys.readouterr().err
+    assert capsys.readouterr().err.startswith("Error: The release tag ('v0.5.0') does not match")
     assert check_dist.main(["--pyproject", str(repo / "absent.toml"), "--dist", str(repo)]) == 1
-    assert "Erreur" in capsys.readouterr().err
+    assert capsys.readouterr().err.startswith("Error: [Errno ")

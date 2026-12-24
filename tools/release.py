@@ -1,7 +1,8 @@
-"""Calcul et application d'une version : Semantic Versioning strict, sans dépendance externe.
+"""Computation and application of a version: strict Semantic Versioning, no external dependency.
 
-Utilisé par le workflow ``.github/workflows/release.yml`` et testé hors ligne. Ce script ne fait
-aucun accès réseau, ne crée ni tag ni release, et ne touche à Git que par ce que lit l'appelant.
+Used by the workflow ``.github/workflows/release.yml`` and tested offline. This script makes no
+network access, creates neither a tag nor a release, and only touches Git through what the caller
+reads.
 
     python tools/release.py next --bump minor
     python tools/release.py check-new --version 0.2.0 < refs.txt
@@ -10,21 +11,22 @@ aucun accès réseau, ne crée ni tag ni release, et ne touche à Git que par ce
     python tools/release.py decide --version 0.2.0 --refs refs.txt --prs prs.json
     python tools/release.py assess --version 0.2.0 --branch origin/release/v0.2.0
     python tools/release.py check-tag --version 0.2.0 --refs refs.txt
-    python tools/release.py resolve-level --bump auto --ref HEAD [--summary FICHIER]
+    python tools/release.py resolve-level --bump auto --ref HEAD [--summary FILE]
     python tools/release.py auto-tag --sha SHA --refs refs.txt
-    < réponse de actions/permissions/workflow > | python tools/release.py check-pr-capability
+    < response of actions/permissions/workflow > | python tools/release.py check-pr-capability
 
-``resolve-level`` renvoie le niveau à appliquer : ``patch``, ``minor`` et ``major`` tels quels, ou
-``auto``, calculé depuis les commits postérieurs au tag de la version actuelle (voir
-``docs/versioning.md``). Il écrit un résumé Markdown dans ``--summary`` et, avec ``--expect-level``
-et ``--expect-version``, refuse tout écart avec le plan.
+``resolve-level`` returns the level to apply: ``patch``, ``minor`` and ``major`` as they are, or
+``auto``, computed from the commits after the tag of the current version (see
+``docs/versioning.md``). It writes a Markdown summary to ``--summary`` and, with ``--expect-level``
+and ``--expect-version``, refuses any difference with the plan.
 
-``auto-tag`` décide du tag d'un commit poussé sur main (``skip`` si le tag existe, ``create`` pour
-une promotion valide, erreur sinon) ; la version vient de ``pyproject.toml`` de ce commit.
+``auto-tag`` decides on the tag of a commit pushed to main (``skip`` if the tag exists, ``create``
+for a valid promotion, an error otherwise); the version comes from ``pyproject.toml`` of this
+commit.
 
-``decide`` choisit entre créer la branche et la PR, rouvrir seulement la PR d'une branche déjà
-poussée et conforme, ou ne rien faire ; il ne modifie jamais une branche existante. Il lit Git (les
-références ``origin/...`` doivent exister) mais ne contacte aucun serveur.
+``decide`` chooses between creating the branch and the PR, only opening the PR of a conforming
+branch that is already pushed, or doing nothing; it never changes an existing branch. It reads Git
+(the ``origin/...`` references must exist) but contacts no server.
 """
 
 import argparse
@@ -56,9 +58,7 @@ class ReleaseError(Exception):
 
 def parse_version(text: object) -> tuple[int, int, int]:
     if not isinstance(text, str) or _SEMVER.fullmatch(text) is None:
-        raise ReleaseError(
-            f"Version invalide : {text!r} (format attendu : MAJEUR.MINEUR.CORRECTIF)."
-        )
+        raise ReleaseError(f"Invalid version: {text!r} (expected format: MAJOR.MINOR.PATCH).")
     major, minor, patch = (int(part) for part in text.split("."))
     return major, minor, patch
 
@@ -72,16 +72,14 @@ def bump(current: str, level: object) -> str:
         return f"{major}.{minor + 1}.0"
     if level == "patch":
         return f"{major}.{minor}.{patch + 1}"
-    raise ReleaseError(f"Niveau invalide : {level!r} (attendu : {', '.join(LEVELS)}).")
+    raise ReleaseError(f"Invalid level: {level!r} (expected: {', '.join(LEVELS)}).")
 
 
 def read_project_version(pyproject_text: str) -> str:
     try:
         version = tomllib.loads(pyproject_text)["project"]["version"]
     except (tomllib.TOMLDecodeError, KeyError, TypeError) as error:
-        raise ReleaseError(
-            "Version introuvable dans la table [project] de pyproject.toml."
-        ) from error
+        raise ReleaseError("Version not found in the [project] table of pyproject.toml.") from error
     parse_version(version)
     return str(version)
 
@@ -97,9 +95,9 @@ def read_project_name(pyproject_text: str) -> str:
     try:
         name = tomllib.loads(pyproject_text)["project"]["name"]
     except (tomllib.TOMLDecodeError, KeyError, TypeError) as error:
-        raise ReleaseError("Nom introuvable dans la table [project] de pyproject.toml.") from error
+        raise ReleaseError("Name not found in the [project] table of pyproject.toml.") from error
     if not isinstance(name, str) or not _DISTRIBUTION_NAME.fullmatch(name):
-        raise ReleaseError("Nom invalide dans la table [project] de pyproject.toml.")
+        raise ReleaseError("Invalid name in the [project] table of pyproject.toml.")
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
@@ -117,11 +115,9 @@ def set_project_version(pyproject_text: str, new_version: str) -> str:
             lines[index] = f'version = "{new_version}"{ending}'
             result = "".join(lines)
             if read_project_version(result) != new_version:
-                raise ReleaseError(
-                    "La version écrite dans pyproject.toml n'a pas pu être vérifiée."
-                )
+                raise ReleaseError("The version written in pyproject.toml could not be verified.")
             return result
-    raise ReleaseError("Ligne « version » introuvable dans la table [project] de pyproject.toml.")
+    raise ReleaseError('"version" line not found in the [project] table of pyproject.toml.')
 
 
 def changelog_versions(changelog: str) -> set[str]:
@@ -132,16 +128,16 @@ def update_changelog(changelog: str, new_version: str, today: date) -> str:
     """Publie la section « Unreleased » sous la nouvelle version et en rouvre une vide."""
     parse_version(new_version)
     if new_version in changelog_versions(changelog):
-        raise ReleaseError(f"Le journal des modifications contient déjà la version {new_version}.")
+        raise ReleaseError(f"The changelog already contains version {new_version}.")
     start = changelog.find(UNRELEASED)
     if start < 0:
-        raise ReleaseError(f"Section « {UNRELEASED} » introuvable dans CHANGELOG.md.")
+        raise ReleaseError(f'Section "{UNRELEASED}" not found in CHANGELOG.md.')
     body_start = start + len(UNRELEASED)
     following = _SECTION.search(changelog, body_start)
     body_end = following.start() if following else len(changelog)
     body = changelog[body_start:body_end]
     if not re.search(r"^\s*[-*] \S", body, re.MULTILINE):
-        raise ReleaseError("Aucune entrée dans « Unreleased » : rien à publier.")
+        raise ReleaseError('No entry in "Unreleased": nothing to publish.')
     heading = f"## [{new_version}] - {today.isoformat()}"
     published = f"{UNRELEASED}\n\n{heading}{body.rstrip()}\n\n"
     return changelog[:start] + published + changelog[body_end:].lstrip("\n")
@@ -154,9 +150,9 @@ def ensure_new(version: str, refs: Iterable[str], changelog: str) -> None:
     for line in refs:
         reference = line.split()[-1] if line.split() else ""
         if reference in wanted:
-            raise ReleaseError(f"La version {version} existe déjà ({reference}).")
+            raise ReleaseError(f"Version {version} already exists ({reference}).")
     if version in changelog_versions(changelog):
-        raise ReleaseError(f"La version {version} figure déjà dans CHANGELOG.md.")
+        raise ReleaseError(f"Version {version} is already in CHANGELOG.md.")
 
 
 def lock_version(lock_text: str, package: str) -> str:
@@ -164,7 +160,7 @@ def lock_version(lock_text: str, package: str) -> str:
     packages = tomllib.loads(lock_text).get("package", [])
     versions = [item["version"] for item in packages if item.get("name") == package]
     if len(versions) != 1:
-        raise ReleaseError(f"Le paquet {package} est absent du fichier de verrouillage.")
+        raise ReleaseError(f"Package {package} is missing from the lock file.")
     return str(versions[0])
 
 
@@ -184,9 +180,9 @@ def set_lock_version(lock_text: str, new_version: str, package: str) -> str:
             lines[index] = f'version = "{new_version}"{ending}'
             result = "".join(lines)
             if lock_version(result, package) != new_version:
-                raise ReleaseError("La version écrite dans uv.lock est invérifiable.")
+                raise ReleaseError("The version written in uv.lock could not be verified.")
             return result
-    raise ReleaseError(f"Le paquet {package} est absent du fichier de verrouillage.")
+    raise ReleaseError(f"Package {package} is missing from the lock file.")
 
 
 # --- Reprise d'une exécution interrompue ---
@@ -207,12 +203,10 @@ def _git(arguments: Sequence[str], cwd: Path | None) -> str:
             check=False,
         )
     except OSError as error:
-        raise ReleaseError("Git est introuvable.") from error
+        raise ReleaseError("Git was not found.") from error
     if completed.returncode != 0:
         detail = completed.stderr.decode("utf-8", errors="replace").strip().splitlines()
-        raise ReleaseError(
-            f"Commande git refusée ({arguments[0]}) : {detail[-1] if detail else ''}"
-        )
+        raise ReleaseError(f"Git command failed ({arguments[0]}): {detail[-1] if detail else ''}")
     return completed.stdout.decode("utf-8")
 
 
@@ -238,24 +232,24 @@ def assess_branch(
     ahead = _git(["rev-list", "--count", f"{base}..{branch}"], cwd).strip()
     if ahead != "1":
         raise ReleaseError(
-            f"La branche {branch} a {ahead} commit(s) de plus que {base} (1 attendu) : "
-            "reprise refusée."
+            f"Branch {branch} has {ahead} commit(s) more than {base} (1 expected): "
+            "resumption refused."
         )
     parents = _git(["rev-list", "--parents", "-n", "1", branch], cwd).split()[1:]
     if len(parents) != 1:
-        raise ReleaseError(f"Le commit de {branch} n'a pas un parent unique : reprise refusée.")
+        raise ReleaseError(
+            f"The commit of {branch} does not have a single parent: resumption refused."
+        )
     parent = parents[0]  # le décompte ci-dessus garantit qu'il appartient à la base
     changed = set(_git(["diff", "--name-only", parent, branch], cwd).split())
     if changed != RELEASE_FILES:
         raise ReleaseError(
-            f"La branche {branch} modifie {sorted(changed)} au lieu de {sorted(RELEASE_FILES)} : "
-            "reprise refusée."
+            f"Branch {branch} changes {sorted(changed)} instead of {sorted(RELEASE_FILES)}: "
+            "resumption refused."
         )
     current = read_project_version(_file_at(parent, "pyproject.toml", cwd))
     if parse_version(version) <= parse_version(current):
-        raise ReleaseError(
-            f"La version {version} n'est pas supérieure à {current} : reprise refusée."
-        )
+        raise ReleaseError(f"Version {version} is not greater than {current}: resumption refused.")
     day = _git(["log", "-1", "--format=%cs", branch], cwd).strip()
     expected = {
         "pyproject.toml": set_project_version(_file_at(parent, "pyproject.toml", cwd), version),
@@ -271,8 +265,8 @@ def assess_branch(
     for path, content in expected.items():
         if _file_at(branch, path, cwd) != content:
             raise ReleaseError(
-                f"Le contenu de {path} sur {branch} diffère de celui attendu pour {version} : "
-                "reprise refusée, la branche n'est ni modifiée ni supprimée."
+                f"The content of {path} on {branch} differs from the one expected for {version}: "
+                "resumption refused, the branch is neither changed nor deleted."
             )
 
 
@@ -295,17 +289,15 @@ def decide(
     branch = f"refs/heads/release/v{version}"
     lines = [line.split()[-1] for line in refs if line.split()]
     if f"refs/tags/v{version}" in lines:
-        raise ReleaseError(f"Le tag v{version} existe déjà : version déjà publiée.")
+        raise ReleaseError(f"Tag v{version} already exists: version already published.")
     if version in changelog_versions(changelog):
-        raise ReleaseError(f"La version {version} figure déjà dans CHANGELOG.md.")
+        raise ReleaseError(f"Version {version} is already in CHANGELOG.md.")
     head = f"release/v{version}"
     related = [item for item in pull_requests if item.get("headRefName", head) == head]
     states = {str(item.get("state", "")).upper() for item in related}
     if branch not in lines:
         if related:
-            raise ReleaseError(
-                f"Une PR existe pour {head} alors que la branche est absente : à examiner."
-            )
+            raise ReleaseError(f"A PR exists for {head} but the branch is missing: to be examined.")
         return CREATE_BRANCH_AND_PR
     verify_branch()
     if not related:
@@ -313,7 +305,7 @@ def decide(
     if states == {"OPEN"}:
         return NOTHING_TO_DO
     raise ReleaseError(
-        f"Une PR fermée ou fusionnée existe déjà pour {head} : reprise refusée, à examiner."
+        f"A closed or merged PR already exists for {head}: resumption refused, to be examined."
     )
 
 
@@ -331,19 +323,19 @@ def pr_capability(payload: str) -> tuple[str, str]:
         value = None
     if value is False:
         return "denied", (
-            "GitHub Actions n'est pas autorisé à créer des PR : activer « Allow GitHub Actions to "
-            f"create and approve pull requests » ({SETTING_PATH}), puis relancer. Aucune branche "
-            "n'a été poussée."
+            'GitHub Actions is not allowed to create PRs: enable "Allow GitHub Actions to create '
+            f'and approve pull requests" ({SETTING_PATH}), then run the workflow again. No branch '
+            "was pushed."
         )
     if value is True:
         return "allowed", (
-            "Le réglage autorise GitHub Actions à créer des PR. Ce n'est pas une garantie : une "
-            "règle d'organisation ou de branche peut encore refuser la création."
+            "The setting allows GitHub Actions to create PRs. This is not a guarantee: an "
+            "organization or branch rule may still refuse the creation."
         )
     return "unknown", (
-        "Le réglage n'a pas pu être lu avec le jeton du workflow (droit d'administration requis) : "
-        "la capacité de créer une PR est inconnue. En cas de refus, relancer le workflow reprend "
-        "la branche déjà poussée au lieu d'échouer."
+        "The setting could not be read with the token of the workflow (administration right "
+        "required): the ability to create a PR is unknown. If the creation is refused, running "
+        "the workflow again resumes the branch already pushed instead of failing."
     )
 
 
@@ -366,14 +358,14 @@ def check_tag(version: str, pyproject: str, changelog: str, refs: Iterable[str])
     project = read_project_version(pyproject)
     if project != version:
         raise ReleaseError(
-            f"pyproject.toml indique {project} et non {version} : le tag doit correspondre "
-            "exactement à la version de main."
+            f"pyproject.toml says {project}, not {version}: the tag must match the version of "
+            "main exactly."
         )
     if version not in changelog_versions(changelog):
-        raise ReleaseError(f"CHANGELOG.md n'a pas de section pour la version {version}.")
+        raise ReleaseError(f"CHANGELOG.md has no section for version {version}.")
     existing = [line.split()[-1].removesuffix("^{}") for line in refs if line.split()]
     if f"refs/tags/{name}" in existing:
-        raise ReleaseError(f"Le tag {name} existe déjà : il n'est jamais déplacé ni remplacé.")
+        raise ReleaseError(f"Tag {name} already exists: it is never moved or replaced.")
     return name
 
 
@@ -388,13 +380,14 @@ _BREAKING_FOOTER = re.compile(r"^BREAKING[ -]CHANGE: \S", re.MULTILINE)
 _WORKFLOW_COMMIT = re.compile(r"(docs\(changelog\)|chore\(release\))!?:")
 _FULL_SHA = re.compile(r"[0-9a-f]{40}", re.ASCII)
 _MAX_TITLE = 100
-_LABELS = {"breaking": "rupture", "minor": "minor", "patch": "patch", "ignored": "ignoré"}
+_LABELS = {"breaking": "breaking change", "minor": "minor", "patch": "patch", "ignored": "ignored"}
 _REFUSE_BREAKING = (
-    "Une rupture est présente et la version majeure est 1 ou plus : « auto » ne choisit jamais "
-    "major, choisir major explicitement."
+    'A breaking change is present and the major version is 1 or higher: "auto" never chooses '
+    "major, choose major explicitly."
 )
 _REFUSE_EMPTY = (
-    "Rien à publier : aucun commit feat, fix, perf, refactor ou rupture depuis le tag de départ."
+    "Nothing to publish: no feat, fix, perf, refactor or breaking change commit since the "
+    "starting tag."
 )
 
 
@@ -436,17 +429,17 @@ def classify(message: str, parents: int = 1) -> tuple[str, str]:
     lines = message.splitlines()
     subject = lines[0] if lines else ""
     if parents > 1 or subject.startswith("Merge "):
-        return "ignored", "commit de fusion"
+        return "ignored", "merge commit"
     if _WORKFLOW_COMMIT.match(subject):
-        return "ignored", "commit du journal ou d'une release"
+        return "ignored", "changelog or release commit"
     match = _COMMIT_TITLE.fullmatch(subject)
     if match is None:
-        return "ignored", "titre non conforme à Conventional Commits"
+        return "ignored", "title not conforming to Conventional Commits"
     if match["bang"] is not None or _BREAKING_FOOTER.search("\n".join(lines[1:])):
-        return "breaking", "rupture"
+        return "breaking", "breaking change"
     if match["type"] in LEVEL_TYPES:
         return LEVEL_TYPES[match["type"]], ""
-    return "ignored", "type sans niveau"
+    return "ignored", "type without a level"
 
 
 def auto_report(commits: Sequence[CommitInfo], current: str) -> AutoReport:
@@ -486,12 +479,12 @@ def parse_git_log(output: str) -> list[CommitInfo]:
 def read_commits(tag: str, ref: str, cwd: Path | None = None) -> list[CommitInfo]:
     """Commits de ``ref`` absents du tag (``git log tag..ref``), du plus récent au plus ancien."""
     if ref.startswith("-"):
-        raise ReleaseError(f"Référence invalide : {ref!r}.")
+        raise ReleaseError(f"Invalid reference: {ref!r}.")
     try:
         _git(["rev-parse", "--verify", "--quiet", f"refs/tags/{tag}^{{commit}}"], cwd)
     except ReleaseError as error:
         raise ReleaseError(
-            f"Le tag {tag} n'existe pas : choisir le niveau à la main (patch, minor ou major)."
+            f"Tag {tag} does not exist: choose the level by hand (patch, minor or major)."
         ) from error
     return parse_git_log(_git(["log", "-z", "--format=%H %P%n%B", f"refs/tags/{tag}..{ref}"], cwd))
 
@@ -507,19 +500,19 @@ def _escape(text: str) -> str:
 def render_summary(report: AutoReport, tag: str) -> str:
     """Résumé Markdown : tag de départ, niveau, version et un classement par commit."""
     lines = [
-        "## Niveau « auto »",
+        '## "auto" level',
         "",
-        f"- Tag de départ : `{tag_name(tag.removeprefix('v'))}`",
-        f"- Niveau calculé : {report.level or 'refusé'}",
+        f"- Starting tag: `{tag_name(tag.removeprefix('v'))}`",
+        f"- Computed level: {report.level or 'refused'}",
     ]
     if report.version is not None:
-        lines.append(f"- Nouvelle version : {report.version}")
+        lines.append(f"- New version: {report.version}")
     if report.refusal is not None:
-        lines.append(f"- Refus : {report.refusal}")
-    lines += ["", "| Commit | Titre | Classement |", "|---|---|---|"]
+        lines.append(f"- Refusal: {report.refusal}")
+    lines += ["", "| Commit | Title | Classification |", "|---|---|---|"]
     for row in report.rows:
         sha = row.sha[:7] if _FULL_SHA.fullmatch(row.sha) else "0000000"
-        lines.append(f"| {sha} | {_escape(row.title) or '(vide)'} | {_LABELS[row.kind]} |")
+        lines.append(f"| {sha} | {_escape(row.title) or '(empty)'} | {_LABELS[row.kind]} |")
     return "\n".join(lines) + "\n"
 
 
@@ -530,7 +523,7 @@ def resolve_level(
     if level in LEVELS:
         return level, None
     if level != AUTO:
-        raise ReleaseError(f"Niveau invalide : {level!r} (attendu : auto, {', '.join(LEVELS)}).")
+        raise ReleaseError(f"Invalid level: {level!r} (expected: auto, {', '.join(LEVELS)}).")
     current = read_project_version(pyproject)
     tag = tag_name(current)
     report = auto_report(read_commits(tag, ref, cwd), current)
@@ -550,9 +543,9 @@ def _is_ancestor(ancestor: str, descendant: str, cwd: Path | None) -> bool:
             check=False,
         )
     except OSError as error:
-        raise ReleaseError("Git est introuvable.") from error
+        raise ReleaseError("Git was not found.") from error
     if completed.returncode not in (0, 1):
-        raise ReleaseError(f"Référence Git inconnue : {ancestor} ou {descendant}.")
+        raise ReleaseError(f"Unknown Git reference: {ancestor} or {descendant}.")
     return completed.returncode == 0
 
 
@@ -572,7 +565,7 @@ def auto_tag(
     contenue dans ``main``. Toute autre situation est une erreur : aucun tag n'est créé.
     """
     if _FULL_SHA.fullmatch(sha) is None:
-        raise ReleaseError("Commit invalide : l'identifiant doit avoir 40 caractères hexadécimaux.")
+        raise ReleaseError("Invalid commit: the identifier must have 40 hexadecimal characters.")
     refs = list(refs)
     pyproject = _git(["show", f"{sha}:pyproject.toml"], cwd)
     version = read_project_version(pyproject)
@@ -585,18 +578,18 @@ def auto_tag(
     parents = _git(["rev-list", "--parents", "-n", "1", sha], cwd).split()[1:]
     if len(parents) != 2:
         raise ReleaseError(
-            "Le commit poussé n'est pas une promotion : 2 parents attendus, "
-            f"{len(parents)} trouvé(s). "
-            f"Aucun tag {name} n'est créé."
+            "The pushed commit is not a promotion: 2 parents expected, "
+            f"{len(parents)} found. "
+            f"No {name} tag is created."
         )
     if not _is_ancestor(parents[1], develop, cwd):
         raise ReleaseError(
-            f"Le second parent du commit poussé n'est pas contenu dans {develop} : ce n'est pas "
-            f"une promotion depuis develop. Aucun tag {name} n'est créé."
+            f"The second parent of the pushed commit is not contained in {develop}: it is not "
+            f"a promotion from develop. No {name} tag is created."
         )
     if not _is_ancestor(sha, main, cwd):
         raise ReleaseError(
-            f"Le commit poussé n'est plus contenu dans {main} : aucun tag {name} n'est créé."
+            f"The pushed commit is no longer contained in {main}: no {name} tag is created."
         )
     return "create", name
 
@@ -624,8 +617,8 @@ def _resolve_command(options: argparse.Namespace) -> str:
         level != options.expect_level or version != options.expect_version
     ):
         raise ReleaseError(
-            f"Le niveau ou la version a changé depuis le plan (plan : {options.expect_level} "
-            f"{options.expect_version}, maintenant : {level} {version}) : relancer la simulation."
+            f"The level or the version changed since the plan (plan: {options.expect_level} "
+            f"{options.expect_version}, now: {level} {version}): start the dry run again."
         )
     return level
 
@@ -670,7 +663,7 @@ def run(arguments: Sequence[str], *, stdin: Iterable[str] = ()) -> str:
         verdict, message = pr_capability(chr(10).join(stdin))
         if verdict == "denied":
             raise ReleaseError(message)
-        return f"{verdict} : {message}"
+        return f"{verdict}: {message}"
     if options.command == "resolve-level":
         return _resolve_command(options)
     if options.command == "auto-tag":
@@ -687,7 +680,7 @@ def run(arguments: Sequence[str], *, stdin: Iterable[str] = ()) -> str:
     parse_version(version)
     if options.command == "check-new":
         ensure_new(version, stdin, _read(options.changelog))
-        return f"La version {version} est disponible."
+        return f"Version {version} is available."
     if options.command == "check-tag":
         name = check_tag(
             version,
@@ -698,14 +691,14 @@ def run(arguments: Sequence[str], *, stdin: Iterable[str] = ()) -> str:
         return name
     if options.command == "assess":
         assess_branch(version, branch=options.branch, base=options.base)
-        return f"La branche {options.branch} est conforme à la release {version}."
+        return f"Branch {options.branch} conforms to release {version}."
     if options.command == "decide":
         try:
             requests = json.loads(_read(options.prs) or "[]")
         except json.JSONDecodeError as error:
-            raise ReleaseError("La liste des PR n'est pas un JSON valide.") from error
+            raise ReleaseError("The list of PRs is not valid JSON.") from error
         if not isinstance(requests, list):
-            raise ReleaseError("La liste des PR n'est pas un JSON valide.")
+            raise ReleaseError("The list of PRs is not valid JSON.")
         return decide(
             version,
             _read(options.refs).splitlines(),
@@ -716,19 +709,17 @@ def run(arguments: Sequence[str], *, stdin: Iterable[str] = ()) -> str:
     if options.command == "check-lock":
         found = lock_version(_read(options.lock), read_project_name(_read(options.pyproject)))
         if found != version:
-            raise ReleaseError(f"uv.lock indique {found} au lieu de {version} : relancer uv lock.")
-        return f"uv.lock est à jour ({version})."
+            raise ReleaseError(f"uv.lock says {found} instead of {version}: run uv lock again.")
+        return f"uv.lock is up to date ({version})."
     current = read_project_version(_read(options.pyproject))
     if parse_version(version) <= parse_version(current):
-        raise ReleaseError(
-            f"La version {version} doit être supérieure à la version actuelle {current}."
-        )
+        raise ReleaseError(f"Version {version} must be greater than the current version {current}.")
     if not _DATE.fullmatch(options.date):
-        raise ReleaseError(f"Date invalide : {options.date!r} (AAAA-MM-JJ).")
+        raise ReleaseError(f"Invalid date: {options.date!r} (YYYY-MM-DD).")
     try:
         today = date.fromisoformat(options.date)
     except ValueError as error:
-        raise ReleaseError(f"Date invalide : {options.date!r} (AAAA-MM-JJ).") from error
+        raise ReleaseError(f"Invalid date: {options.date!r} (YYYY-MM-DD).") from error
     new_changelog = update_changelog(_read(options.changelog), version, today)
     new_pyproject = set_project_version(_read(options.pyproject), version)
     _write(options.changelog, new_changelog)
@@ -743,7 +734,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
         stdin = sys.stdin.read().splitlines() if needs_input else []
         print(run(chosen, stdin=stdin))
     except ReleaseError as error:
-        print(f"Erreur : {error}", file=sys.stderr)
+        print(f"Error: {error}", file=sys.stderr)
         return 1
     return 0
 

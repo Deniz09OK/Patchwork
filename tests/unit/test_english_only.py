@@ -69,12 +69,9 @@ PENDING = frozenset(
         ".github/workflows/tag.yml",
         "docs/versioning.md",
         "tools/ai_eval.py",
-        "tools/changelog.py",
-        "tools/check_dist.py",
-        "tools/release.py",
     }
 )
-MAX_PENDING = 8
+MAX_PENDING = 5
 
 
 def audit(

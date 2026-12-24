@@ -237,7 +237,7 @@ def test_a_refused_push_is_retried_after_a_rebase_and_the_checks_run_again(
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert "reprise par rebase" in result.stdout
-    assert result.stdout.count("Le journal ne contient que l'entrée attendue.") == 2
+    assert result.stdout.count("The changelog only contains the expected entry.") == 2
     pushed = scenario.origin_head()
     assert scenario.git(scenario.origin, "rev-parse", f"{pushed}^") == other
     assert scenario.show(pushed, "%s").startswith("docs(changelog): record ")

@@ -138,7 +138,10 @@ def test_an_ordinary_commit_with_a_new_version_is_an_error(repo: Repo) -> None:
     repo.write("0.5.0", "0.5.0")
     sha = repo.commit("chore: change la version à la main")
 
-    with pytest.raises(release.ReleaseError, match="2 parents"):
+    with pytest.raises(
+        release.ReleaseError,
+        match="^The pushed commit is not a promotion: 2 parents expected, 1 found",
+    ):
         repo.decide(sha)
 
 
@@ -150,14 +153,19 @@ def test_a_merge_whose_second_parent_is_not_in_develop_is_an_error(repo: Repo) -
     git(repo.path, "merge", "-q", "--no-ff", "-m", "Merge branch side", "side")
     sha = git(repo.path, "rev-parse", "HEAD")
 
-    with pytest.raises(release.ReleaseError, match="develop"):
+    with pytest.raises(
+        release.ReleaseError,
+        match="^The second parent of the pushed commit is not contained in develop",
+    ):
         repo.decide(sha)
 
 
 def test_a_missing_changelog_section_is_an_error(repo: Repo) -> None:
     sha = repo.promote("0.5.0", None)
 
-    with pytest.raises(release.ReleaseError, match=r"CHANGELOG\.md"):
+    with pytest.raises(
+        release.ReleaseError, match=r"^CHANGELOG\.md has no section for version 0\.5\.0"
+    ):
         repo.decide(sha)
 
 
@@ -165,7 +173,7 @@ def test_a_missing_changelog_section_is_an_error(repo: Repo) -> None:
 def test_an_invalid_version_is_an_error(repo: Repo, version: str) -> None:
     sha = repo.promote(version, "0.5.0")
 
-    with pytest.raises(release.ReleaseError, match="Version invalide"):
+    with pytest.raises(release.ReleaseError, match="^Invalid version: "):
         repo.decide(sha)
 
 
@@ -173,13 +181,15 @@ def test_a_commit_that_is_no_longer_in_main_is_an_error(repo: Repo) -> None:
     sha = repo.promote()
     git(repo.path, "branch", "-f", "main", "HEAD~1")  # main a été déplacée ailleurs
 
-    with pytest.raises(release.ReleaseError, match="main"):
+    with pytest.raises(
+        release.ReleaseError, match="^The pushed commit is no longer contained in main"
+    ):
         repo.decide(sha)
 
 
 @pytest.mark.parametrize("sha", ["", "HEAD", "main", "abc", "G" * 40, "--all", "0" * 39])
 def test_the_commit_must_be_a_full_hexadecimal_identifier(repo: Repo, sha: str) -> None:
-    with pytest.raises(release.ReleaseError, match="identifiant"):
+    with pytest.raises(release.ReleaseError, match="^Invalid commit: the identifier must have 40 "):
         repo.decide(sha)
 
 
@@ -229,4 +239,5 @@ def test_the_command_line_fails_with_a_clear_message_when_a_guard_refuses(
     )
 
     captured = capsys.readouterr()
-    assert code == 1 and captured.out == "" and "Erreur" in captured.err
+    assert code == 1 and captured.out == ""
+    assert captured.err.startswith("Error: The pushed commit is not a promotion: ")
