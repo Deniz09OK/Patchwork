@@ -114,8 +114,10 @@ patchwork scan http://127.0.0.1:8080 --i-am-authorized --allow-private --max-pag
 
 A page that fails (redirect to another origin, response too large, network error) only stops its own branch of the
 crawl: it is reported with a warning and the pages already explored are kept. If the exploration is interrupted by a
-scan error (target unreachable or rate-limiting, maximum duration exceeded), the partial results are displayed and the
-exit code is `3`. An error on the home page makes the scan fail (code `3`).
+scan error (target unreachable or rate-limiting, certificate refused, maximum duration exceeded), the partial results
+are displayed and the exit code is `3`. An error on the home page makes the scan fail (code `3`). If no page can be
+explored because of `robots.txt` or of a redirect to another origin, the code is `3` too, but the reports are still
+written: the message gives the reason and, for a redirect, the origin to scan.
 
 The `--check-cve` option adds the correlation of recognized versions with NVD, CISA KEV and FIRST EPSS. It only contacts
 these public services (never the target) and uses the local cache `~/.patchwork/cache.sqlite3`, valid for 24 h. An
@@ -189,7 +191,7 @@ score is never counted, and is never treated as critical. All results count, wha
 | `0` | complete scan, no `--fail-on` threshold reached, no exposure with `--fail-on-exposure` |
 | `1` | complete scan, `--fail-on` threshold reached or exposure confirmed with `--fail-on-exposure` |
 | `2` | usage or authorization: incompatible options, destination refused, existing file without `--force`, `--fail-on` without `--check-cve`, `--fail-on-exposure` without `--mode active-safe`, **proof of ownership missing, expired or refused** (detected before any reconnaissance and any probe) |
-| `3` | runtime error, **expected or not**, **or partial result**: reconnaissance impossible, exploration interrupted, incomplete CVE correlation or without NVD data, unreadable cache, report could not be written, **target unreachable during verification, probe interrupted, not run, in error or inconclusive** |
+| `3` | runtime error, **expected or not**, **or partial result**: reconnaissance impossible, no page explored, exploration interrupted, incomplete CVE correlation or without NVD data, unreadable cache, report could not be written, **target unreachable during verification, probe interrupted, not run, in error or inconclusive** |
 
 The codes are resolved in this order: `2` before the scan, then `3` takes precedence over `1`, then `1`, then `0`. A
 partial scan therefore exits with `3` even if a threshold is reached. The reports are still written in that case (they

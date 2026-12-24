@@ -26,10 +26,12 @@ sortie, ce qui rend les étapes testables isolément et remplaçables.
   Une erreur propre à une page (redirection vers une autre origine ou vers une adresse non publique, réponse trop
   volumineuse, erreur de transport, boucle de redirections) n'arrête que cette branche : la destination est refusée et
   jamais suivie, la page est signalée et les observations déjà collectées sont conservées. Une erreur qui concerne le
-  scan (cible injoignable ou qui limite le débit après trois essais, durée maximale dépassée) arrête le crawl en
-  conservant ses observations et le marque interrompu. Une erreur sur la page racine fait échouer le scan, faute
-  d'observation à conserver. Le message d'une erreur est une phrase fixe selon son type (`describe_error`) : le texte de
-  la bibliothèque HTTP n'est jamais affiché, car il cite la réponse.
+  scan (cible injoignable ou qui limite le débit après trois essais, connexion TLS refusée dès le premier, durée
+  maximale dépassée) arrête le crawl en conservant ses observations et le marque interrompu. Une erreur sur la page
+  racine fait échouer le scan, faute d'observation à conserver, sauf une redirection refusée : elle est signalée, sans
+  aucune page explorée. Le message d'une erreur est une phrase fixe selon son type (`describe_error`), ou selon la cause
+  d'une connexion TLS refusée (`tls_refusal`) : le texte de la bibliothèque HTTP n'est jamais affiché, car il cite la
+  réponse. Le message d'une redirection refusée ajoute seulement l'origine à scanner.
 - **safety/ownership** crée les défis de propriété locaux du mode active-safe (jeton aléatoire, hachage seul sur disque,
   une origine = un défi de 24 h) et définit `OwnershipProof`, la capacité que seule la vérification peut produire ; il
   ne fait aucune requête réseau.
@@ -493,9 +495,9 @@ est invalide). Détails, dégradation et limites : [`docs/fr/ai.md`](ai.md), sec
 - Codes de sortie, utilisables dans des pipelines CI. Par ordre de priorité :
   `2` erreur d'usage ou d'autorisation, détectée **avant toute requête** (options incompatibles, destination des
   rapports refusée, fichier existant sans `--force`, `--fail-on` sans `--check-cve`) ;
-  `3` erreur d'exécution ou résultat incomplet (reconnaissance impossible, exploration interrompue, corrélation CVE
-  incomplète ou sans donnée NVD, cache illisible, base de remédiation invalide, écriture d'un rapport impossible,
-  erreur inattendue) ;
+  `3` erreur d'exécution ou résultat incomplet (reconnaissance impossible, aucune page explorée, exploration
+  interrompue, corrélation CVE incomplète ou sans donnée NVD, cache illisible, base de remédiation invalide, écriture
+  d'un rapport impossible, erreur inattendue) ;
   `1` seuil `--fail-on` atteint ou, avec `--fail-on-exposure`, exposition confirmée par une sonde, uniquement si le scan
   est complet ; `0` sinon. Un scan partiel (code `3`) l'emporte donc
   toujours sur le seuil, car un résultat incomplet ne prouve pas l'absence de vulnérabilité plus grave.

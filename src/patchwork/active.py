@@ -22,6 +22,7 @@ from patchwork.safety.errors import (
     RepeatedThrottleError,
     RequestBudgetError,
     TargetSafetyError,
+    TLSRefusedError,
 )
 from patchwork.safety.ownership import OwnershipProof
 from patchwork.safety.probes import PROBE_FAILURES, ActiveProbeClient
@@ -55,6 +56,8 @@ def _problem(error: BaseException) -> str:
         return "rate limiting by the target (429 or 503)"
     if isinstance(error, RepeatedConnectionError):
         return "target unreachable (repeated errors)"
+    if isinstance(error, TLSRefusedError):
+        return str(error).removesuffix(".")  # a fixed sentence, which names the cause
     if isinstance(error, TimeoutError):
         return "maximum scan duration exceeded"
     if isinstance(error, TargetSafetyError):

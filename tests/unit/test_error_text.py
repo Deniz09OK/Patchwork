@@ -9,6 +9,7 @@ import ast
 import asyncio
 import builtins
 import importlib
+import ssl
 from collections.abc import Iterator
 from pathlib import Path
 from types import ModuleType
@@ -23,7 +24,13 @@ from patchwork.active import _problem
 from patchwork.config import ScanLimits
 from patchwork.recon.crawler import BoundedCrawler
 from patchwork.safety.client import TargetClient
-from patchwork.safety.errors import RedirectPolicyError, TargetSafetyError, describe_error
+from patchwork.safety.errors import (
+    RedirectPolicyError,
+    TargetSafetyError,
+    TLSRefusedError,
+    describe_error,
+    tls_refusal,
+)
 from tests.fakes import FakeResolver, RecordingTransport
 
 runner = CliRunner()
@@ -69,9 +76,71 @@ def test_the_sentence_depends_on_the_type_only(kind: type[Exception]) -> None:
 
 
 def test_a_message_of_the_safety_rules_is_kept() -> None:
-    text = "A redirect to another origin is forbidden."
+    text = "The redirect contains an invalid URL."
 
     assert describe_error(RedirectPolicyError(text)) == text
+
+
+# --- A refused TLS connection: the sentence comes from a number or a name, never from a text ---
+
+
+def certificate_error(number: int) -> ssl.SSLCertVerificationError:
+    error = ssl.SSLCertVerificationError(1, MARKER)
+    error.reason, error.verify_code, error.verify_message = MARKER, number, MARKER
+    return error
+
+
+def tls_error(name: str | None) -> ssl.SSLError:
+    error = ssl.SSLError(1, MARKER)
+    error.reason = name
+    return error
+
+
+UNKNOWN_AUTHORITY = "comes from an unknown authority, or its chain is incomplete."
+OPENSSL_NUMBERS = {
+    2: UNKNOWN_AUTHORITY,
+    9: "is not valid yet.",
+    10: "has expired.",
+    18: "is self-signed.",
+    19: UNKNOWN_AUTHORITY,
+    20: UNKNOWN_AUTHORITY,
+    21: UNKNOWN_AUTHORITY,
+    62: "does not cover this host name.",
+    64: "does not cover this IP address.",
+    **dict.fromkeys((0, 1, 23, 26, 63, 66, 9999, -1), "was refused."),
+}
+
+
+@pytest.mark.parametrize("link", ["__cause__", "__context__"])
+@pytest.mark.parametrize(("number", "end"), OPENSSL_NUMBERS.items())
+def test_a_refused_certificate_has_a_fixed_sentence(number: int, end: str, link: str) -> None:
+    error = httpx.ConnectError(MARKER)
+    setattr(error, link, certificate_error(number))
+
+    refusal = tls_refusal(error)
+
+    assert type(refusal) is TLSRefusedError
+    assert str(refusal) == f"The certificate of the target {end}"
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        None,
+        OSError(MARKER),
+        tls_error("UNEXPECTED_EOF_WHILE_READING"),
+        tls_error("TLSV1_ALERT_INTERNAL_ERROR"),
+        tls_error(None),
+    ],
+    ids=str,
+)
+def test_an_error_that_another_attempt_could_avoid_is_not_a_refusal(
+    error: Exception | None,
+) -> None:
+    failed = httpx.ConnectError(MARKER)
+    failed.__context__ = error
+
+    assert tls_refusal(failed) is None
 
 
 # --- The end of the scan duration: asyncio raises an error without a text ---------------------
@@ -171,7 +240,14 @@ def test_the_search_for_cves_never_quotes_a_response(monkeypatch, error, message
 
 # The entry point hides this text itself, unless PATCHWORK_DEBUG=1: see test_entry_point.py.
 MODULES = sorted(path for path in PACKAGE.rglob("*.py") if path.name != "__main__.py")
-SAFE_CALLS = {"describe_error", "_problem", "isinstance", "type"}
+SAFE_CALLS = {
+    "describe_error",
+    "tls_refusal",
+    "_invalid_location",
+    "_problem",
+    "isinstance",
+    "type",
+}
 
 
 def caught(node: ast.expr, module: ModuleType) -> tuple[type[BaseException], ...]:
@@ -272,17 +348,20 @@ def test_the_search_accepts_a_text_written_by_patchwork(kind: str, use: str) -> 
 def test_a_message_of_the_safety_rules_never_quotes_a_response() -> None:
     """``host`` is the host of the target: another origin is refused before it is resolved.
 
-    ``address`` and ``blocked`` come from the DNS answer. The two others only choose a sentence.
+    ``address`` and ``blocked`` come from the DNS answer. ``destination`` is the exception: it is
+    the origin of a refused redirect, whose host has passed the rules of a host name. The others
+    only choose a sentence.
     """
     names: set[str] = set()
     for path in sorted((PACKAGE / "safety").glob("*.py")):
         module = module_of(path)
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if isinstance(node, ast.Raise) and isinstance(node.exc, ast.Call):
-                kind = getattr(module, ast.unparse(node.exc.func), None)
+            if isinstance(node, ast.Call):
+                kind = getattr(module, ast.unparse(node.func), None)
                 if isinstance(kind, type) and issubclass(kind, TargetSafetyError):
-                    for argument in node.exc.args:
+                    for argument in node.args:
                         found = (item for item in ast.walk(argument) if isinstance(item, ast.Name))
                         names.update(item.id for item in found)
 
-    assert names == {"host", "address", "blocked", "max_attempts", "MAX_ATTEMPTS"}
+    from_the_target = {"host", "address", "blocked", "destination"}
+    assert names == from_the_target | {"max_attempts", "MAX_ATTEMPTS", "sentence", "reminder"}

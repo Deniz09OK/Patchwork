@@ -28,6 +28,7 @@ pytestmark = pytest.mark.integration
 
 MARKER = "zq7Marker"  # under 32 characters: a report already masks a longer sequence
 SENTENCE = "The HTTP response is invalid or incomplete (RemoteProtocolError)."
+INVALID_REDIRECT = "The redirect contains an invalid URL."
 REPORTS = ("patchwork-report.json", "patchwork-report.md", "patchwork-report.html")
 MALFORMED = {
     "zero byte in a cookie": b"HTTP/1.1 200 OK\r\nSet-Cookie: session=zq7Marker\0; Path=/\r\n\r\n",
@@ -38,6 +39,10 @@ MALFORMED = {
     "invalid redirect": b"HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:zq7Marker/\r\n\r\n",
 }
 each_malformed_answer = pytest.mark.parametrize("answer", MALFORMED.values(), ids=MALFORMED)
+
+
+def sentence_of(answer: bytes) -> str:
+    return INVALID_REDIRECT if answer == MALFORMED["invalid redirect"] else SENTENCE
 
 
 def answer_with(status: str, body: bytes = b"", *headers: str) -> bytes:
@@ -131,9 +136,11 @@ def test_a_malformed_first_page_is_not_quoted(tmp_path, answer: bytes, mode: str
     with serve({"/": answer}) as site:
         code, stderr, everything, _ = scan(site, tmp_path / "out", mode)
 
+    refused = f"Warning: page not explored {site.origin}/: {INVALID_REDIRECT}\n"
+    failed = f"Reconnaissance failed: {SENTENCE}\n"
     assert "/" in site.hits and code == 3
     assert MARKER not in everything
-    assert f"Reconnaissance failed: {SENTENCE}\n" in stderr
+    assert (refused if sentence_of(answer) == INVALID_REDIRECT else failed) in stderr
 
 
 @pytest.mark.parametrize("mode", ["passive", "active-safe"])
@@ -144,8 +151,8 @@ def test_a_malformed_linked_page_is_not_quoted(tmp_path, answer: bytes, mode: st
 
     assert "/page" in site.hits and code == 0
     assert MARKER not in everything
-    assert messages == {"/page": SENTENCE}
-    assert f"page not explored {site.origin}/page: {SENTENCE}\n" in stderr
+    assert messages == {"/page": sentence_of(answer)}
+    assert f"page not explored {site.origin}/page: {sentence_of(answer)}\n" in stderr
 
 
 @pytest.mark.parametrize("mode", ["passive", "active-safe"])
@@ -154,9 +161,9 @@ def test_a_malformed_robots_file_is_not_quoted(tmp_path, answer: bytes, mode: st
     with serve({"/robots.txt": answer, "/": HOME}) as site:
         code, _, everything, messages = scan(site, tmp_path / "out", mode)
 
-    assert "/robots.txt" in site.hits and code == 0
+    assert "/robots.txt" in site.hits and code == 3
     assert MARKER not in everything
-    assert list(messages) == ["/"] and SENTENCE in messages["/"]
+    assert list(messages) == ["/"] and messages["/"].endswith(f": {sentence_of(answer)}")
 
 
 @each_malformed_answer

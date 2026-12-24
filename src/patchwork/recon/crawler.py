@@ -15,6 +15,7 @@ from patchwork.safety.errors import (
     RepeatedConnectionError,
     RepeatedThrottleError,
     ResponseTooLargeError,
+    TLSRefusedError,
     describe_error,
 )
 from patchwork.safety.policy import origin
@@ -30,9 +31,9 @@ _PAGE_ERRORS = (
 )
 # Erreurs qui concernent la cible ou le scan entier : continuer reviendrait à insister auprès
 # d'une cible qui limite le débit ou ne répond plus, ou à dépasser la durée maximale du scan.
-_FATAL_ERRORS = (RepeatedConnectionError, RepeatedThrottleError, TimeoutError)
-# Erreurs propres à robots.txt. Hôte non résolu et adresse non publique concernent la cible
-# entière : elles remontent comme avant et font échouer le scan.
+_FATAL_ERRORS = (RepeatedConnectionError, RepeatedThrottleError, TLSRefusedError, TimeoutError)
+# Erreurs propres à robots.txt. Connexion TLS refusée, hôte non résolu et adresse non publique
+# concernent la cible entière : elles remontent et font échouer le scan.
 _ROBOTS_ERRORS = (RedirectPolicyError, ResponseTooLargeError, httpx.HTTPError)
 
 
@@ -67,10 +68,11 @@ class BoundedCrawler:
         ``max_pages`` borne les pages demandées, qu'elles réussissent ou échouent : une page
         refusée par robots.txt n'est pas demandée et ne compte pas, robots.txt non plus.
 
-        Une erreur sur la page racine fait échouer le scan : il n'y a encore rien à conserver.
+        Une erreur sur la page racine fait échouer le scan : il n'y a encore rien à conserver. Une
+        redirection refusée est une réponse de la cible : elle est signalée, sans aucune page.
         Ensuite, une erreur propre à une page n'arrête que cette branche ; une erreur de scan
-        (cible injoignable ou qui limite le débit, durée maximale dépassée) arrête le crawl.
-        Dans les deux cas les observations déjà collectées sont conservées.
+        (cible injoignable ou qui limite le débit, connexion TLS refusée, durée maximale dépassée)
+        arrête le crawl. Dans les deux cas les observations déjà collectées sont conservées.
         """
         start = _canonical(self._client.transport.policy.validate_url(start_url))
         robots, robots_notice = await self._load_robots(start)
@@ -97,7 +99,7 @@ class BoundedCrawler:
                 errors.append(CrawlError(url, describe_error(error), fatal=True))
                 break
             except _PAGE_ERRORS as error:
-                if depth == 0 and not observations:
+                if depth == 0 and not isinstance(error, RedirectPolicyError):
                     raise
                 errors.append(CrawlError(url, describe_error(error)))
                 continue
@@ -126,8 +128,8 @@ class BoundedCrawler:
         2xx : règles du fichier. 401/403 : tout interdit (choix prudent, plus strict que la RFC).
         Autre 4xx : fichier indisponible, tout autorisé. 5xx ou fichier injoignable (erreur de
         transport, contenu trop gros, redirection refusée ou hors origine, débit limité) : tout
-        interdit, sans faire échouer le scan. Cible injoignable, hôte non résolu, adresse non
-        publique ou durée maximale dépassée restent des erreurs de scan.
+        interdit, donc aucune page explorée. Cible injoignable, connexion TLS refusée, hôte non
+        résolu, adresse non publique ou durée maximale dépassée restent des erreurs de scan.
         """
         robots_url = start.copy_with(path="/robots.txt", query=None, fragment=None)
         robots = RobotFileParser(str(robots_url))
@@ -151,7 +153,7 @@ _ROOT_REFUSED = "crawling forbidden: the root page is refused by the robots.txt 
 
 
 def _unreachable(reason: str) -> str:
-    return f"crawling forbidden: robots.txt is unreachable or inaccessible ({reason}), RFC 9309"
+    return f"crawling forbidden: robots.txt is unreachable or inaccessible (RFC 9309): {reason}"
 
 
 def _forbid_all(robots: RobotFileParser) -> RobotFileParser:

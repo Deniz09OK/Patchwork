@@ -26,9 +26,11 @@ the steps testable in isolation and replaceable.
   specific to one page (redirect to another origin or to a non-public address, response too large, transport error,
   redirect loop) only stops that branch: the destination is refused and never followed, the page is reported and the
   observations already collected are kept. An error that concerns the scan (target unreachable or rate-limiting after
-  three attempts, maximum duration exceeded) stops the crawl, keeping its observations and marking it interrupted. An
-  error on the root page makes the scan fail, for lack of an observation to keep. The message of an error is a fixed
-  sentence for its type (`describe_error`): the text of the HTTP library is never shown, because it quotes the response.
+  three attempts, TLS connection refused at the first one, maximum duration exceeded) stops the crawl, keeping its
+  observations and marking it interrupted. An error on the root page makes the scan fail, for lack of an observation to
+  keep, except a refused redirect: it is reported, with no page explored. The message of an error is a fixed sentence
+  for its type (`describe_error`), or for the cause of a refused TLS connection (`tls_refusal`): the text of the HTTP
+  library is never shown, because it quotes the response. The message of a refused redirect only adds the origin to scan.
 - **safety/ownership** creates the local ownership challenges of the active-safe mode (random token, only the hash on
   disk, one origin = one 24 h challenge) and defines `OwnershipProof`, the capability that only the verification can
   produce; it makes no network request.
@@ -485,11 +487,12 @@ is invalid). Details, degradation and limits: [`docs/ai.md`](ai.md), section 13.
   of the `patchwork.ai` logger (no code emits records on it yet).
 - Exit codes, usable in CI pipelines. In order of priority: `2` usage or authorization error, detected **before any
   request** (incompatible options, reports destination refused, existing file without `--force`, `--fail-on` without
-  `--check-cve`); `3` runtime error or incomplete result (reconnaissance impossible, exploration interrupted, incomplete
-  CVE correlation or without NVD data, unreadable cache, invalid remediation knowledge base, report could not be
-  written, unexpected error); `1` `--fail-on` threshold reached or, with `--fail-on-exposure`, exposure confirmed by a
-  probe, only if the scan is complete; `0` otherwise. A partial scan (code `3`) therefore always takes precedence over
-  the threshold, because an incomplete result does not prove the absence of a more serious vulnerability.
+  `--check-cve`); `3` runtime error or incomplete result (reconnaissance impossible, no page explored, exploration
+  interrupted, incomplete CVE correlation or without NVD data, unreadable cache, invalid remediation knowledge base,
+  report could not be written, unexpected error); `1` `--fail-on` threshold reached or, with `--fail-on-exposure`,
+  exposure confirmed by a probe, only if the scan is complete; `0` otherwise. A partial scan (code `3`) therefore always
+  takes precedence over the threshold, because an incomplete result does not prove the absence of a more serious
+  vulnerability.
 - Reports (`--format`, `--output`, `--force`): without `--format`, no file is written. The files have fixed names
   (`patchwork-report.json`, `.md`, `.html`), independent of the target. Each file is written to a temporary file in the
   same folder then replaced atomically; if a write fails, the files created by the call are removed and no temporary file

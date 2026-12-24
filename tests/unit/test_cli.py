@@ -112,11 +112,8 @@ def test_authorized_scan_reports_crawled_pages_and_components(monkeypatch) -> No
 
 
 def test_scan_without_detected_component_says_so(monkeypatch) -> None:
-    async def fake_collect(*args, **kwargs):
-        return CrawlResult(())
-
-    monkeypatch.setattr("patchwork.cli._collect", fake_collect)
-    result = runner.invoke(app, ["scan", "https://example.com", "--i-am-authorized"])
+    page = HttpObservation("https://example.com/", 200, (), b"", (), None)
+    result = scan_crawl(monkeypatch, CrawlResult((ReconObservation(http=page, cookies=()),)))
 
     assert result.exit_code == 0
     assert "No technology detected" in result.output
@@ -516,12 +513,7 @@ def test_page_errors_are_reported_without_losing_the_scan(monkeypatch) -> None:
         monkeypatch,
         CrawlResult(
             (observation(),),
-            (
-                CrawlError(
-                    "https://example.com/redir",
-                    "A redirect to another origin is forbidden.",
-                ),
-            ),
+            (CrawlError("https://example.com/redir", "The redirect contains an invalid URL."),),
         ),
     )
 
@@ -530,7 +522,7 @@ def test_page_errors_are_reported_without_losing_the_scan(monkeypatch) -> None:
     assert "nginx — 1.18.0" in result.output
     assert (
         "Warning: page not explored https://example.com/redir: "
-        "A redirect to another origin is forbidden." in result.output
+        "The redirect contains an invalid URL." in result.output
     )
     assert "results are partial" not in result.output
 
