@@ -199,8 +199,8 @@ unchanged.
 
 An unexpected error exits with `3` in every command, and the reports may then be missing. The error output gives the
 type of the error and where it happened (file, line, function), but not its message, which can quote a response of the
-target. The environment variable `PATCHWORK_DEBUG=1` shows the full trace, without the local variables: read it before
-you share it. Any other value has no effect.
+target. The environment variable `PATCHWORK_DEBUG=1` shows the full trace, without the local variables and with the
+control characters escaped: read it before you share it. Any other value has no effect.
 
 Robustness of `--check-cve`:
 

@@ -245,6 +245,36 @@ def test_only_the_value_1_of_the_debug_variable_shows_the_message(
     assert "PAGE-EXCERPT" in capsys.readouterr().err
 
 
+CONTROLS = ("\x1b", "\x07", "\r", "\t", "\x7f", "\x9b", "\u202e", "\u2028")
+
+
+@pytest.mark.parametrize("place", ["message", "note", "cause"])
+@pytest.mark.parametrize("control", CONTROLS, ids=ascii)
+def test_the_debug_mode_escapes_the_control_characters(monkeypatch, capsys, control, place) -> None:
+    text = f"é€漢 [{control}] 2J"
+    error = RuntimeError(text if place == "message" else "")
+    if place == "note":
+        error.add_note(text)
+    if place == "cause":
+        error.__cause__ = ValueError(text)
+    monkeypatch.setenv("PATCHWORK_DEBUG", "1")
+    stop_with(monkeypatch, error)
+
+    stderr = capsys.readouterr().err
+    assert f"é€漢 [{ascii(control)[1:-1]}] 2J" in stderr
+    assert all(item == "\n" or item.isprintable() for item in stderr)
+
+
+def test_the_default_mode_escapes_the_control_characters(monkeypatch, capsys) -> None:
+    # Only a name can carry one here: the name of a class, of a function or of a file.
+    monkeypatch.delenv("PATCHWORK_DEBUG", raising=False)
+    stop_with(monkeypatch, type("Erreur_é" + "".join(CONTROLS), (Exception,), {})(PAGE))
+
+    stderr = capsys.readouterr().err
+    assert r"Erreur_é\x1b\x07\r\t\x7f\x9b\u202e\u2028" in stderr
+    assert all(item == "\n" or item.isprintable() for item in stderr)
+
+
 def test_errors_linked_in_a_loop_are_shown_once(monkeypatch, capsys) -> None:
     first, second = ValueError(PAGE), RuntimeError(PAGE)
     first.__cause__, second.__context__ = second, first

@@ -204,7 +204,8 @@ standard reste inchangée.
 Une erreur inattendue sort en `3` dans toutes les commandes, et les rapports peuvent alors manquer. La sortie d'erreur
 donne le type de l'erreur et l'endroit où elle s'est produite (fichier, ligne, fonction), mais pas son message, qui peut
 citer une réponse de la cible. La variable d'environnement `PATCHWORK_DEBUG=1` affiche la trace complète, sans les
-variables locales : la relire avant de la partager. Toute autre valeur est sans effet.
+variables locales et avec les caractères de contrôle échappés : la relire avant de la partager. Toute autre valeur est
+sans effet.
 
 Robustesse de `--check-cve` :
 

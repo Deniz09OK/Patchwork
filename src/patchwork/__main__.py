@@ -21,7 +21,7 @@ def main() -> None:
         app()
     except Exception as error:
         try:
-            sys.stderr.write(_report(error))
+            sys.stderr.write(_escaped(_report(error)))
             sys.stderr.flush()
         except Exception:
             sys.stderr = None  # Python flushes it again on exit: a second failure gives code 120
@@ -39,6 +39,14 @@ def _report(error: Exception) -> str:
         *_types_and_stacks(error),
     ]
     return "\n".join(lines) + "\n"
+
+
+def _escaped(text: str) -> str:
+    """Writes a control character as ``\\x1b``: a terminal could obey one sent by the target."""
+    return "".join(
+        item if item == "\n" or item.isprintable() else item.encode("unicode_escape").decode()
+        for item in text
+    )
 
 
 def _types_and_stacks(error: BaseException) -> Iterator[str]:

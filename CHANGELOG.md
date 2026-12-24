@@ -27,8 +27,8 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
   Python, such as 3.12.10, read the content of that comment and accepted the tag (#118)
 - An unexpected error now exits with code 3 in every command, instead of code 1, which means "threshold reached". The
   error output shows the type of the error and its stack (file, line, function), but no longer its message, which can
-  quote a response of the target. `PATCHWORK_DEBUG=1` shows the full trace. Local variables, which can hold an API key,
-  are never shown, whatever the release of Typer (#119)
+  quote a response of the target. `PATCHWORK_DEBUG=1` shows the full trace, with its control characters escaped. Local
+  variables, which can hold an API key, are never shown, whatever the release of Typer (#119)
 
 ## [0.6.0] - 2026-12-23
 
