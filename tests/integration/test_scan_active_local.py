@@ -27,7 +27,7 @@ from patchwork.cli import app
 from patchwork.report.export import schema_path
 from patchwork.safety.catalog import ProbeId
 from patchwork.safety.ownership import ChallengeStore, Origin
-from patchwork.safety.probes import ActiveProbeClient
+from patchwork.safety.probes import PROBE_BODY_LIMIT_BYTES, ActiveProbeClient
 from patchwork.safety.verification import FILE_PATH, verify_ownership
 
 pytestmark = pytest.mark.integration
@@ -418,6 +418,44 @@ def test_a_clean_lab_reports_not_exposed_with_the_right_reasons(tmp_path) -> Non
     assert probes["directory-listing"]["outcome"] == "not_exposed"
     assert probes["directory-listing"]["reason"] == "signature_absent"
     assert all(item["remediation"] is None for item in probes.values())
+
+
+# --- Home page longer than what a probe reads ---
+
+
+def long_page(title: str) -> bytes:
+    text = "<p>An ordinary paragraph.</p>" * 400
+    return f"<html><head><title>{title}</title></head><body>{text}</body></html>".encode()
+
+
+def test_an_ordinary_long_home_page_does_not_make_the_scan_partial(tmp_path) -> None:
+    page = long_page("Home")
+    assert len(page) > PROBE_BODY_LIMIT_BYTES
+    with serve(clean_routes(**{"/": html(page), "/server-status": html(page)})) as lab:
+        result = scan(lab, "--fail-on-exposure", output=tmp_path)
+
+    assert result.exit_code == 0, result.output
+    data = report(tmp_path)
+    assert data["probes"]["status"] == "completed"
+    assert data["data_quality"]["probes"]["complete"] is True
+    for item in data["probes"]["results"][1:]:  # server-status and directory-listing
+        assert (item["outcome"], item["reason"], item["confidence"], item["truncated"]) == (
+            "not_exposed",
+            "signature_absent",
+            "possible",
+            True,
+        )
+    Draft202012Validator(json.loads(schema_path().read_bytes())).validate(data)
+    assert "no conclusion" not in result.stderr
+
+
+def test_a_long_page_with_the_title_of_a_listing_still_makes_the_scan_partial(tmp_path) -> None:
+    with serve(clean_routes(**{"/": html(long_page("Index of /"))})) as lab:
+        result = scan(lab, output=tmp_path)
+
+    assert result.exit_code == 3, result.output
+    item = report(tmp_path)["probes"]["results"][2]
+    assert (item["outcome"], item["reason"]) == ("inconclusive", "truncated")
 
 
 # --- Redirection, incidents ---

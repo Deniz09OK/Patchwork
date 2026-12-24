@@ -1,5 +1,6 @@
 """Rendus Markdown et HTML d'un rapport actif : mode, preuve, sondes, états, cohérence JSON."""
 
+import dataclasses
 import json
 import re
 from pathlib import Path
@@ -136,6 +137,25 @@ def test_probe_cards_show_every_field_and_the_direct_remediation() -> None:
     clean = probe_section(markdown, "Apache status page: /server-status")
     assert "- Result: **not exposed**" in clean and "- Response: HTTP 404" in clean
     assert "- Confidence: probable" in clean and "Remediation" not in clean
+
+
+@pytest.mark.parametrize("truncated", [False, True])
+def test_a_cut_page_is_never_described_as_a_complete_response(truncated: bool) -> None:
+    listing = dataclasses.replace(cases.CLEAN_LISTING, truncated=truncated)
+    results = [cases.CLEAN_GIT, cases.CLEAN_STATUS, listing]
+    arguments = {**cases.active_loopback(), "probe_results": results}
+    report = build_report(
+        engine=cases.engine(), clock=cases.clock, tool_version="0.1.0", **arguments
+    )
+    card = probe_section(render_markdown(report), "Directory listing: /")
+    html_text = " ".join(inspect(render_html(report)).text)
+    complete = "complete response without the expected signature"
+    cut = "body cut, but the part that was read rules the expected signature out"
+
+    assert "- Result: **not exposed**" in card
+    assert f"- Reason: {cut if truncated else complete}\n" in card
+    assert (cut in html_text) is truncated and (complete in html_text) is not truncated
+    assert ("- Truncated body: yes" in card) is truncated
 
 
 def test_editorial_severity_is_labelled_and_never_confused_with_cvss() -> None:

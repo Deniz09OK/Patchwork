@@ -70,9 +70,9 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1`.
   `test_probe_isolation.py` (analyse statique : aucun module n'importe les sondes, le crawler passif ne peut pas les
   atteindre) et `tests/integration/test_active_probes_local.py` (vrais serveurs locaux, scan passif sans sonde).
 - Interprétation des sondes : `tests/unit/test_exposure_interpret.py` (réponses positives réalistes, soft-404, pages de
-  documentation, texte sans structure, HTML hostile, troncature à chaque position, charsets, absence de contenu dans les
-  résultats et les journaux, tous les états) ; l'analyse statique vérifie que le module ne peut atteindre aucun code
-  réseau.
+  documentation, texte sans structure, HTML hostile, troncature à chaque position avec des suites hostiles, charsets,
+  absence de contenu dans les résultats et les journaux, tous les états) ; l'analyse statique vérifie que le module ne
+  peut atteindre aucun code réseau.
 - Remédiations de configuration : `tests/unit/test_remediate_config.py` (validation des trois entrées réelles,
   association exacte de chaque `ProbeId`, aucune correspondance approximative, sources officielles, extraits,
   avertissements) et `tests/integration/test_remediation_wheel.py` (les trois entrées sont présentes dans la wheel).

@@ -7,6 +7,7 @@ import random
 import pytest
 
 from patchwork.exposure.interpret import (
+    _REQUIRED_TITLES,
     FAILURE_REASONS,
     Outcome,
     ProbeResult,
@@ -438,12 +439,16 @@ def test_the_same_page_truncated_after_a_complete_signature_is_still_exposed() -
     assert result.outcome is Outcome.EXPOSED and result.truncated is True
 
 
-def test_a_complete_page_without_signature_is_not_exposed_but_a_cut_one_is_inconclusive() -> None:
+def test_a_cut_page_without_signature_is_not_exposed_only_once_its_title_was_read() -> None:
     complete = html(LISTING, SPA)
     cut = html(LISTING, SPA, truncated=True)
+    cut_in_the_title = html(LISTING, SPA[: SPA.index("</title>")], truncated=True)
 
     assert complete.outcome is Outcome.NOT_EXPOSED
-    assert cut.outcome is Outcome.INCONCLUSIVE and cut.reason is Reason.TRUNCATED
+    assert cut.outcome is Outcome.NOT_EXPOSED and cut.reason is Reason.SIGNATURE_ABSENT
+    assert cut.confidence is Confidence.POSSIBLE and cut.truncated is True
+    assert cut_in_the_title.outcome is Outcome.INCONCLUSIVE
+    assert cut_in_the_title.reason is Reason.TRUNCATED
 
 
 def test_a_multibyte_character_cut_at_the_end_is_not_an_error() -> None:
@@ -470,6 +475,169 @@ def test_a_truncated_git_head() -> None:
     assert long_no_break.outcome is Outcome.INCONCLUSIVE
     assert signature_then_junk.outcome is Outcome.INCONCLUSIVE
     assert signature_then_junk.reason is Reason.UNEXPECTED_LAYOUT
+
+
+# --- Truncated pages: the title can rule every signature out, whatever follows ---
+
+SETTLED = {
+    "title": "<html><head><title>Home</title>",
+    "title with attributes": '<html><head><TITLE lang="en">Home</TITLE >',
+    "empty title": "<title></title>",
+    "title with an entity": "<title>Tom &amp; Jerry</title>",
+    "title close to a listing": "<title>Index of /files</title>",
+    "body without a title": "<html><head></head><body>",
+    "listing title after the body": '<html><body class="x"><title>Index of /</title>',
+    "second title": "<title>Home</title><title>Index of /</title><h1>Index of /</h1>",
+    "listing title in a comment": "<!-- <title>Index of /</title> --><title>Home</title>",
+    "listing title in a script": "<script>'<title>Index of /</title>'</script><title>Home</title>",
+    "listing title in an SVG": "<svg><title>Index of /</title></svg><title>Home</title>",
+    "tag cut after the title": '<title>Home</title><meta content="a',
+    "section cut after the title": "<title>Home</title><![",
+    "comment closed at once after the title": "<title>Home</title><!-->",
+}
+OPEN = {
+    "nothing": "",
+    "no title yet": "<!doctype html><html><head><meta charset='utf-8'>",
+    "title cut": "<title>Home",
+    "end of the title cut": "<title>Home</title",
+    "body inside an unfinished title": "<title>Home<body>",
+    "title in an open comment": "<!-- <b> <title>Home</title><body>",
+    "title in an open script": "<script>a='<title>Home</title><body>'",
+    "title in an open SVG": "<svg><title>Home</title>",
+    "title of an SVG only": "<svg><title>Home</title></svg>",
+    "body inside a noscript": "<noscript><body></noscript>",
+    "body tag cut": '<html><body class="x',
+    "double quote left open before the title": '<p a ="> <title>Home</title><body>',
+    "single quote left open before the title": "<p a ='> <title>Home</title><body>",
+    "quote left open in the body tag": '<body a ="> <p>text</p>',
+}
+
+
+@pytest.mark.parametrize("probe", [STATUS, LISTING])
+@pytest.mark.parametrize("name", SETTLED)
+def test_a_cut_page_is_not_exposed_when_its_title_is_settled(probe, name) -> None:
+    result = html(probe, SETTLED[name], truncated=True)
+
+    assert result.outcome is Outcome.NOT_EXPOSED and result.reason is Reason.SIGNATURE_ABSENT
+    assert result.confidence is Confidence.POSSIBLE and result.signature is None
+    assert result.truncated is True
+
+
+@pytest.mark.parametrize("probe", [STATUS, LISTING])
+@pytest.mark.parametrize("name", OPEN)
+def test_a_cut_page_is_inconclusive_while_its_title_can_still_change(probe, name) -> None:
+    result = html(probe, OPEN[name], truncated=True)
+
+    assert result.outcome is Outcome.INCONCLUSIVE and result.reason is Reason.TRUNCATED
+    assert result.confidence is None
+
+
+@pytest.mark.parametrize(
+    ("probe", "other", "title"),
+    [
+        (LISTING, STATUS, "Index of /"),
+        (LISTING, STATUS, "Index of &#47;"),
+        (LISTING, STATUS, "\n  Index  of /\n"),
+        (LISTING, STATUS, "Directory listing for /"),
+        (LISTING, STATUS, "lab - /"),
+        (STATUS, LISTING, "Apache Status"),
+    ],
+)
+def test_the_title_of_a_signature_leaves_a_cut_page_inconclusive(probe, other, title) -> None:
+    page = f"<html><head><title>{title}</title></head><body><p>text</p>"
+
+    assert html(probe, page, truncated=True).reason is Reason.TRUNCATED
+    assert html(probe, page).outcome is Outcome.NOT_EXPOSED
+    # The other probe looks for other signatures: this title rules them out.
+    assert html(other, page, truncated=True).outcome is Outcome.NOT_EXPOSED
+
+
+BOTH = {STATUS, LISTING}
+#: Ordinary or hostile pages, all without a signature, and the probes for which some cut of the page
+#: is enough to conclude.
+CORPUS = [
+    (SPA, BOTH),
+    (SOFT_404, BOTH),
+    (DOC_STATUS, BOTH),
+    (DOC_LISTING, BOTH),
+    ("<html><head><title>Déjà vu – é</title></head><body>é</body></html>", BOTH),
+    ("<html><head></head><body><h1>Index of /</h1><title>Index of /</title></body></html>", BOTH),
+    ("<head><!-- <b> <title>Old</title> <body> --><title>Home</title></head><body>", BOTH),
+    ("<head><script>a='<title>x</title><body>'</script><title>Home</title></head><body>", BOTH),
+    ("<head><svg><title>icon</title><body></svg><title>Home</title></head><body>", BOTH),
+    ("<head><meta content='a > b' name=\"d\"><title lang=en>Home</title></head><body>", BOTH),
+    ("<head><title>A &amp; B &lt; C</title></head><body>&amp;</body>", BOTH),
+    ('<head><p a ="> <title>Home</title></head><body> text', set()),
+    ("<head><p a ='> <title>Home</title></head><body> text", set()),
+    ('<head></head><body a ="> <p>text</p>', set()),
+    ("<head><title>Index of /</title></head><body>Index of /</body>", {STATUS}),
+]
+#: What closes an unfinished comment, tag, quote, script, SVG or title at the cut.
+CLOSERS = ("", ">", '">', "'>", '" b="', "' b='", "-->", "</script>", "</svg>", "</title>", "tle>")
+LISTING_BODY = "<title>Index of /</title><h1>Index of /</h1><pre><a href='../'>../</a></pre>"
+#: "Home" then this title would give "Home - /", the title of an IIS listing.
+IIS_BODY = IIS[IIS.index("<body>") :].replace("lab - /", "Home - /")
+STATUS_BODY = STATUS_PAGE[STATUS_PAGE.index("<title>") :]
+HOSTILE = {LISTING: (LISTING_BODY, " - /</title>" + IIS_BODY), STATUS: (STATUS_BODY,)}
+
+
+@pytest.mark.parametrize("probe", [STATUS, LISTING])
+@pytest.mark.parametrize(("page", "probes"), CORPUS)
+def test_a_cut_page_never_denies_what_a_longer_page_exposes(probe, page, probes) -> None:
+    data = page.encode()
+    concluded = 0
+    for cut in range(len(data) + 1):
+        result = interpret(response(probe, data[:cut], headers=HTML, truncated=True))
+        assert result.outcome in {Outcome.NOT_EXPOSED, Outcome.INCONCLUSIVE}
+        if result.outcome is Outcome.INCONCLUSIVE:
+            continue
+        concluded += 1
+        for closer in CLOSERS:
+            for hostile in HOSTILE[probe]:
+                longer = data[:cut] + (closer + hostile).encode()
+                assert (
+                    interpret(response(probe, longer, headers=HTML)).outcome is not Outcome.EXPOSED
+                ), (cut, closer)
+
+    assert html(probe, page).outcome is Outcome.NOT_EXPOSED
+    assert (concluded > 0) is (probe in probes)
+
+
+@pytest.mark.parametrize("probe", [STATUS, LISTING])
+@pytest.mark.parametrize(
+    "page", ["<!--><title>Home</title>", "<!--><body>", "<!---><title>Home</title>"]
+)
+def test_a_comment_closed_at_once_never_hides_what_follows(probe, page) -> None:
+    # Depending on the version of Python, "<!-->" is a whole comment, or only as long as no "-->"
+    # follows. The cut page is then conclusive or not: only the property is the same everywhere.
+    cut = html(probe, page, truncated=True).outcome
+    longer = {
+        html(probe, page + closer + hostile).outcome
+        for closer in (*CLOSERS, "--!>", " text -->")
+        for hostile in HOSTILE[probe]
+    }
+
+    assert cut in {Outcome.NOT_EXPOSED, Outcome.INCONCLUSIVE}
+    assert not (cut is Outcome.NOT_EXPOSED and Outcome.EXPOSED in longer)
+
+
+def test_random_cut_pages_never_deny_what_a_longer_page_exposes() -> None:
+    generator = random.Random(20261224)
+    settled = [page for name, page in SETTLED.items() if name != "section cut after the title"]
+    pieces = [*settled, *OPEN.values(), *CLOSERS, "<head>", "<body>", '</p a =">', "&am"]
+    pieces += ["<!-->", "<!--->"]
+    outcomes = set()
+    for _ in range(1500):
+        start = "".join(generator.choices(pieces, k=generator.randint(1, 4)))
+        for probe, bodies in HOSTILE.items():
+            cut = html(probe, start, truncated=True)
+            outcomes.add(cut.outcome)
+            if cut.outcome is Outcome.NOT_EXPOSED:
+                for closer in CLOSERS[:7]:  # up to "-->"
+                    longer = html(probe, start + closer + bodies[0])
+                    assert longer.outcome is Outcome.NOT_EXPOSED, start
+
+    assert outcomes == {Outcome.NOT_EXPOSED, Outcome.INCONCLUSIVE}
 
 
 # --- Charset et contenu non texte ---
@@ -503,6 +671,16 @@ def test_an_unsupported_charset_without_nul_bytes_is_inconclusive() -> None:
     )
 
     assert result.reason is Reason.UNSUPPORTED_CHARSET
+
+
+# --- Required titles ---
+
+
+def test_every_html_signature_has_a_required_title() -> None:
+    titles = [signature for required in _REQUIRED_TITLES.values() for signature in required]
+
+    assert len(titles) == len(set(titles))
+    assert set(titles) == set(Signature) - {Signature.GIT_HEAD_REF, Signature.GIT_HEAD_DETACHED}
 
 
 # --- Aucune valeur sensible ---
@@ -561,7 +739,7 @@ def test_every_outcome_reason_and_signature_is_reachable() -> None:
     results += [
         interpret(response(p, "x", status)) for p in ProbeId for status in (401, 404, 302, 500, 204)
     ]
-    results += [html(LISTING, SPA), html(LISTING, SPA, truncated=True)]
+    results += [html(LISTING, SPA), html(LISTING, "<html>", truncated=True)]
     results += [failed(GIT, reason) for reason in sorted(FAILURE_REASONS)]
     results += [interpret(response(GIT, "ref: refs/heads/main\nx"))]
     results += [interpret(response(LISTING, "x", headers={"content-type": "image/png"}))]

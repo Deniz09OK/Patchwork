@@ -124,9 +124,14 @@ directement observée ; un code 200, un mot dans le texte visible ou une page de
 | `server-status` | `<title>` « Apache Status » **et** `<h1>` « Apache Server Status for <hôte> [(via <ip>)] » |
 | `directory-listing` | nginx : title et h1 « Index of / » et lien `../` dans un `<pre>` ; Apache : title et h1 « Index of / » et lien de tri `?C=N;O=D` ; Python : title et h1 « Directory listing for / » et un `<ul>` ; IIS : title identique au h1 « hôte - / », liens et lignes `<dir>` ou date/heure dans un `<pre>` |
 
-- 401/403 et 404/410 : `not_exposed` ; redirection (non suivie), statut inattendu, corps tronqué avant la fin de la
-  signature, contenu binaire, indécodable ou jeu de caractères non pris en charge : `inconclusive` ; 5xx ou sonde non
+- 401/403 et 404/410 : `not_exposed` ; redirection (non suivie), statut inattendu, corps tronqué avant une conclusion
+  fiable, contenu binaire, indécodable ou jeu de caractères non pris en charge : `inconclusive` ; 5xx ou sonde non
   aboutie : `error` ;
+- une page coupée à 4 Kio (`server-status` et `directory-listing`) est `not_exposed`, avec la confiance `possible`,
+  seulement si la partie lue exclut toutes les signatures de la sonde, quelle que soit la suite : son premier `<title>`
+  est complet et n'est pas un titre exigé par une signature, ou `<body>` est ouvert sans titre complet avant lui. Dans
+  tous les autres cas (titre absent ou coupé, titre de listing sans le reste de sa signature, commentaire, script, SVG ou
+  guillemet d'attribut encore ouvert à la coupure), elle reste `inconclusive` ;
 - les balises dans un commentaire, un script, un `<textarea>`, un `<template>`, un `<noscript>` ou un SVG, et un titre
   situé après le `<body>`, sont ignorées ;
 - un résultat contient seulement le chemin fixe, le statut, le nom de la signature, un code de raison et l'indicateur de

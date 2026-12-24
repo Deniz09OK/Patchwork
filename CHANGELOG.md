@@ -12,6 +12,10 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
 ### Fixed
 
 - `patchwork --help` and `patchwork scan --help` now describe the `scan` command (#115)
+- `scan --mode active-safe` no longer exits with code 3 only because a page is longer than the 4 KiB that a probe reads:
+  the `server-status` and `directory-listing` probes now answer `not_exposed` (confidence `possible`, `truncated` true)
+  when the title of the cut page rules every signature out, whatever follows. In any doubt, the result stays
+  `inconclusive`. The Markdown and HTML reports then say that the body was cut instead of "complete response" (#116)
 
 ## [0.6.0] - 2026-12-23
 

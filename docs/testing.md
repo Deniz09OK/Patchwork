@@ -70,8 +70,9 @@ run against `127.0.0.1`.
   module imports the probes, the passive crawler cannot reach them) and `tests/integration/test_active_probes_local.py`
   (real local servers, passive scan without probes).
 - Probe interpretation: `tests/unit/test_exposure_interpret.py` (realistic positive responses, soft-404, documentation
-  pages, text without structure, hostile HTML, truncation at every position, character sets, absence of content in the
-  results and in the logs, all the states); static analysis checks that the module cannot reach any network code.
+  pages, text without structure, hostile HTML, truncation at every position with hostile continuations, character sets,
+  absence of content in the results and in the logs, all the states); static analysis checks that the module cannot
+  reach any network code.
 - Configuration remediations: `tests/unit/test_remediate_config.py` (validation of the three real entries, exact
   association of each `ProbeId`, no approximate match, official sources, snippets, warnings) and
   `tests/integration/test_remediation_wheel.py` (the three entries are present in the wheel).
