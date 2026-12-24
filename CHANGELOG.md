@@ -19,6 +19,12 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
 - A page of the target that contains a malformed `<![` section, such as `<![ x]>`, no longer stops the command with an
   unexpected error and code 1. This happened with some releases of Python 3.12, such as 3.12.10. The section is now
   skipped up to the next `>`, as later releases do, and the rest of the page is read (#117)
+- A page made of thousands of unfinished tags or comments no longer blocks the command. With some releases of Python,
+  such as 3.12.10, 64 KB of them could take more than 15 seconds to read, whatever the time limit of the scan. An
+  unfinished tag or comment at the end of a page is now dropped, as browsers do. A `<![endif]-->` outside a comment now
+  ends at the next `>` with every release of Python (#118)
+- Ownership verification now refuses a `<meta>` tag placed after a comment that is never closed. Some releases of
+  Python, such as 3.12.10, read the content of that comment and accepted the tag (#118)
 
 ## [0.6.0] - 2026-12-23
 

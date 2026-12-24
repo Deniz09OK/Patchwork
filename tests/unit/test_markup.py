@@ -1,4 +1,4 @@
-"""Malformed ``<![`` sections: the three parsers skip them and read the rest of the page."""
+"""Malformed ``<![`` sections and unfinished markup, read by the three parsers of Patchwork."""
 
 import ast
 import random
@@ -17,8 +17,21 @@ from tests.fakes import give_up_on_sections
 ROOT = Path(patchwork.__file__).parent
 COMMON = "markup.py"
 PARSERS = [ObservationHTMLParser, _Page, _HeadMetaParser]
-MALFORMED = ["<![ x]>", "<![x>", "<![->", "<![]>", "<![>", "<![ <b>", "<![x[ y ]]>", "<![\n&>"]
+MALFORMED = [
+    "<![ x]>", "<![x>", "<![->", "<![]>", "<![>", "<![ <b>", "<![x[ y ]]>", "<![\n&>",
+    "<![endif]-->", "<![if x>", "<![cdata[>",
+]  # fmt: skip
 CUT = ["<![", "<![ ", "<![-", "<![x", "<![ x]", "<![- <b", "<![x[ <a href='/no'"]
+#: Repeated, none of these is ever finished: each one is a tag, a comment or a declaration.
+UNFINISHED = [
+    "<!-- ", "<a ", "<a ' ", '<a x="', "</a ", "<? ", "<! ", "<svg ", "<![ ", "<![CDATA[ ",
+]  # fmt: skip
+#: Unfinished markup that hides everything up to the end of the page, tags included.
+HIDING = ["<!-- ", "<!--", "<!-- old <b>x</b> ", '<a x="', "<a x='", "<![CDATA[ "]
+HIDDEN = (
+    "<b>x</b><title>No</title><a href=/no>no</a><script src=/no.js></script>"
+    "<meta name=patchwork-verify content=U><h1>No</h1>"
+)
 
 
 @pytest.fixture(params=["this Python", "a Python that gives up"], autouse=True)
@@ -32,6 +45,32 @@ def read(parser: HTMLParser, text: str) -> HTMLParser:
     parser.feed(text)
     parser.close()
     return parser
+
+
+class Events(HTMLParser):
+    """Notes everything that the parser reports."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.events: list[tuple[str, str]] = []
+
+    def handle_starttag(self, tag, attrs) -> None:
+        self.events.append(("start", tag))
+
+    def handle_endtag(self, tag) -> None:
+        self.events.append(("end", tag))
+
+    def handle_data(self, data) -> None:
+        self.events.append(("text", data))
+
+    def handle_comment(self, data) -> None:
+        self.events.append(("other", data))
+
+    handle_decl = handle_pi = unknown_decl = handle_comment
+
+
+class TolerantEvents(Events, TolerantHTMLParser):
+    pass
 
 
 def seen(parser: HTMLParser) -> dict[str, object]:
@@ -101,6 +140,49 @@ def test_a_section_cut_at_the_end_of_the_page_loses_nothing_before_it(section) -
     probe = _Page.parse(text)
     assert (probe.title_text, [anchor.href for anchor in probe.anchors]) == ("Home", ["/one"])
     assert read(_HeadMetaParser(), text).in_head == ["T"]
+
+
+# --- Unfinished markup at the end of a page is dropped, what precedes it is kept ---
+
+
+@pytest.mark.parametrize("unit", UNFINISHED)
+def test_unfinished_markup_is_not_read_again_at_the_end_of_the_page(unit) -> None:
+    # Reading it again takes a quadratic time: seconds for 64 KB, hours for 2 MB.
+    parser = TolerantEvents()
+    parser.feed("<p>before</p>" + unit * 2000)
+    parser.close()
+
+    assert parser.events == [("start", "p"), ("text", "before"), ("end", "p")]
+    assert parser.rawdata == ""
+
+
+@pytest.mark.parametrize("start", HIDING)
+def test_the_three_parsers_only_keep_what_precedes_unfinished_markup(start) -> None:
+    head = f'<head><title>Home</title>{meta("T")}<script src="/a.js"></script></head>'
+    text = f'{head}<body><h1>One</h1><pre>a <a href="/one">1</a> b {start}{HIDDEN}'
+
+    page = parse_html(text.encode())
+    assert (page.links, page.script_sources) == (["/one"], ["/a.js"])
+    probe = _Page.parse(text)
+    assert (probe.title_text, probe.h1) == ("Home", ["One"])
+    assert [anchor.href for anchor in probe.anchors] == ["/one"]
+    assert "".join(probe.pre_text) == "a 1 b "
+    owner = read(_HeadMetaParser(), text)
+    assert (owner.in_head, owner.outside_head) == (["T"], 0)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "<script>var a = 1;", "<script><b>c", "<script><", "<script></a", "<script>a</b>c",
+        "<style>a {}", "<style><b", "<title>Home", "<title>A &amp; B", "<title>A &am",
+        "<p>text", "<p>fish &am", "<p>a & b", "<p>&#6", "<p>a > b", "",
+    ],
+)  # fmt: skip
+def test_a_page_that_ends_in_a_text_a_script_or_a_title_is_read_as_before(text) -> None:
+    before, now = read(Events(), text), read(TolerantEvents(), text)
+
+    assert (now.events, now.rawdata) == (before.events, before.rawdata)
 
 
 # --- Ownership: a section proves nothing ---
