@@ -9,6 +9,15 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
 
 ## [Unreleased]
 
+### Fixed
+
+- An error message no longer quotes a response of the target. A malformed response, such as a `Set-Cookie` header with a
+  zero byte, was repeated in the message: **the value of a cookie sent to Patchwork could be written on the terminal and
+  in the JSON, Markdown and HTML reports**. A report made with version 0.6.1 or earlier can contain such a value, in the
+  message of a page that was not explored: read it before you share it. The message is now a fixed sentence with the type
+  of the error (#124)
+- When the maximum duration of the scan ends during a request, the message now says so: it was empty (#124)
+
 ## [0.6.1] - 2026-12-24
 
 ### Fixed
