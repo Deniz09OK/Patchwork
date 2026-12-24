@@ -7,6 +7,7 @@ import random
 import pytest
 
 from patchwork.exposure.interpret import (
+    _REQUIRED_TITLES,
     FAILURE_REASONS,
     Outcome,
     ProbeResult,
@@ -503,6 +504,16 @@ def test_an_unsupported_charset_without_nul_bytes_is_inconclusive() -> None:
     )
 
     assert result.reason is Reason.UNSUPPORTED_CHARSET
+
+
+# --- Required titles ---
+
+
+def test_every_html_signature_has_a_required_title() -> None:
+    titles = [signature for required in _REQUIRED_TITLES.values() for signature in required]
+
+    assert len(titles) == len(set(titles))
+    assert set(titles) == set(Signature) - {Signature.GIT_HEAD_REF, Signature.GIT_HEAD_DETACHED}
 
 
 # --- Aucune valeur sensible ---

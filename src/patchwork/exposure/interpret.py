@@ -197,8 +197,11 @@ def _interpret_html(response: ProbeResponse) -> ProbeResult:
         return _result(response, Outcome.INCONCLUSIVE, Reason.UNDECODABLE)
 
     page = _Page.parse(text)
+    candidates = _candidates(response.probe_id, page)
     signature = (
-        _server_status(page) if response.probe_id is ProbeId.SERVER_STATUS else _listing(page)
+        _server_status(page, candidates)
+        if response.probe_id is ProbeId.SERVER_STATUS
+        else _listing(page, candidates)
     )
     if signature is not None:
         return _result(
@@ -319,31 +322,50 @@ def _clean(value: str) -> str:
 
 _APACHE_STATUS_H1 = re.compile(r"Apache Server Status for \S+(?: \(via [0-9A-Fa-f:.]+\))?")
 _APACHE_SORT_LINK = re.compile(r"\?C=[NMSD][;&]O=[AD]")
-_IIS_TITLE = re.compile(r"\S+ - /")
 _IIS_ROW = re.compile(r"<dir>|\d{1,2}/\d{1,2}/\d{4}\s+\d{1,2}:\d{2}\s+[AP]M\s+\d", re.IGNORECASE)
 
+#: Title required by each HTML signature: the only definition. The functions below only look at the
+#: signatures that the title allows, so one that is missing here is never recognized at all.
+_REQUIRED_TITLES: dict[ProbeId, dict[Signature, re.Pattern[str]]] = {
+    ProbeId.SERVER_STATUS: {
+        Signature.APACHE_SERVER_STATUS: re.compile(r"Apache Status"),
+    },
+    ProbeId.DIRECTORY_LISTING: {
+        Signature.LISTING_NGINX: re.compile(r"Index of /"),
+        Signature.LISTING_APACHE: re.compile(r"Index of /"),
+        Signature.LISTING_PYTHON: re.compile(r"Directory listing for /"),
+        Signature.LISTING_IIS: re.compile(r"\S+ - /"),
+    },
+}
 
-def _server_status(page: _Page) -> Signature | None:
+
+def _candidates(probe_id: ProbeId, page: _Page) -> frozenset[Signature]:
+    """Signatures of the probe that the title of the page allows."""
+    titles = _REQUIRED_TITLES[probe_id]
+    return frozenset(item for item in titles if titles[item].fullmatch(page.title_text))
+
+
+def _server_status(page: _Page, candidates: frozenset[Signature]) -> Signature | None:
     """Page de mod_status : title « Apache Status » et h1 « Apache Server Status for ... »."""
-    if page.title_text != "Apache Status":
+    if Signature.APACHE_SERVER_STATUS not in candidates:
         return None
     if any(_APACHE_STATUS_H1.fullmatch(heading) for heading in page.h1):
         return Signature.APACHE_SERVER_STATUS
     return None
 
 
-def _listing(page: _Page) -> Signature | None:
-    title = page.title_text
-    headings = set(page.h1)
-    if title == "Index of /" and "Index of /" in headings:
+def _listing(page: _Page, candidates: frozenset[Signature]) -> Signature | None:
+    if page.title_text not in page.h1:  # every listing repeats its title in a h1
+        return None
+    if Signature.LISTING_NGINX in candidates:
         if any(anchor.in_pre and anchor.href == "../" for anchor in page.anchors):
             return Signature.LISTING_NGINX
+    if Signature.LISTING_APACHE in candidates:
         if any(_APACHE_SORT_LINK.fullmatch(anchor.href) for anchor in page.anchors):
             return Signature.LISTING_APACHE
-        return None
-    if title == "Directory listing for /" and "Directory listing for /" in headings:
-        return Signature.LISTING_PYTHON if page.has_ul else None
-    if _IIS_TITLE.fullmatch(title) and title in headings:
+    if Signature.LISTING_PYTHON in candidates and page.has_ul:
+        return Signature.LISTING_PYTHON
+    if Signature.LISTING_IIS in candidates:
         rows = _clean(" ".join(page.pre_text))
         if any(anchor.in_pre for anchor in page.anchors) and _IIS_ROW.search(rows):
             return Signature.LISTING_IIS
