@@ -1,10 +1,11 @@
 name: Tag release
 
-# Crée le tag annoté vX.Y.Z d'une version déjà publiée sur main. Aucune release GitHub, aucun secret :
-# seul le jeton éphémère du dépôt est utilisé. Un tag n'est jamais déplacé, écrasé ni supprimé.
-# Sur un push sur main : la version est lue dans pyproject.toml du commit poussé ; si son tag existe, rien
-# à faire ; sinon le commit doit être une promotion depuis develop et le tag est posé sur ce commit.
-# Déclenchement manuel (secours) : simulation (dry_run) par défaut. Procédure : docs/versioning.md.
+# Creates the annotated tag vX.Y.Z of a version that is on main, then prepares its GitHub release as a draft.
+# The draft starts nothing: a person publishes it, and only this starts publish.yml. No secret: the ephemeral
+# token of the repository is enough. A tag is never moved, overwritten or deleted, a release is never changed.
+# On a push to main: the version is read in pyproject.toml of the pushed commit; if its tag exists, there is
+# nothing to do; otherwise the commit must be a promotion from develop, and the tag is placed on this commit.
+# Manual trigger (fallback): dry run by default. Procedure: docs/versioning.md.
 
 on:
   push:
@@ -100,9 +101,9 @@ jobs:
             echo "## Tag $TAG"
             echo "Target commit of main: $SHA"
             if [ "$DRY_RUN" = "true" ]; then
-              echo "Dry run: no tag created."
+              echo "Dry run: no tag and no draft created."
             else
-              echo "The next job will create the annotated tag on this commit."
+              echo "The next jobs will create the annotated tag on this commit, then the draft release."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -164,3 +165,54 @@ jobs:
           test "$(git cat-file -t "$tag")" = "tag"
           git push origin "refs/tags/$tag"
           echo "Tag $tag created on $PLANNED_SHA."
+
+  draft-release:
+    name: Prepare the draft release
+    needs: [plan, create-tag]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Refuse any run outside main
+        env:
+          REF: ${{ github.ref }}
+          EVENT: ${{ github.event_name }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          if [ "$EVENT" != "push" ] && [ "$EVENT" != "workflow_dispatch" ]; then echo "::error::Push to main or manual trigger only."; exit 1; fi
+          if [ "$REPOSITORY" != "$EXPECTED_REPOSITORY" ]; then echo "::error::Unexpected repository: $REPOSITORY."; exit 1; fi
+          if [ "$REF" != "refs/heads/main" ]; then echo "::error::A release is only prepared from main (received: $REF)."; exit 1; fi
+
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install uv and Python
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+
+      - name: Create the draft from the changelog, unless the release exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          SHA: ${{ needs.plan.outputs.sha }}
+        run: |
+          set -eu
+          # This list includes the drafts: a second run never adds one, and never undoes a manual edit.
+          gh api --paginate "repos/$GH_REPO/releases" --jq '.[].tag_name' > "$RUNNER_TEMP/releases.txt"
+          if grep -Fxq -- "$TAG" "$RUNNER_TEMP/releases.txt"; then
+            echo "Release $TAG already exists, as a draft or published: left as it is." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          uv run --no-project python tools/release.py release-notes --sha "$SHA" > "$RUNNER_TEMP/notes.md"
+          url="$(gh release create "$TAG" --draft --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md")"
+          {
+            echo "## Draft release $TAG"
+            echo "[Read the draft]($url), then publish it: this starts the Publish workflow, which waits for an approval."
+          } >> "$GITHUB_STEP_SUMMARY"

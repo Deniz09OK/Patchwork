@@ -124,9 +124,10 @@ run against `127.0.0.1`.
   the codes 0/1/2/3, absence of the token and of content in the artifacts; no DNS: `getaddrinfo` fails for any host
   name), `test_cli_active.py` and `test_active.py` (proof refusal, clean stop, budget, expiry) and `test_cli_wheel.py`
   (active mode from the installed wheel).
-- Tags: `tests/unit/test_tag.py` (version equal to `pyproject.toml`, changelog section, existing or peeled tag refused)
-  and `test_tag_workflow.py` (static analysis: `main` only, dry run by default, permissions, never moving or deleting
-  a tag). The tag workflow is never executed by the tests.
+- Tags: `tests/unit/test_tag.py` (version equal to `pyproject.toml`, changelog section, existing or peeled tag refused),
+  `test_tag_workflow.py` (static analysis: `main` only, dry run by default, permissions, never moving or deleting a tag,
+  a release only as a draft) and `test_tag_workflow_run.py` (the scripts that create the tag and the draft really run,
+  in temporary Git repositories, with a fake `gh`: no network, no real tag or release).
 - AI layer (foundations): `tests/unit/test_ai_validate.py` (JSON contract, limits, added technical elements, Unicode,
   encodings, partially valid outputs, fuzz and properties), `test_ai_prompt.py` (reference files `tests/fixtures/ai/`,
   injections in every field, imitated delimiters, secrets), `test_ai_redact_provider.py` (masking, logs, errors,
@@ -143,10 +144,10 @@ run against `127.0.0.1`.
   No network and no Ollama; the safeguards were also verified by mutation (see the PR). `ai/` stays at 100% of lines and
   branches.
 - Versions and release: `tests/unit/test_release.py` (major, minor and patch computation, invalid versions, duplicates,
-  editing of `pyproject.toml` and of the changelog), `test_release_workflow.py` (static analysis of the workflow) and
-  `test_version_consistency.py` (a single source of version); the installed wheel prints the right version. The release
-  workflow is never executed by the tests; `test_release_resume.py` covers the resumption and the check of the PR
-  creation setting with temporary Git repositories (no network, no real branch or PR).
+  editing of `pyproject.toml` and of the changelog, notes of a GitHub release), `test_release_workflow.py` (static
+  analysis of the workflow) and `test_version_consistency.py` (a single source of version); the installed wheel prints
+  the right version. The release workflow is never executed by the tests; `test_release_resume.py` covers the resumption
+  and the check of the PR creation setting with temporary Git repositories (no network, no real branch or PR).
 - PyPI package: `test_pypi_packaging.py` (metadata, classifiers limited to what the CI tests, relative links of the
   README rewritten for pypi.org), `test_check_dist.py` (the checks of the built wheel and sdist, on fake distributions)
   and `test_publish_workflow.py` (static analysis of `publish.yml`: triggers, `id-token: write` only on the publish job,

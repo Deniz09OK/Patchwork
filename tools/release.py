@@ -13,6 +13,7 @@ reads.
     python tools/release.py check-tag --version 0.2.0 --refs refs.txt
     python tools/release.py resolve-level --bump auto --ref HEAD [--summary FILE]
     python tools/release.py auto-tag --sha SHA --refs refs.txt
+    python tools/release.py release-notes --sha SHA
     < response of actions/permissions/workflow > | python tools/release.py check-pr-capability
 
 ``resolve-level`` returns the level to apply: ``patch``, ``minor`` and ``major`` as they are, or
@@ -23,6 +24,9 @@ and ``--expect-version``, refuses any difference with the plan.
 ``auto-tag`` decides on the tag of a commit pushed to main (``skip`` if the tag exists, ``create``
 for a valid promotion, an error otherwise); the version comes from ``pyproject.toml`` of this
 commit.
+
+``release-notes`` prints the text of the GitHub release: the changelog section of the version that
+this commit publishes, with the wrapped lines of each entry joined.
 
 ``decide`` chooses between creating the branch and the PR, only opening the PR of a conforming
 branch that is already pushed, or doing nothing; it never changes an existing branch. It reads Git
@@ -50,6 +54,9 @@ _SEMVER = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", re.AS
 UNRELEASED = "## [Unreleased]"
 _SECTION = re.compile(r"^## \[", re.MULTILINE)
 _DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", re.ASCII)
+# Two spaces continue the line above, unless it is blank or they start a nested list.
+_WRAPPED_LINE = re.compile(r"(?<=\S)\n {2}(?=\S)(?![-*+] |1[.)] )")
+_CODE_BLOCK = re.compile(r"^ *(?:```|~~~)", re.MULTILINE)
 
 
 class ReleaseError(Exception):
@@ -141,6 +148,23 @@ def update_changelog(changelog: str, new_version: str, today: date) -> str:
     heading = f"## [{new_version}] - {today.isoformat()}"
     published = f"{UNRELEASED}\n\n{heading}{body.rstrip()}\n\n"
     return changelog[:start] + published + changelog[body_end:].lstrip("\n")
+
+
+def release_notes(changelog: str, version: str) -> str:
+    """The section of ``version``, without its heading, as the text of its GitHub release.
+
+    The changelog wraps its lines and a release page shows every line break, so the lines of an
+    entry are joined. A section with a code block is left as it is.
+    """
+    parse_version(version)
+    heading = re.search(rf"^## \[{re.escape(version)}\].*$", changelog, re.MULTILINE)
+    if heading is None:
+        raise ReleaseError(f"CHANGELOG.md has no section for version {version}.")
+    following = _SECTION.search(changelog, heading.end())
+    section = changelog[heading.end() : following.start() if following else None].strip()
+    if not section:
+        raise ReleaseError(f"The section of version {version} is empty in CHANGELOG.md.")
+    return section if _CODE_BLOCK.search(section) else _WRAPPED_LINE.sub(" ", section)
 
 
 def ensure_new(version: str, refs: Iterable[str], changelog: str) -> None:
@@ -533,6 +557,11 @@ def resolve_level(
     return report.level, summary
 
 
+def _check_sha(sha: str) -> None:
+    if _FULL_SHA.fullmatch(sha) is None:
+        raise ReleaseError("Invalid commit: the identifier must have 40 hexadecimal characters.")
+
+
 def _is_ancestor(ancestor: str, descendant: str, cwd: Path | None) -> bool:
     """``git merge-base --is-ancestor`` : vrai, faux, ou erreur si une référence est inconnue."""
     try:
@@ -564,8 +593,7 @@ def auto_tag(
     promotion (merge commit à deux parents dont le second est contenu dans ``develop``) encore
     contenue dans ``main``. Toute autre situation est une erreur : aucun tag n'est créé.
     """
-    if _FULL_SHA.fullmatch(sha) is None:
-        raise ReleaseError("Invalid commit: the identifier must have 40 hexadecimal characters.")
+    _check_sha(sha)
     refs = list(refs)
     pyproject = _git(["show", f"{sha}:pyproject.toml"], cwd)
     version = read_project_version(pyproject)
@@ -592,6 +620,13 @@ def auto_tag(
             f"The pushed commit is no longer contained in {main}: no {name} tag is created."
         )
     return "create", name
+
+
+def commit_notes(sha: str, cwd: Path | None = None) -> str:
+    """The notes of the version that ``sha`` publishes, read in this commit and nowhere else."""
+    _check_sha(sha)
+    version = read_project_version(_file_at(sha, "pyproject.toml", cwd))
+    return release_notes(_file_at(sha, "CHANGELOG.md", cwd), version)
 
 
 def _read(path: Path) -> str:
@@ -632,6 +667,8 @@ def run(arguments: Sequence[str], *, stdin: Iterable[str] = ()) -> str:
     auto.add_argument("--refs", type=Path, required=True)
     auto.add_argument("--main", default="origin/main")
     auto.add_argument("--develop", default="origin/develop")
+    notes = commands.add_parser("release-notes")
+    notes.add_argument("--sha", required=True)
     resolve = commands.add_parser("resolve-level")
     resolve.add_argument("--bump", required=True)
     resolve.add_argument("--ref", required=True)
@@ -674,6 +711,8 @@ def run(arguments: Sequence[str], *, stdin: Iterable[str] = ()) -> str:
             develop=options.develop,
         )
         return f"{action} {name}"
+    if options.command == "release-notes":
+        return commit_notes(options.sha)
     if options.command == "next":
         return bump(read_project_version(_read(options.pyproject)), options.bump)
     version = options.version
