@@ -76,6 +76,7 @@ app = typer.Typer(
     name="patchwork",
     help="Detect known vulnerabilities in an authorized web stack.",
     no_args_is_help=True,
+    pretty_exceptions_show_locals=False,  # shown by default by Typer 0.20: they can hold a key
     context_settings={"help_option_names": ["-h", "--help"]},
 )
 
@@ -100,6 +101,7 @@ ai_app = typer.Typer(
     name="ai",
     help="Optional local AI layer (off by default).",
     no_args_is_help=True,
+    pretty_exceptions_show_locals=False,
     context_settings={"help_option_names": ["-h", "--help"]},
 )
 app.add_typer(ai_app, name="ai")

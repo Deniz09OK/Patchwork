@@ -189,13 +189,18 @@ score is never counted, and is never treated as critical. All results count, wha
 | `0` | complete scan, no `--fail-on` threshold reached, no exposure with `--fail-on-exposure` |
 | `1` | complete scan, `--fail-on` threshold reached or exposure confirmed with `--fail-on-exposure` |
 | `2` | usage or authorization: incompatible options, destination refused, existing file without `--force`, `--fail-on` without `--check-cve`, `--fail-on-exposure` without `--mode active-safe`, **proof of ownership missing, expired or refused** (detected before any reconnaissance and any probe) |
-| `3` | runtime error **or partial result**: reconnaissance impossible, exploration interrupted, incomplete CVE correlation or without NVD data, unreadable cache, report could not be written, **target unreachable during verification, probe interrupted, not run, in error or inconclusive** |
+| `3` | runtime error, **expected or not**, **or partial result**: reconnaissance impossible, exploration interrupted, incomplete CVE correlation or without NVD data, unreadable cache, report could not be written, **target unreachable during verification, probe interrupted, not run, in error or inconclusive** |
 
 The codes are resolved in this order: `2` before the scan, then `3` takes precedence over `1`, then `1`, then `0`. A
 partial scan therefore exits with `3` even if a threshold is reached. The reports are still written in that case (they
 document the degraded state: unavailable or stale sources, components not evaluated, pages not explored), unless
 reconnaissance failed or the CVE step crashed. Status messages are printed on the error output; the standard output is
 unchanged.
+
+An unexpected error exits with `3` in every command, and the reports may then be missing. The error output gives the
+type of the error and where it happened (file, line, function), but not its message, which can quote a response of the
+target. The environment variable `PATCHWORK_DEBUG=1` shows the full trace, without the local variables: read it before
+you share it. Any other value has no effect.
 
 Robustness of `--check-cve`:
 

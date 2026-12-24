@@ -5,6 +5,7 @@ import os
 import subprocess
 import threading
 import tomllib
+import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -105,6 +106,34 @@ def test_installed_cli_writes_the_three_formats_outside_the_repository(
     assert "already exists" in again.stderr
     assert forced.returncode == 0
     assert sorted(path.name for path in out.iterdir()) == sorted(NAMES)
+
+
+@pytest.mark.integration
+def test_the_installed_command_gives_code_3_on_an_unexpected_error(
+    wheel: Path, tmp_path: Path, monkeypatch
+) -> None:
+    with zipfile.ZipFile(wheel) as archive:
+        name = next(item for item in archive.namelist() if item.endswith("/entry_points.txt"))
+        entries = archive.read(name).decode().splitlines()
+    # Loaded by Python on start, before the command: the import of the CLI then fails.
+    (tmp_path / "sitecustomize.py").write_text(
+        "import sys\n"
+        "class Refuse:\n"
+        "    def find_spec(self, name, path=None, target=None):\n"
+        "        if name == 'patchwork.cli':\n"
+        "            raise RuntimeError('PAGE-EXCERPT')\n"
+        "sys.meta_path.insert(0, Refuse())\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    monkeypatch.delenv("PATCHWORK_DEBUG", raising=False)
+
+    result = run_installed(wheel, tmp_path, "--version")
+
+    assert "patchwork = patchwork.__main__:main" in entries
+    assert result.returncode == 3, result.stderr
+    assert "Unexpected error" in result.stderr and "RuntimeError" in result.stderr
+    assert "PAGE-EXCERPT" not in result.stdout + result.stderr
 
 
 class ExposedLab(BaseHTTPRequestHandler):

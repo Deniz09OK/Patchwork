@@ -11,6 +11,7 @@ import pytest
 from typer.testing import CliRunner
 
 import patchwork
+from patchwork.__main__ import main
 from patchwork.cli import app
 from patchwork.config import ScanLimits
 from patchwork.recon.crawler import CrawlResult
@@ -29,7 +30,11 @@ SYNC_HINT = "Relancer « uv sync » si pyproject.toml vient de changer."
 def test_the_distribution_is_renamed_but_the_command_and_the_import_are_not() -> None:
     # « patchwork » est pris sur PyPI par un autre projet : seule la distribution change de nom.
     assert DISTRIBUTION == "patchwork-scan"
-    assert PROJECT["scripts"] == {"patchwork": "patchwork.cli:app"}
+    assert PROJECT["scripts"] == {"patchwork": "patchwork.__main__:main"}
+    entry = importlib.metadata.EntryPoint(
+        "patchwork", PROJECT["scripts"]["patchwork"], "console_scripts"
+    )
+    assert entry.load() is main
     assert importlib.import_module("patchwork") is patchwork
 
 

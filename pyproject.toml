@@ -44,7 +44,7 @@ dependencies = [
 ]
 
 [project.scripts]
-patchwork = "patchwork.cli:app"
+patchwork = "patchwork.__main__:main"
 
 [project.urls]
 Homepage = "https://github.com/Deniz09OK/Patchwork"

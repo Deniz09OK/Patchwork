@@ -193,13 +193,18 @@ n'est jamais compté, et n'est jamais traité comme critique. Tous les résultat
 | `0` | scan complet, aucun seuil `--fail-on` atteint, aucune exposition avec `--fail-on-exposure` |
 | `1` | scan complet, seuil `--fail-on` atteint ou exposition confirmée avec `--fail-on-exposure` |
 | `2` | usage ou autorisation : options incompatibles, destination refusée, fichier existant sans `--force`, `--fail-on` sans `--check-cve`, `--fail-on-exposure` sans `--mode active-safe`, **preuve de propriété absente, expirée ou refusée** (détecté avant toute reconnaissance et toute sonde) |
-| `3` | erreur d'exécution **ou résultat partiel** : reconnaissance impossible, exploration interrompue, corrélation CVE incomplète ou sans donnée NVD, cache illisible, écriture d'un rapport impossible, **cible injoignable pendant la vérification, sonde interrompue, non lancée, en erreur ou non concluante** |
+| `3` | erreur d'exécution, **prévue ou non**, **ou résultat partiel** : reconnaissance impossible, exploration interrompue, corrélation CVE incomplète ou sans donnée NVD, cache illisible, écriture d'un rapport impossible, **cible injoignable pendant la vérification, sonde interrompue, non lancée, en erreur ou non concluante** |
 
 Les codes se résolvent dans cet ordre : `2` avant le scan, puis `3` l'emporte sur `1`, puis `1`, puis `0`. Un scan partiel
 sort donc en `3` même si un seuil est atteint. Les rapports sont tout de même écrits dans ce cas (ils documentent
 l'état dégradé : sources indisponibles ou périmées, composants non évalués, pages non explorées), sauf si la
 reconnaissance a échoué ou si l'étape CVE a planté. Les messages d'état sont affichés sur la sortie d'erreur ; la sortie
 standard reste inchangée.
+
+Une erreur inattendue sort en `3` dans toutes les commandes, et les rapports peuvent alors manquer. La sortie d'erreur
+donne le type de l'erreur et l'endroit où elle s'est produite (fichier, ligne, fonction), mais pas son message, qui peut
+citer une réponse de la cible. La variable d'environnement `PATCHWORK_DEBUG=1` affiche la trace complète, sans les
+variables locales : la relire avant de la partager. Toute autre valeur est sans effet.
 
 Robustesse de `--check-cve` :
 
