@@ -9,6 +9,10 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
 
 ## [Unreleased]
 
+### Fixed
+
+- `patchwork --help` and `patchwork scan --help` now describe the `scan` command (#115)
+
 ## [0.6.0] - 2026-12-23
 
 ### Changed
