@@ -12,6 +12,7 @@ ignorées après la comparaison.
 """
 
 import codecs
+import contextlib
 import re
 from dataclasses import dataclass
 from enum import StrEnum
@@ -34,7 +35,7 @@ class Reason(StrEnum):
     SIGNATURE_OBSERVED = "signature_observed"
     ACCESS_REFUSED = "access_refused"  # 401 / 403
     NOT_FOUND = "not_found"  # 404 / 410
-    SIGNATURE_ABSENT = "signature_absent"  # corps complet, aucune signature
+    SIGNATURE_ABSENT = "signature_absent"  # none, and none possible after a cut
     NOT_HTML = "not_html"
     REDIRECT_NOT_FOLLOWED = "redirect_not_followed"
     UNEXPECTED_STATUS = "unexpected_status"
@@ -207,7 +208,7 @@ def _interpret_html(response: ProbeResponse) -> ProbeResult:
         return _result(
             response, Outcome.EXPOSED, Reason.SIGNATURE_OBSERVED, Confidence.CONFIRMED, signature
         )
-    if response.truncated:
+    if response.truncated and (candidates or not _title_is_settled(text)):
         return _result(response, Outcome.INCONCLUSIVE, Reason.TRUNCATED)
     return _result(response, Outcome.NOT_EXPOSED, Reason.SIGNATURE_ABSENT, Confidence.POSSIBLE)
 
@@ -313,9 +314,36 @@ class _Page(HTMLParser):
     def title_text(self) -> str:
         return _clean("".join(self.title)) if self._title_done else ""
 
+    @property
+    def title_settled(self) -> bool:
+        """The title is complete, or the body started without one: a later title is ignored."""
+        return self._title_done or (self._body_seen and not self._in_title)
+
 
 def _clean(value: str) -> str:
     return " ".join(value.split())
+
+
+#: What may follow a cut page. If a quote of an attribute is still open, one of these tails closes
+#: it and opens another: that tag, and everything read after it, are then unfinished again.
+_TAILS = ("", '" x="', "' x='")
+
+
+def _title_is_settled(text: str) -> bool:
+    """Whether the title of a cut page stays the same whatever follows the cut.
+
+    ``close()`` is never called here: it reads an unfinished comment, script or tag as if it were
+    text and tags, while ``feed()`` waits for its end. The only thing that ``feed()`` can still read
+    differently later is a tag with an open quote, hence the tails.
+    """
+    for tail in _TAILS:
+        page = _Page()
+        # Some versions of the parser give up on a "<![" section: what came before still counts.
+        with contextlib.suppress(AssertionError):
+            page.feed(text + tail)
+        if not page.title_settled:
+            return False
+    return True
 
 
 # --- Signatures --------------------------------------------------------------------------------
