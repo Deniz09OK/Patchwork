@@ -57,12 +57,13 @@ class RecordingSleeper:
 
 
 def give_up_on_sections(monkeypatch) -> None:
-    """Makes ``html.parser`` raise on every ``<![`` section, as some releases of Python 3.12 do on
-    a malformed one. Later releases never raise: without this, they would check nothing."""
+    """Makes ``html.parser`` raise on every ``<![`` section but CDATA, as some releases of Python
+    3.12 do on a malformed one. Later releases never raise: without this, they would check nothing.
+    """
     original = HTMLParser.parse_html_declaration
 
     def give_up(parser: HTMLParser, i: int) -> int:
-        if parser.rawdata.startswith("<![", i):
+        if parser.rawdata.startswith("<![", i) and not parser.rawdata.startswith("<![CDATA[", i):
             raise AssertionError("expected name token")
         return original(parser, i)
 

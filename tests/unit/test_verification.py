@@ -313,6 +313,28 @@ async def test_a_valid_tag_after_a_malformed_section_of_the_head_is_accepted(
     assert proof.method is OwnershipMethod.META
 
 
+UNFINISHED = ["<!-- old <b>x</b> ", "<!--", "<a x='<b>x</b>", "<![CDATA[ <b>x</b> "]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("start", UNFINISHED)
+async def test_a_tag_after_unfinished_markup_never_proves_ownership(tmp_path, start) -> None:
+    for html in (f"<head>{start}{meta()}", page(f"{start}{meta()}")):
+        error = await refused(setup_store(tmp_path), served({"/": html}))
+
+        assert error.attempts[1][1] is Outcome.ABSENT
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("start", UNFINISHED)
+async def test_a_valid_tag_before_unfinished_markup_is_accepted(tmp_path, start) -> None:
+    html = page(f"{meta()}{start}{meta('another')}")
+
+    proof = await verify(setup_store(tmp_path), served({"/": html}))
+
+    assert proof.method is OwnershipMethod.META
+
+
 @pytest.mark.asyncio
 async def test_a_tag_injected_into_user_content_after_the_head_is_ignored(tmp_path) -> None:
     comment = f"<div class='commentaire'>{meta()}</div>"
