@@ -63,12 +63,11 @@ ALLOWED_TEXT: dict[str, tuple[str, ...]] = {
 # Remove a file as soon as it is migrated; never add one.
 PENDING = frozenset(
     {
-        # A7: maintainer tools, workflows and the documents that quote them
-        "docs/versioning.md",
+        # A7: the last maintainer tool
         "tools/ai_eval.py",
     }
 )
-MAX_PENDING = 2
+MAX_PENDING = 1
 
 
 def audit(
