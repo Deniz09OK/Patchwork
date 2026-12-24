@@ -161,8 +161,7 @@ async def test_cross_origin_redirect_stops_only_that_branch_and_is_reported() ->
         ("https://example.com/bad", False)
     ]
     assert result.errors[0].message == (
-        "The target redirects to another origin, which Patchwork does not follow. To read this "
-        "page, scan https://other.test instead. You need an authorization for this host."
+        "The page redirects to another origin, which Patchwork does not follow."
     )
     assert not result.interrupted
     # La destination est refusée, jamais suivie ni contactée.

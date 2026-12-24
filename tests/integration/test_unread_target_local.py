@@ -492,19 +492,34 @@ def test_the_other_origin_is_never_contacted() -> None:
     assert f"scan http://{NAME}:{other.port} instead." in stderr
 
 
-def test_a_linked_page_that_redirects_elsewhere_does_not_change_the_code() -> None:
+NOT_FOLLOWED = "The page redirects to another origin, which Patchwork does not follow."
+ELSEWHERE = {
+    "a service of somebody else": ("https://sso.test/zq7Marker?token=zq7Marker", "sso.test"),
+    "HTTPS on the same host": ("https://lab.test/login?token=zq7Marker", "https://lab.test"),
+    "another port": ("http://lab.test:8443/login?token=zq7Marker", "lab.test:8443"),
+}
+
+
+@pytest.mark.parametrize(("location", "hidden"), ELSEWHERE.values(), ids=ELSEWHERE)
+def test_a_linked_page_that_redirects_elsewhere_has_a_fixed_sentence(
+    tmp_path: Path, location: str, hidden: str
+) -> None:
+    """The destination is often the service of somebody else: no advice to scan it."""
     pages = {
         "/": http("200 OK", '<a href="/login?token=zq7Marker">login</a>'),
-        "/login?token=zq7Marker": redirect("https://sso.test/zq7Marker?token=zq7Marker"),
+        "/login?token=zq7Marker": redirect(location),
     }
     with serve(site(pages)) as target:
         origin = f"http://{NAME}:{target.port}"
-        code, stderr, output = run("scan", origin)
+        code, stderr, output = run("scan", origin, *FORMATS, "--output", str(tmp_path / "out"))
+    report, markdown, page = written_in(tmp_path / "out")
 
-    sentence = advice("https://sso.test", AUTHORIZATION)
-    assert stderr.endswith(f"\nWarning: page not explored {origin}/login: {sentence}\n")
     assert code == 0 and "1 page(s) explored.\n" in output
-    assert output.endswith("\nNo technology detected.\n") and MARKER not in output
+    assert f"\nWarning: page not explored {origin}/login: {NOT_FOLLOWED}\n" in stderr
+    refused = Report.model_validate_json(report).scan.pages_not_explored
+    assert [(item.url, item.message) for item in refused] == [(f"{origin}/login", NOT_FOLLOWED)]
+    for text in (output, report, markdown, page):
+        assert NOT_FOLLOWED in text and hidden not in text and MARKER not in text
 
 
 # --- No page was explored ----------------------------------------------------------------------

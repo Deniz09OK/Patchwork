@@ -31,7 +31,8 @@ sortie, ce qui rend les étapes testables isolément et remplaçables.
   racine fait échouer le scan, faute d'observation à conserver, sauf une redirection refusée : elle est signalée, sans
   aucune page explorée. Le message d'une erreur est une phrase fixe selon son type (`describe_error`), ou selon la cause
   d'une connexion TLS refusée (`tls_refusal`) : le texte de la bibliothèque HTTP n'est jamais affiché, car il cite la
-  réponse. Le message d'une redirection refusée ajoute seulement l'origine à scanner.
+  réponse. Quand la page d'accueil ou `robots.txt` redirige vers une autre origine, le message ajoute seulement
+  l'origine à scanner ; pour une page liée, il ne nomme pas cette origine.
 - **safety/ownership** crée les défis de propriété locaux du mode active-safe (jeton aléatoire, hachage seul sur disque,
   une origine = un défi de 24 h) et définit `OwnershipProof`, la capacité que seule la vérification peut produire ; il
   ne fait aucune requête réseau.

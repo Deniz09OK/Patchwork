@@ -5,7 +5,12 @@ from collections.abc import Iterable
 
 import httpx
 
-from patchwork.safety.errors import InvalidTargetError, NonPublicAddressError, RedirectPolicyError
+from patchwork.safety.errors import (
+    InvalidTargetError,
+    NonPublicAddressError,
+    OtherOriginError,
+    RedirectPolicyError,
+)
 from patchwork.safety.ownership import Origin
 
 DEFAULT_PORTS = {"http": 80, "https": 443}
@@ -227,7 +232,7 @@ class TargetPolicy:
         reminder = (
             "" if target.host == current.host else " You need an authorization for this host."
         )
-        raise RedirectPolicyError(
+        raise OtherOriginError(
             "The target redirects to another origin, which Patchwork does not follow. "
             f"To read this page, scan {destination} instead.{reminder}"
         )

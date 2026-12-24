@@ -23,6 +23,10 @@ class RedirectPolicyError(TargetSafetyError):
     pass
 
 
+class OtherOriginError(RedirectPolicyError):
+    """A redirect to another origin. The message gives this origin, to scan it instead."""
+
+
 class RepeatedConnectionError(TargetSafetyError):
     pass
 

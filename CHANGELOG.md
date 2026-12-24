@@ -31,9 +31,10 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
 - A scan that explores no page now **exits with code 3 instead of 0** when `robots.txt` forbids the root page or cannot
   be read: a CI pipeline no longer takes it for a scan without a problem. The terminal and the Markdown and HTML reports
   say that nothing was analyzed, instead of "No technology detected." and "No component detected." (#127)
-- A redirect to another origin is still not followed, but the message now gives the origin to scan, such as
-  `https://example.com` for a site that sends all its pages from HTTP to HTTPS, without the path or the parameters. When
-  the home page is redirected in this way, the requested reports are now written; the exit code stays 3 (#127)
+- When the home page or `robots.txt` redirects to another origin, the redirect is still not followed, but the message
+  now gives the origin to scan, such as `https://example.com` for a site that sends all its pages from HTTP to HTTPS,
+  without the path or the parameters. For a redirected home page, the requested reports are now written; the exit code
+  stays 3. For a linked page, the message only says that the redirect is not followed (#127)
 - When the certificate of the target is refused, `scan` and `verify --check` now give the cause (expired, not valid yet,
   self-signed, another host name or IP address, unknown authority or incomplete chain) after one connection, instead of
   "The target is still unreachable after three attempts." after three. The same holds when there is no common TLS

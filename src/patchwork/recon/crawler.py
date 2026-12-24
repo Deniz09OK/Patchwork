@@ -11,6 +11,7 @@ from patchwork.safety.client import USER_AGENT, TargetClient
 from patchwork.safety.errors import (
     InvalidTargetError,
     NonPublicAddressError,
+    OtherOriginError,
     RedirectPolicyError,
     RepeatedConnectionError,
     RepeatedThrottleError,
@@ -101,7 +102,9 @@ class BoundedCrawler:
             except _PAGE_ERRORS as error:
                 if depth == 0 and not isinstance(error, RedirectPolicyError):
                     raise
-                errors.append(CrawlError(url, describe_error(error)))
+                elsewhere = depth > 0 and isinstance(error, OtherOriginError)
+                message = _LINK_NOT_FOLLOWED if elsewhere else describe_error(error)
+                errors.append(CrawlError(url, message))
                 continue
             observations.append(observation)
             if depth >= self._client.limits.max_depth:
@@ -150,6 +153,8 @@ class BoundedCrawler:
 
 
 _ROOT_REFUSED = "crawling forbidden: the root page is refused by the robots.txt rules"
+# A link often leads to the service of somebody else, such as a login page: no advice to scan it.
+_LINK_NOT_FOLLOWED = "The page redirects to another origin, which Patchwork does not follow."
 
 
 def _unreachable(reason: str) -> str:

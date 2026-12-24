@@ -30,7 +30,8 @@ the steps testable in isolation and replaceable.
   observations and marking it interrupted. An error on the root page makes the scan fail, for lack of an observation to
   keep, except a refused redirect: it is reported, with no page explored. The message of an error is a fixed sentence
   for its type (`describe_error`), or for the cause of a refused TLS connection (`tls_refusal`): the text of the HTTP
-  library is never shown, because it quotes the response. The message of a refused redirect only adds the origin to scan.
+  library is never shown, because it quotes the response. When the home page or `robots.txt` redirects to another
+  origin, the message only adds the origin to scan; for a linked page, it does not name this origin.
 - **safety/ownership** creates the local ownership challenges of the active-safe mode (random token, only the hash on
   disk, one origin = one 24 h challenge) and defines `OwnershipProof`, the capability that only the verification can
   produce; it makes no network request.
