@@ -433,7 +433,7 @@ observed at scan time, as a fallback).
 | AI unavailable, slow (timeout of 60 s per call), response invalid or rejected by the validator, data that cannot be sent | fallback to the base text, fixed warning, report `ai.status: partial` |
 | two consecutive errors from the provider | it is no longer called for the rest of the scan (rule of the service); the cached entries are still served |
 | failing cache (`sqlite3.Error` or `OSError`: locked file, disk, unreadable file or file that cannot be opened) | a fixed warning, the cache is no longer touched for the rest of the scan, the scan continues |
-| unexpected error (programming) or cancellation | **propagates**: traceback and the usual error code, never a silent fallback |
+| unexpected error (programming) or cancellation | **propagates**, never a silent fallback: code `3` with the type and the stack of the error, or code `130` for Ctrl-C |
 
 A fallback is not a scan error: the codes `0` (complete), `1` (threshold or exposure), `2` (usage) and `3` (runtime or
 partial result) are exactly those that the same scan would have without AI. The AI never influences the code.
