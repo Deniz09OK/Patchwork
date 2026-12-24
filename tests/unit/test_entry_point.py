@@ -205,7 +205,9 @@ def test_an_output_that_is_cut_keeps_its_code(run) -> None:
 
 
 def test_python_m_patchwork_keeps_its_name_in_the_help(run) -> None:
-    assert b"python -m patchwork" in run("-m", "patchwork", "--help").stdout
+    text = run("-m", "patchwork", "--help").stdout.decode()
+
+    assert "python -m patchwork" in re.sub(r"\x1b\[[0-9;]*m", "", text)  # in color in the CI
 
 
 # --- In the same process ---
