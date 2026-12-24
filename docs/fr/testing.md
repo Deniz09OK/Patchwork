@@ -215,16 +215,19 @@ d'issue et documents anglais (liste dans `french_text.ZONES`). Les tests, les do
 `docs/fr/`), les docstrings et les commentaires du code Python et des workflows ne sont pas couverts, et les modèles et
 schémas gelés des versions 1 à 3 sont exemptés.
 
-- `PENDING` liste les fichiers qui restent à traduire. Elle ne peut que diminuer : un fichier listé qui ne contient plus
-  de texte français doit en être retiré.
-- `MAX_PENDING` est la taille maximale autorisée pour `PENDING`. Baissez-la quand un fichier quitte la liste ; ne
-  l'augmentez jamais.
+- `PENDING` listait les fichiers qui restaient à traduire. La migration est terminée : la liste est vide, et elle le
+  reste.
+- `MAX_PENDING` est la taille maximale autorisée pour `PENDING`. Elle vaut 0 ; ne l'augmentez jamais.
 - `ALLOWED_TEXT` liste, par fichier, les textes français exacts qui restent volontairement, par exemple une citation.
+- `ALLOWED_DATA` liste, par fichier Python, les noms exacts des constantes dont la valeur reste en français parce que ce
+  sont des données, par exemple les textes que `tools/ai_eval.py` soumet au validateur. Le reste du fichier est toujours
+  contrôlé. Le test échoue si un nom est absent, défini deux fois, défini ailleurs qu'au niveau du module ou s'il ne
+  contient plus de français. Une telle constante ne contient que des données, jamais un texte affiché.
 
-Quand le test échoue, il nomme le fichier, la ligne et le texte. Traduisez le texte ; si le fichier n'a plus de texte
-français, retirez-le de `PENDING` et baissez `MAX_PENDING`. N'ajoutez un texte exact à `ALLOWED_TEXT` que s'il doit
-rester en français, et justifiez-le dans la PR. N'ajoutez jamais de fichier à `PENDING`. Le détecteur est un filet de
-sécurité : il peut manquer un texte très court sans accent, une relecture reste donc nécessaire.
+Quand le test échoue, il nomme le fichier, la ligne et le texte. Traduisez le texte. N'ajoutez un texte exact à
+`ALLOWED_TEXT` que s'il doit rester en français, ou un nom à `ALLOWED_DATA` que si sa valeur est une donnée, et
+justifiez-le dans la PR. N'ajoutez jamais de fichier à `PENDING`. Le détecteur est un filet de sécurité : il peut
+manquer un texte très court sans accent, une relecture reste donc nécessaire.
 
 ## 8. Vérifications manuelles avant une version
 

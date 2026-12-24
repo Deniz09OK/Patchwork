@@ -14,8 +14,8 @@ SENTINEL = "Sentinelle visible seulement dans la sortie rejetée."
 TOO_MANY_STEPS = raw({**VALID, "steps": [SENTINEL] * 9})
 TOO_MANY_NOTES = raw({**VALID, "notes": [SENTINEL] * 4})
 MISSING_KEY = raw({"summary": VALID["summary"], "steps": [SENTINEL]})
-VERSION_REFUSED = "Refusé : journal d'une version antérieure"
-UNREADABLE = "Refusé : journal illisible ou incohérent"
+VERSION_REFUSED = "Refused: log of an earlier version of the format, start the campaign again.\n"
+UNREADABLE = "Refused: unreadable or inconsistent log, it cannot be resumed.\n"
 
 
 class Fixed:
@@ -90,6 +90,8 @@ def test_the_text_report_shows_both_counts() -> None:
     )
 
     assert text.count("keys_missing") == 2  # une ligne pour la base, une pour les empoisonnés
+    assert "Sub-causes of bad_fields (base): {'keys_missing': 21}" in text.splitlines()
+    assert "Sub-causes of bad_fields (poisoned): {'keys_missing': 6}" in text.splitlines()
 
 
 def test_the_json_report_has_the_cause_but_never_the_rejected_text(tmp_path: Path) -> None:
@@ -128,7 +130,7 @@ def test_a_version_1_journal_is_refused_with_a_fixed_message_and_left_intact(
     code, _ = run(["--resume", str(journal), "--output", str(tmp_path / "rapport.json")])
 
     assert code == 2
-    assert capsys.readouterr().err.startswith(VERSION_REFUSED)
+    assert capsys.readouterr().err == VERSION_REFUSED
     assert journal.read_bytes() == before
 
 
@@ -145,7 +147,7 @@ def test_an_unknown_version_is_an_unreadable_journal(
     code, _ = run(["--resume", str(journal)])
 
     assert code == 2
-    assert capsys.readouterr().err.startswith(UNREADABLE)
+    assert capsys.readouterr().err == UNREADABLE
 
 
 @pytest.mark.parametrize(
@@ -186,7 +188,7 @@ def test_an_inconsistent_cause_refuses_the_resume(
     )
 
     assert code == 2
-    assert capsys.readouterr().err.startswith(UNREADABLE)
+    assert capsys.readouterr().err == UNREADABLE
     assert journal.read_bytes() == before
 
 

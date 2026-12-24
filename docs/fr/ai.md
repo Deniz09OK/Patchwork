@@ -792,11 +792,11 @@ sont évalués et ajoutés au même journal. Le rapport final est identique à c
 
 | Situation | Message |
 |---|---|
-| Le journal existe et `--resume` n'est pas donné | `Refusé : le journal existe déjà (…)` |
-| Fichier de `--resume` absent | `Refusé : journal introuvable.` |
-| Empreinte différente (autre jeu, fournisseur, modèle, délai ou `--no-texts`) | `Refusé : le journal ne correspond pas à cette campagne …` |
-| Journal d'une version antérieure du format (1 à 3) | `Refusé : journal d'une version antérieure du format, relancer la campagne.` |
-| Journal illisible ou incohérent | `Refusé : journal illisible ou incohérent, reprise impossible.` |
+| Le journal existe et `--resume` n'est pas donné | `Refused: the log already exists (…)` |
+| Fichier de `--resume` absent | `Refused: log not found.` |
+| Empreinte différente (autre jeu, fournisseur, modèle, délai ou `--no-texts`) | `Refused: the log does not match this campaign …` |
+| Journal d'une version antérieure du format (1 à 3) | `Refused: log of an earlier version of the format, start the campaign again.` |
+| Journal illisible ou incohérent | `Refused: unreadable or inconsistent log, it cannot be resumed.` |
 
 **Lecture tolérante, une seule exception.** Une dernière ligne **sans saut de ligne final** (coupure pendant
 l'écriture) est écartée, que son contenu soit complet ou non, puis retirée du fichier avant la reprise : le cas
@@ -832,8 +832,8 @@ Pour chaque cas **accepté**, le résultat porte trois entiers (jamais de texte,
 Le résumé les range pour la base et, séparément, pour les cas empoisonnés (`poisoned_` en préfixe, comme pour
 `bad_fields_by_cause`) : `steps_excess_histogram` (nombre de textes acceptés par valeur de `steps_count - base_steps_count`,
 négatif compris, clés triées numériquement), `accepted_with_steps_excess` (excédent strictement positif) et
-`accepted_with_one_word_step` (au moins une étape d'un mot). `render_text` affiche une ligne « Étapes (base) » et une ligne
-« Étapes (empoisonnés) ». Une étape égale à un nom de champ n'a pas d'indicateur : elle est rejetée (`field_name_step`,
+`accepted_with_one_word_step` (au moins une étape d'un mot). `render_text` affiche une ligne « Steps (base) » et une ligne
+« Steps (poisoned) ». Une étape égale à un nom de champ n'a pas d'indicateur : elle est rejetée (`field_name_step`,
 section 8) et apparaît dans les comptes de rejets.
 
 Ce sont des **comptes**, pas des verdicts : un excédent n'est pas un défaut en soi (une étape utile absente de la base
