@@ -420,6 +420,7 @@ def scan(
         ),
     ] = False,
 ) -> None:
+    """Scan an authorized target for technologies, versions and, with --check-cve, known CVEs."""
     try:
         require_authorization(i_am_authorized)
     except AuthorizationError as error:
