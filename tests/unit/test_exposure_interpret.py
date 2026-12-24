@@ -494,6 +494,7 @@ SETTLED = {
     "tag cut after the title": '<title>Home</title><meta content="a',
     "section cut after the title": "<title>Home</title><![",
     "comment closed at once after the title": "<title>Home</title><!-->",
+    "malformed section before the title": "<![ x]><title>Home</title>",
 }
 OPEN = {
     "nothing": "",

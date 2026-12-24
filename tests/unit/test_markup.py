@@ -82,6 +82,15 @@ def test_the_ownership_parser_reads_what_follows_a_malformed_section(section) ->
     assert (page.in_head, page.outside_head) == (["T"], 1)
 
 
+@pytest.mark.parametrize("section", MALFORMED)
+def test_a_malformed_section_ends_without_waiting_for_the_end_of_the_page(section) -> None:
+    # A cut page is read without close(): a section still open there would hide its title.
+    page = _Page()
+    page.feed(f"{section}<title>Home</title>")
+
+    assert page.title_settled
+
+
 @pytest.mark.parametrize("section", CUT)
 def test_a_section_cut_at_the_end_of_the_page_loses_nothing_before_it(section) -> None:
     head = f'<head><title>Home</title>{meta("T")}<script src="/a.js"></script></head>'
