@@ -1,4 +1,4 @@
-from http.cookies import CookieError
+from datetime import UTC, datetime
 
 import httpx
 import pytest
@@ -66,7 +66,22 @@ async def test_collector_observes_redirects_headers_and_cookies_without_values()
     assert "secret" not in repr(observation.cookies)
 
 
-def test_collect_cookies_without_set_cookie_returns_an_empty_tuple() -> None:
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("year", "deleted"), [(2026, False), (2027, True)])
+async def test_the_clock_of_the_collector_tells_which_cookies_are_deleted(year, deleted) -> None:
+    headers = {"Set-Cookie": "session=secret; Expires=Thu, 31 Dec 2026 00:00:00 GMT"}
+    async with TargetClient(
+        limits=ScanLimits(requests_per_second=10),
+        resolver=FakeResolver((PUBLIC_IP,)),
+        transport=RecordingTransport(lambda request: httpx.Response(200, headers=headers)),
+    ) as client:
+        collector = ReconCollector(client, clock=lambda: datetime(year, 1, 1, tzinfo=UTC))
+        observation = await collector.collect("https://example.com/")
+
+    assert [cookie.deleted for cookie in observation.cookies] == [deleted]
+
+
+def test_collect_cookies_without_set_cookie_gives_nothing() -> None:
     response = TargetResponse(
         status_code=204,
         headers=httpx.Headers(),
@@ -74,23 +89,7 @@ def test_collect_cookies_without_set_cookie_returns_an_empty_tuple() -> None:
         content=b"",
     )
 
-    assert collect_cookies([response]) == ()
-
-
-def test_malformed_cookie_is_ignored(monkeypatch: pytest.MonkeyPatch) -> None:
-    class BrokenCookie:
-        def load(self, header: str) -> None:
-            raise CookieError(header)
-
-    monkeypatch.setattr("patchwork.recon.cookies.SimpleCookie", BrokenCookie)
-    response = TargetResponse(
-        status_code=200,
-        headers=httpx.Headers({"Set-Cookie": "broken=secret"}),
-        url=httpx.URL("https://example.com"),
-        content=b"",
-    )
-
-    assert collect_cookies([response]) == ()
+    assert collect_cookies([response], datetime.now(UTC)) == ((), ())
 
 
 def test_html_parser_exposes_link_hrefs_and_html_attributes_separately_from_anchors() -> None:
