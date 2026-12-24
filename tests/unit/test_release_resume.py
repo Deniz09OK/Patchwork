@@ -132,27 +132,39 @@ def test_a_conforming_branch_stays_accepted_after_develop_moved_on(repo: Path) -
 @pytest.mark.parametrize(
     ("label", "options", "message"),
     [
-        ("content of pyproject differs", {"pyproject_version": "0.3.0"}, "pyproject.toml"),
+        (
+            "content of pyproject differs",
+            {"pyproject_version": "0.3.0"},
+            "content of pyproject.toml on",
+        ),
         (
             "changelog date differs from the commit date",
             {"changelog_day": "2026-12-01"},
-            "CHANGELOG.md",
+            "content of CHANGELOG.md on",
         ),
-        ("another file is modified", {"extra": {"README.md": "piégé\n"}}, "au lieu de"),
-        ("a malicious file is added", {"extra": {"evil.sh": "rm -rf /\n"}}, "au lieu de"),
+        (
+            "another file is modified",
+            {"extra": {"README.md": "piégé\n"}},
+            "instead of ['CHANGELOG.md', ",
+        ),
+        (
+            "a malicious file is added",
+            {"extra": {"evil.sh": "rm -rf /\n"}},
+            "instead of ['CHANGELOG.md', ",
+        ),
         (
             "the lock file is edited",
             {"extra": {"uv.lock": LOCK.replace("httpx", "evil")}},
-            "uv.lock",
+            "content of uv.lock on",
         ),
-        ("two commits", {"commits": 2}, "2 commit(s)"),
+        ("two commits", {"commits": 2}, "has 2 commit(s) more than origin/develop"),
     ],
 )
 def test_a_diverging_branch_is_refused_and_left_untouched(repo, label, options, message) -> None:
     make_release(repo, **options)
     before = refs(repo)
 
-    with pytest.raises(release.ReleaseError, match="reprise refusée") as error:
+    with pytest.raises(release.ReleaseError, match="resumption refused") as error:
         assess(repo)
 
     assert message in str(error.value), label
@@ -167,7 +179,7 @@ def test_a_branch_that_does_not_start_from_develop_is_refused(repo: Path) -> Non
     git(repo, "update-ref", "refs/remotes/origin/ailleurs", stray)
     make_release(repo, from_ref="origin/ailleurs")
 
-    with pytest.raises(release.ReleaseError, match=r"2 commit\(s\)"):
+    with pytest.raises(release.ReleaseError, match=r"has 2 commit\(s\) more than "):
         assess(repo)
 
 
@@ -182,19 +194,19 @@ def test_a_merge_commit_branch_is_refused(repo: Path) -> None:
     git(repo, "update-ref", "refs/remotes/origin/release/v0.2.0", "HEAD")
     git(repo, "switch", "-q", "develop")
 
-    with pytest.raises(release.ReleaseError, match="reprise refusée"):
+    with pytest.raises(release.ReleaseError, match="resumption refused"):
         assess(repo)
 
 
 def test_a_version_not_above_the_parent_is_refused(repo: Path) -> None:
     make_release(repo)
 
-    with pytest.raises(release.ReleaseError, match="n'est pas supérieure"):
+    with pytest.raises(release.ReleaseError, match=r"^Version 0\.1\.0 is not greater than "):
         release.assess_branch("0.1.0", branch=f"origin/{BRANCH}", cwd=repo)
 
 
 def test_a_missing_branch_or_unknown_reference_is_a_clear_error(repo: Path) -> None:
-    with pytest.raises(release.ReleaseError, match="git"):
+    with pytest.raises(release.ReleaseError, match=r"^Git command failed \(rev-list\): "):
         assess(repo)
 
 
@@ -231,12 +243,14 @@ def test_an_existing_open_pr_means_nothing_to_do() -> None:
 
 @pytest.mark.parametrize("state", ["CLOSED", "MERGED", "closed"])
 def test_a_closed_or_merged_pr_is_never_reopened_automatically(state: str) -> None:
-    with pytest.raises(release.ReleaseError, match="fermée ou fusionnée"):
+    with pytest.raises(release.ReleaseError, match="^A closed or merged PR already exists for "):
         decide([BRANCH_LINE], [{**OPEN, "state": state}])
 
 
 def test_a_pr_without_its_branch_is_left_to_a_human() -> None:
-    with pytest.raises(release.ReleaseError, match="branche est absente"):
+    with pytest.raises(
+        release.ReleaseError, match="^A PR exists for .* but the branch is missing: "
+    ):
         decide(["1\trefs/heads/develop"], [OPEN], never)
 
 
@@ -248,9 +262,11 @@ def test_a_diverging_branch_stops_the_decision() -> None:
 
 
 def test_a_published_version_is_never_resumed() -> None:
-    with pytest.raises(release.ReleaseError, match="tag v0.2.0"):
+    with pytest.raises(
+        release.ReleaseError, match=r"^Tag v0\.2\.0 already exists: version already published"
+    ):
         decide([BRANCH_LINE, "2\trefs/tags/v0.2.0"], [])
-    with pytest.raises(release.ReleaseError, match="figure déjà"):
+    with pytest.raises(release.ReleaseError, match=r"^Version 0\.2\.0 is already in CHANGELOG\.md"):
         decide([], [], never, changelog=CHANGELOG.replace("[0.1.0]", "[0.2.0]"))
 
 
@@ -261,7 +277,7 @@ def test_pull_requests_of_other_branches_are_ignored() -> None:
 
 
 def test_an_invalid_version_is_refused() -> None:
-    with pytest.raises(release.ReleaseError, match="Version invalide"):
+    with pytest.raises(release.ReleaseError, match="^Invalid version: "):
         decide([], [], version="0.2")
 
 
@@ -295,7 +311,7 @@ def test_the_cli_refuses_a_diverging_branch_without_touching_it(
     make_release(repo, extra={"evil.sh": "x\n"})
     before = refs(repo)
 
-    with pytest.raises(release.ReleaseError, match="reprise refusée"):
+    with pytest.raises(release.ReleaseError, match="resumption refused"):
         run_decide(repo, tmp_path, True, [], monkeypatch)
 
     assert refs(repo) == before
@@ -308,10 +324,10 @@ def test_the_cli_refuses_an_invalid_pr_list(repo: Path, tmp_path: Path, monkeypa
     arguments = ["decide", "--version", VERSION, "--refs", str(tmp_path / "refs.txt"),
                  "--prs", str(tmp_path / "prs.json"), "--changelog", str(repo / "CHANGELOG.md")]  # fmt: skip
 
-    with pytest.raises(release.ReleaseError, match="JSON"):
+    with pytest.raises(release.ReleaseError, match="^The list of PRs is not valid JSON"):
         release.run(arguments)
     (tmp_path / "prs.json").write_text('{"a": 1}')
-    with pytest.raises(release.ReleaseError, match="JSON"):
+    with pytest.raises(release.ReleaseError, match="^The list of PRs is not valid JSON"):
         release.run(arguments)
 
 
@@ -319,9 +335,9 @@ def test_the_cli_assess_command(repo: Path, monkeypatch) -> None:
     make_release(repo)
     monkeypatch.chdir(repo)
 
-    assert "conforme" in release.run(
-        ["assess", "--version", VERSION, "--branch", f"origin/{BRANCH}"]
-    )
+    result = release.run(["assess", "--version", VERSION, "--branch", f"origin/{BRANCH}"])
+
+    assert result == f"Branch origin/{BRANCH} conforms to release {VERSION}."
 
 
 # --- Capacité de création de PR ---------------------------------------------------------------------------
@@ -332,7 +348,7 @@ def test_a_refused_setting_is_a_certain_denial_with_the_exact_setting_name() -> 
 
     assert verdict == "denied"
     assert "Allow GitHub Actions to create and approve pull requests" in message
-    assert "Aucune branche n'a été poussée" in message
+    assert "No branch was pushed." in message
 
 
 def test_an_allowed_setting_is_not_presented_as_a_guarantee() -> None:
@@ -341,7 +357,7 @@ def test_an_allowed_setting_is_not_presented_as_a_guarantee() -> None:
     )
 
     assert verdict == "allowed"
-    assert "Ce n'est pas une garantie" in message and "règle d'organisation" in message
+    assert "This is not a guarantee: an organization or branch rule may still refuse" in message
 
 
 @pytest.mark.parametrize(
@@ -363,7 +379,8 @@ def test_an_unreadable_setting_is_unknown_and_never_a_green_light(payload: str) 
     verdict, message = release.pr_capability(payload)
 
     assert verdict == "unknown"
-    assert "inconnue" in message and "reprend la branche déjà poussée" in message
+    assert "the ability to create a PR is unknown" in message
+    assert "running the workflow again resumes the branch already pushed" in message
 
 
 def test_the_capability_command_fails_only_on_a_certain_denial() -> None:
@@ -372,8 +389,10 @@ def test_the_capability_command_fails_only_on_a_certain_denial() -> None:
     )
     unknown = release.run(["check-pr-capability"], stdin=[])
 
-    assert allowed.startswith("allowed :") and unknown.startswith("unknown :")
-    with pytest.raises(release.ReleaseError, match="n'est pas autorisé"):
+    assert allowed.startswith("allowed: ") and unknown.startswith("unknown: ")
+    with pytest.raises(
+        release.ReleaseError, match="^GitHub Actions is not allowed to create PRs: "
+    ):
         release.run(["check-pr-capability"], stdin=['{"can_approve_pull_request_reviews": false}'])
 
 
@@ -391,9 +410,9 @@ def test_only_the_project_version_changes_in_the_lock_file() -> None:
 
 
 def test_the_lock_file_without_the_project_or_with_a_bad_version_is_refused() -> None:
-    with pytest.raises(release.ReleaseError, match="absent"):
+    with pytest.raises(release.ReleaseError, match="^Package demo is missing from the lock file"):
         release.set_lock_version('[[package]]\nname = "httpx"\nversion = "1"\n', "0.2.0", "demo")
-    with pytest.raises(release.ReleaseError, match="absent"):
+    with pytest.raises(release.ReleaseError, match="^Package patchwork is missing"):
         release.set_lock_version(LOCK, "0.2.0", "patchwork")  # un autre nom n'est jamais deviné
-    with pytest.raises(release.ReleaseError, match="Version invalide"):
+    with pytest.raises(release.ReleaseError, match="^Invalid version: "):
         release.set_lock_version(LOCK, "v0.2", "demo")

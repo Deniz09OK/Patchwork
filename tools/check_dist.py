@@ -71,9 +71,9 @@ def project_identity(pyproject_text: str) -> tuple[str, str]:
         project = tomllib.loads(pyproject_text)["project"]
         name, version = project["name"], project["version"]
     except (tomllib.TOMLDecodeError, KeyError, TypeError) as error:
-        raise DistError("Nom ou version introuvable dans [project] de pyproject.toml.") from error
+        raise DistError("Name or version not found in [project] of pyproject.toml.") from error
     if not isinstance(name, str) or not isinstance(version, str):
-        raise DistError("Le nom et la version de [project] doivent être des chaînes.")
+        raise DistError("The name and the version of [project] must be strings.")
     return normalize(name), version
 
 
@@ -94,11 +94,11 @@ def image_problems(markdown: str, ref: str) -> list[str]:
     for url in _IMAGE.findall(markdown):
         raw = _RAW_REF.match(url)
         if not re.match(r"https?://", url):
-            problems.append(f"image relative : {url}")
+            problems.append(f"relative image: {url}")
         elif _GITHUB_REF.match(url):
-            problems.append(f"image vers une page HTML de GitHub, pas vers le fichier brut : {url}")
+            problems.append(f"image pointing to an HTML page of GitHub, not to the raw file: {url}")
         elif raw and raw.group(1) != ref:
-            problems.append(f"image épinglée sur {raw.group(1)} au lieu du tag {ref} : {url}")
+            problems.append(f"image pinned to {raw.group(1)} instead of tag {ref}: {url}")
     return problems
 
 
@@ -109,9 +109,9 @@ def _knowledge_files(folder: Path) -> set[str]:
 def _check_metadata(message: Message, name: str, version: str, where: str) -> list[str]:
     problems = []
     if normalize(str(message.get("Name", ""))) != name:
-        problems.append(f"{where} : Name vaut {message.get('Name')!r}, attendu {name!r}.")
+        problems.append(f"{where}: Name is {message.get('Name')!r}, expected {name!r}.")
     if message.get("Version") != version:
-        problems.append(f"{where} : Version vaut {message.get('Version')!r}, attendu {version!r}.")
+        problems.append(f"{where}: Version is {message.get('Version')!r}, expected {version!r}.")
     return problems
 
 
@@ -120,68 +120,68 @@ def _check_wheel(path: Path, name: str, version: str, knowledge: Path, ref: str)
     problems: list[str] = []
     stem = f"{name.replace('-', '_')}-{version}"
     if not (path.name.startswith(f"{stem}-") and path.name.endswith("-py3-none-any.whl")):
-        problems.append(f"Wheel {path.name} : attendu {stem}-py3-none-any.whl.")
+        problems.append(f"Wheel {path.name}: expected {stem}-py3-none-any.whl.")
     try:
         archive = zipfile.ZipFile(path)
     except zipfile.BadZipFile:
-        return Result(notes, [*problems, f"Wheel {path.name} : archive illisible."])
+        return Result(notes, [*problems, f"Wheel {path.name}: unreadable archive."])
     with archive:
         names = [item.filename for item in archive.infolist() if not item.is_dir()]
         found = [item for item in names if item.endswith(".dist-info/METADATA")]
         if len(found) != 1:
-            return Result(notes, [*problems, f"Wheel {path.name} : METADATA introuvable."])
+            return Result(notes, [*problems, f"Wheel {path.name}: METADATA not found."])
         message = Parser().parsestr(archive.read(found[0]).decode("utf-8"))
     problems += _check_metadata(message, name, version, f"Wheel {path.name}")
     if found[0].split("/")[0] != f"{stem}.dist-info":
-        problems.append(f"Wheel {path.name} : le dossier dist-info devrait être {stem}.dist-info.")
+        problems.append(f"Wheel {path.name}: the dist-info folder should be {stem}.dist-info.")
     if message.get("Description-Content-Type", "").split(";")[0].strip() != "text/markdown":
-        problems.append(f"Wheel {path.name} : le README n'est pas déclaré en text/markdown.")
+        problems.append(f"Wheel {path.name}: the README is not declared as text/markdown.")
     readme = str(message.get_payload())
     images = _IMAGE.findall(readme)
     wrong_images = image_problems(readme, ref)
-    problems += [f"Wheel {path.name} : README de PyPI, {item}." for item in wrong_images]
+    problems += [f"Wheel {path.name}: PyPI README, {item}." for item in wrong_images]
     if images and not wrong_images:
-        notes.append(f"{path.name} : {len(images)} image(s) du README : {', '.join(images)}.")
+        notes.append(f"{path.name}: {len(images)} image(s) in the README: {', '.join(images)}.")
     readme = _IMAGE.sub("", readme)  # la suite ne concerne que les liens
     broken = relative_links(readme)
     if broken:
-        problems.append(f"Wheel {path.name} : liens relatifs dans le README de PyPI : {broken}.")
+        problems.append(f"Wheel {path.name}: relative links in the PyPI README: {broken}.")
     refs = github_refs(readme)
     wrong = sorted({item for item in refs if item != ref})
     if wrong:
         problems.append(
-            f"Wheel {path.name} : liens GitHub du README de PyPI épinglés sur {wrong} "
-            f"au lieu du tag {ref}."
+            f"Wheel {path.name}: GitHub links of the PyPI README pinned to {wrong} "
+            f"instead of tag {ref}."
         )
     elif refs:
-        notes.append(f"{path.name} : {len(refs)} liens GitHub du README épinglés sur {ref}.")
+        notes.append(f"{path.name}: {len(refs)} GitHub links of the README pinned to {ref}.")
 
     roots = {item.split("/")[0] for item in names}
     if roots != {PACKAGE, f"{stem}.dist-info"}:
         problems.append(
-            f"Wheel {path.name} : contenu inattendu à la racine : {sorted(roots)} "
-            f"(attendu : {PACKAGE} et {stem}.dist-info)."
+            f"Wheel {path.name}: unexpected content at the root: {sorted(roots)} "
+            f"(expected: {PACKAGE} and {stem}.dist-info)."
         )
     if f"{PACKAGE}/__init__.py" not in names:
-        problems.append(f"Wheel {path.name} : {PACKAGE}/__init__.py est absent.")
+        problems.append(f"Wheel {path.name}: {PACKAGE}/__init__.py is missing.")
 
     shipped = {
         item[len(KNOWLEDGE_IN_WHEEL) :] for item in names if item.startswith(KNOWLEDGE_IN_WHEEL)
     }
     if not knowledge.is_dir():
-        problems.append(f"Dossier {knowledge} introuvable : base de remédiation invérifiable.")
+        problems.append(f"Folder {knowledge} not found: the knowledge base cannot be checked.")
     else:
         expected = _knowledge_files(knowledge)
         if not shipped:
-            problems.append(f"Wheel {path.name} : {KNOWLEDGE_IN_WHEEL} est absent.")
+            problems.append(f"Wheel {path.name}: {KNOWLEDGE_IN_WHEEL} is missing.")
         elif shipped != expected:
             problems.append(
-                f"Wheel {path.name} : {KNOWLEDGE_IN_WHEEL} diffère de {knowledge}/ "
-                f"(manquants : {sorted(expected - shipped)}, "
-                f"en trop : {sorted(shipped - expected)})."
+                f"Wheel {path.name}: {KNOWLEDGE_IN_WHEEL} differs from {knowledge}/ "
+                f"(missing: {sorted(expected - shipped)}, "
+                f"extra: {sorted(shipped - expected)})."
             )
         else:
-            notes.append(f"{path.name} : {len(shipped)} fichiers de la base de remédiation.")
+            notes.append(f"{path.name}: {len(shipped)} files of the knowledge base.")
     return Result(notes, problems)
 
 
@@ -190,17 +190,17 @@ def _check_sdist(path: Path, name: str, version: str) -> Result:
     problems: list[str] = []
     stem = f"{name.replace('-', '_')}-{version}"
     if path.name != f"{stem}.tar.gz":
-        problems.append(f"Sdist {path.name} : attendu {stem}.tar.gz.")
+        problems.append(f"Sdist {path.name}: expected {stem}.tar.gz.")
     try:
         with tarfile.open(path) as archive:
             member = archive.getmember(f"{stem}/PKG-INFO")
             extracted = archive.extractfile(member)
             text = extracted.read().decode("utf-8") if extracted else ""
     except (tarfile.TarError, KeyError, OSError):
-        return Result(notes, [*problems, f"Sdist {path.name} : {stem}/PKG-INFO introuvable."])
+        return Result(notes, [*problems, f"Sdist {path.name}: {stem}/PKG-INFO not found."])
     problems += _check_metadata(Parser().parsestr(text), name, version, f"Sdist {path.name}")
     if not problems:
-        notes.append(f"{path.name} : PKG-INFO conforme.")
+        notes.append(f"{path.name}: PKG-INFO is conforming.")
     return Result(notes, problems)
 
 
@@ -218,8 +218,8 @@ def check_distributions(
     sdists = sorted(dist.glob("*.tar.gz"))
     if len(wheels) != 1 or len(sdists) != 1:
         problems.append(
-            f"Attendu une wheel et un sdist dans {dist}, trouvé {len(wheels)} wheel(s) "
-            f"et {len(sdists)} sdist(s)."
+            f"Expected one wheel and one sdist in {dist}, found {len(wheels)} wheel(s) "
+            f"and {len(sdists)} sdist(s)."
         )
     for wheel in wheels:
         result = _check_wheel(wheel, name, version, knowledge, f"v{version}")
@@ -232,31 +232,31 @@ def check_distributions(
     if tag is not None:
         if tag != f"v{version}":
             problems.append(
-                f"Le tag de la release ({tag!r}) ne correspond pas à la version du paquet "
-                f"('v{version}') : rien n'est publié."
+                f"The release tag ({tag!r}) does not match the package version "
+                f"('v{version}'): nothing is published."
             )
         else:
-            notes.append(f"Le tag de la release ({tag}) correspond à la version.")
+            notes.append(f"The release tag ({tag}) matches the version.")
     return Result(notes, problems)
 
 
 def main(arguments: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Contrôle les distributions avant PyPI.")
+    parser = argparse.ArgumentParser(description="Check the distributions before PyPI.")
     parser.add_argument("--dist", type=Path, default=Path("dist"))
     parser.add_argument("--pyproject", type=Path, default=Path("pyproject.toml"))
     parser.add_argument("--knowledge", type=Path, default=Path("knowledge"))
-    parser.add_argument("--tag", help="tag de la release GitHub (vérifié contre « v » + version)")
+    parser.add_argument("--tag", help='tag of the GitHub release (checked against "v" + version)')
     options = parser.parse_args(sys.argv[1:] if arguments is None else arguments)
     try:
         text = options.pyproject.read_text(encoding="utf-8")
         result = check_distributions(options.dist, text, options.knowledge, options.tag)
     except (DistError, OSError) as error:
-        print(f"Erreur : {error}", file=sys.stderr)
+        print(f"Error: {error}", file=sys.stderr)
         return 1
     for note in result.notes:
         print(note)
     for problem in result.problems:
-        print(f"Erreur : {problem}", file=sys.stderr)
+        print(f"Error: {problem}", file=sys.stderr)
     return 1 if result.problems else 0
 
 

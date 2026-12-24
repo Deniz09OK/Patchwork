@@ -116,7 +116,7 @@ def test_a_title_that_is_not_conventional_gives_a_warning_and_no_entry(
     decision = decide(tool, message)
 
     assert decision.action == "warn" and decision.entry == ""
-    assert "Conventional Commits" in decision.reason
+    assert decision.reason.startswith("The title does not follow the Conventional Commits format")
 
 
 @pytest.mark.parametrize("kind", ["docs", "test", "ci", "chore", "style", "build"])
@@ -149,7 +149,8 @@ def test_a_pull_request_that_already_wrote_the_entry_adds_nothing(tool: ModuleTy
 
     decision = decide(tool, "feat: x (#9)", before=CHANGELOG, after=after)
 
-    assert decision.action == "skip" and "Unreleased" in decision.reason
+    assert decision.action == "skip"
+    assert decision.reason == 'The PR already changed the "Unreleased" section: no entry.'
 
 
 def test_a_change_outside_the_unreleased_section_does_not_count_as_written(
@@ -219,7 +220,7 @@ def test_the_same_entry_is_never_added_twice(tool: ModuleType) -> None:
 
 
 def test_a_file_without_the_unreleased_section_is_refused(tool: ModuleType) -> None:
-    with pytest.raises(tool.ChangelogError, match="Unreleased"):
+    with pytest.raises(tool.ChangelogError, match=r'^Section "## \[Unreleased\]" not found'):
         tool.add_entry("# Journal\n\n## [0.4.0] - 2026-12-14\n", "Added", "- x")
 
 
@@ -227,9 +228,9 @@ def test_the_former_french_heading_is_no_longer_recognized(tool: ModuleType) -> 
     former = CHANGELOG.replace("## [Unreleased]", "## [Non publié]")
 
     assert tool.unreleased(former) is None
-    with pytest.raises(tool.ChangelogError, match="Unreleased"):
+    with pytest.raises(tool.ChangelogError, match=r'^Section "## \[Unreleased\]" not found'):
         tool.add_entry(former, "Added", "- Nouvelle (#7)")
-    with pytest.raises(tool.ChangelogError, match="Unreleased"):
+    with pytest.raises(tool.ChangelogError, match=r'^Section "## \[Unreleased\]" not found'):
         tool.verify(former, CHANGELOG, ["CHANGELOG.md"])
 
 
@@ -240,7 +241,8 @@ def test_a_ci_title_that_renames_the_heading_is_skipped_without_error(tool: Modu
         tool, "ci: switch the changelog and release texts to English (#81)", before=former
     )
 
-    assert decision.action == "skip" and "Type de commit" in decision.reason
+    assert decision.action == "skip"
+    assert decision.reason == "Commit type without a changelog entry."
 
 
 def test_an_unknown_subsection_is_never_reordered(tool: ModuleType) -> None:
@@ -268,7 +270,7 @@ def test_a_valid_insertion_passes_every_guard(tool: ModuleType) -> None:
 def test_guard_only_the_changelog_may_change(tool: ModuleType, names: list[str]) -> None:
     new = tool.add_entry(CHANGELOG, "Added", "- Nouvelle (#7)")
 
-    with pytest.raises(tool.ChangelogError, match="CHANGELOG.md"):
+    with pytest.raises(tool.ChangelogError, match=r"^Only CHANGELOG\.md may be changed\.$"):
         tool.verify(CHANGELOG, new, names)
 
 
@@ -286,7 +288,7 @@ def test_guard_nothing_outside_the_unreleased_section_may_change(
 ) -> None:
     new = mutation(tool.add_entry(CHANGELOG, "Added", "- Nouvelle (#7)"))
 
-    with pytest.raises(tool.ChangelogError, match="hors de"):
+    with pytest.raises(tool.ChangelogError, match='^The file was changed outside "Unreleased"'):
         tool.verify(CHANGELOG, new, ["CHANGELOG.md"])
 
 
@@ -297,7 +299,9 @@ def test_guard_no_line_may_be_removed_or_rewritten(tool: ModuleType) -> None:
     )
 
     for new in (removed, rewritten):
-        with pytest.raises(tool.ChangelogError, match="supprim"):
+        with pytest.raises(
+            tool.ChangelogError, match='^A line of "Unreleased" was removed or changed'
+        ):
             tool.verify(CHANGELOG, new, ["CHANGELOG.md"])
 
 
@@ -307,7 +311,7 @@ def test_guard_exactly_one_entry_may_be_added(tool: ModuleType) -> None:
     heading_only = CHANGELOG.replace("## [0.4.0]", "### Fixed\n\n## [0.4.0]")
 
     for new in (two, none, heading_only):
-        with pytest.raises(tool.ChangelogError, match="une seule"):
+        with pytest.raises(tool.ChangelogError, match="^Exactly one entry must be added"):
             tool.verify(CHANGELOG, new, ["CHANGELOG.md"])
 
 
@@ -434,7 +438,7 @@ def test_the_command_line_decides_applies_and_verifies(
         )
         == 1
     )
-    assert "Erreur" in capsys.readouterr().err
+    assert capsys.readouterr().err == "Error: Only CHANGELOG.md may be changed.\n"
 
 
 def test_a_non_conventional_title_warns_and_still_succeeds(
@@ -461,7 +465,7 @@ def test_a_non_conventional_title_warns_and_still_succeeds(
     )
 
     assert code == 0
-    assert "::warning::" in capsys.readouterr().out
+    assert "\n::warning::The title does not follow the Conventional" in capsys.readouterr().out
     assert (tmp_path / "o").read_text("utf-8") == "action=warn\n"
 
 

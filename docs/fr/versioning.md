@@ -143,32 +143,32 @@ milieu d'une phrase du corps ne compte pas.
 
 | Commit | Classement |
 |---|---|
-| `type!:` ou `type(scope)!:`, ou pied `BREAKING CHANGE:` | **rupture** : `minor` tant que la version majeure est 0 ; à partir de 1.x, `auto` **refuse** (jamais de `major` automatique : choisir `major` explicitement) |
+| `type!:` ou `type(scope)!:`, ou pied `BREAKING CHANGE:` | `breaking change` (rupture) : `minor` tant que la version majeure est 0 ; à partir de 1.x, `auto` **refuse** (jamais de `major` automatique : choisir `major` explicitement) |
 | `feat` | `minor` |
 | `fix`, `perf`, `refactor` | `patch` |
-| `docs`, `test`, `ci`, `chore`, `style`, `build`, `revert` | ignoré |
-| `docs(changelog): ...` (workflow Changelog develop), `chore(release): ...`, commit de fusion | ignoré |
-| titre non conforme à Conventional Commits | ignoré (listé comme tel) |
+| `docs`, `test`, `ci`, `chore`, `style`, `build`, `revert` | `ignored` (ignoré) |
+| `docs(changelog): ...` (workflow Changelog develop), `chore(release): ...`, commit de fusion | `ignored` |
+| titre non conforme à Conventional Commits | `ignored` (listé comme tel) |
 
-Le niveau final est le plus haut trouvé. Sans aucun commit qui donne un niveau, `auto` refuse (« rien à publier »).
-Une rupture compte quel que soit son type (`chore!:` aussi) : mieux vaut un niveau trop haut avant 1.0 qu'une
-incompatibilité non annoncée.
+Le niveau final est le plus haut trouvé. Sans aucun commit qui donne un niveau, `auto` refuse (« Nothing to
+publish », rien à publier). Une rupture compte quel que soit son type (`chore!:` aussi) : mieux vaut un niveau trop haut
+avant 1.0 qu'une incompatibilité non annoncée.
 
 Le résumé de l'exécution, y compris en simulation, affiche le tag de départ, le niveau calculé, la nouvelle version et
 un tableau de tous les commits avec leur classement, même quand `auto` refuse :
 
 ```
-## Niveau « auto »
+## "auto" level
 
-- Tag de départ : `v0.4.0`
-- Niveau calculé : minor
-- Nouvelle version : 0.5.0
+- Starting tag: `v0.4.0`
+- Computed level: minor
+- New version: 0.5.0
 
-| Commit | Titre | Classement |
+| Commit | Title | Classification |
 |---|---|---|
 | 1a2b3c4 | feat\(ai\)\: add an option \(\#61\) | minor |
 | 5d6e7f8 | fix\: fix an edge case \(\#60\) | patch |
-| 9a0b1c2 | ci\(changelog\)\: add the automatic changelog \(\#59\) | ignoré |
+| 9a0b1c2 | ci\(changelog\)\: add the automatic changelog \(\#59\) | ignored |
 ```
 
 Les titres de commit sont des données non fiables : l'outil (`tools/release.py resolve-level`) les lit dans Git, ils ne
@@ -337,7 +337,7 @@ Si le réglage reste désactivé, ouvrir la PR à la main depuis la branche conf
 - Déclenchement **manuel uniquement** (`workflow_dispatch`) : aucun événement `pull_request`, `pull_request_target`,
   `push` ni planifié, donc aucune exécution depuis un fork ou une branche de travail.
 - Chaque job commence par refuser tout événement autre que le déclenchement manuel, tout dépôt autre que
-  `Deniz09OK/Patchwork` et toute référence autre que `refs/heads/develop` (« Ce workflow ne s'exécute que depuis
+  `Deniz09OK/Patchwork` et toute référence autre que `refs/heads/develop` (« This workflow only runs from
   develop ») ; les extractions se font sur `develop`.
 - Permissions minimales : `contents: read` partout, sauf le job qui ouvre la PR (`contents: write` pour pousser la
   branche `release/*`, `pull-requests: write`). Aucun secret : seul le jeton éphémère du dépôt est utilisé.
