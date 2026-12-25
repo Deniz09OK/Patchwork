@@ -11,11 +11,11 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
 
 ### Fixed
 
-- An error message no longer quotes a response of the target. A malformed response, such as a `Set-Cookie` header with a
-  zero byte, was repeated in the message: **the value of a cookie sent to Patchwork could be written on the terminal and
-  in the JSON, Markdown and HTML reports**. A report made with version 0.6.1 or earlier can contain such a value, in the
-  message of a page that was not explored: read it before you share it. The message is now a fixed sentence with the type
-  of the error (#124)
+- An error message no longer quotes a response of the target, except the origin of a redirect (see below). A malformed
+  response, such as a `Set-Cookie` header with a zero byte, was repeated in the message: **the value of a cookie sent to
+  Patchwork could be written on the terminal and in the JSON, Markdown and HTML reports**. A report made with version
+  0.6.1 or earlier can contain such a value, in the message of a page that was not explored: read it before you share
+  it. The message is now a fixed sentence (#124)
 - When the maximum duration of the scan ends during a request, the message now says so: it was empty (#124)
 - The cookies of the target are now read as RFC 6265 describes. An attribute that Python does not know (`SameParty`,
   `Priority=High`, and `Partitioned` with Python 3.12), a date in another form, a space, an accent or JSON was enough to
@@ -36,9 +36,10 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
   without the path or the parameters. For a redirected home page, the requested reports are now written; the exit code
   stays 3. For a linked page, the message only says that the redirect is not followed (#127)
 - When the certificate of the target is refused, `scan` and `verify --check` now give the cause (expired, not valid yet,
-  self-signed, another host name or IP address, unknown authority or incomplete chain) after one connection, instead of
-  "The target is still unreachable after three attempts." after three. The same holds when there is no common TLS
-  version, or when the port does not speak TLS. The exit code stays 3, and the certificate is always verified (#127)
+  self-signed, another host name or IP address, unknown authority or incomplete chain) after one connection. Before,
+  `scan` said "The target is still unreachable after three attempts." and `verify --check` said "network error or
+  unusable response". The same holds when there is no common TLS version, or when the port does not speak TLS. The exit
+  code stays 3, and the certificate is always verified (#127)
 
 ## [0.6.1] - 2026-12-24
 
