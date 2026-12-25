@@ -1,7 +1,11 @@
 import asyncio
+import gzip
 import time
 import warnings
+import zlib
 from collections.abc import AsyncIterator, Awaitable, Callable
+from datetime import UTC, datetime, timedelta
+from email.utils import format_datetime
 from http.cookiejar import CookieJar
 
 import httpx
@@ -11,12 +15,16 @@ from patchwork.config import ScanLimits
 from patchwork.safety.client import TargetClient
 from patchwork.safety.errors import (
     InvalidTargetError,
+    LongWaitError,
+    NestedCompressionError,
     NonPublicAddressError,
     RedirectPolicyError,
     RepeatedConnectionError,
     RepeatedThrottleError,
     ResponseTooLargeError,
+    ResponseTooSlowError,
     UnsupportedMethodError,
+    describe_error,
 )
 from patchwork.safety.policy import TargetPolicy
 from patchwork.safety.transport import PinnedTargetTransport
@@ -279,6 +287,143 @@ async def test_invalid_content_length_does_not_bypass_the_stream_limit() -> None
     assert response.content == b"ok"
 
 
+# --- Compressed bodies: one compression, decompressed within the limit ---
+
+
+def compressed(body: bytes, *encodings: str, status: int = 200) -> httpx.Response:
+    async def stream() -> AsyncIterator[bytes]:
+        yield body
+
+    headers = [("Content-Encoding", encoding) for encoding in encodings]
+    return httpx.Response(status, headers=headers, content=stream())
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("encoding", "body"),
+    [
+        ("gzip", gzip.compress(b"page")),
+        ("deflate", zlib.compress(b"page")),
+        ("identity", b"page"),
+        ("br", b"page"),  # unknown here, and never requested: the body is read as it is
+        ("br, GZIP", gzip.compress(b"page")),
+    ],
+)
+async def test_one_compression_is_read(encoding: str, body: bytes) -> None:
+    transport = RecordingTransport(lambda request: compressed(body, encoding))
+    async with client_with(transport, (PUBLIC_IP,)) as client:
+        response = await client.get("https://example.com")
+
+    assert response.content == b"page"
+    assert transport.requests[0].headers["Accept-Encoding"] == "gzip, deflate"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("encodings", [("gzip, gzip",), ("gzip", "deflate"), ("gzip, br, gzip",)])
+@pytest.mark.parametrize("status", [200, 302, 404, 503])
+@pytest.mark.parametrize("truncate", [False, True])
+async def test_a_body_that_is_compressed_twice_is_refused(encodings, status, truncate) -> None:
+    body = gzip.compress(gzip.compress(b"page"))
+    transport = RecordingTransport(lambda request: compressed(body, *encodings, status=status))
+
+    async with client_with(transport, (PUBLIC_IP,)) as client:
+        with pytest.raises(NestedCompressionError, match="compressed more than once"):
+            await client.get("https://example.com", truncate=truncate)
+
+    assert len(transport.requests) == 1
+
+
+@pytest.mark.asyncio
+async def test_the_size_limit_applies_to_the_decompressed_body() -> None:
+    body = gzip.compress(b"a" * 5000)
+    transport = RecordingTransport(lambda request: compressed(body, "gzip"))
+
+    async with client_with(transport, (PUBLIC_IP,), max_response_bytes=1024) as client:
+        with pytest.raises(ResponseTooLargeError):
+            await client.get("https://example.com")
+        cut = await client.get("https://example.com", truncate=True)
+
+    assert (cut.content, cut.truncated) == (b"a" * 1024, True)
+
+
+@pytest.mark.asyncio
+async def test_a_compressed_body_that_is_damaged_is_an_http_error() -> None:
+    transport = RecordingTransport(lambda request: compressed(b"not compressed", "gzip"))
+
+    async with client_with(transport, (PUBLIC_IP,)) as client:
+        with pytest.raises(httpx.DecodingError) as caught:
+            await client.get("https://example.com")
+
+    assert describe_error(caught.value) == (
+        "The body of the response cannot be decompressed (DecodingError)."
+    )
+
+
+# --- Duration of one request, from its sending to the end of the response ---
+
+
+class SlowStream(httpx.AsyncByteStream):
+    """Always sends another byte: the time without receiving data stays short."""
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        while True:
+            yield b"a"
+            await asyncio.sleep(0.01)
+
+
+@pytest.mark.asyncio
+async def test_a_response_that_never_ends_is_stopped_and_not_requested_again(monkeypatch) -> None:
+    monkeypatch.setattr("patchwork.safety.client.REQUEST_DURATION_SECONDS", 0.1)
+    transport = RecordingTransport(lambda request: httpx.Response(200, stream=SlowStream()))
+
+    async with client_with(transport, (PUBLIC_IP,), max_response_bytes=1_000_000) as client:
+        with pytest.raises(ResponseTooSlowError, match=r"not complete after 0\.1 s\.$"):
+            await client.get("https://example.com")
+
+    assert len(transport.requests) == 1
+
+
+@pytest.mark.asyncio
+async def test_the_wait_for_the_headers_counts_in_the_duration(monkeypatch) -> None:
+    class SilentTransport(RecordingTransport):
+        async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+            self.requests.append(request)
+            await asyncio.sleep(60)
+            raise AssertionError("the request must be stopped")
+
+    monkeypatch.setattr("patchwork.safety.client.REQUEST_DURATION_SECONDS", 0.1)
+    transport = SilentTransport(lambda request: httpx.Response(200))
+
+    async with client_with(transport, (PUBLIC_IP,)) as client:
+        with pytest.raises(ResponseTooSlowError):
+            await client.get("https://example.com")
+
+    assert len(transport.requests) == 1
+
+
+@pytest.mark.asyncio
+async def test_the_end_of_the_scan_during_a_request_is_not_a_slow_response() -> None:
+    now = [0.0]
+    transport = RecordingTransport(lambda request: httpx.Response(200, stream=SlowStream()))
+
+    async with client_with(
+        transport, (PUBLIC_IP,), max_response_bytes=1_000_000, clock=lambda: now[0]
+    ) as client:
+        now[0] = 299.9
+        with pytest.raises(TimeoutError):
+            await client.get("https://example.com")
+
+
+@pytest.mark.asyncio
+async def test_a_timeout_of_the_system_is_not_a_slow_response() -> None:
+    def fail(request: httpx.Request) -> httpx.Response:
+        raise TimeoutError("system")
+
+    async with client_with(RecordingTransport(fail), (PUBLIC_IP,)) as client:
+        with pytest.raises(TimeoutError, match="system"):
+            await client.get("https://example.com")
+
+
 @pytest.mark.asyncio
 async def test_transport_uses_the_real_transport_by_default() -> None:
     transport = PinnedTargetTransport(
@@ -327,7 +472,7 @@ async def test_repeated_throttled_responses_stop_the_request() -> None:
 @pytest.mark.parametrize(
     ("retry_after", "expected_delay"),
     [
-        ("60", 10.0),
+        ("10", 10.0),
         ("invalid", 1.0),
         ("Thu, 01 Jan 1970 00:00:00 GMT", 1.0),
         ("Thu, 01 Jan 1970 00:00:00 -0000", 1.0),
@@ -354,21 +499,15 @@ async def test_retry_after_is_parsed_and_bounded(retry_after: str, expected_dela
     assert delays == [expected_delay]
 
 
-EXTREME_WAITS = {
-    "number too large for a float": ("9" * 400, 10.0),
-    "number too large for an integer": ("9" * 5000, 10.0),
-    "time zone too far east": ("Sat, 05 Dec 2026 12:00:00 +99999999999999999", 1.0),
-    "time zone too far west": ("Sat, 05 Dec 2026 12:00:00 -99999999999999", 1.0),
+IMPOSSIBLE_WAITS = {
+    "time zone too far east": "Sat, 05 Dec 2026 12:00:00 +99999999999999999",
+    "time zone too far west": "Sat, 05 Dec 2026 12:00:00 -99999999999999",
 }
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    ("retry_after", "expected_delay"), EXTREME_WAITS.values(), ids=EXTREME_WAITS
-)
-async def test_an_extreme_retry_after_is_bounded_or_ignored(
-    retry_after: str, expected_delay: float
-) -> None:
+@pytest.mark.parametrize("retry_after", IMPOSSIBLE_WAITS.values(), ids=IMPOSSIBLE_WAITS)
+async def test_an_impossible_retry_after_is_ignored(retry_after: str) -> None:
     answers = iter([httpx.Response(429, headers={"Retry-After": retry_after}), httpx.Response(200)])
     delays: list[float] = []
 
@@ -380,7 +519,62 @@ async def test_an_extreme_retry_after_is_bounded_or_ignored(
         response = await client.get("https://example.com")
 
     assert response.status_code == 200
-    assert delays == [expected_delay]
+    assert delays == [1.0]
+
+
+def in_one_hour() -> str:
+    return format_datetime(datetime.now(UTC) + timedelta(hours=1), usegmt=True)
+
+
+LONG_WAITS = {
+    "just over the limit": (lambda: "11", "11 s"),
+    "one minute": (lambda: "60", "60 s"),
+    "date in one hour": (in_one_hour, r"3(?:5\d\d|600) s"),
+    "one day": (lambda: "86400", "86400 s"),
+    "number too large for a float": (lambda: "9" * 400, "more than a day"),
+    "number too large for an integer": (lambda: "9" * 5000, "more than a day"),
+}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [429, 503])
+@pytest.mark.parametrize("max_attempts", [1, 3])
+@pytest.mark.parametrize(("retry_after", "wait"), LONG_WAITS.values(), ids=LONG_WAITS)
+async def test_a_long_wait_stops_the_request_at_once(
+    status: int, max_attempts: int, retry_after: Callable[[], str], wait: str
+) -> None:
+    answer = httpx.Response(status, headers={"Retry-After": retry_after()})
+    transport = RecordingTransport(lambda request: answer)
+    delays: list[float] = []
+
+    async def sleep(delay: float) -> None:
+        delays.append(delay)
+
+    async with client_with(transport, (PUBLIC_IP,), sleeper=sleep) as client:
+        with pytest.raises(LongWaitError, match=rf"asks to wait {wait}: no further attempt\.$"):
+            await client.get("https://example.com", max_attempts=max_attempts)
+
+    assert delays == []
+    assert len(transport.requests) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_long_wait_after_a_short_one_stops_the_request() -> None:
+    waits = iter(["2", "60"])
+    transport = RecordingTransport(
+        lambda request: httpx.Response(429, headers={"Retry-After": next(waits)})
+    )
+    delays: list[float] = []
+
+    async def sleep(delay: float) -> None:
+        delays.append(delay)
+
+    async with client_with(transport, (PUBLIC_IP,), sleeper=sleep) as client:
+        with pytest.raises(LongWaitError, match="asks to wait 60 s"):
+            await client.get("https://example.com")
+
+    assert delays == [2.0]
+    assert len(transport.requests) == 2
 
 
 @pytest.mark.asyncio
@@ -435,6 +629,19 @@ async def test_scan_deadline_is_shared_across_requests() -> None:
             await client.get("https://example.com")
 
     assert len(transport.requests) == 1
+
+
+@pytest.mark.asyncio
+async def test_the_work_between_two_requests_can_check_the_scan_deadline() -> None:
+    now = [0.0]
+    transport = RecordingTransport(lambda request: httpx.Response(200))
+
+    async with client_with(transport, (PUBLIC_IP,), clock=lambda: now[0]) as client:
+        now[0] = 299.0
+        client.check_scan_time()
+        now[0] = 300.0
+        with pytest.raises(TimeoutError, match="maximum scan duration is exceeded"):
+            client.check_scan_time()
 
 
 @pytest.mark.asyncio

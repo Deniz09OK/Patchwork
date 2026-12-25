@@ -2,10 +2,10 @@ import re
 from collections.abc import Iterable
 from urllib.parse import urljoin
 
-from patchwork.fingerprint.common import component, readable_urls
+from patchwork.fingerprint.common import component, first_proofs, is_readable
 from patchwork.fingerprint.extended import detect_extended
 from patchwork.models import Component, Confidence, Evidence, ReconObservation
-from patchwork.recon.html_parser import parse_html
+from patchwork.recon.html_parser import ObservationHTMLParser, parse_html
 
 _VERSION = r"([0-9]+(?:\.[0-9]+){0,3})"
 _HEADER_RULES = (
@@ -20,7 +20,7 @@ _GENERATOR_RULES = (
     ("drupal", re.compile(rf"^Drupal(?:\s+{_VERSION})?(?:\s*\([^)]*\))?$", re.IGNORECASE)),
 )
 _JQUERY_SOURCE = re.compile(
-    rf"(?:^|/)jquery(?:[-\.]{_VERSION})?(?:\.min)?\.js(?:[?#].*)?$",
+    rf"(?:^|/)jquery(?:[-\.]{_VERSION})?(?:\.min)?\.js(?=[?#]|$)",
     re.IGNORECASE,
 )
 
@@ -29,7 +29,10 @@ class FingerprintEngine:
     def detect(self, observations: Iterable[ReconObservation]) -> tuple[Component, ...]:
         detections: dict[str, list[Component]] = {}
         for observation in observations:
-            for detected in self._detect_observation(observation):
+            found = observation.components
+            if found is None:
+                found = self.detect_page(observation, parse_html(observation.http.content))
+            for detected in found:
                 detections.setdefault(detected.name, []).append(detected)
 
         components: list[Component] = []
@@ -46,7 +49,10 @@ class FingerprintEngine:
             )
         return tuple(components)
 
-    def _detect_observation(self, observation: ReconObservation) -> tuple[Component, ...]:
+    def detect_page(
+        self, observation: ReconObservation, html: ObservationHTMLParser
+    ) -> tuple[Component, ...]:
+        """What one page shows. The caller reads the page, so that it is read only once."""
         http = observation.http
         components: list[Component] = []
         for header, name, pattern in _HEADER_RULES:
@@ -61,7 +67,6 @@ class FingerprintEngine:
                         )
                     )
 
-        html = parse_html(http.content)
         for generator in html.generators:
             for name, pattern in _GENERATOR_RULES:
                 match = pattern.fullmatch(generator.strip())
@@ -74,10 +79,9 @@ class FingerprintEngine:
                         )
                     )
 
-        script_sources = readable_urls(http.url, html.script_sources)
-        for source in script_sources:
+        for source in html.script_sources:
             match = _JQUERY_SOURCE.search(source)
-            if match:
+            if match and is_readable(http.url, source):
                 components.append(
                     component(
                         "jquery",
@@ -96,11 +100,8 @@ class FingerprintEngine:
                 )
             )
         # Chemins d'assets : uniquement dans des URL de ressources, jamais dans le texte visible.
-        asset_urls = (
-            *script_sources,
-            *readable_urls(http.url, (*html.link_hrefs, *html.image_sources)),
-        )
-        if any("/wp-content/" in url for url in asset_urls):
+        asset_urls = (*html.script_sources, *html.link_hrefs, *html.image_sources)
+        if any("/wp-content/" in url and is_readable(http.url, url) for url in asset_urls):
             components.append(
                 component(
                     "wordpress",
@@ -109,7 +110,7 @@ class FingerprintEngine:
                     Confidence.POSSIBLE,
                 )
             )
-        if any("/sites/default/files/" in url for url in asset_urls):
+        if any("/sites/default/files/" in url and is_readable(http.url, url) for url in asset_urls):
             components.append(
                 component(
                     "drupal",
@@ -118,5 +119,5 @@ class FingerprintEngine:
                     Confidence.POSSIBLE,
                 )
             )
-        components.extend(detect_extended(observation))
-        return tuple(components)
+        components.extend(detect_extended(observation, html))
+        return first_proofs(components)

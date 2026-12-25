@@ -71,14 +71,27 @@ post-MVP, mais seulement après un document de conception dédié et une mise à
 | Connexions simultanées | 2 | 5 |
 | Pages explorées | 25 | 100 |
 | Profondeur du crawl | 2 | 3 |
-| Timeout par requête | 10 s | 30 s |
+| Liens différents gardés par page | 5 000 | 5 000 |
+| Temps sans recevoir de données, par requête | 10 s | 30 s |
+| Durée totale d'une requête | 30 s | 30 s |
+| Attente acceptée quand la cible en demande une | 10 s | 10 s |
 | Durée du scan | 5 min | 15 min |
-| Corps de réponse lu | 2 Mio par réponse | 5 Mio |
+| Corps de réponse lu, une fois décompressé | 2 Mio par réponse | 5 Mio |
 
 Règles de comportement :
 
 - **Durée globale du scan.** Toutes les requêtes, redirections et temporisations d'une même instance `TargetClient`
-  partagent la même échéance, au lieu de recevoir chacune une nouvelle durée maximale.
+  partagent la même échéance, au lieu de recevoir chacune une nouvelle durée maximale. L'analyse des pages y compte
+  aussi. Si le temps s'épuise pendant l'analyse d'une page, ce qui a déjà été lu est conservé : le rapport partiel dit
+  que cette page n'a été analysée qu'en partie, et le code de sortie est 3.
+- **Durée d'une requête.** Une requête s'arrête après 10 secondes sans recevoir de données, et après 30 secondes au
+  total. Après ces 30 secondes, la page est signalée comme non explorée et n'est pas redemandée.
+- **Une seule compression.** Une réponse peut être compressée une fois, en gzip ou en deflate. La limite de taille
+  s'applique pendant la décompression. Une réponse compressée plus d'une fois est refusée : le message le dit, et le
+  code de sortie est 3.
+- **Liens.** Le crawler garde les 5 000 premiers liens différents d'une page (`/a#1` et `/a#2` sont le même lien). S'il
+  en ignore d'autres alors qu'il reste des pages à demander, le scan est partiel : le rapport en donne la raison, et le
+  code de sortie est 3.
 - **Même origine uniquement.** Le crawler ne suit jamais de lien vers un autre hôte. Une redirection vers un autre
   hôte arrête le scan de cette branche et est signalée.
 - **`robots.txt` est respecté** par le crawler (voir « Respect de `robots.txt` » ci-dessous). Les sondes active-safe
@@ -118,10 +131,12 @@ Règles de comportement :
   `--allow-private` ; aucune option, même cachée, ne la contourne. Le message d'erreur précise que `--allow-private` ne
   lève pas ce blocage.
 - **Backoff** : sur HTTP 429 ou 503, ainsi que sur les erreurs de connexion, le scanner applique une temporisation
-  exponentielle bornée à 10 secondes et respecte l'en-tête `Retry-After` lorsqu'il est valide. Après trois échecs
-  consécutifs, il s'arrête au lieu de réessayer de façon agressive. Il ne réessaie pas après un refus TLS qu'un autre
-  essai ne changerait pas (certificat refusé, aucune version commune, port qui ne parle pas TLS) : le scan et la
-  vérification de propriété en donnent la cause. La vérification du certificat n'est jamais désactivée.
+  exponentielle bornée à 10 secondes et respecte l'en-tête `Retry-After` lorsqu'il est valide. Si la cible demande une
+  attente de plus de 10 secondes, le scanner ne réessaie pas : il s'arrête tout de suite, et le message donne cette
+  attente. Après trois échecs consécutifs, il s'arrête au lieu de réessayer de façon agressive. Il ne réessaie pas après
+  un refus TLS qu'un autre essai ne changerait pas (certificat refusé, aucune version commune, port qui ne parle pas
+  TLS) : le scan et la vérification de propriété en donnent la cause. La vérification du certificat n'est jamais
+  désactivée.
 - **Pas de conservation du contenu de la cible** au-delà de ce que le rapport nécessite (voir [`ai.md`](ai.md) pour
   ce qui peut quitter la machine).
 
@@ -137,7 +152,7 @@ consultent pas `robots.txt`.
 | 401, 403 | Tout est interdit. Choix prudent, plus strict que la RFC (qui permet d'explorer). |
 | Autre 4xx (404, 410, etc.) | Fichier indisponible : tout est autorisé (RFC 9309, §2.3.1.3). |
 | 5xx | Tout est interdit (RFC 9309, §2.3.1.4). |
-| Injoignable : erreur de transport, fichier trop gros, redirection hors origine ou refusée, débit limité (429/503 répétés) | Tout est interdit. |
+| Injoignable : erreur de transport, fichier trop gros, trop lent ou compressé plus d'une fois, redirection hors origine ou refusée, débit limité (429/503 répétés, ou attente de plus de 10 s) | Tout est interdit. |
 | Cible injoignable, connexion TLS refusée, hôte non résolu ou adresse non publique, durée maximale dépassée | Erreur de scan, comme pour toute requête. |
 
 Les lignes `Crawl-delay` et `Request-rate` ne sont pas dans la RFC et ne sont pas utilisées : le débit des requêtes a sa

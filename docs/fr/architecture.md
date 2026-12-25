@@ -22,12 +22,14 @@ sortie, ce qui rend les étapes testables isolément et remplaçables.
 - **recon** collecte les observations brutes (réponses, en-têtes, certificats, crawl borné). `ReconCollector` utilise
   exclusivement `TargetClient` et la connexion GET existante pour produire les observations HTTP et TLS, sans requête
   supplémentaire. Les cookies sont limités à leurs noms et attributs de sécurité, sans conserver leurs valeurs.
-  `BoundedCrawler` applique `robots.txt`, la même origine, la profondeur et le nombre maximal de pages configurés.
-  Une erreur propre à une page (redirection vers une autre origine ou vers une adresse non publique, réponse trop
-  volumineuse, erreur de transport, boucle de redirections) n'arrête que cette branche : la destination est refusée et
-  jamais suivie, la page est signalée et les observations déjà collectées sont conservées. Une erreur qui concerne le
-  scan (cible injoignable ou qui limite le débit après trois essais, connexion TLS refusée dès le premier, durée
-  maximale dépassée) arrête le crawl en conservant ses observations et le marque interrompu. Une erreur sur la page
+  `BoundedCrawler` applique `robots.txt`, la même origine, la profondeur et le nombre maximal de pages configurés. Il
+  ne lit chaque page qu'une fois : les liens et les technologies viennent de la même lecture, et ce travail compte dans
+  la durée maximale du scan. Une erreur propre à une page (redirection vers une autre origine ou vers une adresse non
+  publique, réponse trop volumineuse, trop lente ou compressée plus d'une fois, erreur de transport, boucle de
+  redirections) n'arrête que cette branche : la destination est refusée et jamais suivie, la page est signalée et les
+  observations déjà collectées sont conservées. Une erreur qui concerne le scan (cible injoignable ou qui limite le
+  débit après trois essais, ou qui demande une attente de plus de 10 secondes, connexion TLS refusée dès le premier,
+  durée maximale dépassée) arrête le crawl en conservant ses observations et le marque interrompu. Une erreur sur la page
   racine fait échouer le scan, faute d'observation à conserver, sauf une redirection refusée : elle est signalée, sans
   aucune page explorée. Le message d'une erreur est une phrase fixe selon son type (`describe_error`), ou selon la cause
   d'une connexion TLS refusée (`tls_refusal`) : le texte de la bibliothèque HTTP n'est jamais affiché, car il cite la
@@ -52,8 +54,10 @@ sortie, ce qui rend les étapes testables isolément et remplaçables.
   composants d'infrastructure. Les preuves viennent d'en-têtes, de balises meta generator, d'URL de scripts, de
   feuilles de style et d'images, d'attributs de la balise html et de noms de cookies : jamais du texte visible de la
   page. Une adresse illisible est ignorée. Une version de plus de 64 caractères est inconnue : elle n'est jamais coupée,
-  car une version coupée en serait une autre, avec d'autres CVE. Chaque technologie possède une fixture positive et négative. Seules les technologies avec une table CPE relue
-  participent à la corrélation CVE ; une signature seule ne suffit pas à inventer une correspondance NVD.
+  car une version coupée en serait une autre, avec d'autres CVE. Au plus 10 preuves différentes sont gardées par
+  technologie et par page. Chaque technologie possède une fixture positive et négative. Seules les technologies avec
+  une table CPE relue participent à la corrélation CVE ; une signature seule ne suffit pas à inventer une correspondance
+  NVD.
 - **exposure** produit les seuls résultats de configuration d'aujourd'hui, et seulement en mode `active-safe` :
   l'exposition de `/.git/HEAD`, de `/server-status` et du listage de répertoire (les trois sondes de `safety/catalog`).
   Une exposition n'est déclarée que sur une signature structurelle observée, jamais sur un simple code 200, et aucun
@@ -131,6 +135,7 @@ Patchwork/
 │   ├── config.py              # réglages, valeurs par défaut, plafonds stricts
 │   ├── markup.py              # classe d'analyse HTML commune à recon/, exposure/ et safety/
 │   ├── models.py              # Component, Finding, Evidence, Report (pydantic)
+│   ├── response_body.py       # corps d'une réponse, décompressé dans une limite, pour safety/ et cve/
 │   ├── retry_after.py         # en-tête Retry-After, lu de la même façon par safety/ et cve/
 │   ├── safety/                # autorisation, validation IP, limiteur de débit, passerelle HTTP
 │   ├── recon/                 # collecte HTTP/TLS, crawler
@@ -500,8 +505,8 @@ est invalide). Détails, dégradation et limites : [`docs/fr/ai.md`](ai.md), sec
   `2` erreur d'usage ou d'autorisation, détectée **avant toute requête** (options incompatibles, destination des
   rapports refusée, fichier existant sans `--force`, `--fail-on` sans `--check-cve`) ;
   `3` erreur d'exécution ou résultat incomplet (reconnaissance impossible, aucune page explorée, exploration
-  interrompue, corrélation CVE incomplète ou sans donnée NVD, cache illisible, base de remédiation invalide, écriture
-  d'un rapport impossible, erreur inattendue) ;
+  interrompue ou partielle, corrélation CVE incomplète ou sans donnée NVD, cache illisible, base de remédiation
+  invalide, écriture d'un rapport impossible, erreur inattendue) ;
   `1` seuil `--fail-on` atteint ou, avec `--fail-on-exposure`, exposition confirmée par une sonde, uniquement si le scan
   est complet ; `0` sinon. Un scan partiel (code `3`) l'emporte donc
   toujours sur le seuil, car un résultat incomplet ne prouve pas l'absence de vulnérabilité plus grave.

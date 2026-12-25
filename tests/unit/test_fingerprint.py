@@ -1,10 +1,13 @@
 import json
+import time
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
 from patchwork.fingerprint.engine import FingerprintEngine
 from patchwork.models import (
+    Component,
     Confidence,
     CookieObservation,
     HttpObservation,
@@ -313,3 +316,62 @@ def test_a_version_too_long_to_be_real_is_unknown_and_never_cut(
     components = FingerprintEngine().detect([extended_observation({"sample": sample}, "sample")])
 
     assert [(item.name, item.version) for item in components] == [(name, expected)]
+
+
+# --- The work and the size of the result stay bounded ---
+
+
+def test_a_page_that_the_crawler_has_analyzed_is_not_read_again(monkeypatch) -> None:
+    def read(content: bytes) -> None:
+        raise AssertionError("this page is already analyzed")
+
+    found = Component("nginx", "1.18.0", (), Confidence.PROBABLE)
+    monkeypatch.setattr("patchwork.fingerprint.engine.parse_html", read)
+
+    components = FingerprintEngine().detect([replace(page("<p>"), components=(found,))])
+
+    assert components == (found,)
+
+
+def test_the_proofs_of_one_technology_on_one_page_are_limited() -> None:
+    same = '<script src="/jquery.js"></script>' * 50
+    others = "".join(f'<script src="/{n}/jquery-3.{n}.0.js"></script>' for n in range(50))
+    generators = "".join(f'<meta name="generator" content="WordPress 6.{n}">' for n in range(50))
+
+    components = FingerprintEngine().detect([page(same + others + generators)])
+
+    assert {item.name: (item.version, len(item.evidence)) for item in components} == {
+        "jquery": ("3.0.0", 10),
+        "wordpress": ("6.0", 10),
+    }
+
+
+def test_the_same_technology_on_other_pages_keeps_its_proofs() -> None:
+    observation = page('<script src="/jquery-3.6.0.js"></script>')
+    pages = [
+        replace(observation, http=replace(observation.http, url=f"https://lab.test/{number}"))
+        for number in range(12)
+    ]
+
+    (jquery,) = FingerprintEngine().detect(pages)
+
+    assert len(jquery.evidence) == 12
+
+
+REPEATED = {
+    "library": ("/jquery.js?", "\nx", {"jquery"}),
+    "folder": ("/web/static/src/", "", set()),
+    "folder with the name at the end": ("/web/static/src/", "odoo.js", {"odoo"}),
+}
+
+
+@pytest.mark.parametrize(("piece", "end", "names"), REPEATED.values(), ids=REPEATED)
+def test_a_long_address_is_searched_in_a_short_time(piece: str, end: str, names) -> None:
+    address = piece * (100_000 // len(piece)) + end
+    observation = page(f'<script src="{address}"></script>')
+
+    began = time.perf_counter()
+    components = FingerprintEngine().detect([observation])
+
+    assert {item.name for item in components} == names
+    assert time.perf_counter() - began < 5  # a wide margin: well under one second is expected

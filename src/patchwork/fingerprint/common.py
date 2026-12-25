@@ -1,5 +1,6 @@
 """Rules shared by the detectors for the values that the target chooses."""
 
+from collections import Counter
 from collections.abc import Iterable
 from urllib.parse import urljoin
 
@@ -8,6 +9,10 @@ from patchwork.models import Component, Confidence, Evidence
 #: Real versions are far shorter. A longer one is unknown and never cut: a cut version would be
 #: another version, with CVEs that do not concern the target.
 MAX_VERSION_LENGTH = 64
+
+#: Different proofs kept for one technology on one page: a few are enough, and the size of the
+#: reports stays bounded.
+MAX_PROOFS_PER_PAGE = 10
 
 
 def component(
@@ -22,12 +27,19 @@ def component(
     return Component(name=name, version=version, evidence=(evidence,), confidence=confidence)
 
 
-def readable_urls(page_url: str, urls: Iterable[str]) -> tuple[str, ...]:
-    """The addresses that can be resolved. The others, such as ``http://[``, load nothing."""
-    return tuple(url for url in urls if _is_readable(page_url, url))
+def first_proofs(components: Iterable[Component]) -> tuple[Component, ...]:
+    """The components without the proofs that exceed ``MAX_PROOFS_PER_PAGE``."""
+    kept = []
+    proofs: Counter[str] = Counter()
+    for found in dict.fromkeys(components):  # a page often loads the same file twice
+        proofs[found.name] += 1
+        if proofs[found.name] <= MAX_PROOFS_PER_PAGE:
+            kept.append(found)
+    return tuple(kept)
 
 
-def _is_readable(page_url: str, url: str) -> bool:
+def is_readable(page_url: str, url: str) -> bool:
+    """Whether an address can be resolved. Another one, such as ``http://[``, loads nothing."""
     try:
         urljoin(page_url, url)
     except ValueError:

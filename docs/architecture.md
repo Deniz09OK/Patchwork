@@ -22,11 +22,13 @@ the steps testable in isolation and replaceable.
 - **recon** collects the raw observations (responses, headers, certificates, bounded crawl). `ReconCollector` uses
   exclusively `TargetClient` and the existing GET connection to produce the HTTP and TLS observations, without any
   additional request. Cookies are limited to their names and security attributes, without keeping their values.
-  `BoundedCrawler` applies `robots.txt`, the same origin, and the configured depth and maximum number of pages. An error
-  specific to one page (redirect to another origin or to a non-public address, response too large, transport error,
-  redirect loop) only stops that branch: the destination is refused and never followed, the page is reported and the
-  observations already collected are kept. An error that concerns the scan (target unreachable or rate-limiting after
-  three attempts, TLS connection refused at the first one, maximum duration exceeded) stops the crawl, keeping its
+  `BoundedCrawler` applies `robots.txt`, the same origin, and the configured depth and maximum number of pages. It reads
+  each page only once: the links and the technologies come from the same pass, and this work counts in the maximum
+  duration of the scan. An error specific to one page (redirect to another origin or to a non-public address, response
+  too large, too slow or compressed more than once, transport error, redirect loop) only stops that branch: the
+  destination is refused and never followed, the page is reported and the observations already collected are kept. An
+  error that concerns the scan (target unreachable or rate-limiting after three attempts, or asking for a wait of more
+  than 10 seconds, TLS connection refused at the first one, maximum duration exceeded) stops the crawl, keeping its
   observations and marking it interrupted. An error on the root page makes the scan fail, for lack of an observation to
   keep, except a refused redirect: it is reported, with no page explored. The message of an error is a fixed sentence
   for its type (`describe_error`), or for the cause of a refused TLS connection (`tls_refusal`): the text of the HTTP
@@ -51,8 +53,9 @@ the steps testable in isolation and replaceable.
   infrastructure components. The evidence comes from headers, meta generator tags, script URLs, style sheet and image
   URLs, attributes of the html tag and cookie names: never from the visible text of the page. An address that cannot be
   read is ignored. A version of more than 64 characters is unknown: it is never cut, because a cut version would be
-  another one, with other CVEs. Each technology has a positive and a negative fixture. Only the technologies with a reviewed CPE table take part in the CVE correlation; a
-  signature alone is not enough to invent an NVD match.
+  another one, with other CVEs. At most 10 different pieces of evidence are kept for one technology on one page. Each
+  technology has a positive and a negative fixture. Only the technologies with a reviewed CPE table take part in the CVE
+  correlation; a signature alone is not enough to invent an NVD match.
 - **exposure** produces the only configuration results of today, and only in `active-safe` mode: the exposure of
   `/.git/HEAD`, of `/server-status` and of the directory listing (the three probes of `safety/catalog`). An exposure is
   only declared on an observed structural signature, never on a mere 200 status, and no excerpt of the body is kept. The
@@ -128,6 +131,7 @@ Patchwork/
 │   ├── config.py              # settings, default values, strict ceilings
 │   ├── markup.py              # HTML parser class shared by recon/, exposure/ and safety/
 │   ├── models.py              # Component, Finding, Evidence, Report (pydantic)
+│   ├── response_body.py       # body of a response, decompressed within a limit, for safety/ and cve/
 │   ├── retry_after.py         # Retry-After header, read the same way by safety/ and cve/
 │   ├── safety/                # authorization, IP validation, rate limiter, HTTP gateway
 │   ├── recon/                 # HTTP/TLS collection, crawler
@@ -492,11 +496,11 @@ is invalid). Details, degradation and limits: [`docs/ai.md`](ai.md), section 13.
 - Exit codes, usable in CI pipelines. In order of priority: `2` usage or authorization error, detected **before any
   request** (incompatible options, reports destination refused, existing file without `--force`, `--fail-on` without
   `--check-cve`); `3` runtime error or incomplete result (reconnaissance impossible, no page explored, exploration
-  interrupted, incomplete CVE correlation or without NVD data, unreadable cache, invalid remediation knowledge base,
-  report could not be written, unexpected error); `1` `--fail-on` threshold reached or, with `--fail-on-exposure`,
-  exposure confirmed by a probe, only if the scan is complete; `0` otherwise. A partial scan (code `3`) therefore always
-  takes precedence over the threshold, because an incomplete result does not prove the absence of a more serious
-  vulnerability.
+  interrupted or partial, incomplete CVE correlation or without NVD data, unreadable cache, invalid remediation
+  knowledge base, report could not be written, unexpected error); `1` `--fail-on` threshold reached or, with
+  `--fail-on-exposure`, exposure confirmed by a probe, only if the scan is complete; `0` otherwise. A partial scan (code
+  `3`) therefore always takes precedence over the threshold, because an incomplete result does not prove the absence of
+  a more serious vulnerability.
 - Reports (`--format`, `--output`, `--force`): without `--format`, no file is written. The files have fixed names
   (`patchwork-report.json`, `.md`, `.html`), independent of the target. Each file is written to a temporary file in the
   same folder then replaced atomically; if a write fails, the files created by the call are removed and no temporary file

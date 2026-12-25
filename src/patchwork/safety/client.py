@@ -1,7 +1,9 @@
 import asyncio
+import math
 import ssl
 import time
 import warnings
+import zlib
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from http.client import HTTPResponse
@@ -12,15 +14,19 @@ from urllib.request import Request
 import httpx
 
 from patchwork import __version__
-from patchwork.config import ScanLimits
+from patchwork.config import REQUEST_DURATION_SECONDS, ScanLimits
 from patchwork.models import TLSMetadata
+from patchwork.response_body import ACCEPTED_ENCODINGS, compression_layers, read_body
 from patchwork.retry_after import parse_retry_after
 from patchwork.safety.errors import (
+    LongWaitError,
+    NestedCompressionError,
     RedirectPolicyError,
     RepeatedConnectionError,
     RepeatedThrottleError,
     RequestBudgetError,
     ResponseTooLargeError,
+    ResponseTooSlowError,
     UnsupportedMethodError,
     tls_refusal,
 )
@@ -49,15 +55,14 @@ class TargetResponse:
     truncated: bool = False
 
 
-def _backoff_delay(attempt: int, response: TargetResponse | None = None) -> float:
+def _backoff_delay(attempt: int, requested: float | None = None) -> float:
     delay: float = min(MAX_BACKOFF_SECONDS, INITIAL_BACKOFF_SECONDS * 2 ** (attempt - 1))
-    if response is None:
-        return delay
+    return delay if requested is None else max(delay, requested)
 
-    retry_after = parse_retry_after(response.headers.get("retry-after"))
-    if retry_after is None:
-        return delay
-    return min(MAX_BACKOFF_SECONDS, max(delay, retry_after))
+
+def _duration_text(seconds: float) -> str:
+    """A wait as it is shown. A huge one, which can be infinite, is not written with its digits."""
+    return "more than a day" if seconds > 86_400 else f"{math.ceil(seconds)} s"
 
 
 def _invalid_location(error: Exception) -> bool:
@@ -126,7 +131,7 @@ class TargetClient:
             trust_env=False,
             follow_redirects=False,
             timeout=httpx.Timeout(self.limits.request_timeout_seconds),
-            headers={"User-Agent": USER_AGENT},
+            headers={"User-Agent": USER_AGENT, "Accept-Encoding": ACCEPTED_ENCODINGS},
             cookies=_TargetCookies(),
         )
 
@@ -213,13 +218,20 @@ class TargetClient:
                 connection_errors = 0
                 if result.status_code in THROTTLE_STATUSES:
                     throttled_responses += 1
+                    requested_wait = parse_retry_after(result.headers.get("retry-after"))
+                    if requested_wait is not None and requested_wait > MAX_BACKOFF_SECONDS:
+                        sentence = (
+                            "The target is rate limiting (429/503) and asks to wait "
+                            f"{_duration_text(requested_wait)}: no further attempt."
+                        )
+                        raise LongWaitError(sentence)
                     if throttled_responses >= max_attempts:
                         raise RepeatedThrottleError(
                             "The target returned three consecutive 429/503 responses."
                             if max_attempts == MAX_ATTEMPTS
                             else "The target is rate limiting (429/503): no further attempt."
                         )
-                    await self._sleeper(_backoff_delay(throttled_responses, result))
+                    await self._sleeper(_backoff_delay(throttled_responses, requested_wait))
                     continue
 
                 throttled_responses = 0
@@ -246,6 +258,14 @@ class TargetClient:
                 current_url = self.transport.policy.validate_redirect(current_url, location)
                 redirect_count += 1
 
+    def check_scan_time(self) -> None:
+        """Raises ``TimeoutError`` once the maximum scan duration is exceeded.
+
+        Each request checks it. The work done between two requests, such as the analysis of a page,
+        must check it too.
+        """
+        self._remaining_scan_time()
+
     def _remaining_scan_time(self) -> float:
         remaining = self._scan_deadline - self._clock()
         if remaining <= 0:
@@ -259,27 +279,38 @@ class TargetClient:
         self._requests_sent += 1
         await self.rate_limiter.acquire()
         async with self._semaphore:
-            request = self._client.build_request(method, url)
+            limit = asyncio.timeout(REQUEST_DURATION_SECONDS)
             try:
-                response = await self._client.send(request, stream=True, follow_redirects=False)
-            except (httpx.InvalidURL, httpx.RemoteProtocolError, UnicodeError) as error:
-                # httpx analyse l'en-tête Location avant nous : une URL malformée est une
-                # redirection refusée, pas une erreur de programme ni une réponse illisible.
-                if _invalid_location(error):
-                    raise RedirectPolicyError("The redirect contains an invalid URL.") from error
-                raise
-            try:
-                content, truncated = await self._read_bounded(response, truncate)
-                return TargetResponse(
-                    status_code=response.status_code,
-                    headers=response.headers,
-                    url=response.url,
-                    content=content,
-                    tls=extract_tls_metadata(response),
-                    truncated=truncated,
-                )
-            finally:
-                await response.aclose()
+                async with limit:
+                    return await self._exchange(method, url, truncate)
+            except TimeoutError as error:
+                if not limit.expired():
+                    raise
+                sentence = f"The response was not complete after {REQUEST_DURATION_SECONDS} s."
+                raise ResponseTooSlowError(sentence) from error
+
+    async def _exchange(self, method: str, url: httpx.URL, truncate: bool) -> TargetResponse:
+        request = self._client.build_request(method, url)
+        try:
+            response = await self._client.send(request, stream=True, follow_redirects=False)
+        except (httpx.InvalidURL, httpx.RemoteProtocolError, UnicodeError) as error:
+            # httpx analyse l'en-tête Location avant nous : une URL malformée est une
+            # redirection refusée, pas une erreur de programme ni une réponse illisible.
+            if _invalid_location(error):
+                raise RedirectPolicyError("The redirect contains an invalid URL.") from error
+            raise
+        try:
+            content, truncated = await self._read_bounded(response, truncate)
+            return TargetResponse(
+                status_code=response.status_code,
+                headers=response.headers,
+                url=response.url,
+                content=content,
+                tls=extract_tls_metadata(response),
+                truncated=truncated,
+            )
+        finally:
+            await response.aclose()
 
     async def _read_bounded(
         self, response: httpx.Response, truncate: bool = False
@@ -294,12 +325,16 @@ class TargetClient:
             if declared_size > limit:
                 raise ResponseTooLargeError("The response exceeds the maximum allowed size.")
 
-        content = bytearray()
-        async for chunk in response.aiter_bytes():
-            if len(content) + len(chunk) > limit:
-                if truncate:
-                    content.extend(chunk[: limit - len(content)])
-                    return bytes(content), True
-                raise ResponseTooLargeError("The response exceeds the maximum allowed size.")
-            content.extend(chunk)
-        return bytes(content), False
+        layers = compression_layers(response.headers.get_list("content-encoding"))
+        if len(layers) > 1:
+            raise NestedCompressionError(
+                "The response is compressed more than once: its body is not read."
+            )
+        assert isinstance(response.stream, httpx.AsyncByteStream)
+        try:
+            content, cut = await read_body(response.stream, layers[0] if layers else None, limit)
+        except zlib.error as error:
+            raise httpx.DecodingError("Invalid compressed data.") from error
+        if cut and not truncate:
+            raise ResponseTooLargeError("The response exceeds the maximum allowed size.")
+        return content, cut

@@ -22,7 +22,7 @@
 - Active probes: partial: at least one probe has no conclusion
 - Limit: 2 request(s) per second, 2 simultaneous connection(s)
 - Limit: 25 page(s) at most, depth 2
-- Limit: timeout per request 10 s, scan duration 300 s, response limited to 2097152 bytes
+- Limit: timeout per request 10 s without receiving data, 30 s in total, scan duration 300 s, response limited to 2097152 bytes
 - Limit: private addresses allowed (local lab)
 
 ## Data sources
