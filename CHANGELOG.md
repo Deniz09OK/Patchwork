@@ -9,6 +9,8 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-25
+
 ### Fixed
 
 - An error message no longer quotes a response of the target, except the origin of a redirect (see below). A malformed
