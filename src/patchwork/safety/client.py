@@ -23,6 +23,7 @@ from patchwork.safety.errors import (
     RequestBudgetError,
     ResponseTooLargeError,
     UnsupportedMethodError,
+    tls_refusal,
 )
 from patchwork.safety.policy import HostResolver, TargetPolicy
 from patchwork.safety.rate_limiter import AsyncRateLimiter
@@ -76,6 +77,11 @@ def _backoff_delay(attempt: int, response: TargetResponse | None = None) -> floa
     if retry_after is None:
         return delay
     return min(MAX_BACKOFF_SECONDS, max(delay, retry_after))
+
+
+def _invalid_location(error: Exception) -> bool:
+    """httpx raises its InvalidURL as it is, or hides it behind a RemoteProtocolError."""
+    return isinstance(error, httpx.InvalidURL) or isinstance(error.__context__, httpx.InvalidURL)
 
 
 class _TargetCookies(CookieJar):
@@ -193,7 +199,11 @@ class TargetClient:
             while True:
                 try:
                     result = await self._send_once(method, current_url, truncate)
-                except (httpx.ConnectError, httpx.ConnectTimeout) as error:
+                except (httpx.ConnectError, httpx.ConnectTimeout, ssl.SSLError) as error:
+                    # httpx does not translate an SSLError that comes after the handshake.
+                    refusal = tls_refusal(error)
+                    if refusal is not None:
+                        raise refusal from error
                     throttled_responses = 0
                     connection_errors += 1
                     if connection_errors >= max_attempts:
@@ -257,10 +267,12 @@ class TargetClient:
             request = self._client.build_request(method, url)
             try:
                 response = await self._client.send(request, stream=True, follow_redirects=False)
-            except httpx.InvalidURL as error:
+            except (httpx.InvalidURL, httpx.RemoteProtocolError) as error:
                 # httpx analyse l'en-tête Location avant nous : une URL malformée est une
-                # redirection refusée, pas une erreur de programme.
-                raise RedirectPolicyError("The redirect contains an invalid URL.") from error
+                # redirection refusée, pas une erreur de programme ni une réponse illisible.
+                if _invalid_location(error):
+                    raise RedirectPolicyError("The redirect contains an invalid URL.") from error
+                raise
             try:
                 content, truncated = await self._read_bounded(response, truncate)
                 return TargetResponse(

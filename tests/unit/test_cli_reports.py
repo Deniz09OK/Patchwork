@@ -539,9 +539,9 @@ def test_cve_stage_crash_exits_3_without_a_misleading_report(scan, tmp_path, fai
 
 
 def test_reconnaissance_failure_exits_3_and_writes_nothing(scan, tmp_path) -> None:
-    from patchwork.safety.errors import RedirectPolicyError
+    from patchwork.safety.errors import RepeatedConnectionError
 
-    scan.crawl = RedirectPolicyError("A redirect to another origin is forbidden.")
+    scan.crawl = RepeatedConnectionError("The target is still unreachable after three attempts.")
 
     result = run("--format", "json", "--output", str(tmp_path / "o"))
 

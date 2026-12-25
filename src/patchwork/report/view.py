@@ -493,6 +493,11 @@ def _sources(report: Report) -> tuple[SourceView, ...]:
 
 def _warnings(report: Report) -> tuple[str, ...]:
     warnings: list[str] = []
+    if not report.scan.pages_explored:
+        warnings.append(
+            "No page was explored: the technologies of the target and their CVEs were not "
+            "analyzed. The absence of a result does not mean the absence of a vulnerability."
+        )
     correlation = report.cve_correlation
     if not correlation.requested:
         warnings.append(

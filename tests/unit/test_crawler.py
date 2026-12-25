@@ -9,7 +9,6 @@ from patchwork.safety.client import TargetClient
 from patchwork.safety.errors import (
     InvalidTargetError,
     NonPublicAddressError,
-    RedirectPolicyError,
     RepeatedConnectionError,
     RepeatedThrottleError,
     ResponseTooLargeError,
@@ -161,7 +160,9 @@ async def test_cross_origin_redirect_stops_only_that_branch_and_is_reported() ->
     assert [(error.url, error.fatal) for error in result.errors] == [
         ("https://example.com/bad", False)
     ]
-    assert "A redirect to another origin is forbidden." in result.errors[0].message
+    assert result.errors[0].message == (
+        "The page redirects to another origin, which Patchwork does not follow."
+    )
     assert not result.interrupted
     # La destination est refusée, jamais suivie ni contactée.
     assert {request.headers["host"] for request in requests} == {"example.com"}
@@ -354,14 +355,18 @@ async def test_scan_deadline_mid_crawl_stops_the_crawl_and_keeps_observations() 
 
 
 @pytest.mark.asyncio
-async def test_root_cross_origin_redirect_fails_the_scan() -> None:
+async def test_root_cross_origin_redirect_is_reported_without_any_page() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/robots.txt":
             return response("")
         return httpx.Response(302, headers={"Location": "https://other.test/"})
 
-    with pytest.raises(RedirectPolicyError, match="A redirect to another origin is forbidden"):
-        await crawl_result(handler)
+    result, requests = await crawl_result(handler)
+
+    assert page_requests(requests) == ["/"]
+    assert result.observations == () and not result.interrupted
+    assert [error.url for error in result.errors] == ["https://example.com/"]
+    assert "scan https://other.test instead." in result.errors[0].message
 
 
 @pytest.mark.asyncio

@@ -497,8 +497,10 @@ def scan(
             err=True,
             fg=typer.colors.YELLOW,
         )
-    # Une exploration interrompue par une erreur de scan est incomplète : code 3.
-    exit_code = ExitCode.EXECUTION_ERROR if crawl.interrupted else ExitCode.SUCCESS
+    # Une exploration interrompue par une erreur de scan, ou sans aucune page, est incomplète :
+    # code 3.
+    complete = bool(crawl.observations) and not crawl.interrupted
+    exit_code = ExitCode.SUCCESS if complete else ExitCode.EXECUTION_ERROR
 
     probe_run: ProbeRun | None = None
     if proof is not None:
@@ -508,7 +510,9 @@ def scan(
             exit_code = ExitCode.EXECUTION_ERROR  # résultats partiels : code 3
 
     assessment: CVEAssessment | None = None
-    if not components:
+    if not crawl.observations:
+        typer.echo("No page was explored: the technologies of the target were not analyzed.")
+    elif not components:
         typer.echo("No technology detected.")
     else:
         for component in components:

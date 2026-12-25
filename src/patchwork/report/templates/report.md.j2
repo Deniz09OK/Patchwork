@@ -107,7 +107,7 @@
 {% endwith %}
 {% else %}
 
-No component detected.
+{{ "No component detected." if r.pages_explored else "Not analyzed: no page was explored." }}
 {% endfor %}
 {% if r.findings %}
 
@@ -136,7 +136,7 @@ No component detected.
 
 ## Known vulnerabilities (CVE)
 
-No applicable CVE was found for the assessed components.
+{{ "No applicable CVE was found for the assessed components." if r.pages_explored else "Not analyzed: no page was explored." }}
 {% endif %}
 {% if r.unassessed %}
 

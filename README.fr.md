@@ -118,8 +118,11 @@ patchwork scan http://127.0.0.1:8080 --i-am-authorized --allow-private --max-pag
 
 Une page qui échoue (redirection vers une autre origine, réponse trop volumineuse, erreur réseau) n'arrête que sa
 branche du crawl : elle est signalée par un avertissement et les pages déjà explorées sont conservées. Si l'exploration
-est interrompue par une erreur de scan (cible injoignable ou qui limite le débit, durée maximale dépassée), les résultats
-partiels sont affichés et le code de sortie est `3`. Une erreur sur la page d'accueil fait échouer le scan (code `3`).
+est interrompue par une erreur de scan (cible injoignable ou qui limite le débit, certificat refusé, durée maximale
+dépassée), les résultats partiels sont affichés et le code de sortie est `3`. Une erreur sur la page d'accueil fait
+échouer le scan (code `3`). Si aucune page ne peut être explorée à cause de `robots.txt` ou d'une redirection vers une
+autre origine, le code est aussi `3`, mais les rapports sont quand même écrits : le message donne la raison et, pour une
+redirection, l'origine à scanner.
 
 L'option `--check-cve` ajoute la corrélation des versions reconnues avec NVD, CISA KEV et FIRST EPSS. Elle contacte
 uniquement ces services publics (jamais la cible) et utilise le cache local `~/.patchwork/cache.sqlite3`, valable 24 h.
@@ -193,7 +196,7 @@ n'est jamais compté, et n'est jamais traité comme critique. Tous les résultat
 | `0` | scan complet, aucun seuil `--fail-on` atteint, aucune exposition avec `--fail-on-exposure` |
 | `1` | scan complet, seuil `--fail-on` atteint ou exposition confirmée avec `--fail-on-exposure` |
 | `2` | usage ou autorisation : options incompatibles, destination refusée, fichier existant sans `--force`, `--fail-on` sans `--check-cve`, `--fail-on-exposure` sans `--mode active-safe`, **preuve de propriété absente, expirée ou refusée** (détecté avant toute reconnaissance et toute sonde) |
-| `3` | erreur d'exécution, **prévue ou non**, **ou résultat partiel** : reconnaissance impossible, exploration interrompue, corrélation CVE incomplète ou sans donnée NVD, cache illisible, écriture d'un rapport impossible, **cible injoignable pendant la vérification, sonde interrompue, non lancée, en erreur ou non concluante** |
+| `3` | erreur d'exécution, **prévue ou non**, **ou résultat partiel** : reconnaissance impossible, aucune page explorée, exploration interrompue, corrélation CVE incomplète ou sans donnée NVD, cache illisible, écriture d'un rapport impossible, **cible injoignable pendant la vérification, sonde interrompue, non lancée, en erreur ou non concluante** |
 
 Les codes se résolvent dans cet ordre : `2` avant le scan, puis `3` l'emporte sur `1`, puis `1`, puis `0`. Un scan partiel
 sort donc en `3` même si un seuil est atteint. Les rapports sont tout de même écrits dans ce cas (ils documentent
