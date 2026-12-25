@@ -1,8 +1,8 @@
 import re
 
-from patchwork.fingerprint.common import component, readable_urls
+from patchwork.fingerprint.common import component, is_readable
 from patchwork.models import Component, Confidence, Evidence, ReconObservation
-from patchwork.recon.html_parser import parse_html
+from patchwork.recon.html_parser import ObservationHTMLParser
 
 _VERSION = r"([0-9]+(?:\.[0-9]+){0,3})"
 _HEADER_RULES = (
@@ -93,7 +93,8 @@ _ASSET_RULES = (
     ("magento", r"/static/(?:version\d+/)?frontend/Magento/"),
     ("opencart", r"/catalog/view/theme/[^\s\"']+/"),
     ("bitrix", r"/bitrix/(?:js|css|templates)/"),
-    ("odoo", r"/web/static/src/[^\s\"']*odoo"),
+    # "odoo" is searched once, after the first occurrence of the folder.
+    ("odoo", r"(?<![^\s\"'])(?>[^\s\"']*?/web/static/src/)[^\s\"']*odoo"),
     ("elementor", r"/wp-content/plugins/elementor/"),
     ("yoastseo", r"/wp-content/plugins/wordpress-seo/"),
     ("contactform7", r"/wp-content/plugins/contact-form-7/"),
@@ -123,7 +124,9 @@ _COOKIE_RULES = (
 )
 
 
-def detect_extended(observation: ReconObservation) -> tuple[Component, ...]:
+def detect_extended(
+    observation: ReconObservation, html: ObservationHTMLParser
+) -> tuple[Component, ...]:
     http = observation.http
     components: list[Component] = []
     for name, header, pattern in _COMPILED_HEADERS:
@@ -150,12 +153,11 @@ def detect_extended(observation: ReconObservation) -> tuple[Component, ...]:
                 component(name, None, Evidence(http.url, f"header:{header}", "present"))
             )
 
-    html = parse_html(http.content)
-    asset_urls = readable_urls(http.url, (*html.script_sources, *html.link_hrefs))
+    asset_urls = (*html.script_sources, *html.link_hrefs)
     for name, pattern in _COMPILED_ASSETS:
         for url in asset_urls:
             match = pattern.search(url)
-            if match:
+            if match and is_readable(http.url, url):
                 version = match.group(1) if match.re.groups else None
                 components.append(
                     component(name, version, Evidence(http.url, "html:asset-url", url))

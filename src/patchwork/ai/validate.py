@@ -89,8 +89,18 @@ _ALLOWED_PUNCTUATION = frozenset("’‘“”«»–—…")
 
 _CVE = re.compile(r"CVE-[0-9]{4}-[0-9]{4,}", re.IGNORECASE | re.ASCII)
 _NUMBER = re.compile(r"[0-9]+(?:[.,][0-9]+)*", re.ASCII)
-_URL = re.compile(r"(?i)\b[a-z][a-z0-9+.-]*://\S+|\bwww\.\S+", re.ASCII)
-_DOMAIN = re.compile(r"(?i)\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\b", re.ASCII)
+# Each run of characters is tried once, from its first word boundary, and what it finds is in the
+# group: the time follows the length of the text (see ``redact.py``).
+_URL = re.compile(
+    r"(?i)(?:(?<![a-z0-9+.-])(?>[a-z0-9+.-]*?\b(?=[a-z]))(?=[a-z0-9+.-]++://\S)|\b(?=www\.\S))"
+    r"(\S+)",
+    re.ASCII,
+)
+_DOMAIN = re.compile(
+    r"(?i)(?<![a-z0-9-])(?<![a-z0-9-]\.)(?>(?:[a-z0-9-]|\.(?=[a-z0-9-]))*?\b(?=[a-z0-9-]))"
+    r"([a-z0-9-]++(?:\.[a-z0-9-]++)*\.[a-z]{2,}\b)",
+    re.ASCII,
+)
 _IPV6 = re.compile(r"(?<![0-9A-Za-z:])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?![0-9A-Za-z:])")
 _OPTION = re.compile(r"(?<![0-9A-Za-z])--?[A-Za-z][A-Za-z0-9-]*", re.ASCII)
 _WORD = re.compile(r"[A-Za-z]+(?:-[A-Za-z]+)*", re.ASCII)

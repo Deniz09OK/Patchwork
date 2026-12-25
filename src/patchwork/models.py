@@ -176,3 +176,5 @@ class ReconObservation:
     http: HttpObservation
     cookies: tuple[CookieObservation, ...]
     unreadable_cookies: tuple[UnreadableCookie, ...] = ()
+    #: What the page shows, found while the crawler reads it. None: the page is still to analyze.
+    components: tuple[Component, ...] | None = None

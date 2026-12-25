@@ -80,8 +80,8 @@ the target**, which a forged local file cannot do.
   no request. A private address that is not loopback is never exempt;
 - the comparison is made on the SHA-256 hash in constant time; the token is neither logged nor included in an error
   message;
-- fail closed: at the slightest doubt (response too large, truncated, redirect, challenge missing, expired or expired
-  during the verification), no proof is issued. DNS TXT is not supported.
+- fail closed: at the slightest doubt (response too large, truncated or compressed more than once, redirect, challenge
+  missing, expired or expired during the verification), no proof is issued. DNS TXT is not supported.
 
 **Probe client (`ActiveProbeClient`).** It exists only for a valid proof and only makes three possible requests, chosen
 by identifier (never by URL or path):

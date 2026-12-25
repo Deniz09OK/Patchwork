@@ -28,6 +28,7 @@ from patchwork.markup import TolerantHTMLParser
 from patchwork.safety.client import REDIRECT_STATUSES, TargetClient
 from patchwork.safety.errors import (
     InvalidTargetError,
+    NestedCompressionError,
     ResponseTooLargeError,
     TargetSafetyError,
     TLSRefusedError,
@@ -76,6 +77,7 @@ class Outcome(StrEnum):
     REDIRECT = "redirect"
     REDIRECT_CROSS_ORIGIN = "redirect_cross_origin"
     TOO_LARGE = "too_large"
+    NESTED_COMPRESSION = "nested_compression"
     NOT_IN_HEAD = "not_in_head"
     AMBIGUOUS = "ambiguous"
     ERROR = "error"
@@ -87,10 +89,13 @@ _OUTCOME_TEXT = {
     Outcome.REDIRECT: "redirect not followed (the proof must be served directly)",
     Outcome.REDIRECT_CROSS_ORIGIN: "redirect to another origin refused (not contacted)",
     Outcome.TOO_LARGE: "response too large",
+    Outcome.NESTED_COMPRESSION: "response compressed more than once: not read",
     Outcome.NOT_IN_HEAD: "tag found outside the <head> element: ignored",
     Outcome.AMBIGUOUS: "duplicated or malformed tag: refused",
     Outcome.ERROR: "network error or unusable response",
 }
+# Rien n'a pu être lu : ces résultats ne disent pas si la preuve est publiée.
+_UNREAD = frozenset({Outcome.ERROR, Outcome.NESTED_COMPRESSION})
 _REASON_TEXT = {
     RefusalReason.NO_CHALLENGE: "no valid challenge for this origin (missing or expired): "
     "run patchwork verify <url> first",
@@ -178,8 +183,8 @@ async def verify_ownership(
             break
         attempts.append((label, outcome))
     if method is None:
-        only_errors = all(outcome is Outcome.ERROR for _, outcome in attempts)
-        reason = RefusalReason.UNAVAILABLE if only_errors else RefusalReason.NOT_PROVEN
+        nothing_read = all(outcome in _UNREAD for _, outcome in attempts)
+        reason = RefusalReason.UNAVAILABLE if nothing_read else RefusalReason.NOT_PROVEN
         raise VerificationRefused(reason, tuple(attempts))
 
     verified_at = clock().astimezone(UTC)
@@ -224,6 +229,8 @@ async def _fetch(
         raise  # the other method would meet the same refusal: one connection, and no proof
     except ResponseTooLargeError:
         return Outcome.TOO_LARGE, b""
+    except NestedCompressionError:
+        return Outcome.NESTED_COMPRESSION, b""
     except (TargetSafetyError, httpx.HTTPError, TimeoutError):
         return Outcome.ERROR, b""
     if response.status_code in REDIRECT_STATUSES:

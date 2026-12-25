@@ -14,9 +14,24 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
 - The `Crawl-delay` and `Request-rate` lines of `robots.txt`, which Patchwork does not use, no longer end a group of
   rules, as RFC 9309 asks. When such a line is alone between two `User-agent` lines, the two agents now share the rules
   that follow: Patchwork can then explore fewer pages than before (#130)
+- When the site asks for a wait of more than 10 seconds (`Retry-After`), Patchwork no longer tries again after 10
+  seconds. It stops at once, as after three refusals: the report has the pages already explored, and the exit code
+  is 3. The message gives the wait that the site asks for (#131)
+- A request now lasts 30 seconds at most, in addition to the 10 seconds without receiving data: the reports give both
+  limits. A page that is not complete after 30 seconds is reported as not explored, and is not requested again (#131)
+- Patchwork keeps the first 5,000 different links of a page. If it ignores others while pages are left to request, the
+  scan is partial: the report gives the reason and the exit code is 3 (#131)
+- A response that is compressed more than once is refused, with a clear message and the exit code 3. One compression,
+  gzip or deflate, is read as before (#131)
+- For one technology on one page, the reports keep at most 10 different pieces of evidence with a version, and 10
+  without one (#131)
 
 ### Fixed
 
+- **The limits of memory and time now cover the whole work, not only the network.** The size of a response is limited
+  while it is decompressed. Each page is analyzed once, instead of three times, and this analysis counts in the maximum
+  duration of the scan: if the time runs out, the partial report is written, with the reason and the exit code 3. The
+  time needed to find the technologies now grows only as fast as the size of the page (#131)
 - **A value that Patchwork cannot read no longer stops the scan.** It is ignored, the rest of the site is still analyzed
   and the report is written, with the exit code 0. This holds for the addresses, the characters and the versions of a
   page, for the lines of `robots.txt` and for the `Retry-After` header. `verify --check` reads a page in the same way

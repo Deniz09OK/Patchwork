@@ -12,10 +12,13 @@ from patchwork.safety.catalog import ProbeId, ProbeResponse
 from patchwork.safety.errors import (
     ExpiredProofError,
     InvalidTargetError,
+    LongWaitError,
+    NestedCompressionError,
     ProbesHaltedError,
     RepeatedConnectionError,
     RepeatedThrottleError,
     RequestBudgetError,
+    ResponseTooSlowError,
 )
 from patchwork.safety.ownership import Origin, OwnershipMethod, _grant
 
@@ -104,6 +107,9 @@ async def test_exposures_are_listed_and_do_not_make_the_run_incomplete(fake) -> 
         (TimeoutError(), "maximum scan duration"),
         (httpx.ReadError("secret-content"), "network error"),
         (InvalidTargetError("secret-content"), "safety rules"),
+        (LongWaitError("The target asks to wait 60 s."), "The target asks to wait 60 s"),
+        (NestedCompressionError("Compressed twice."), "Compressed twice"),
+        (ResponseTooSlowError("Not complete."), "Not complete"),
     ],
 )
 async def test_an_incident_stops_the_following_probes(fake, error, message) -> None:
