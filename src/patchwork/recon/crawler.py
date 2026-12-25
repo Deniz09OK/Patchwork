@@ -148,17 +148,41 @@ class BoundedCrawler:
         if status >= 400:
             robots.parse([])
         else:
-            robots.parse(response.content.decode("utf-8", errors="replace").splitlines())
+            robots.parse(_readable_lines(response.content.decode("utf-8", errors="replace")))
         return robots, None
 
 
 _ROOT_REFUSED = "crawling forbidden: the root page is refused by the robots.txt rules"
 # A link often leads to the service of somebody else, such as a login page: no advice to scan it.
 _LINK_NOT_FOLLOWED = "The page redirects to another origin, which Patchwork does not follow."
+_RULES = frozenset({"allow", "disallow"})
+_UNUSED_RECORDS = frozenset({"crawl-delay", "request-rate"})
 
 
 def _unreachable(reason: str) -> str:
     return f"crawling forbidden: robots.txt is unreachable or inaccessible (RFC 9309): {reason}"
+
+
+def _readable_lines(text: str) -> list[str]:
+    """Lines of robots.txt without those that would stop the parser of Python.
+
+    RFC 9309 asks to follow the rules that can be parsed: a rule with an unreadable address is
+    ignored alone. ``Crawl-delay`` and ``Request-rate`` are not in the RFC, and Patchwork does not
+    use them: they are never read.
+    """
+    alone = RobotFileParser()
+    lines = []
+    for line in text.splitlines():
+        record = line.partition("#")[0].partition(":")[0].strip().lower()
+        if record in _UNUSED_RECORDS:
+            continue
+        if record in _RULES:
+            try:
+                alone.parse(["User-agent: *", line])
+            except ValueError:
+                continue
+        lines.append(line)
+    return lines
 
 
 def _forbid_all(robots: RobotFileParser) -> RobotFileParser:

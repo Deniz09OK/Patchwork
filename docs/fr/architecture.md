@@ -51,7 +51,8 @@ sortie, ce qui rend les étapes testables isolément et remplaçables.
   100 technologies : serveurs/proxys, langages, frameworks back-end et JS, CMS, plugins WordPress, outils exposés et
   composants d'infrastructure. Les preuves viennent d'en-têtes, de balises meta generator, d'URL de scripts, de
   feuilles de style et d'images, d'attributs de la balise html et de noms de cookies : jamais du texte visible de la
-  page. Chaque technologie possède une fixture positive et négative. Seules les technologies avec une table CPE relue
+  page. Une adresse illisible est ignorée. Une version de plus de 64 caractères est inconnue : elle n'est jamais coupée,
+  car une version coupée en serait une autre, avec d'autres CVE. Chaque technologie possède une fixture positive et négative. Seules les technologies avec une table CPE relue
   participent à la corrélation CVE ; une signature seule ne suffit pas à inventer une correspondance NVD.
 - **exposure** produit les seuls résultats de configuration d'aujourd'hui, et seulement en mode `active-safe` :
   l'exposition de `/.git/HEAD`, de `/server-status` et du listage de répertoire (les trois sondes de `safety/catalog`).
@@ -130,6 +131,7 @@ Patchwork/
 │   ├── config.py              # réglages, valeurs par défaut, plafonds stricts
 │   ├── markup.py              # classe d'analyse HTML commune à recon/, exposure/ et safety/
 │   ├── models.py              # Component, Finding, Evidence, Report (pydantic)
+│   ├── retry_after.py         # en-tête Retry-After, lu de la même façon par safety/ et cve/
 │   ├── safety/                # autorisation, validation IP, limiteur de débit, passerelle HTTP
 │   ├── recon/                 # collecte HTTP/TLS, crawler
 │   ├── fingerprint/           # règles de détection des technologies + moteur
@@ -452,7 +454,8 @@ Garanties :
 - `cvss` (score de base et niveau qualitatif) est `null` sans score : aucune sévérité n'est affichée comme si elle en
   venait d'un. La sévérité éditoriale de la base de remédiation n'apparaît que pour les sondes, sous `editorial_severity`, jamais mélangée à un CVSS.
 - Les URL des preuves, du scan et des erreurs perdent identifiants, paramètres de requête et fragment ; les valeurs
-  de cookies ne sont jamais collectées ; les suites ressemblant à un secret sont masquées (`[masked]`).
+  de cookies ne sont jamais collectées ; les suites ressemblant à un secret sont masquées (`[masked]`). Le détail d'une
+  preuve est ensuite coupé à 200 caractères.
 - `remediation.relation` : `direct` (entrée de la CVE ou règle qui la cite), `indirect` (règle de composant qui ne cite
   pas la CVE : à vérifier, jamais présentée comme remédiation propre à cette CVE), `component` ou `none` (« No validated
   remediation yet »). `manual_verification_required` est vrai pour une confiance « possible » ou une

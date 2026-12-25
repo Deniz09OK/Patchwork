@@ -9,6 +9,28 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
 
 ## [Unreleased]
 
+### Changed
+
+- The `Crawl-delay` and `Request-rate` lines of `robots.txt`, which Patchwork does not use, no longer end a group of
+  rules, as RFC 9309 asks. When such a line is alone between two `User-agent` lines, the two agents now share the rules
+  that follow: Patchwork can then explore fewer pages than before (#130)
+
+### Fixed
+
+- **A value that Patchwork cannot read no longer stops the scan.** It is ignored, the rest of the site is still analyzed
+  and the report is written, with the exit code 0. This holds for the addresses, the characters and the versions of a
+  page, for the lines of `robots.txt` and for the `Retry-After` header. `verify --check` reads a page in the same way
+  (#130)
+- A redirect to a malformed international host name is now a refused redirect, like the other malformed ones: the page is
+  reported and the exit code is 3. A target whose host name is too long gives "Cannot resolve the host" (#130)
+- A version of more than 64 characters is now unknown. It is never cut: a cut version would be another one, with CVEs
+  that do not concern the site. The detail of a piece of evidence is cut to 200 characters in the reports (#130)
+- A cookie whose name or value is not in ASCII is no longer sent back to the site. The other cookies still are (#130)
+- A damaged answer of the NVD, of CISA KEV, of FIRST EPSS or of Ollama no longer stops the command, and neither does a
+  damaged cache or a damaged file of ownership challenges. With a damaged answer of the NVD, the component is "not
+  assessed"; a damaged entry of the cache is requested again; a damaged file of challenges is set aside and replaced. A
+  CVSS score that is not between 0 and 10 is ignored (#130)
+
 ## [0.6.2] - 2026-12-25
 
 ### Fixed

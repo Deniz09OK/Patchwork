@@ -153,7 +153,7 @@ class HostResolver:
         loop = asyncio.get_running_loop()
         try:
             results = await loop.getaddrinfo(host, port, type=socket.SOCK_STREAM)
-        except socket.gaierror as error:
+        except (socket.gaierror, UnicodeError) as error:  # unknown, or not a host name for the DNS
             raise InvalidTargetError(f"Cannot resolve the host {host!r}.") from error
 
         # typeshed type l'hôte d'une sockaddr en ``str | int`` : pour TCP c'est toujours un ``str``.

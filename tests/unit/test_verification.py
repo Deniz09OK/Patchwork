@@ -857,3 +857,32 @@ async def test_allow_private_never_unlocks_always_blocked_ranges_for_verify(
         )
 
     assert transport.requests == []
+
+
+# --- A character reference with thousands of digits ---
+
+LONG_REFERENCE = "&#" + "9" * 5000 + ";"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "text",
+    ["<title>{}</title>", '<meta name="description" content="{}">'],
+    ids=["title", "attribute"],
+)
+async def test_a_long_character_reference_does_not_hide_the_tag(tmp_path, text: str) -> None:
+    transport = served({"/": page(text.format(LONG_REFERENCE) + meta())})
+
+    proof = await verify(setup_store(tmp_path), transport)
+
+    assert proof.method is OwnershipMethod.META
+
+
+@pytest.mark.asyncio
+async def test_a_long_character_reference_is_not_a_token(tmp_path) -> None:
+    transport = served({"/": page(meta(LONG_REFERENCE))})
+
+    error = await refused(setup_store(tmp_path), transport)
+
+    assert error.reason is RefusalReason.NOT_PROVEN
+    assert error.attempts[-1] == ("meta tag", Outcome.MISMATCH)

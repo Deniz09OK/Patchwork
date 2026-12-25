@@ -61,6 +61,8 @@ from patchwork.safety.ownership import OwnershipProof
 
 # Preuves dont le détail est une URL de ressource : les paramètres de requête sont retirés.
 _URL_EVIDENCE_SOURCES = frozenset({"html:script-src", "html:asset-url"})
+#: The target chooses this text, which can be as long as a page: a report shows its beginning.
+MAX_EVIDENCE_LENGTH = 200
 
 Rating = Literal["none", "low", "medium", "high", "critical"]
 CveCheck = Literal["assessed", "unassessed", "not_applicable", "not_requested"]
@@ -198,6 +200,9 @@ def _evidence_info(evidence: Evidence) -> EvidenceInfo:
         if evidence.source in _URL_EVIDENCE_SOURCES
         else sanitize_text(evidence.detail)
     )
+    # Cut after the cleaning: a secret that is cut before it can be too short to be masked.
+    if len(detail) > MAX_EVIDENCE_LENGTH:
+        detail = detail[: MAX_EVIDENCE_LENGTH - 1] + "\u2026"
     return EvidenceInfo(url=sanitize_url(evidence.url), source=evidence.source, detail=detail)
 
 

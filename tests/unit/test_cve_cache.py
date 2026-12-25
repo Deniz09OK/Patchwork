@@ -1,3 +1,4 @@
+import contextlib
 import sqlite3
 
 import pytest
@@ -80,3 +81,17 @@ def test_corrupted_cache_file_raises_a_sqlite_error(tmp_path) -> None:
 
     with pytest.raises(sqlite3.DatabaseError):
         SQLiteCache(path)
+
+
+@pytest.mark.parametrize("date", ["yesterday", b"\x00", float("inf"), 1e18, -1e18], ids=str)
+def test_an_entry_without_a_real_date_counts_as_absent(tmp_path, date: object) -> None:
+    path = tmp_path / "cache.sqlite3"
+    cache = SQLiteCache(path, clock=frozen)
+    with contextlib.closing(sqlite3.connect(path)) as connection, connection:
+        connection.execute("INSERT INTO responses VALUES ('nvd', 'request', 'old', ?)", (date,))
+
+    assert cache.get_entry("nvd", "request") is None
+    assert cache.get("nvd", "request", ttl_seconds=60) is None
+
+    cache.set("nvd", "request", "new")
+    assert cache.get("nvd", "request", ttl_seconds=60) == "new"

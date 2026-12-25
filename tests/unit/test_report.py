@@ -10,7 +10,7 @@ from jsonschema import Draft202012Validator
 from pydantic import ValidationError
 
 from patchwork.cve.service import CVEAssessment
-from patchwork.models import Confidence, Severity
+from patchwork.models import Component, Confidence, Evidence, Severity
 from patchwork.recon.crawler import CrawlResult
 from patchwork.remediation.engine import RemediationEngine
 from patchwork.report.build import build_report
@@ -500,6 +500,25 @@ def test_sanitize_text_cleans_urls_and_masks_long_tokens_only_outside_urls() -> 
     assert sanitize_text("clé " + "K" * 40) == f"clé {MASK}"
     assert sanitize_text(long_host) == "https://" + "a" * 40 + ".example/path"
     assert sanitize_text("nginx/1.18.0 (Ubuntu)") == "nginx/1.18.0 (Ubuntu)"
+
+
+def test_a_long_piece_of_evidence_is_cut_after_the_secrets_are_masked() -> None:
+    def shown(source: str, detail: str) -> str:
+        found = Component(
+            "nginx",
+            "1.18.0",
+            (Evidence("https://a.example/", source, detail),),
+            Confidence.PROBABLE,
+        )
+        (component,) = build("minimal", components=[found]).components
+        return component.evidence[0].detail
+
+    ordinary, words = "nginx/1.18.0 " * 15, "ab " * 1000
+    assert len(ordinary) == 195 and shown("header:server", ordinary) == ordinary
+    assert shown("header:server", words) == words[:199] + "\u2026"
+    # Cut first, this secret would have 20 characters left: too few to be masked.
+    assert shown("header:server", "." * 179 + " " + "K" * 5000) == "." * 179 + f" {MASK}"
+    assert shown("html:asset-url", "/" + "a" * 5000 + "?token=1") == "/" + "a" * 198 + "\u2026"
 
 
 def test_schema_command_prints_the_published_schema(capsysbinary) -> None:

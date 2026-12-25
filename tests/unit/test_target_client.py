@@ -354,6 +354,35 @@ async def test_retry_after_is_parsed_and_bounded(retry_after: str, expected_dela
     assert delays == [expected_delay]
 
 
+EXTREME_WAITS = {
+    "number too large for a float": ("9" * 400, 10.0),
+    "number too large for an integer": ("9" * 5000, 10.0),
+    "time zone too far east": ("Sat, 05 Dec 2026 12:00:00 +99999999999999999", 1.0),
+    "time zone too far west": ("Sat, 05 Dec 2026 12:00:00 -99999999999999", 1.0),
+}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("retry_after", "expected_delay"), EXTREME_WAITS.values(), ids=EXTREME_WAITS
+)
+async def test_an_extreme_retry_after_is_bounded_or_ignored(
+    retry_after: str, expected_delay: float
+) -> None:
+    answers = iter([httpx.Response(429, headers={"Retry-After": retry_after}), httpx.Response(200)])
+    delays: list[float] = []
+
+    async def sleep(delay: float) -> None:
+        delays.append(delay)
+
+    transport = RecordingTransport(lambda request: next(answers))
+    async with client_with(transport, (PUBLIC_IP,), sleeper=sleep) as client:
+        response = await client.get("https://example.com")
+
+    assert response.status_code == 200
+    assert delays == [expected_delay]
+
+
 @pytest.mark.asyncio
 async def test_connection_errors_are_retried_before_a_success() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
@@ -516,3 +545,39 @@ async def test_the_cookies_of_the_target_are_sent_back_to_it() -> None:
         await client.get("https://example.com/next")
 
     assert [item.headers.get("Cookie") for item in transport.requests] == [None, "sid=v"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("encoding", ["utf-8", "iso-8859-1"])
+@pytest.mark.parametrize("cookie", ["ville=Orl\u00e9ans", "pr\u00e9nom=a", "\u00e9=\u00e9; Path=/"])
+async def test_a_cookie_that_is_not_in_ascii_is_not_sent_back(cookie: str, encoding: str) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        cookies = [cookie.encode(encoding), b"sid=v"]
+        return httpx.Response(200, headers=[(b"Set-Cookie", item) for item in cookies])
+
+    transport = RecordingTransport(handler)
+    async with client_with(transport, (PUBLIC_IP,)) as client:
+        await client.get("https://example.com/")
+        await client.get("https://example.com/next")
+
+    assert [item.headers.get("Cookie") for item in transport.requests] == [None, "sid=v"]
+
+
+@pytest.mark.asyncio
+async def test_the_old_value_of_a_cookie_is_not_sent_back_either() -> None:
+    values = iter(["Nancy", "Orl\u00e9ans", "Nantes", "Paris"])
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, headers=[(b"Set-Cookie", f"ville={next(values)}".encode())])
+
+    transport = RecordingTransport(handler)
+    async with client_with(transport, (PUBLIC_IP,)) as client:
+        for _ in range(4):
+            await client.get("https://example.com/")
+
+    assert [item.headers.get("Cookie") for item in transport.requests] == [
+        None,
+        "ville=Nancy",
+        None,
+        "ville=Nantes",
+    ]

@@ -29,6 +29,8 @@ MALFORMED = [
     "http://a\x00b/",
     "/chemin\x07avec-controle",
     "http://exemple.org/\x1b[31m",
+    "http://xn--/",
+    "http://xn--a/",
 ]
 # Aucune de ces redirections ne prouve quoi que ce soit : erreur ou autre origine.
 REFUSED_OUTCOMES = {Outcome.ERROR, Outcome.REDIRECT_CROSS_ORIGIN}

@@ -246,3 +246,70 @@ def test_wordpress_and_drupal_asset_paths_are_detected_only_in_resource_urls() -
         "wordpress": Confidence.POSSIBLE,
         "drupal": Confidence.POSSIBLE,
     }
+
+
+# --- A value that cannot be read is ignored, the rest of the page is still analyzed ----------
+
+
+UNREADABLE_ADDRESSES = ["http://[", "//[", "http://[::1", "http://\u2100.test"]
+ASSET_TAGS = ['<script src="{}"></script>', '<link href="{}">', '<img src="{}">']
+
+
+@pytest.mark.parametrize("tag", ASSET_TAGS)
+@pytest.mark.parametrize("address", UNREADABLE_ADDRESSES)
+def test_an_unreadable_address_is_ignored_by_every_detector(address: str, tag: str) -> None:
+    paths = (
+        "/jquery-1.2.3.js",
+        "/bootstrap-1.2.3.min.css",
+        "/wp-content/a.js",
+        "/sites/default/files/a.png",
+    )
+    broken = "".join(tag.format(address + path) for path in paths)
+
+    components = FingerprintEngine().detect(
+        [
+            page(
+                f'{broken}<script src="/jquery-3.6.0.min.js"></script>'
+                f'<link href="/bootstrap-4.5.2.min.css">{broken}'
+            )
+        ]
+    )
+
+    assert {item.name: item.version for item in components} == {
+        "jquery": "3.6.0",
+        "bootstrap": "4.5.2",
+    }
+
+
+VERSION_PLACES = {
+    "nginx": {"headers": {"Server": "nginx/{}"}},
+    "php": {"headers": {"X-Powered-By": "PHP/{}"}},
+    "iis": {"headers": {"Server": "Microsoft-IIS/{}"}},
+    "jenkins": {"headers": {"X-Jenkins": "{}"}},
+    "jquery": {"content": '<script src="/jquery-{}.min.js"></script>'},
+    "bootstrap": {"content": '<link href="/bootstrap-{}.min.css">'},
+    "wordpress": {"content": '<meta name="generator" content="WordPress {}">'},
+    "joomla": {"content": '<meta name="generator" content="Joomla! {}">'},
+}
+VERSIONS = {
+    "ordinary": ("1.18.0", "1.18.0"),
+    "64 characters": ("1." + "9" * 62, "1." + "9" * 62),
+    "65 characters": ("1." + "9" * 63, None),
+    "thousands of digits": ("9" * 5000, None),
+}
+
+
+@pytest.mark.parametrize(("version", "expected"), VERSIONS.values(), ids=VERSIONS)
+@pytest.mark.parametrize("name", VERSION_PLACES)
+def test_a_version_too_long_to_be_real_is_unknown_and_never_cut(
+    name: str, version: str, expected: str | None
+) -> None:
+    place = VERSION_PLACES[name]
+    sample = {
+        "headers": {key: text.format(version) for key, text in place.get("headers", {}).items()},
+        "content": place.get("content", "").format(version),
+    }
+
+    components = FingerprintEngine().detect([extended_observation({"sample": sample}, "sample")])
+
+    assert [(item.name, item.version) for item in components] == [(name, expected)]

@@ -1,3 +1,4 @@
+import re
 from collections.abc import Callable
 from typing import Any
 
@@ -20,6 +21,10 @@ INTERVAL_WITH_API_KEY_SECONDS = 0.6
 MAX_PAGES = 10
 
 CVES_PATH = "/rest/json/cves/2.0"
+
+# "CVE-2021-23017" has 14 characters. The identifiers are sent to FIRST EPSS and written in reports.
+MAX_ID_LENGTH = 64
+_LONE_SURROGATE = re.compile("[\ud800-\udfff]")
 
 
 class NVDClient(PublicDataClient):
@@ -60,18 +65,14 @@ class NVDClient(PublicDataClient):
             if start:
                 params["startIndex"] = str(start)
             payload = await self._get_object(CVES_PATH, params, check=_page_check(start))
-            items, page_total = _read_page(payload, start)
+            cves, received, page_total = _read_page(payload, start)
             if page > 1 and page_total != total:
                 raise _incomplete(
                     f"totalResults changed during pagination ({total} then {page_total})"
                 )
             total = page_total
-            collected.extend(
-                parsed
-                for item in items
-                if isinstance(item, dict) and (parsed := _parse_cve(item)) is not None
-            )
-            start += len(items)
+            collected.extend(cves)
+            start += received
             if start == total:
                 return tuple(collected)
         raise _incomplete(f"limit of {MAX_PAGES} pages reached with {start} results out of {total}")
@@ -92,12 +93,12 @@ def _page_check(start: int) -> Callable[[dict[str, Any]], None]:
     return check
 
 
-def _read_page(payload: dict[str, Any], start: int) -> tuple[list[Any], int]:
-    """Contenu d'une page NVD et ``totalResults``, après contrôle de son enveloppe de pagination.
+def _read_page(payload: dict[str, Any], start: int) -> tuple[list[CVE], int, int]:
+    """CVE d'une page NVD, nombre de résultats reçus et ``totalResults``, après contrôle de la page.
 
     L'enveloppe (``totalResults``, ``startIndex``, ``resultsPerPage``) doit être complète et
     cohérente avec la page demandée et son contenu ; sinon on ne peut pas affirmer qu'il ne
-    manque rien.
+    manque rien. Une page dont une CVE est illisible est refusée pour la même raison.
     """
     items = payload.get("vulnerabilities")
     if not isinstance(items, list):
@@ -113,7 +114,15 @@ def _read_page(payload: dict[str, Any], start: int) -> tuple[list[Any], int]:
         raise _incomplete(f"{start + len(items)} results received for totalResults {total}")
     if not items and start < total:
         raise _incomplete(f"empty page at startIndex {start} while {total - start} are missing")
-    return items, total
+    try:
+        cves = [
+            parsed
+            for item in items
+            if isinstance(item, dict) and (parsed := _parse_cve(item)) is not None
+        ]
+    except RecursionError:
+        raise _incomplete("a configuration is nested too deeply") from None
+    return cves, len(items), total
 
 
 def _count(payload: dict[str, Any], name: str) -> int:
@@ -127,6 +136,9 @@ def _parse_cve(item: dict[str, Any]) -> CVE | None:
     raw_cve = item.get("cve")
     if not isinstance(raw_cve, dict) or not isinstance(raw_cve.get("id"), str):
         return None
+    cve_id: str = raw_cve["id"]
+    if not cve_id.isascii() or len(cve_id) > MAX_ID_LENGTH:
+        raise _incomplete("a CVE has an unreadable identifier")
     descriptions = raw_cve.get("descriptions", [])
     description = ""
     if isinstance(descriptions, list):
@@ -141,8 +153,9 @@ def _parse_cve(item: dict[str, Any]) -> CVE | None:
             "",
         )
     return CVE(
-        id=raw_cve["id"],
-        description=description,
+        id=cve_id,
+        # JSON can escape one half of a character ("\ud800"), which no file can hold.
+        description=_LONE_SURROGATE.sub("\ufffd", description),
         cvss=_cvss(raw_cve.get("metrics", {})),
         configurations=_parse_configurations(raw_cve.get("configurations", [])),
     )
@@ -210,9 +223,20 @@ def _cvss(metrics: object) -> float | None:
         entries = metrics.get(name)
         if isinstance(entries, list) and entries and isinstance(entries[0], dict):
             data = entries[0].get("cvssData")
-            if isinstance(data, dict) and isinstance(data.get("baseScore"), int | float):
-                return float(data["baseScore"])
+            score = _score(data.get("baseScore")) if isinstance(data, dict) else None
+            if score is not None:
+                return score
     return None
+
+
+def _score(value: object) -> float | None:
+    """A CVSS score: a number from 0 to 10, otherwise None (the value is ignored).
+
+    The comparison also rules out NaN, infinity and the integers that are too large for a float.
+    """
+    if isinstance(value, bool) or not isinstance(value, int | float) or not 0 <= value <= 10:
+        return None
+    return float(value)
 
 
 def _optional_string(value: object) -> str | None:

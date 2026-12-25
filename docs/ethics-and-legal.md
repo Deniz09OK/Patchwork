@@ -169,8 +169,8 @@ abandoned); there is no dedicated handling and no test for it yet.
 - Logs avoid response bodies and cookie values. Reconnaissance observations never keep cookie values, only their names
   and security attributes. The evidence in reports shows header names and sanitized values; any value that looks like a
   secret (tokens, session IDs, keys) is masked.
-- During a scan, the cookies of the target stay in memory and are sent back to it, as a browser does; their values are
-  never written to a report, a log or the cache.
+- During a scan, the cookies of the target stay in memory and are sent back to it, as a browser does, except a cookie
+  whose name or value is not in ASCII; their values are never written to a report, a log or the cache.
 - If the scan accidentally exposes a secret of the target (for example an API key in a public JavaScript file), the
   report states *that a secret exists and where*, and masks the value.
 

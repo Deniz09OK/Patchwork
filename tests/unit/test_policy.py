@@ -52,6 +52,13 @@ async def test_hostname_resolution_errors(
         await HostResolver().resolve("example.com", 443)
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("host", ["a" * 64 + ".example", "a..example"])
+async def test_a_name_that_is_not_a_host_name_is_not_resolved(host: str) -> None:
+    with pytest.raises(InvalidTargetError, match="Cannot resolve the host"):
+        await HostResolver().resolve(host, 443)
+
+
 def test_default_policy_and_origin_helpers() -> None:
     policy = TargetPolicy()
     url = httpx.URL("https://example.com:8443/path")
