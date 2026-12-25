@@ -2,6 +2,7 @@ import re
 from collections.abc import Iterable
 from urllib.parse import urljoin
 
+from patchwork.fingerprint.common import component, readable_urls
 from patchwork.fingerprint.extended import detect_extended
 from patchwork.models import Component, Confidence, Evidence, ReconObservation
 from patchwork.recon.html_parser import parse_html
@@ -28,8 +29,8 @@ class FingerprintEngine:
     def detect(self, observations: Iterable[ReconObservation]) -> tuple[Component, ...]:
         detections: dict[str, list[Component]] = {}
         for observation in observations:
-            for component in self._detect_observation(observation):
-                detections.setdefault(component.name, []).append(component)
+            for detected in self._detect_observation(observation):
+                detections.setdefault(detected.name, []).append(detected)
 
         components: list[Component] = []
         for name, matches in detections.items():
@@ -53,7 +54,7 @@ class FingerprintEngine:
                 match = pattern.search(value)
                 if match:
                     components.append(
-                        _component(
+                        component(
                             name,
                             match.group(1),
                             Evidence(http.url, f"header:{header}", match.group(0)),
@@ -66,18 +67,19 @@ class FingerprintEngine:
                 match = pattern.fullmatch(generator.strip())
                 if match:
                     components.append(
-                        _component(
+                        component(
                             name,
                             match.group(1),
                             Evidence(http.url, "html:meta-generator", generator.strip()),
                         )
                     )
 
-        for source in html.script_sources:
+        script_sources = readable_urls(http.url, html.script_sources)
+        for source in script_sources:
             match = _JQUERY_SOURCE.search(source)
             if match:
                 components.append(
-                    _component(
+                    component(
                         "jquery",
                         match.group(1),
                         Evidence(http.url, "html:script-src", urljoin(http.url, source)),
@@ -86,7 +88,7 @@ class FingerprintEngine:
 
         if any(cookie.name.lower() == "phpsessid" for cookie in observation.cookies):
             components.append(
-                _component(
+                component(
                     "php",
                     None,
                     Evidence(http.url, "cookie:name", "PHPSESSID"),
@@ -94,10 +96,13 @@ class FingerprintEngine:
                 )
             )
         # Chemins d'assets : uniquement dans des URL de ressources, jamais dans le texte visible.
-        asset_urls = (*html.script_sources, *html.link_hrefs, *html.image_sources)
+        asset_urls = (
+            *script_sources,
+            *readable_urls(http.url, (*html.link_hrefs, *html.image_sources)),
+        )
         if any("/wp-content/" in url for url in asset_urls):
             components.append(
-                _component(
+                component(
                     "wordpress",
                     None,
                     Evidence(http.url, "html:asset-path", "/wp-content/"),
@@ -106,7 +111,7 @@ class FingerprintEngine:
             )
         if any("/sites/default/files/" in url for url in asset_urls):
             components.append(
-                _component(
+                component(
                     "drupal",
                     None,
                     Evidence(http.url, "html:asset-path", "/sites/default/files/"),
@@ -115,17 +120,3 @@ class FingerprintEngine:
             )
         components.extend(detect_extended(observation))
         return tuple(components)
-
-
-def _component(
-    name: str,
-    version: str | None,
-    evidence: Evidence,
-    confidence: Confidence = Confidence.PROBABLE,
-) -> Component:
-    return Component(
-        name=name,
-        version=version,
-        evidence=(evidence,),
-        confidence=confidence,
-    )

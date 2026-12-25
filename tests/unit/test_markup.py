@@ -200,6 +200,36 @@ def test_a_section_does_not_reopen_the_head() -> None:
     assert (page.in_head, page.outside_head) == ([], 2)
 
 
+# --- A character reference gives one character, whatever its number of digits ---
+
+
+REFERENCES = {
+    "thousands of digits": ("&#" + "9" * 5000 + ";", "\ufffd"),
+    "no semicolon": ("&#" + "9" * 5000, "\ufffd"),
+    "eight digits": ("&#12345678;", "\ufffd"),
+    "zeros before a letter": ("&#" + "0" * 5000 + "65;", "A"),
+    "zeros without a semicolon": ("&#" + "0" * 5000 + "65", "A"),
+    "only zeros": ("&#" + "0" * 5000 + ";", "\ufffd"),
+    "last plane of Unicode": ("&#0001114109;", "\U0010fffd"),
+    "hexadecimal": ("&#x" + "f" * 5000 + ";", "\ufffd"),
+    "ordinary": ("&#65;", "A"),
+}
+
+
+@pytest.mark.parametrize(("reference", "character"), REFERENCES.values(), ids=REFERENCES)
+def test_the_three_parsers_read_a_long_character_reference(reference, character) -> None:
+    text = (
+        f'<head><title>{reference}</title><meta name="generator" content="{reference}">{meta("T")}'
+        f'</head><body><h1>{reference}</h1><a href="/{reference}-1">1</a><a href="/two">2</a>'
+    )
+
+    page = parse_html(text.encode())
+    assert (page.generators, page.links) == ([character], [f"/{character}-1", "/two"])
+    probe = _Page.parse(text)
+    assert (probe.title_text, probe.h1) == (character, [character])
+    assert read(_HeadMetaParser(), text).in_head == ["T"]
+
+
 # --- No page stops a parser ---
 
 

@@ -130,12 +130,15 @@ consult `robots.txt`.
 
 | Response for `/robots.txt` | Behavior |
 |---|---|
-| 2xx | The rules of the file apply. |
+| 2xx | The rules of the file apply. A rule that cannot be read is ignored alone (RFC 9309, §2.3.1.1). |
 | 401, 403 | Everything is forbidden. Cautious choice, stricter than the RFC (which allows crawling). |
 | Other 4xx (404, 410, etc.) | File unavailable: everything is allowed (RFC 9309, §2.3.1.3). |
 | 5xx | Everything is forbidden (RFC 9309, §2.3.1.4). |
 | Unreachable: transport error, file too large, redirect outside the origin or refused, rate-limited (repeated 429/503) | Everything is forbidden. |
 | Target unreachable, TLS connection refused, host not resolved or non-public address, maximum duration exceeded | Scan error, as for any request. |
+
+The `Crawl-delay` and `Request-rate` lines are not in the RFC and are not used: the rate of the requests has its own
+limit, and these lines never end a group of rules (§2.2.4).
 
 The redirects of `robots.txt` are followed within the limit of the client (at most 5, same origin); the final file is
 evaluated with the same rules. When `robots.txt` leads to forbidding everything, or refuses the root page, the scan says

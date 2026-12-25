@@ -132,6 +132,15 @@ def test_component_without_cve_uses_rules_only() -> None:
     assert not any("does not cite" in caveat for caveat in remediation.caveats)
 
 
+@pytest.mark.parametrize("version", ["not a version", "9" * 5000], ids=["text", "digits"])
+def test_a_version_that_cannot_be_read_has_no_rule(version: str) -> None:
+    result = engine(rule("nginx-rule", version_end_excluding="2.0")).remediate_component(
+        component(version=version)
+    )
+
+    assert result.match is RemediationMatch.NONE
+
+
 def test_config_entries_are_ignored() -> None:
     result = engine(config_entry()).remediate(finding(cve_id="HDR-TEST-MISSING"))
 

@@ -609,6 +609,40 @@ async def test_robots_200_rules_are_applied_without_warning() -> None:
     assert result.errors == ()
 
 
+UNREADABLE_LINES = {
+    "delay that is not a number": "Crawl-delay: \u00b2",
+    "delay of thousands of digits": "Crawl-delay: " + "9" * 5000,
+    "other writing of the name": " CRAWL-DELAY : \u00b2 # comment",
+    "rate that is not a number": "Request-rate: \u00b2/1",
+    "rate of thousands of digits": "Request-rate: 1/" + "9" * 5000,
+    "refused address": "Disallow: http://[",
+    "allowed address": "Allow: http://[",
+}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("line", UNREADABLE_LINES.values(), ids=UNREADABLE_LINES)
+@pytest.mark.parametrize("place", ["before the rule", "after the rule"])
+async def test_an_unreadable_line_of_robots_is_ignored_alone(line: str, place: str) -> None:
+    rules = [line, "Disallow: /private"]
+    lines = ["User-agent: *", *(rules if place == "before the rule" else reversed(rules))]
+
+    result, requests = await crawl_result(robots_site(lambda r: response("\n".join(lines))))
+
+    assert page_requests(requests) == ["/", "/a"]
+    assert result.errors == ()
+
+
+@pytest.mark.asyncio
+async def test_a_crawl_delay_does_not_end_a_group_of_agents() -> None:
+    # RFC 9309, section 2.2.4: a record that is not in the RFC never ends a group.
+    lines = ["User-agent: *", "Crawl-delay: 5", "User-agent: other", "Disallow: /private"]
+
+    _, requests = await crawl_result(robots_site(lambda r: response("\n".join(lines))))
+
+    assert page_requests(requests) == ["/", "/a"]
+
+
 @pytest.mark.asyncio
 async def test_robots_that_refuses_the_root_is_reported() -> None:
     result, requests = await crawl_result(

@@ -433,3 +433,21 @@ def test_only_the_open_source_software_edition_is_accepted() -> None:
     assert vulnerability_matches(component("1.18.0"), open_source)
     assert not vulnerability_matches(component("1.18.0"), plus)
     assert not vulnerability_matches(component("1.18.0"), wrong_slot)
+
+
+# --- A version with thousands of digits is not a number for Python ---------------------------
+
+LONG_VERSIONS = {
+    "exact version": {"criteria": f"cpe:2.3:a:f5:nginx:{'9' * 5000}:*:*:*:*:*:*:*"},
+    "start": {"version_start_including": "9" * 5000},
+    "end": {"version_end_excluding": "9" * 5000},
+}
+
+
+@pytest.mark.parametrize("values", LONG_VERSIONS.values(), ids=LONG_VERSIONS)
+def test_an_unreadable_version_of_the_nvd_never_matches(values: dict) -> None:
+    assert not vulnerability_matches(component("1.18.0"), cve(**values))
+
+
+def test_an_unreadable_detected_version_never_matches() -> None:
+    assert not vulnerability_matches(component("9" * 5000), cve(version_end_excluding="2"))

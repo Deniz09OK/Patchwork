@@ -3,38 +3,18 @@ import json
 import random
 import time
 from collections.abc import Awaitable, Callable
-from datetime import UTC, datetime
-from email.utils import parsedate_to_datetime
 from typing import Any, Self
 
 import httpx
 
 from patchwork.cve.cache import SQLiteCache
 from patchwork.cve.errors import PublicDataError
+from patchwork.retry_after import parse_retry_after
 
 MAX_ATTEMPTS = 4
 INITIAL_BACKOFF_SECONDS = 1.0
 MAX_DELAY_SECONDS = 30.0
 TOO_MANY_REQUESTS = 429
-
-
-def parse_retry_after(
-    value: str | None, *, now: Callable[[], datetime] | None = None
-) -> float | None:
-    """Convertit Retry-After (secondes ou date HTTP) en secondes ; None si invalide."""
-    if value is None:
-        return None
-    value = value.strip()
-    if value.isascii() and value.isdigit():
-        return float(value)
-    try:
-        moment = parsedate_to_datetime(value)
-    except (TypeError, ValueError):
-        return None
-    if moment.tzinfo is None:
-        moment = moment.replace(tzinfo=UTC)
-    current = now() if now is not None else datetime.now(UTC)
-    return max(0.0, (moment - current).total_seconds())
 
 
 class RequestSpacer:
@@ -230,7 +210,8 @@ class PublicDataClient:
                     f"{self.source} returned a response that is too large (limit: {limit} bytes).",
                     source=self.source,
                 )
-        return body.decode(response.encoding or "utf-8", errors="replace")
+        # JSON is in UTF-8 whatever the charset of the header says (RFC 8259, section 11).
+        return body.decode("utf-8", errors="replace")
 
     def _retry_delay(self, attempt: int, retry_after: float | None) -> float | None:
         """Délai avant la tentative suivante, ou None si Retry-After dépasse le plafond."""
@@ -247,7 +228,7 @@ class PublicDataClient:
     ) -> dict[str, Any]:
         try:
             value = json.loads(payload)
-        except ValueError as error:
+        except (ValueError, RecursionError) as error:  # not JSON, or nested without end
             raise PublicDataError(
                 f"{self.source} returned an invalid JSON response.", source=self.source
             ) from error
@@ -270,4 +251,5 @@ def _announced_length(response: httpx.Response) -> int | None:
     if value is None:
         return None
     value = value.strip()
-    return int(value) if value.isascii() and value.isdigit() else None
+    # No size has more than 20 digits, and int() refuses more than 4300 of them.
+    return int(value) if value.isascii() and value.isdigit() and len(value) <= 20 else None

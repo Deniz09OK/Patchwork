@@ -1,5 +1,6 @@
 import re
 
+from patchwork.fingerprint.common import component, readable_urls
 from patchwork.models import Component, Confidence, Evidence, ReconObservation
 from patchwork.recon.html_parser import parse_html
 
@@ -130,7 +131,7 @@ def detect_extended(observation: ReconObservation) -> tuple[Component, ...]:
             match = pattern.search(value)
             if match:
                 components.append(
-                    _component(
+                    component(
                         name, match.group(1), Evidence(http.url, f"header:{header}", match.group(0))
                     )
                 )
@@ -139,25 +140,25 @@ def detect_extended(observation: ReconObservation) -> tuple[Component, ...]:
             match = re.fullmatch(r"[0-9]+(?:\.[0-9]+){0,3}", value.strip())
             if match:
                 components.append(
-                    _component(
+                    component(
                         name, match.group(0), Evidence(http.url, f"header:{header}", match.group(0))
                     )
                 )
     for name, header in _PRESENT_HEADERS:
         if http.header_values(header):
             components.append(
-                _component(name, None, Evidence(http.url, f"header:{header}", "present"))
+                component(name, None, Evidence(http.url, f"header:{header}", "present"))
             )
 
     html = parse_html(http.content)
-    asset_urls = (*html.script_sources, *html.link_hrefs)
+    asset_urls = readable_urls(http.url, (*html.script_sources, *html.link_hrefs))
     for name, pattern in _COMPILED_ASSETS:
         for url in asset_urls:
             match = pattern.search(url)
             if match:
                 version = match.group(1) if match.re.groups else None
                 components.append(
-                    _component(name, version, Evidence(http.url, "html:asset-url", url))
+                    component(name, version, Evidence(http.url, "html:asset-url", url))
                 )
                 break
     for name, pattern in _COMPILED_GENERATORS:
@@ -166,7 +167,7 @@ def detect_extended(observation: ReconObservation) -> tuple[Component, ...]:
             if match:
                 version = match.group(1) if match.re.groups else None
                 components.append(
-                    _component(
+                    component(
                         name,
                         version,
                         Evidence(http.url, "html:meta-generator", generator.strip()),
@@ -176,12 +177,12 @@ def detect_extended(observation: ReconObservation) -> tuple[Component, ...]:
     for name, attribute in _HTML_ATTRIBUTE_RULES:
         if attribute in html.html_attributes:
             components.append(
-                _component(name, None, Evidence(http.url, "html:html-attribute", attribute))
+                component(name, None, Evidence(http.url, "html:html-attribute", attribute))
             )
     for name, prefix in _COOKIE_RULES:
         if any(cookie.name.lower().startswith(prefix) for cookie in observation.cookies):
             components.append(
-                _component(
+                component(
                     name,
                     None,
                     Evidence(http.url, "cookie:name", f"{prefix}*"),
@@ -189,12 +190,3 @@ def detect_extended(observation: ReconObservation) -> tuple[Component, ...]:
                 )
             )
     return tuple(components)
-
-
-def _component(
-    name: str,
-    version: str | None,
-    evidence: Evidence,
-    confidence: Confidence = Confidence.PROBABLE,
-) -> Component:
-    return Component(name=name, version=version, evidence=(evidence,), confidence=confidence)

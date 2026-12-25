@@ -1,4 +1,5 @@
 import gzip
+import json
 from datetime import UTC, datetime
 
 import httpx
@@ -749,4 +750,69 @@ async def test_an_unreadable_compressed_body_is_an_error_when_stale_data_is_not_
     with pytest.raises(PublicDataError, match="returned an unreadable body"):
         await client.known_exploited()
     assert client.stale_since is None
+    await client.aclose()
+
+
+# --- A damaged answer is an unavailable source, never a crash --------------------------------
+
+KEV_KEY = "/sites/default/files/feeds/known_exploited_vulnerabilities.json"
+NESTED = {"lists": b"[" * 50_000, "objects": b'{"a":' * 50_000}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("body", NESTED.values(), ids=NESTED)
+async def test_json_nested_without_end_is_an_error_and_is_not_cached(tmp_path, body: bytes) -> None:
+    client = kev_client(tmp_path, scripted(httpx.Response(200, content=body)), RecordingSleeper())
+
+    with pytest.raises(PublicDataError, match="kev returned an invalid JSON response"):
+        await client.known_exploited()
+
+    assert client.cache.get_entry("kev", KEV_KEY) is None
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("body", NESTED.values(), ids=NESTED)
+async def test_a_cached_answer_nested_without_end_is_asked_again(tmp_path, body: bytes) -> None:
+    transport = scripted(ok())
+    client = kev_client(tmp_path, transport, RecordingSleeper())
+    client.cache.set("kev", KEV_KEY, body.decode())
+
+    assert await client.known_exploited() == frozenset({"CVE-2026-0001"})
+    assert len(transport.requests) == 1
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "headers",
+    [
+        pytest.param({"Content-Length": "9" * 5000}, id="length of thousands of digits"),
+        {"Content-Type": "application/json; charset=hex"},
+        {"Content-Type": "application/json; charset=idna"},
+        {"Content-Type": "application/json; charset=undefined"},
+    ],
+    ids=str,
+)
+async def test_an_unexpected_header_does_not_prevent_the_reading(
+    tmp_path, headers: dict[str, str]
+) -> None:
+    async def body():
+        yield json.dumps(KEV_BODY).encode()
+
+    transport = scripted(httpx.Response(200, headers=headers, content=body()))
+    client = kev_client(tmp_path, transport, RecordingSleeper())
+
+    assert await client.known_exploited() == frozenset({"CVE-2026-0001"})
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_a_retry_after_with_an_impossible_time_zone_is_ignored(tmp_path) -> None:
+    impossible = {"Retry-After": "Sat, 05 Dec 2026 12:00:00 +99999999999999999"}
+    sleeper = RecordingSleeper()
+    client = kev_client(tmp_path, scripted(httpx.Response(503, headers=impossible), ok()), sleeper)
+
+    assert await client.known_exploited() == frozenset({"CVE-2026-0001"})
+    assert sleeper.delays == [1.0]
     await client.aclose()

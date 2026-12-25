@@ -340,7 +340,7 @@ def _parse_document(raw: bytes) -> list[Any] | None:
         return None
     try:
         document = json.loads(raw.decode("utf-8"))
-    except ValueError:  # JSON invalide ou UTF-8 invalide
+    except (ValueError, RecursionError):  # invalid UTF-8 or JSON, or nested without end
         return None
     if (
         not isinstance(document, dict)
@@ -381,7 +381,7 @@ def _decode_entry(item: object, now: datetime) -> Challenge | None:
         Challenge(origin, item["token_sha256"], created, expires)
         if str(origin) == item["origin"]
         and _SHA256.fullmatch(item["token_sha256"])
-        and expires == created + CHALLENGE_TTL  # une expiration prolongée à la main est refusée
+        and expires - created == CHALLENGE_TTL  # une expiration prolongée à la main est refusée
         and created <= now + _CLOCK_SKEW  # une date de création dans le futur est suspecte
         else None
     )

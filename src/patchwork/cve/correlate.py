@@ -1,6 +1,6 @@
 from enum import Enum
 
-from packaging.version import InvalidVersion, Version
+from packaging.version import Version
 
 from patchwork.models import (
     CVE,
@@ -154,9 +154,10 @@ def _version_applies(version: str, match: CPEMatch, parts: list[str]) -> bool:
         return _exact_version_applies(version, exact_version, update)
     if update != "*":
         return False
+    # InvalidVersion is a ValueError, and int() raises another one above 4300 digits.
     try:
         candidate = Version(version)
-    except InvalidVersion:
+    except ValueError:
         return False
     try:
         if match.version_start_including and candidate < Version(match.version_start_including):
@@ -167,7 +168,7 @@ def _version_applies(version: str, match: CPEMatch, parts: list[str]) -> bool:
             return False
         if match.version_end_excluding and candidate >= Version(match.version_end_excluding):
             return False
-    except InvalidVersion:
+    except ValueError:
         return False
     return True
 
@@ -183,7 +184,7 @@ def _exact_version_applies(version: str, exact_version: str, update: str) -> boo
 def _same_version(left: str, right: str) -> bool:
     try:
         return Version(left) == Version(right)
-    except InvalidVersion:
+    except ValueError:
         return left == right
 
 

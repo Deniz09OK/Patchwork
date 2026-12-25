@@ -49,8 +49,9 @@ the steps testable in isolation and replaceable.
 - **fingerprint** turns the observations into `Component(name, version, evidence, confidence)`. The engine covers 100
   technologies: servers/proxies, languages, back-end and JS frameworks, CMSs, WordPress plugins, exposed tools and
   infrastructure components. The evidence comes from headers, meta generator tags, script URLs, style sheet and image
-  URLs, attributes of the html tag and cookie names: never from the visible text of the page. Each technology has a
-  positive and a negative fixture. Only the technologies with a reviewed CPE table take part in the CVE correlation; a
+  URLs, attributes of the html tag and cookie names: never from the visible text of the page. An address that cannot be
+  read is ignored. A version of more than 64 characters is unknown: it is never cut, because a cut version would be
+  another one, with other CVEs. Each technology has a positive and a negative fixture. Only the technologies with a reviewed CPE table take part in the CVE correlation; a
   signature alone is not enough to invent an NVD match.
 - **exposure** produces the only configuration results of today, and only in `active-safe` mode: the exposure of
   `/.git/HEAD`, of `/server-status` and of the directory listing (the three probes of `safety/catalog`). An exposure is
@@ -127,6 +128,7 @@ Patchwork/
 │   ├── config.py              # settings, default values, strict ceilings
 │   ├── markup.py              # HTML parser class shared by recon/, exposure/ and safety/
 │   ├── models.py              # Component, Finding, Evidence, Report (pydantic)
+│   ├── retry_after.py         # Retry-After header, read the same way by safety/ and cve/
 │   ├── safety/                # authorization, IP validation, rate limiter, HTTP gateway
 │   ├── recon/                 # HTTP/TLS collection, crawler
 │   ├── fingerprint/           # technology detection rules + engine
@@ -447,7 +449,8 @@ Guarantees:
   The editorial severity of the remediation knowledge base only appears for the probes, under `editorial_severity`,
   never mixed with a CVSS.
 - The URLs of the evidence, of the scan and of the errors lose credentials, query parameters and fragment; cookie values
-  are never collected; sequences that look like a secret are masked (`[masked]`).
+  are never collected; sequences that look like a secret are masked (`[masked]`). The detail of a piece of evidence is
+  then cut to 200 characters.
 - `remediation.relation`: `direct` (CVE entry or rule that cites it), `indirect` (component rule that does not cite the
   CVE: to be verified, never presented as a remediation specific to that CVE), `component` or `none` (« No validated
   remediation yet »). `manual_verification_required` is true for a "possible" confidence or an indirect remediation.

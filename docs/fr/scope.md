@@ -133,12 +133,15 @@ consultent pas `robots.txt`.
 
 | Réponse pour `/robots.txt` | Comportement |
 |---|---|
-| 2xx | Les règles du fichier s'appliquent. |
+| 2xx | Les règles du fichier s'appliquent. Une règle illisible est ignorée, elle seule (RFC 9309, §2.3.1.1). |
 | 401, 403 | Tout est interdit. Choix prudent, plus strict que la RFC (qui permet d'explorer). |
 | Autre 4xx (404, 410, etc.) | Fichier indisponible : tout est autorisé (RFC 9309, §2.3.1.3). |
 | 5xx | Tout est interdit (RFC 9309, §2.3.1.4). |
 | Injoignable : erreur de transport, fichier trop gros, redirection hors origine ou refusée, débit limité (429/503 répétés) | Tout est interdit. |
 | Cible injoignable, connexion TLS refusée, hôte non résolu ou adresse non publique, durée maximale dépassée | Erreur de scan, comme pour toute requête. |
+
+Les lignes `Crawl-delay` et `Request-rate` ne sont pas dans la RFC et ne sont pas utilisées : le débit des requêtes a sa
+propre limite, et ces lignes ne terminent jamais un groupe de règles (§2.2.4).
 
 Les redirections de `robots.txt` sont suivies dans la limite du client (5 au plus, même origine) ; le fichier final est
 évalué avec les mêmes règles. Quand `robots.txt` conduit à tout interdire, ou refuse la page racine, le scan l'indique

@@ -4,10 +4,8 @@ import time
 import warnings
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
-from email.utils import parsedate_to_datetime
 from http.client import HTTPResponse
-from http.cookiejar import CookieJar
+from http.cookiejar import Cookie, CookieJar
 from types import TracebackType
 from urllib.request import Request
 
@@ -16,6 +14,7 @@ import httpx
 from patchwork import __version__
 from patchwork.config import ScanLimits
 from patchwork.models import TLSMetadata
+from patchwork.retry_after import parse_retry_after
 from patchwork.safety.errors import (
     RedirectPolicyError,
     RepeatedConnectionError,
@@ -50,38 +49,25 @@ class TargetResponse:
     truncated: bool = False
 
 
-def _retry_after_seconds(value: str) -> float | None:
-    try:
-        return float(max(0, int(value)))
-    except ValueError:
-        pass
-
-    try:
-        retry_at = parsedate_to_datetime(value)
-    except (TypeError, ValueError):
-        return None
-    if retry_at.tzinfo is None:
-        retry_at = retry_at.replace(tzinfo=UTC.utc)
-    return max(0.0, (retry_at - datetime.now(UTC.utc)).total_seconds())
-
-
 def _backoff_delay(attempt: int, response: TargetResponse | None = None) -> float:
     delay: float = min(MAX_BACKOFF_SECONDS, INITIAL_BACKOFF_SECONDS * 2 ** (attempt - 1))
     if response is None:
         return delay
 
-    retry_after_value = response.headers.get("retry-after")
-    if retry_after_value is None:
-        return delay
-    retry_after = _retry_after_seconds(retry_after_value)
+    retry_after = parse_retry_after(response.headers.get("retry-after"))
     if retry_after is None:
         return delay
     return min(MAX_BACKOFF_SECONDS, max(delay, retry_after))
 
 
 def _invalid_location(error: Exception) -> bool:
-    """httpx raises its InvalidURL as it is, or hides it behind a RemoteProtocolError."""
-    return isinstance(error, httpx.InvalidURL) or isinstance(error.__context__, httpx.InvalidURL)
+    """httpx raises its InvalidURL as it is, or hides it behind a RemoteProtocolError.
+
+    For a malformed international host name, such as ``xn--``, it lets a UnicodeError through.
+    """
+    return isinstance(error, httpx.InvalidURL | UnicodeError) or isinstance(
+        error.__context__, httpx.InvalidURL
+    )
 
 
 class _TargetCookies(CookieJar):
@@ -96,6 +82,15 @@ class _TargetCookies(CookieJar):
         with warnings.catch_warnings():
             warnings.filterwarnings("ignore", category=UserWarning, module=r"http\.cookiejar\Z")
             super().extract_cookies(response, request)
+
+    def set_cookie(self, cookie: Cookie) -> None:
+        """Does not keep a cookie that httpx cannot send: a request header is in ASCII only.
+
+        The value that this cookie replaces is not sent back either: the target has changed it.
+        """
+        super().set_cookie(cookie)
+        if not (cookie.name.isascii() and (cookie.value or "").isascii()):
+            self.clear(cookie.domain, cookie.path, cookie.name)
 
 
 class TargetClient:
@@ -267,7 +262,7 @@ class TargetClient:
             request = self._client.build_request(method, url)
             try:
                 response = await self._client.send(request, stream=True, follow_redirects=False)
-            except (httpx.InvalidURL, httpx.RemoteProtocolError) as error:
+            except (httpx.InvalidURL, httpx.RemoteProtocolError, UnicodeError) as error:
                 # httpx analyse l'en-tête Location avant nous : une URL malformée est une
                 # redirection refusée, pas une erreur de programme ni une réponse illisible.
                 if _invalid_location(error):

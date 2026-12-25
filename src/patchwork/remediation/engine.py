@@ -15,7 +15,7 @@ from itertools import combinations
 from pathlib import Path
 from types import MappingProxyType
 
-from packaging.version import InvalidVersion, Version
+from packaging.version import Version
 
 from patchwork.models import (
     Component,
@@ -214,7 +214,7 @@ class RemediationEngine:
             return None
         try:
             Version(component.version)
-        except InvalidVersion:
+        except ValueError:  # InvalidVersion, or more than 4300 digits
             return None
         matching = [
             rule
