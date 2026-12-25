@@ -5,7 +5,13 @@ from collections.abc import Iterable
 
 import httpx
 
-from patchwork.safety.errors import InvalidTargetError, NonPublicAddressError, RedirectPolicyError
+from patchwork.safety.errors import (
+    InvalidTargetError,
+    NonPublicAddressError,
+    OtherOriginError,
+    RedirectPolicyError,
+)
+from patchwork.safety.ownership import Origin
 
 DEFAULT_PORTS = {"http": 80, "https": 443}
 ALLOWED_SCHEMES = frozenset(DEFAULT_PORTS)
@@ -214,12 +220,22 @@ class TargetPolicy:
     def validate_redirect(self, current: httpx.URL, location: str) -> httpx.URL:
         try:
             target = self.validate_url(current.join(location))
+            if origin(current) == origin(target):
+                return target
+            # The message gives the origin to scan, and nothing after it. The host is written by the
+            # target: anything else than a host name could be run by the shell of the reader.
+            destination = f"{target.scheme}://{target.netloc.decode('ascii')}"
+            Origin.parse(destination)
         except (InvalidTargetError, httpx.InvalidURL, ValueError) as error:
             raise RedirectPolicyError("The redirect contains an invalid URL.") from error
 
-        if origin(current) != origin(target):
-            raise RedirectPolicyError("A redirect to another origin is forbidden.")
-        return target
+        reminder = (
+            "" if target.host == current.host else " You need an authorization for this host."
+        )
+        raise OtherOriginError(
+            "The target redirects to another origin, which Patchwork does not follow. "
+            f"To read this page, scan {destination} instead.{reminder}"
+        )
 
 
 def effective_port(url: httpx.URL) -> int:

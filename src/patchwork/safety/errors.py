@@ -1,3 +1,8 @@
+import ssl
+
+import httpx
+
+
 class TargetSafetyError(Exception):
     pass
 
@@ -18,8 +23,16 @@ class RedirectPolicyError(TargetSafetyError):
     pass
 
 
+class OtherOriginError(RedirectPolicyError):
+    """A redirect to another origin. The message gives this origin, to scan it instead."""
+
+
 class RepeatedConnectionError(TargetSafetyError):
     pass
+
+
+class TLSRefusedError(TargetSafetyError):
+    """The TLS connection is refused, for a reason that another attempt would not change."""
 
 
 class RepeatedThrottleError(TargetSafetyError):
@@ -48,3 +61,71 @@ class UnknownProbeError(TargetSafetyError):
 
 class ProbesHaltedError(TargetSafetyError):
     """Les sondes ont été arrêtées (limitation de débit, erreurs répétées, budget, durée)."""
+
+
+# The text of these errors is never shown: when the HTTP library refuses a response, it quotes the
+# line that it cannot read, for example the value of a cookie.
+_SENTENCES: tuple[tuple[type[Exception], str], ...] = (
+    (httpx.TimeoutException, "No answer in time"),
+    (httpx.NetworkError, "The connection failed or was lost"),
+    (httpx.RemoteProtocolError, "The HTTP response is invalid or incomplete"),
+    (httpx.DecodingError, "The body of the response cannot be decompressed"),
+)
+
+
+# For a certificate, OpenSSL gives the number of the first reason to refuse it. For another failure
+# of the handshake, Python gives a name. Nothing else is read: no text comes from the certificate.
+_UNKNOWN_AUTHORITY = (
+    "The certificate of the target comes from an unknown authority, or its chain is incomplete."
+)
+_CERTIFICATE_REFUSALS = {
+    2: _UNKNOWN_AUTHORITY,  # unable to get issuer certificate
+    9: "The certificate of the target is not valid yet.",
+    10: "The certificate of the target has expired.",
+    18: "The certificate of the target is self-signed.",
+    19: _UNKNOWN_AUTHORITY,  # self-signed certificate in certificate chain
+    20: _UNKNOWN_AUTHORITY,  # unable to get local issuer certificate
+    21: _UNKNOWN_AUTHORITY,  # unable to verify the first certificate
+    62: "The certificate of the target does not cover this host name.",
+    64: "The certificate of the target does not cover this IP address.",
+}
+_OTHER_REFUSAL = "The certificate of the target was refused."
+_NO_COMMON_VERSION = (
+    "The target and Patchwork have no TLS version in common: TLS 1.2 or later is needed."
+)
+_HANDSHAKE_REFUSALS = {
+    "TLSV1_ALERT_PROTOCOL_VERSION": _NO_COMMON_VERSION,  # said by the target
+    "UNSUPPORTED_PROTOCOL": _NO_COMMON_VERSION,  # said by Python
+    "WRONG_VERSION_NUMBER": "The target does not speak TLS on this port: its address may start "
+    "with http://.",
+    "SSLV3_ALERT_HANDSHAKE_FAILURE": "The target refused the TLS connection: no common cipher "
+    "suite, or a client certificate is required.",
+    "TLSV13_ALERT_CERTIFICATE_REQUIRED": "The target requires a client certificate.",
+}
+
+
+def tls_refusal(error: BaseException | None) -> TLSRefusedError | None:
+    """The refusal behind an error of httpx, or None if another attempt could succeed.
+
+    A connection that is cut has a name too, but it is not in the list: it can be tried again.
+    """
+    while error is not None:
+        sentence = None
+        if isinstance(error, ssl.SSLCertVerificationError):
+            sentence = _CERTIFICATE_REFUSALS.get(error.verify_code, _OTHER_REFUSAL)
+        elif isinstance(error, ssl.SSLError):
+            sentence = _HANDSHAKE_REFUSALS.get(error.reason)
+        if sentence is not None:
+            return TLSRefusedError(sentence)
+        error = error.__cause__ or error.__context__  # httpcore raises its error "from None"
+    return None
+
+
+def describe_error(error: Exception) -> str:
+    """The message to show for a request that failed: it never quotes a response."""
+    if isinstance(error, TargetSafetyError):
+        return str(error)  # written by Patchwork
+    if isinstance(error, TimeoutError):
+        return "The maximum scan duration is exceeded."  # asyncio gives no text
+    sentences = (text for kind, text in _SENTENCES if isinstance(error, kind))
+    return f"{next(sentences, 'Unexpected error')} ({type(error).__name__})."

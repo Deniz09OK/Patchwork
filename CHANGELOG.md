@@ -9,6 +9,40 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-25
+
+### Fixed
+
+- An error message no longer quotes a response of the target, except the origin of a redirect (see below). A malformed
+  response, such as a `Set-Cookie` header with a zero byte, was repeated in the message: **the value of a cookie sent to
+  Patchwork could be written on the terminal and in the JSON, Markdown and HTML reports**. A report made with version
+  0.6.1 or earlier can contain such a value, in the message of a page that was not explored: read it before you share
+  it. The message is now a fixed sentence (#124)
+- When the maximum duration of the scan ends during a request, the message now says so: it was empty (#124)
+- The cookies of the target are now read as RFC 6265 describes. An attribute that Python does not know (`SameParty`,
+  `Priority=High`, and `Partitioned` with Python 3.12), a date in another form, a space, an accent or JSON was enough to
+  lose the cookie, or to give a cookie that does not exist. A technology recognized by the name of a cookie (PHP, phpBB,
+  XenForo, phpMyAdmin) can now appear, without a version and so without a CVE, or disappear when this name was only an
+  attribute of another cookie. `Set-Cookie` headers without a cookie name are ignored: one warning gives their number,
+  and the exit code stays the same. The format of the reports does not change (#125)
+- The warning about a page that was not explored no longer shows the parameters and the fragment of its address on the
+  terminal: they can hold a token. The reports already left them out. The address that you type is still repeated as you
+  typed it (#126)
+- A cookie of the target with a `Max-Age` without a value no longer writes a technical warning of 14 lines on the
+  terminal (#126)
+- A scan that explores no page now **exits with code 3 instead of 0** when `robots.txt` forbids the root page or cannot
+  be read: a CI pipeline no longer takes it for a scan without a problem. The terminal and the Markdown and HTML reports
+  say that nothing was analyzed, instead of "No technology detected." and "No component detected." (#127)
+- When the home page or `robots.txt` redirects to another origin, the redirect is still not followed, but the message
+  now gives the origin to scan, such as `https://example.com` for a site that sends all its pages from HTTP to HTTPS,
+  without the path or the parameters. For a redirected home page, the requested reports are now written; the exit code
+  stays 3. For a linked page, the message only says that the redirect is not followed (#127)
+- When the certificate of the target is refused, `scan` and `verify --check` now give the cause (expired, not valid yet,
+  self-signed, another host name or IP address, unknown authority or incomplete chain) after one connection. Before,
+  `scan` said "The target is still unreachable after three attempts." and `verify --check` said "network error or
+  unusable response". The same holds when there is no common TLS version, or when the port does not speak TLS. The exit
+  code stays 3, and the certificate is always verified (#127)
+
 ## [0.6.1] - 2026-12-24
 
 ### Fixed

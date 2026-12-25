@@ -1,11 +1,15 @@
 import asyncio
 import ssl
 import time
+import warnings
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
+from http.client import HTTPResponse
+from http.cookiejar import CookieJar
 from types import TracebackType
+from urllib.request import Request
 
 import httpx
 
@@ -19,6 +23,7 @@ from patchwork.safety.errors import (
     RequestBudgetError,
     ResponseTooLargeError,
     UnsupportedMethodError,
+    tls_refusal,
 )
 from patchwork.safety.policy import HostResolver, TargetPolicy
 from patchwork.safety.rate_limiter import AsyncRateLimiter
@@ -74,6 +79,25 @@ def _backoff_delay(attempt: int, response: TargetResponse | None = None) -> floa
     return min(MAX_BACKOFF_SECONDS, max(delay, retry_after))
 
 
+def _invalid_location(error: Exception) -> bool:
+    """httpx raises its InvalidURL as it is, or hides it behind a RemoteProtocolError."""
+    return isinstance(error, httpx.InvalidURL) or isinstance(error.__context__, httpx.InvalidURL)
+
+
+class _TargetCookies(CookieJar):
+    """Keeps the cookies of the target in memory and sends them back to it, as a browser does.
+
+    For a header that it cannot read, such as ``Max-Age`` without a value, Python writes a warning
+    of 14 lines on the terminal. Only this warning is hidden, and only here. Nothing is awaited in
+    this method: the filter never covers another request.
+    """
+
+    def extract_cookies(self, response: HTTPResponse, request: Request) -> None:
+        with warnings.catch_warnings():
+            warnings.filterwarnings("ignore", category=UserWarning, module=r"http\.cookiejar\Z")
+            super().extract_cookies(response, request)
+
+
 class TargetClient:
     def __init__(
         self,
@@ -108,6 +132,7 @@ class TargetClient:
             follow_redirects=False,
             timeout=httpx.Timeout(self.limits.request_timeout_seconds),
             headers={"User-Agent": USER_AGENT},
+            cookies=_TargetCookies(),
         )
 
     async def __aenter__(self) -> "TargetClient":
@@ -174,7 +199,11 @@ class TargetClient:
             while True:
                 try:
                     result = await self._send_once(method, current_url, truncate)
-                except (httpx.ConnectError, httpx.ConnectTimeout) as error:
+                except (httpx.ConnectError, httpx.ConnectTimeout, ssl.SSLError) as error:
+                    # httpx does not translate an SSLError that comes after the handshake.
+                    refusal = tls_refusal(error)
+                    if refusal is not None:
+                        raise refusal from error
                     throttled_responses = 0
                     connection_errors += 1
                     if connection_errors >= max_attempts:
@@ -238,10 +267,12 @@ class TargetClient:
             request = self._client.build_request(method, url)
             try:
                 response = await self._client.send(request, stream=True, follow_redirects=False)
-            except httpx.InvalidURL as error:
+            except (httpx.InvalidURL, httpx.RemoteProtocolError) as error:
                 # httpx analyse l'en-tête Location avant nous : une URL malformée est une
-                # redirection refusée, pas une erreur de programme.
-                raise RedirectPolicyError("The redirect contains an invalid URL.") from error
+                # redirection refusée, pas une erreur de programme ni une réponse illisible.
+                if _invalid_location(error):
+                    raise RedirectPolicyError("The redirect contains an invalid URL.") from error
+                raise
             try:
                 content, truncated = await self._read_bounded(response, truncate)
                 return TargetResponse(

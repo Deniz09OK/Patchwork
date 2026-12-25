@@ -26,7 +26,12 @@ import httpx
 from patchwork.config import ScanLimits
 from patchwork.markup import TolerantHTMLParser
 from patchwork.safety.client import REDIRECT_STATUSES, TargetClient
-from patchwork.safety.errors import InvalidTargetError, ResponseTooLargeError, TargetSafetyError
+from patchwork.safety.errors import (
+    InvalidTargetError,
+    ResponseTooLargeError,
+    TargetSafetyError,
+    TLSRefusedError,
+)
 from patchwork.safety.ownership import (
     CHALLENGE_TTL,
     Challenge,
@@ -215,6 +220,8 @@ async def _fetch(
             transport=transport,
         ) as client:
             response = await client.get(url, follow_redirects=False, max_attempts=1)
+    except TLSRefusedError:
+        raise  # the other method would meet the same refusal: one connection, and no proof
     except ResponseTooLargeError:
         return Outcome.TOO_LARGE, b""
     except (TargetSafetyError, httpx.HTTPError, TimeoutError):

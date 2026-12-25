@@ -105,9 +105,19 @@ async def test_client_turns_a_malformed_location_into_a_policy_refusal(location:
         return httpx.Response(302, headers={"Location": location})
 
     async with make_client(handler) as client:
-        # Selon la forme, httpx signale lui-même l'erreur (RemoteProtocolError, une HTTPError déjà
-        # gérée par le crawl et le CLI) ou laisse passer InvalidURL, converti en refus de politique.
-        with pytest.raises((RedirectPolicyError, httpx.RemoteProtocolError)):
+        # Selon la forme, httpx signale lui-même l'erreur (RemoteProtocolError) ou laisse passer
+        # InvalidURL : les deux deviennent le même refus de politique.
+        with pytest.raises(RedirectPolicyError, match=r"^The redirect contains an invalid URL\.$"):
+            await client.get("https://example.com/")
+
+
+@pytest.mark.asyncio
+async def test_another_protocol_error_is_not_taken_for_a_redirect() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.RemoteProtocolError("réponse illisible")
+
+    async with make_client(handler) as client:
+        with pytest.raises(httpx.RemoteProtocolError):
             await client.get("https://example.com/")
 
 
@@ -137,7 +147,7 @@ async def test_a_malformed_redirect_on_a_child_page_only_stops_that_branch(locat
 
 @pytest.mark.parametrize("location", [*MALFORMED, *NON_HTTP])
 def test_cli_exit_code_for_a_malformed_redirect_on_the_root_page(monkeypatch, location) -> None:
-    """Racine redirigée vers une URL malformée : échec de reconnaissance (code 3), sans trace."""
+    """Racine redirigée vers une URL malformée : aucune page explorée (code 3), sans trace."""
 
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/robots.txt":
@@ -157,5 +167,8 @@ def test_cli_exit_code_for_a_malformed_redirect_on_the_root_page(monkeypatch, lo
 
     assert result.exception is None or isinstance(result.exception, SystemExit)
     assert result.exit_code == 3  # EXECUTION_ERROR ; 1 (FINDINGS) serait trompeur
-    assert "Reconnaissance failed" in result.output
+    assert (
+        "page not explored https://example.com/: The redirect contains an invalid URL.\n"
+        in result.output
+    )
     assert location not in result.output

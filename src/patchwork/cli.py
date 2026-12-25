@@ -40,9 +40,10 @@ from patchwork.report.files import (
     prepare,
     write_reports,
 )
+from patchwork.report.sanitize import sanitize_url
 from patchwork.safety.authorization import AuthorizationError, require_authorization
 from patchwork.safety.client import TargetClient
-from patchwork.safety.errors import NonPublicAddressError, TargetSafetyError
+from patchwork.safety.errors import NonPublicAddressError, TargetSafetyError, describe_error
 from patchwork.safety.ownership import (
     ChallengeStore,
     InvalidOriginError,
@@ -223,7 +224,7 @@ def _obtain_proof(origin: Origin, allow_private: bool) -> OwnershipProof:
         code = ExitCode.EXECUTION_ERROR if error.infrastructure else ExitCode.USAGE_ERROR
         raise typer.Exit(code=code) from None
     except (TargetSafetyError, httpx.HTTPError, TimeoutError) as error:
-        typer.secho(f"Could not verify: {error}", err=True, fg=typer.colors.RED)
+        typer.secho(f"Could not verify: {describe_error(error)}", err=True, fg=typer.colors.RED)
         raise typer.Exit(code=ExitCode.EXECUTION_ERROR) from None
     for warning in store.warnings:
         typer.secho(f"Warning: {warning}.", err=True, fg=typer.colors.YELLOW)
@@ -471,14 +472,22 @@ def scan(
             )
         )
     except (TargetSafetyError, httpx.HTTPError, TimeoutError) as error:
-        typer.secho(f"Reconnaissance failed: {error}", err=True, fg=typer.colors.RED)
+        message = f"Reconnaissance failed: {describe_error(error)}"
+        typer.secho(message, err=True, fg=typer.colors.RED)
         raise typer.Exit(code=ExitCode.EXECUTION_ERROR) from None
 
     components = FingerprintEngine().detect(crawl.observations)
     typer.echo(f"{len(crawl.observations)} page(s) explored.")
     for crawl_error in crawl.errors:
         typer.secho(
-            f"Warning: page not explored {crawl_error.url}: {crawl_error.message}",
+            f"Warning: page not explored {sanitize_url(crawl_error.url)}: {crawl_error.message}",
+            err=True,
+            fg=typer.colors.YELLOW,
+        )
+    unreadable = sum(len(page.unreadable_cookies) for page in crawl.observations)
+    if unreadable:
+        typer.secho(
+            f"Warning: {unreadable} Set-Cookie header(s) without a cookie name were ignored.",
             err=True,
             fg=typer.colors.YELLOW,
         )
@@ -488,8 +497,10 @@ def scan(
             err=True,
             fg=typer.colors.YELLOW,
         )
-    # Une exploration interrompue par une erreur de scan est incomplète : code 3.
-    exit_code = ExitCode.EXECUTION_ERROR if crawl.interrupted else ExitCode.SUCCESS
+    # Une exploration interrompue par une erreur de scan, ou sans aucune page, est incomplète :
+    # code 3.
+    complete = bool(crawl.observations) and not crawl.interrupted
+    exit_code = ExitCode.SUCCESS if complete else ExitCode.EXECUTION_ERROR
 
     probe_run: ProbeRun | None = None
     if proof is not None:
@@ -499,7 +510,9 @@ def scan(
             exit_code = ExitCode.EXECUTION_ERROR  # résultats partiels : code 3
 
     assessment: CVEAssessment | None = None
-    if not components:
+    if not crawl.observations:
+        typer.echo("No page was explored: the technologies of the target were not analyzed.")
+    elif not components:
         typer.echo("No technology detected.")
     else:
         for component in components:
@@ -516,8 +529,12 @@ def scan(
                     fg=typer.colors.RED,
                 )
                 raise typer.Exit(code=ExitCode.EXECUTION_ERROR) from None
-            except (httpx.HTTPError, OSError, ValueError) as error:
+            except OSError as error:  # the folder of the cache: only a local path is named
                 typer.secho(f"CVE correlation failed: {error}", err=True, fg=typer.colors.RED)
+                raise typer.Exit(code=ExitCode.EXECUTION_ERROR) from None
+            except (httpx.HTTPError, ValueError) as error:
+                message = f"CVE correlation failed: {describe_error(error)}"
+                typer.secho(message, err=True, fg=typer.colors.RED)
                 raise typer.Exit(code=ExitCode.EXECUTION_ERROR) from None
             verdict = _report_assessment(assessment, allow_stale=allow_stale_cache)
             if verdict is not ExitCode.SUCCESS:

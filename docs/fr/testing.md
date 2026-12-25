@@ -123,9 +123,11 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1`.
   codes 0/1/2/3, absence de jeton et de contenu dans les artefacts ; aucun DNS : `getaddrinfo` échoue pour tout nom
   d'hôte), `test_cli_active.py` et `test_active.py` (refus de preuve, arrêt propre, budget, expiration) et
   `test_cli_wheel.py` (mode actif depuis la wheel installée).
-- Tags : `tests/unit/test_tag.py` (version égale à `pyproject.toml`, section du journal, tag existant ou pelé refusé)
-  et `test_tag_workflow.py` (analyse statique : `main` seulement, simulation par défaut, permissions, jamais de
-  déplacement ni de suppression). Le workflow de tag n'est jamais exécuté par les tests.
+- Tags : `tests/unit/test_tag.py` (version égale à `pyproject.toml`, section du journal, tag existant ou pelé refusé),
+  `test_tag_workflow.py` (analyse statique : `main` seulement, simulation par défaut, permissions, jamais de
+  déplacement ni de suppression, une release seulement en brouillon) et `test_tag_workflow_run.py` (les scripts qui
+  créent le tag et le brouillon s'exécutent pour de bon, dans des dépôts Git temporaires, avec un faux `gh` : aucun
+  réseau, ni tag ni release réels).
 - Couche IA (fondations) : `tests/unit/test_ai_validate.py` (contrat JSON, limites, éléments techniques ajoutés, Unicode,
   encodages, sorties partiellement valides, fuzz et propriétés), `test_ai_prompt.py` (fichiers de référence
   `tests/fixtures/ai/`, injections dans chaque champ, délimiteurs imités, secrets), `test_ai_redact_provider.py`
@@ -144,10 +146,10 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1`.
   échecs consécutifs, isolation statique du module). Aucun réseau ni Ollama ; les garde-fous ont aussi été vérifiés par
   mutation (voir la PR). `ai/` reste à 100 % des lignes et branches.
 - Versions et release : `tests/unit/test_release.py` (calcul major, minor et patch, versions invalides, doublons,
-  édition de `pyproject.toml` et du journal), `test_release_workflow.py` (analyse statique du workflow) et
-  `test_version_consistency.py` (une seule source de version) ; la wheel installée affiche la bonne version. Le
-  workflow de release n'est jamais exécuté par les tests ; `test_release_resume.py` couvre la reprise et le contrôle du
-  réglage de création de PR avec des dépôts Git temporaires (aucun réseau, aucune branche ni PR réelle).
+  édition de `pyproject.toml` et du journal, notes d'une release GitHub), `test_release_workflow.py` (analyse statique
+  du workflow) et `test_version_consistency.py` (une seule source de version) ; la wheel installée affiche la bonne
+  version. Le workflow de release n'est jamais exécuté par les tests ; `test_release_resume.py` couvre la reprise et le
+  contrôle du réglage de création de PR avec des dépôts Git temporaires (aucun réseau, aucune branche ni PR réelle).
 - Paquet PyPI : `test_pypi_packaging.py` (métadonnées, classifiers limités à ce que la CI teste, liens relatifs du
   README réécrits pour pypi.org), `test_check_dist.py` (les contrôles de la wheel et du sdist construits, sur de fausses
   distributions) et `test_publish_workflow.py` (analyse statique de `publish.yml` : déclencheurs, `id-token: write`

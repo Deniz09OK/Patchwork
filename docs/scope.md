@@ -116,7 +116,9 @@ Behavior rules:
   bypasses it. The error message states that `--allow-private` does not lift this block.
 - **Backoff**: on HTTP 429 or 503, as well as on connection errors, the scanner applies an exponential delay capped at
   10 seconds and honors the `Retry-After` header when it is valid. After three consecutive failures, it stops instead of
-  retrying aggressively.
+  retrying aggressively. It does not try again after a TLS refusal that another attempt would not change (certificate
+  refused, no common version, port that does not speak TLS): the scan and the ownership verification give the cause. The
+  verification of the certificate is never disabled.
 - **No retention of the target's content** beyond what the report needs (see [`ai.md`](ai.md) for what can leave the
   machine).
 
@@ -132,13 +134,13 @@ consult `robots.txt`.
 | 401, 403 | Everything is forbidden. Cautious choice, stricter than the RFC (which allows crawling). |
 | Other 4xx (404, 410, etc.) | File unavailable: everything is allowed (RFC 9309, §2.3.1.3). |
 | 5xx | Everything is forbidden (RFC 9309, §2.3.1.4). |
-| Unreachable: transport error, file too large, redirect outside the origin or refused, rate-limited (repeated 429/503) | Everything is forbidden, without making the scan fail. |
-| Target unreachable, host not resolved or non-public address, maximum duration exceeded | Scan error, as for any request. |
+| Unreachable: transport error, file too large, redirect outside the origin or refused, rate-limited (repeated 429/503) | Everything is forbidden. |
+| Target unreachable, TLS connection refused, host not resolved or non-public address, maximum duration exceeded | Scan error, as for any request. |
 
 The redirects of `robots.txt` are followed within the limit of the client (at most 5, same origin); the final file is
 evaluated with the same rules. When `robots.txt` leads to forbidding everything, or refuses the root page, the scan says
 so with a warning ("crawling forbidden: ...") in the CLI output and among the pages not crawled in the report,
-instead of producing an empty report with no explanation; the exit code stays 0.
+instead of producing an empty report with no explanation. The exit code is 3, because nothing was analyzed.
 
 ## 6. Results and confidence level
 

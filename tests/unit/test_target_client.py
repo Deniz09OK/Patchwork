@@ -1,6 +1,8 @@
 import asyncio
 import time
+import warnings
 from collections.abc import AsyncIterator, Awaitable, Callable
+from http.cookiejar import CookieJar
 
 import httpx
 import pytest
@@ -458,3 +460,59 @@ async def test_allow_private_never_unlocks_always_blocked_ranges(address: str) -
             await client.get("https://example.com")
 
     assert transport.requests == []
+
+
+# --- The cookies of the target: Python warns when it cannot read one ---------------------------
+
+
+def unreadable_cookie(request: httpx.Request) -> httpx.Response:
+    return httpx.Response(200, headers={"Set-Cookie": "sid=v; Max-Age"})
+
+
+@pytest.mark.asyncio
+async def test_the_cookie_warning_is_hidden_for_the_target_only() -> None:
+    transport = RecordingTransport(unreadable_cookie)
+    with pytest.warns(UserWarning) as caught:
+        async with (
+            client_with(transport, (PUBLIC_IP,)) as client,
+            httpx.AsyncClient(transport=transport) as other,
+        ):
+            await client.get("https://example.com/")
+            assert not caught.list
+            await other.get("https://example.com/")
+
+    assert [str(item.message).splitlines()[0] for item in caught] == ["http.cookiejar bug!"]
+
+
+@pytest.mark.asyncio
+async def test_another_warning_stays_visible_while_the_cookies_are_read(monkeypatch) -> None:
+    original = CookieJar.make_cookies
+
+    def make_cookies(jar: CookieJar, response, request):
+        for module in ("http", "http.client", "http.cookiejar.other"):
+            warnings.warn_explicit(module, UserWarning, "file.py", 1, module=module)
+        return original(jar, response, request)
+
+    monkeypatch.setattr(CookieJar, "make_cookies", make_cookies)
+    with pytest.warns(UserWarning) as caught:
+        async with client_with(RecordingTransport(unreadable_cookie), (PUBLIC_IP,)) as client:
+            await client.get("https://example.com/")
+
+    assert [str(item.message) for item in caught] == [
+        "http",
+        "http.client",
+        "http.cookiejar.other",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_the_cookies_of_the_target_are_sent_back_to_it() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, headers={"Set-Cookie": "sid=v; Path=/; Secure"})
+
+    transport = RecordingTransport(handler)
+    async with client_with(transport, (PUBLIC_IP,)) as client:
+        await client.get("https://example.com/")
+        await client.get("https://example.com/next")
+
+    assert [item.headers.get("Cookie") for item in transport.requests] == [None, "sid=v"]
