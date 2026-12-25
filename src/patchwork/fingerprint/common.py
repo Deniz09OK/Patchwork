@@ -11,7 +11,7 @@ from patchwork.models import Component, Confidence, Evidence
 MAX_VERSION_LENGTH = 64
 
 #: Different proofs kept for one technology on one page: a few are enough, and the size of the
-#: reports stays bounded.
+#: reports stays bounded. Those that give a version are counted apart: the others never hide one.
 MAX_PROOFS_PER_PAGE = 10
 
 
@@ -30,10 +30,11 @@ def component(
 def first_proofs(components: Iterable[Component]) -> tuple[Component, ...]:
     """The components without the proofs that exceed ``MAX_PROOFS_PER_PAGE``."""
     kept = []
-    proofs: Counter[str] = Counter()
+    proofs: Counter[tuple[str, bool]] = Counter()
     for found in dict.fromkeys(components):  # a page often loads the same file twice
-        proofs[found.name] += 1
-        if proofs[found.name] <= MAX_PROOFS_PER_PAGE:
+        kind = (found.name, found.version is None)
+        proofs[kind] += 1
+        if proofs[kind] <= MAX_PROOFS_PER_PAGE:
             kept.append(found)
     return tuple(kept)
 

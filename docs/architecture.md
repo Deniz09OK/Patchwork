@@ -29,11 +29,12 @@ the steps testable in isolation and replaceable.
   destination is refused and never followed, the page is reported and the observations already collected are kept. An
   error that concerns the scan (target unreachable or rate-limiting after three attempts, or asking for a wait of more
   than 10 seconds, TLS connection refused at the first one, maximum duration exceeded) stops the crawl, keeping its
-  observations and marking it interrupted. An error on the root page makes the scan fail, for lack of an observation to
-  keep, except a refused redirect: it is reported, with no page explored. The message of an error is a fixed sentence
-  for its type (`describe_error`), or for the cause of a refused TLS connection (`tls_refusal`): the text of the HTTP
-  library is never shown, because it quotes the response. When the home page or `robots.txt` redirects to another
-  origin, the message only adds the origin to scan; for a linked page, it does not name this origin.
+  observations and marking it interrupted. A page that is compressed more than once, or links that were ignored, mark it
+  in the same way without stopping it: the result is partial. An error on the root page makes the scan fail, for lack of
+  an observation to keep, except a refused redirect: it is reported, with no page explored. The message of an error is a
+  fixed sentence for its type (`describe_error`), or for the cause of a refused TLS connection (`tls_refusal`): the text
+  of the HTTP library is never shown, because it quotes the response. When the home page or `robots.txt` redirects to
+  another origin, the message only adds the origin to scan; for a linked page, it does not name this origin.
 - **safety/ownership** creates the local ownership challenges of the active-safe mode (random token, only the hash on
   disk, one origin = one 24 h challenge) and defines `OwnershipProof`, the capability that only the verification can
   produce; it makes no network request.
@@ -53,9 +54,9 @@ the steps testable in isolation and replaceable.
   infrastructure components. The evidence comes from headers, meta generator tags, script URLs, style sheet and image
   URLs, attributes of the html tag and cookie names: never from the visible text of the page. An address that cannot be
   read is ignored. A version of more than 64 characters is unknown: it is never cut, because a cut version would be
-  another one, with other CVEs. At most 10 different pieces of evidence are kept for one technology on one page. Each
-  technology has a positive and a negative fixture. Only the technologies with a reviewed CPE table take part in the CVE
-  correlation; a signature alone is not enough to invent an NVD match.
+  another one, with other CVEs. For one technology on one page, at most 10 different pieces of evidence with a version
+  are kept, and 10 without one. Each technology has a positive and a negative fixture. Only the technologies with a
+  reviewed CPE table take part in the CVE correlation; a signature alone is not enough to invent an NVD match.
 - **exposure** produces the only configuration results of today, and only in `active-safe` mode: the exposure of
   `/.git/HEAD`, of `/server-status` and of the directory listing (the three probes of `safety/catalog`). An exposure is
   only declared on an observed structural signature, never on a mere 200 status, and no excerpt of the body is kept. The

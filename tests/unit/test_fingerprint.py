@@ -334,16 +334,27 @@ def test_a_page_that_the_crawler_has_analyzed_is_not_read_again(monkeypatch) -> 
 
 
 def test_the_proofs_of_one_technology_on_one_page_are_limited() -> None:
-    same = '<script src="/jquery.js"></script>' * 50
-    others = "".join(f'<script src="/{n}/jquery-3.{n}.0.js"></script>' for n in range(50))
+    same = '<script src="/jquery-3.0.0.js"></script>' * 50
+    versions = "".join(f'<script src="/jquery-3.{n}.0.js"></script>' for n in range(50))
+    unknown = "".join(f'<script src="/{n}/jquery.js"></script>' for n in range(50))
     generators = "".join(f'<meta name="generator" content="WordPress 6.{n}">' for n in range(50))
 
-    components = FingerprintEngine().detect([page(same + others + generators)])
+    components = FingerprintEngine().detect([page(same + versions + unknown + generators)])
 
     assert {item.name: (item.version, len(item.evidence)) for item in components} == {
-        "jquery": ("3.0.0", 10),
+        "jquery": ("3.0.0", 20),  # 10 with a version, 10 without one
         "wordpress": ("6.0", 10),
     }
+
+
+def test_the_proofs_without_a_version_never_hide_a_version() -> None:
+    unknown = "".join(f'<script src="/{number}/jquery.js"></script>' for number in range(50))
+
+    (jquery,) = FingerprintEngine().detect(
+        [page(f'{unknown}<script src="/jquery-3.6.0.js"></script>')]
+    )
+
+    assert (jquery.version, len(jquery.evidence)) == ("3.6.0", 11)
 
 
 def test_the_same_technology_on_other_pages_keeps_its_proofs() -> None:

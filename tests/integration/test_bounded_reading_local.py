@@ -117,7 +117,7 @@ def test_a_proof_that_is_compressed_twice_is_refused(monkeypatch, tmp_path) -> N
         ChallengeStore(cli.CHALLENGE_PATH).issue(Origin.parse(site.origin))
         code, _, everything, _ = run(site, tmp_path / "out", "verify", site.origin, "--check")
 
-    assert code == 3 and "network error or unusable response" in everything
+    assert code == 3 and "response compressed more than once: not read" in everything
 
 
 class SlowHandler(RawHandler):

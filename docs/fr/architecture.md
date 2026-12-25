@@ -29,12 +29,13 @@ sortie, ce qui rend les étapes testables isolément et remplaçables.
   redirections) n'arrête que cette branche : la destination est refusée et jamais suivie, la page est signalée et les
   observations déjà collectées sont conservées. Une erreur qui concerne le scan (cible injoignable ou qui limite le
   débit après trois essais, ou qui demande une attente de plus de 10 secondes, connexion TLS refusée dès le premier,
-  durée maximale dépassée) arrête le crawl en conservant ses observations et le marque interrompu. Une erreur sur la page
-  racine fait échouer le scan, faute d'observation à conserver, sauf une redirection refusée : elle est signalée, sans
-  aucune page explorée. Le message d'une erreur est une phrase fixe selon son type (`describe_error`), ou selon la cause
-  d'une connexion TLS refusée (`tls_refusal`) : le texte de la bibliothèque HTTP n'est jamais affiché, car il cite la
-  réponse. Quand la page d'accueil ou `robots.txt` redirige vers une autre origine, le message ajoute seulement
-  l'origine à scanner ; pour une page liée, il ne nomme pas cette origine.
+  durée maximale dépassée) arrête le crawl en conservant ses observations et le marque interrompu. Une page compressée
+  plus d'une fois, ou des liens ignorés, le marquent de la même façon sans l'arrêter : le résultat est partiel. Une
+  erreur sur la page racine fait échouer le scan, faute d'observation à conserver, sauf une redirection refusée : elle
+  est signalée, sans aucune page explorée. Le message d'une erreur est une phrase fixe selon son type
+  (`describe_error`), ou selon la cause d'une connexion TLS refusée (`tls_refusal`) : le texte de la bibliothèque HTTP
+  n'est jamais affiché, car il cite la réponse. Quand la page d'accueil ou `robots.txt` redirige vers une autre origine,
+  le message ajoute seulement l'origine à scanner ; pour une page liée, il ne nomme pas cette origine.
 - **safety/ownership** crée les défis de propriété locaux du mode active-safe (jeton aléatoire, hachage seul sur disque,
   une origine = un défi de 24 h) et définit `OwnershipProof`, la capacité que seule la vérification peut produire ; il
   ne fait aucune requête réseau.
@@ -54,10 +55,10 @@ sortie, ce qui rend les étapes testables isolément et remplaçables.
   composants d'infrastructure. Les preuves viennent d'en-têtes, de balises meta generator, d'URL de scripts, de
   feuilles de style et d'images, d'attributs de la balise html et de noms de cookies : jamais du texte visible de la
   page. Une adresse illisible est ignorée. Une version de plus de 64 caractères est inconnue : elle n'est jamais coupée,
-  car une version coupée en serait une autre, avec d'autres CVE. Au plus 10 preuves différentes sont gardées par
-  technologie et par page. Chaque technologie possède une fixture positive et négative. Seules les technologies avec
-  une table CPE relue participent à la corrélation CVE ; une signature seule ne suffit pas à inventer une correspondance
-  NVD.
+  car une version coupée en serait une autre, avec d'autres CVE. Par technologie et par page, au plus 10 preuves
+  différentes avec une version sont gardées, et 10 sans version. Chaque technologie possède une fixture positive et
+  négative. Seules les technologies avec une table CPE relue participent à la corrélation CVE ; une signature seule ne
+  suffit pas à inventer une correspondance NVD.
 - **exposure** produit les seuls résultats de configuration d'aujourd'hui, et seulement en mode `active-safe` :
   l'exposition de `/.git/HEAD`, de `/server-status` et du listage de répertoire (les trois sondes de `safety/catalog`).
   Une exposition n'est déclarée que sur une signature structurelle observée, jamais sur un simple code 200, et aucun

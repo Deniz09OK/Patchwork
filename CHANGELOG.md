@@ -23,7 +23,8 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
   scan is partial: the report gives the reason and the exit code is 3 (#131)
 - A response that is compressed more than once is refused, with a clear message and the exit code 3. One compression,
   gzip or deflate, is read as before (#131)
-- The reports keep at most 10 different pieces of evidence for one technology on one page (#131)
+- For one technology on one page, the reports keep at most 10 different pieces of evidence with a version, and 10
+  without one (#131)
 
 ### Fixed
 
