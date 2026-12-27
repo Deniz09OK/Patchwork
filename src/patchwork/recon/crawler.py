@@ -16,7 +16,6 @@ from patchwork.safety.client import USER_AGENT, TargetClient
 from patchwork.safety.errors import (
     InvalidTargetError,
     LongWaitError,
-    NestedCompressionError,
     NonPublicAddressError,
     OtherOriginError,
     RedirectPolicyError,
@@ -25,6 +24,7 @@ from patchwork.safety.errors import (
     ResponseTooLargeError,
     ResponseTooSlowError,
     TLSRefusedError,
+    UnreadCompressionError,
     describe_error,
 )
 from patchwork.safety.policy import origin
@@ -35,7 +35,7 @@ _PAGE_ERRORS = (
     RedirectPolicyError,
     ResponseTooLargeError,
     ResponseTooSlowError,
-    NestedCompressionError,
+    UnreadCompressionError,
     NonPublicAddressError,
     InvalidTargetError,
     httpx.HTTPError,
@@ -49,7 +49,7 @@ _ROBOTS_ERRORS = (
     RedirectPolicyError,
     ResponseTooLargeError,
     ResponseTooSlowError,
-    NestedCompressionError,
+    UnreadCompressionError,
     LongWaitError,
     httpx.HTTPError,
 )
@@ -71,8 +71,8 @@ class CrawlResult:
 
     @property
     def interrupted(self) -> bool:
-        """Vrai si le résultat est partiel : crawl arrêté avant la fin, liens ou versions ignorés,
-        page compressée deux fois."""
+        """Vrai si le résultat est partiel : crawl arrêté avant la fin, page de départ en erreur,
+        liens ou versions ignorés, page dont la compression n'est pas lue ou coupée avant la fin."""
         return any(error.fatal for error in self.errors)
 
 
@@ -89,10 +89,13 @@ class BoundedCrawler:
         refusée par robots.txt n'est pas demandée et ne compte pas, robots.txt non plus.
 
         Une erreur sur la page racine fait échouer le scan : il n'y a encore rien à conserver. Une
-        redirection refusée est une réponse de la cible : elle est signalée, sans aucune page.
-        Ensuite, une erreur propre à une page n'arrête que cette branche ; une erreur de scan
-        (cible injoignable ou qui limite le débit, connexion TLS refusée, durée maximale dépassée)
-        arrête le crawl. Dans les deux cas les observations déjà collectées sont conservées.
+        redirection refusée est une réponse de la cible : elle est signalée, sans aucune page. Une
+        page de départ qui répond 400 ou plus est lue et explorée comme les autres, mais le résultat
+        est partiel : ce n'est pas la page demandée. Sur une page liée, ce statut est courant et ne
+        change rien. Ensuite, une erreur propre à une page n'arrête que cette branche ; une erreur
+        de scan (cible injoignable ou qui limite le débit, connexion TLS refusée, durée maximale
+        dépassée) arrête le crawl. Dans les deux cas les observations déjà collectées sont
+        conservées.
 
         Chaque page n'est lue qu'une fois : ses liens et ses technologies viennent de cette lecture.
         Lecture et détection comptent dans la durée maximale, comme les requêtes : si elle est
@@ -133,7 +136,7 @@ class BoundedCrawler:
                     raise
                 elsewhere = depth > 0 and isinstance(error, OtherOriginError)
                 message = _LINK_NOT_FOLLOWED if elsewhere else describe_error(error)
-                partial = isinstance(error, NestedCompressionError)
+                partial = isinstance(error, UnreadCompressionError)
                 errors.append(CrawlError(url, message, fatal=partial))
                 continue
 
@@ -142,6 +145,11 @@ class BoundedCrawler:
             found = self._engine.detect_page(observation, page, limit)
             components, exceeded = versions.keep(found)
             observations.append(replace(observation, components=components))
+            if depth == 0 and observation.http.status_code >= 400:
+                reason = _start_page_error(observation.http.status_code)
+                errors.append(CrawlError(observation.http.url, reason, fatal=True))
+            if observation.http.unfinished:
+                errors.append(CrawlError(observation.http.url, _PARTLY_READ, fatal=True))
             errors.extend(
                 CrawlError(observation.http.url, _versions_ignored(name), fatal=True)
                 for name in exceeded
@@ -191,10 +199,10 @@ class BoundedCrawler:
 
         2xx : règles du fichier. 401/403 : tout interdit (choix prudent, plus strict que la RFC).
         Autre 4xx : fichier indisponible, tout autorisé. 5xx ou fichier injoignable (erreur de
-        transport, contenu trop gros, trop lent ou compressé deux fois, redirection refusée ou hors
-        origine, débit limité) : tout interdit, donc aucune page explorée. Cible injoignable,
-        connexion TLS refusée, hôte non résolu, adresse non publique ou durée maximale dépassée
-        restent des erreurs de scan.
+        transport, contenu trop gros ou trop lent, compression non lue ou coupée avant la fin,
+        redirection refusée ou hors origine, débit limité) : tout interdit, donc aucune page
+        explorée. Cible injoignable, connexion TLS refusée, hôte non résolu, adresse non publique ou
+        durée maximale dépassée restent des erreurs de scan.
         """
         robots_url = start.copy_with(path="/robots.txt", query=None, fragment=None)
         robots = RobotFileParser(str(robots_url))
@@ -205,10 +213,13 @@ class BoundedCrawler:
         except RepeatedThrottleError:
             return _forbid_all(robots), _unreachable("the target is rate limiting (429/503)")
         status = response.status_code
-        if status in {401, 403} or status >= 500:
-            return _forbid_all(robots), _unreachable(f"HTTP {status}")
+        if status in _ACCESS_REFUSED or status >= 500:
+            reason = _ACCESS_REFUSED.get(status, f"HTTP {status}")
+            return _forbid_all(robots), _unreachable(reason)
         if status >= 400:
             robots.parse([])
+        elif response.unfinished:
+            return _forbid_all(robots), _unreachable("its compressed data stops before the end")
         else:
             robots.parse(_readable_lines(response.content.decode("utf-8", errors="replace")))
         return robots, None
@@ -218,9 +229,24 @@ _ROOT_REFUSED = "crawling forbidden: the root page is refused by the robots.txt 
 # A link often leads to the service of somebody else, such as a login page: no advice to scan it.
 _LINK_NOT_FOLLOWED = "The page redirects to another origin, which Patchwork does not follow."
 _PARTLY_ANALYZED = "This page was only partly analyzed: the maximum scan duration is exceeded."
+_PARTLY_READ = "This page was only partly read: its compressed data stops before the end."
 _LINKS_IGNORED = (
     f"This page has more than {MAX_LINKS_PER_PAGE} different links: the next ones were ignored."
 )
+_ACCESS_REFUSED = {
+    401: "the site asks for a password (HTTP 401)",
+    403: "the site refuses access (HTTP 403)",
+}
+_MISSING = "it does not exist. Scan the address of a page that exists."
+_START_PAGE_ERRORS = {
+    401: (
+        "the site asks for a password, and Patchwork does not log in. "
+        "Scan a page that is open to everyone."
+    ),
+    403: "the site refuses access to it. Scan a page that the site allows.",
+    404: _MISSING,
+    410: _MISSING,
+}
 _RULES = frozenset({"allow", "disallow"})
 # A path begins with "/": this rule never applies. It keeps the place of an ignored one, because the
 # "User-agent" lines that no rule separates share the same rules.
@@ -235,8 +261,18 @@ def _versions_ignored(name: str) -> str:
     )
 
 
+def _start_page_error(status: int) -> str:
+    """Why the results are partial if the start page answers with an error, and what to do."""
+    other = (
+        "the site is in error. Scan it again when it works."
+        if status >= 500
+        else "this is an error. Scan a page that the site gives normally."
+    )
+    return f"The start page answers HTTP {status}: {_START_PAGE_ERRORS.get(status, other)}"
+
+
 def _unreachable(reason: str) -> str:
-    return f"crawling forbidden: robots.txt is unreachable or inaccessible (RFC 9309): {reason}"
+    return f"crawling forbidden: robots.txt is unreachable or inaccessible: {reason}"
 
 
 def _readable_lines(text: str) -> list[str]:

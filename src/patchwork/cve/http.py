@@ -10,7 +10,13 @@ import httpx
 
 from patchwork.cve.cache import SQLiteCache
 from patchwork.cve.errors import PublicDataError
-from patchwork.response_body import ACCEPTED_ENCODINGS, compression_layers, read_body
+from patchwork.response_body import (
+    ACCEPTED_ENCODINGS,
+    READ_COMPRESSIONS,
+    UnfinishedBodyError,
+    compression_layers,
+    read_body,
+)
 from patchwork.retry_after import parse_retry_after
 
 MAX_ATTEMPTS = 4
@@ -191,10 +197,11 @@ class PublicDataClient:
         """Corps de la réponse, lu en flux et refusé dès qu'il dépasse ``max_response_bytes``.
 
         La taille compte les octets décodés (une réponse compressée ne contourne pas le plafond) ;
-        un ``Content-Length`` déjà au-dessus du plafond, ou un corps compressé plusieurs fois, est
-        refusé sans lire le corps. Le refus est une ``PublicDataError`` : il suit le même chemin
-        qu'une panne réseau (donnée périmée autorisée par ``allow_stale``), n'est jamais réessayé ni
-        mis en cache, et ne bloque pas la source pour les requêtes suivantes.
+        un ``Content-Length`` déjà au-dessus du plafond, ou un corps compressé plusieurs fois ou
+        dans un autre format que gzip et deflate, est refusé sans lire le corps. Un corps compressé
+        coupé avant la fin est illisible. Le refus est une ``PublicDataError`` : il suit le même
+        chemin qu'une panne réseau (donnée périmée autorisée par ``allow_stale``), n'est jamais
+        réessayé ni mis en cache, et ne bloque pas la source pour les requêtes suivantes.
         """
         limit = self.max_response_bytes
         announced = _announced_length(response)
@@ -210,10 +217,17 @@ class PublicDataClient:
                 f"{self.source} returned a body that is compressed more than once.",
                 source=self.source,
             )
+        compression = layers[0] if layers else None
+        if compression is not None and compression not in READ_COMPRESSIONS:
+            raise PublicDataError(
+                f"{self.source} returned a body that is compressed with {compression}, which "
+                "Patchwork does not read.",
+                source=self.source,
+            )
         assert isinstance(response.stream, httpx.AsyncByteStream)
         try:
-            body, cut = await read_body(response.stream, layers[0] if layers else None, limit)
-        except zlib.error as error:
+            body, cut = await read_body(response.stream, compression, limit)
+        except (zlib.error, UnfinishedBodyError) as error:
             raise httpx.DecodingError("Invalid compressed data.") from error
         if cut:
             raise PublicDataError(

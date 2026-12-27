@@ -5,7 +5,7 @@ import time
 import warnings
 import zlib
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from http.client import HTTPResponse
 from http.cookiejar import Cookie, CookieJar
 from types import TracebackType
@@ -16,7 +16,13 @@ import httpx
 from patchwork import __version__
 from patchwork.config import REQUEST_DURATION_SECONDS, ScanLimits
 from patchwork.models import TLSMetadata
-from patchwork.response_body import ACCEPTED_ENCODINGS, compression_layers, read_body
+from patchwork.response_body import (
+    ACCEPTED_ENCODINGS,
+    READ_COMPRESSIONS,
+    UnfinishedBodyError,
+    compression_layers,
+    read_body,
+)
 from patchwork.retry_after import parse_retry_after
 from patchwork.safety.errors import (
     LongWaitError,
@@ -27,6 +33,7 @@ from patchwork.safety.errors import (
     RequestBudgetError,
     ResponseTooLargeError,
     ResponseTooSlowError,
+    UnreadCompressionError,
     UnsupportedMethodError,
     tls_refusal,
 )
@@ -53,6 +60,8 @@ class TargetResponse:
     tls: TLSMetadata | None = None
     #: Vrai si le corps a été coupé à la limite (seulement avec ``truncate=True``).
     truncated: bool = False
+    #: True if the compressed data stops before its end: ``content`` is what could be read.
+    unfinished: bool = False
 
 
 def _backoff_delay(attempt: int, requested: float | None = None) -> float:
@@ -235,15 +244,7 @@ class TargetClient:
                     continue
 
                 throttled_responses = 0
-                result = TargetResponse(
-                    status_code=result.status_code,
-                    headers=result.headers,
-                    url=result.url,
-                    content=result.content,
-                    history=tuple(history),
-                    tls=result.tls,
-                    truncated=result.truncated,
-                )
+                result = replace(result, history=tuple(history))
                 location = result.headers.get("location")
                 if (
                     not follow_redirects
@@ -300,7 +301,11 @@ class TargetClient:
                 raise RedirectPolicyError("The redirect contains an invalid URL.") from error
             raise
         try:
-            content, truncated = await self._read_bounded(response, truncate)
+            unfinished = False
+            try:
+                content, truncated = await self._read_bounded(response, truncate)
+            except UnfinishedBodyError as error:
+                content, truncated, unfinished = error.content, False, True
             return TargetResponse(
                 status_code=response.status_code,
                 headers=response.headers,
@@ -308,6 +313,7 @@ class TargetClient:
                 content=content,
                 tls=extract_tls_metadata(response),
                 truncated=truncated,
+                unfinished=unfinished,
             )
         finally:
             await response.aclose()
@@ -330,9 +336,14 @@ class TargetClient:
             raise NestedCompressionError(
                 "The response is compressed more than once: its body is not read."
             )
+        compression = layers[0] if layers else None
+        if compression is not None and compression not in READ_COMPRESSIONS:
+            raise UnreadCompressionError(
+                f"The response is compressed with {compression}, which Patchwork does not read."
+            )
         assert isinstance(response.stream, httpx.AsyncByteStream)
         try:
-            content, cut = await read_body(response.stream, layers[0] if layers else None, limit)
+            content, cut = await read_body(response.stream, compression, limit)
         except zlib.error as error:
             raise httpx.DecodingError("Invalid compressed data.") from error
         if cut and not truncate:

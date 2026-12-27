@@ -5,9 +5,10 @@
 ## Data quality warnings
 
 - **Warning**: Stale NVD data (fetched on 2026-12-02T12:00:00Z): it was used for lack of an available source and is not up to date.
+- **Warning**: Components that Patchwork cannot compare with the CVEs: hugo 0.120.0, php (unknown version). The absence of CVEs shown does not apply to them.
 - **Warning**: 2 result(s) to be verified manually: confidence is possible or remediation is indirect.
 - **Warning**: 1 result(s) without a validated remediation in the knowledge base: none is inferred.
-- **Warning**: 1 page(s) not explored: see the dedicated section.
+- **Warning**: 1 page(s) not explored, or only partly: see the dedicated section.
 
 ## Scan summary
 
@@ -42,7 +43,7 @@
 ### hugo 0.120.0
 
 - Detection confidence: probable
-- CVE correlation: no CVE correlation possible (version or technology without a CPE table)
+- CVE correlation: no CVE correlation possible (technology that Patchwork does not compare)
 - Evidence:
   - header:x-generator on `https://lab.example/`: `[masked] [masked]`
 
@@ -100,7 +101,7 @@
 ### php (unknown version)
 
 - Detection confidence: possible (to be verified manually)
-- CVE correlation: no CVE correlation possible (version or technology without a CPE table)
+- CVE correlation: no CVE correlation possible (unknown version)
 - Evidence:
   - cookie:name on `https://lab.example/`: `PHPSESSID`
 
@@ -124,6 +125,8 @@
   - To be verified manually before applying: the detection or the correlation is rated only as possible.
 
 ## Known vulnerabilities (CVE)
+
+NVD can take weeks or months to link a recent CVE to a product: such a CVE can be missing here, even if it is already public.
 
 ### CVE-2026-0001 on nginx 1.18.0
 
@@ -229,12 +232,18 @@
 - Caveats:
   - To be verified manually before applying: the detection or the correlation is rated only as possible.
 
-## Pages not explored
+## Components not assessed
+
+- hugo 0.120.0: technology that Patchwork does not compare
+- php: unknown version
+
+## Pages not explored, or only partly
 
 - `https://lab.example/redir`: La redirection vers une autre origine est interdite.
 
 ## Limits of this report
 
+- The CVEs come from NVD, which links some of them to a product weeks or months after their publication: the most recent ones can be missing.
 - A match by version is "probable": it does not prove exploitability.
 - A fixed version that is shown does not prove that the fix is installed: distributions can backport fixes without changing the version number, and Patchwork does not check the installed fixes.
 - A component remediation fixes the advisories it cites; it does not guarantee the absence of other vulnerabilities.

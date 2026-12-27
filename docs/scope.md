@@ -89,9 +89,15 @@ Behavior rules:
   read (scripts, style sheets, then images) are analyzed in all cases: what was read of an ordinary page is not lost.
 - **Duration of a request.** A request ends after 10 seconds without receiving data, and after 30 seconds in total.
   After these 30 seconds, the page is reported as not explored and is not requested again.
-- **One compression at most.** A response can be compressed once, with gzip or deflate. The limit of size applies while
-  it is decompressed. A response that is compressed more than once is refused: the message says so, and the exit code
-  is 3.
+- **One compression at most.** A response can be compressed once, with gzip (or `x-gzip`, its old name: RFC 9110,
+  §8.4.1.3) or deflate. The limit of size applies while it is decompressed. A response that is compressed more than
+  once, or with br, zstd or compress, is not read: the message says so, and the exit code is 3. If the compressed data
+  stops before its end, what was read is analyzed, the page is reported as partly read and the exit code is 3. Any other
+  word in `Content-Encoding`, such as `utf-8`, has no effect: some servers send it with a page that is not compressed.
+- **Start page in error.** If the start page answers HTTP 400 or more, after its redirects, it is analyzed like another
+  page and the crawl goes on, but the scan is partial, because this is not the page that was asked for: the exit code
+  is 3. The message gives the HTTP number and what to do. A linked page in error changes nothing: broken links are
+  common.
 - **Links.** The crawler keeps the first 5,000 different links of a page (`/a#1` and `/a#2` are the same link). If it
   ignores others while pages are left to request, the scan is partial: the report gives the reason, and the exit code
   is 3.
@@ -155,10 +161,10 @@ consult `robots.txt`.
 | Response for `/robots.txt` | Behavior |
 |---|---|
 | 2xx | The rules of the file apply. A rule that cannot be read is ignored alone (RFC 9309, §2.3.1.1). So is a rule of more than 8,000 characters once decoded: it cannot match a link that the crawler follows. |
-| 401, 403 | Everything is forbidden. Cautious choice, stricter than the RFC (which allows crawling). |
+| 401, 403 | Everything is forbidden. Cautious choice, stricter than the RFC (which allows crawling). The message says that the site asks for a password (401) or refuses access (403). |
 | Other 4xx (404, 410, etc.) | File unavailable: everything is allowed (RFC 9309, §2.3.1.3). |
 | 5xx | Everything is forbidden (RFC 9309, §2.3.1.4). |
-| Unreachable: transport error, file too large, too slow or compressed more than once, redirect outside the origin or refused, rate-limited (repeated 429/503, or a wait of more than 10 s) | Everything is forbidden. |
+| Unreachable: transport error, file too large or too slow, with a compression that is not read or cut before the end of its compressed data, redirect outside the origin or refused, rate-limited (repeated 429/503, or a wait of more than 10 s) | Everything is forbidden. |
 | Target unreachable, TLS connection refused, host not resolved or non-public address, maximum duration exceeded | Scan error, as for any request. |
 
 The `Crawl-delay` and `Request-rate` lines are not in the RFC and are not used: the rate of the requests has its own
@@ -186,6 +192,10 @@ reason, and never counts in `--fail-on`.
 A version that only names a branch, such as `Apache/2.4` or `Drupal 10`, does not say which release is installed. The
 report shows it as a « partial version », without a CVE and without a remediation. What makes a version complete is
 described in [`architecture.md`](architecture.md#6-cve-correlation).
+
+The terminal and the reports never give more than what was compared: they name each component that was not compared with
+the CVEs, with the reason. They also state two limits of the comparison: NVD can take weeks or months to link a recent
+CVE to a product, and the package of a distribution can already contain the fix of a CVE.
 
 ## 7. Data sources
 

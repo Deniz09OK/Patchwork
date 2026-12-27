@@ -1,7 +1,7 @@
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
-from patchwork.cve.correlate import component_cpes, correlate, finding_order, is_partial
+from patchwork.cve.correlate import component_cpes, correlate, finding_order, not_compared
 from patchwork.cve.enrichment import EPSSClient, KEVClient
 from patchwork.cve.errors import IncompleteDataError, PublicDataError
 from patchwork.cve.nvd import NVDClient
@@ -14,7 +14,8 @@ class CVEAssessment:
 
     findings: tuple[CVEFinding, ...]
     assessed: tuple[Component, ...] = ()
-    # Composants dont les CVE n'ont pas pu être évaluées : NVD indisponible, données absentes.
+    # Composants dont les CVE n'ont pas pu être évaluées : NVD indisponible, données absentes. Un
+    # composant que Patchwork ne compare pas (``not_compared``) n'y figure pas : rien ne manque.
     unassessed: tuple[Component, ...] = ()
     # Sous-ensemble de ``unassessed`` : NVD a répondu, mais son résultat est incomplet ou incohérent
     # (pagination interrompue). Aucune CVE partielle n'est conservée pour ces composants.
@@ -41,11 +42,9 @@ class CVEService:
         unassessed: list[Component] = []
         incomplete: list[Component] = []
         for component in components:
+            if not_compared(component.name, component.version) is not None:
+                continue
             cpes = component_cpes(component, version=component.version)
-            if not cpes or component.version is None:
-                continue
-            if is_partial(component.name, component.version):
-                continue
             try:
                 # Each name is required: without one of them, the list of the CVEs is partial.
                 answers = [await self._nvd.vulnerabilities(cpe) for cpe in cpes]

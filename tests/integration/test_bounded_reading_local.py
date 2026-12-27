@@ -36,6 +36,18 @@ PAGE = b'<script src="/jquery-3.6.0.min.js"></script><a href="/page">page</a>'
 COMPRESSED_TWICE = answer_with(
     "200 OK", gzip.compress(gzip.compress(PAGE)), "Content-Encoding: gzip, gzip"
 )
+#: A server can send it without being asked. Here the bytes would even be readable.
+BROTLI = answer_with("200 OK", PAGE, "Content-Encoding: br")
+NOT_READ = {
+    "twice": (COMPRESSED_TWICE, TWICE),
+    "br": (BROTLI, "The response is compressed with br, which Patchwork does not read"),
+}
+each_unread = pytest.mark.parametrize(("answer", "sentence"), NOT_READ.values(), ids=NOT_READ)
+
+
+def cut(content: bytes, *headers: str) -> bytes:
+    """The answer of a server that stopped before the end of its compressed data."""
+    return answer_with("200 OK", gzip.compress(content)[:-8], "Content-Encoding: gzip", *headers)
 
 
 @pytest.mark.parametrize(
@@ -68,57 +80,118 @@ def test_a_compressed_site_is_analyzed_in_one_reading(
     assert len(read) == 2 and read[0] == PAGE.decode()  # two pages, each one read once
 
 
-def test_a_first_page_that_is_compressed_twice_stops_the_scan(tmp_path) -> None:
-    with serve({"/": COMPRESSED_TWICE}) as site:
+@each_unread
+def test_a_first_page_with_a_compression_that_is_not_read_stops_the_scan(
+    tmp_path, answer: bytes, sentence: str
+) -> None:
+    with serve({"/": answer}) as site:
         code, stderr, _, _ = scan(site, tmp_path / "out", "passive")
 
     assert code == 3 and site.hits == ["/robots.txt", "/"]
-    assert f"Reconnaissance failed: {TWICE}.\n" in stderr
+    assert f"Reconnaissance failed: {sentence}.\n" in stderr
 
 
-def test_a_robots_file_that_is_compressed_twice_forbids_everything(tmp_path) -> None:
-    with serve({"/robots.txt": COMPRESSED_TWICE, "/": HOME}) as site:
+@each_unread
+def test_a_robots_file_with_a_compression_that_is_not_read_forbids_everything(
+    tmp_path, answer: bytes, sentence: str
+) -> None:
+    with serve({"/robots.txt": answer, "/": HOME}) as site:
         code, _, _, messages = scan(site, tmp_path / "out", "passive")
 
     assert code == 3 and site.hits == ["/robots.txt"]
-    assert list(messages) == ["/"] and messages["/"].endswith(f": {TWICE}.")
+    assert list(messages) == ["/"] and messages["/"].endswith(f": {sentence}.")
 
 
+@each_unread
 @pytest.mark.parametrize("status", ["200 OK", "404 Not Found"])
-def test_a_linked_page_that_is_compressed_twice_makes_the_scan_partial(tmp_path, status) -> None:
+def test_a_linked_page_with_a_compression_that_is_not_read_makes_the_scan_partial(
+    tmp_path, status: str, answer: bytes, sentence: str
+) -> None:
     answers = {
         "/robots.txt": NOT_FOUND,
         "/": answer_with("200 OK", b'<a href="/page">1</a><a href="/other">2</a>'),
-        "/page": COMPRESSED_TWICE.replace(b"200 OK", status.encode(), 1),
+        "/page": answer.replace(b"200 OK", status.encode(), 1),
         "/other": answer_with("200 OK", b"other", "Server: nginx/1.18.0"),
     }
     with serve(answers) as site:
         code, stderr, _, messages = scan(site, tmp_path / "out", "passive")
 
-    assert (code, messages) == (3, {"/page": f"{TWICE}."})
-    assert f"Warning: page not explored {site.origin}/page: {TWICE}.\n" in stderr
+    assert (code, messages) == (3, {"/page": f"{sentence}."})
+    assert f"Warning: page not explored {site.origin}/page: {sentence}.\n" in stderr
     assert site.hits == ["/robots.txt", "/", "/page", "/other"]
     assert components(tmp_path / "out") == {"nginx": "1.18.0"}
 
 
-def test_a_probe_with_an_answer_that_is_compressed_twice_is_not_conclusive(tmp_path) -> None:
+@each_unread
+def test_a_probe_with_a_compression_that_is_not_read_is_not_conclusive(
+    tmp_path, answer: bytes, sentence: str
+) -> None:
     answers = {"/robots.txt": NOT_FOUND, "/": answer_with("200 OK", b"home")}
-    with serve(answers, default=COMPRESSED_TWICE) as site:
+    with serve(answers, default=answer) as site:
         code, stderr, _, _ = scan(site, tmp_path / "out", "active-safe")
 
     assert code == 3 and site.hits.count("/.git/HEAD") == 1
-    assert TWICE in stderr
+    assert sentence in stderr
 
 
-def test_a_proof_that_is_compressed_twice_is_refused(monkeypatch, tmp_path) -> None:
+REFUSED_PROOFS = {
+    "twice": (COMPRESSED_TWICE, "response compressed more than once: not read"),
+    "br": (BROTLI, "response compressed in a way that Patchwork does not read"),
+    "cut": (cut(PAGE), "response cut before the end of its compressed data: refused"),
+}
+
+
+@pytest.mark.parametrize(("answer", "text"), REFUSED_PROOFS.values(), ids=REFUSED_PROOFS)
+def test_a_proof_that_cannot_be_read_whole_is_refused(
+    monkeypatch, tmp_path, answer: bytes, text: str
+) -> None:
     monkeypatch.setattr(
         cli, "verify_ownership", functools.partial(verify_ownership, exempt_loopback=False)
     )
-    with serve({}, default=COMPRESSED_TWICE) as site:
+    with serve({}, default=answer) as site:
         ChallengeStore(cli.CHALLENGE_PATH).issue(Origin.parse(site.origin))
         code, _, everything, _ = run(site, tmp_path / "out", "verify", site.origin, "--check")
 
-    assert code == 3 and "response compressed more than once: not read" in everything
+    assert code == 3 and text in everything
+
+
+# --- Compressed data that stops before its end ---
+
+PARTLY_READ = "This page was only partly read: its compressed data stops before the end."
+
+
+@pytest.mark.parametrize("path", ["/", "/page"], ids=["first page", "linked page"])
+def test_a_page_that_is_cut_is_analyzed_and_makes_the_scan_partial(tmp_path, path: str) -> None:
+    page = cut(PAGE + b'<a href="/other">other</a>', "Server: nginx/1.18.0")
+    home = answer_with("200 OK", b'<a href="/page">1</a><a href="/other">2</a>')
+    answers = {"/robots.txt": NOT_FOUND, "/": home, "/page": HOME, "/other": HOME, path: page}
+    with serve(answers) as site:
+        code, stderr, _, messages = scan(site, tmp_path / "out", "passive")
+
+    assert (code, messages) == (3, {path: PARTLY_READ})
+    warning = f"\nWarning: page partly explored {site.origin}{path}: {PARTLY_READ}\n"
+    assert f"{warning}Warning: the results are partial.\n" in stderr
+    assert site.hits == ["/robots.txt", "/", "/page", "/other"]
+    assert components(tmp_path / "out") == {"nginx": "1.18.0", "jquery": "3.6.0"}
+
+
+def test_rules_of_robots_that_are_cut_forbid_everything(tmp_path) -> None:
+    with serve({"/robots.txt": cut(b"User-agent: *\nDisallow:"), "/": HOME}) as site:
+        code, _, _, messages = scan(site, tmp_path / "out", "passive")
+
+    assert code == 3 and site.hits == ["/robots.txt"]
+    assert messages["/"].endswith(": its compressed data stops before the end")
+
+
+def test_a_probe_with_an_answer_that_is_cut_is_not_a_clean_result(tmp_path) -> None:
+    """What was read shows nothing, but the end of the listing could."""
+    answers = {"/robots.txt": NOT_FOUND, "/": cut(b"<title>Index of /</title>")}
+    with serve(answers) as site:
+        code, _, _, _ = scan(site, tmp_path / "out", "active-safe")
+    report = json.loads((tmp_path / "out" / REPORTS[0]).read_text(encoding="utf-8"))
+    listing = report["probes"]["results"][2]
+
+    assert code == 3 and (listing["outcome"], listing["truncated"]) == ("inconclusive", True)
 
 
 class SlowHandler(RawHandler):

@@ -1,4 +1,5 @@
 import json
+import re
 from dataclasses import replace
 from pathlib import Path
 
@@ -7,10 +8,13 @@ from packaging.version import Version
 
 from patchwork.cve.correlate import (
     _CPE_NAMES,
+    NotCompared,
     component_cpes,
     correlate,
     finding_confidence,
     is_partial,
+    mapped_components,
+    not_compared,
     reasons_to_verify,
     vulnerability_matches,
 )
@@ -25,7 +29,8 @@ from patchwork.models import (
     Severity,
 )
 
-FIXTURES = Path(__file__).parent.parent / "fixtures"
+ROOT = Path(__file__).parents[2]
+FIXTURES = ROOT / "tests" / "fixtures"
 NGINX_WILDCARD = "cpe:2.3:a:f5:nginx:*:*:*:*:*:*:*:*"
 
 
@@ -102,6 +107,57 @@ def test_a_release_of_drupal_7_has_two_numbers() -> None:
 @pytest.mark.parametrize(("name", "version"), [("bootstrap", "4"), ("iis", "10.0"), ("php", None)])
 def test_a_version_that_is_not_compared_is_never_partial(name: str, version: str | None) -> None:
     assert not is_partial(name, version)
+
+
+@pytest.mark.parametrize(
+    ("name", "version", "reason"),
+    [
+        ("apache", "2.4.49", None),
+        ("jquery", "1.7", None),
+        ("apache", "2.4", NotCompared.PARTIAL_VERSION),
+        ("jquery", "3", NotCompared.PARTIAL_VERSION),
+        ("jquery", None, NotCompared.UNKNOWN_VERSION),
+        ("bootstrap", "3.3.7", NotCompared.TECHNOLOGY),
+        ("bootstrap", "4", NotCompared.TECHNOLOGY),
+        ("jenkins", None, NotCompared.TECHNOLOGY),  # its version would change nothing
+    ],
+)
+def test_the_reason_to_leave_a_component_out(name, version, reason) -> None:
+    assert not_compared(name, version) is reason
+    if reason is not None:
+        assert not vulnerability_matches(component(version, name), cve())
+
+
+# How the documentation writes the names of the technologies that are compared.
+WRITTEN = {
+    "apache": "Apache",
+    "drupal": "Drupal",
+    "express": "Express",
+    "jquery": "jQuery",
+    "nginx": "nginx",
+    "php": "PHP",
+    "python": "Python",
+    "wordpress": "WordPress",
+}
+
+
+@pytest.mark.parametrize(
+    ("path", "count", "last"),
+    [
+        ("README.md", "8 technologies", "and"),
+        ("README.fr.md", "8 technologies", "et"),
+        ("docs/architecture.md", "8 technologies", "and"),
+        ("docs/fr/architecture.md", "8 technologies", "et"),
+    ],
+)
+def test_the_documentation_lists_the_technologies_that_are_compared(path, count, last) -> None:
+    text = " ".join((ROOT / path).read_text(encoding="utf-8").split())
+    listed = re.search(rf"{count} [^.]*?: ((?:\w+, )+\w+) {last} (\w+)", text)
+
+    assert listed is not None
+    found = [*listed[1].split(", "), listed[2]]
+    assert sorted(found) == sorted(WRITTEN[name] for name in mapped_components())
+    assert f"{len(found)} technologies" == count
 
 
 def test_a_partial_version_has_no_cve() -> None:

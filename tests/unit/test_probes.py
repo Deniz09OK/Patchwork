@@ -1,11 +1,13 @@
 """ActiveProbeClient : catalogue fermé, capacité de preuve, garde-fous (transport factice)."""
 
 import builtins
+import gzip
 import inspect
 import os
 import socket
 import tempfile
 import time
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
@@ -336,6 +338,18 @@ async def test_the_body_is_capped_at_four_kibibytes(size, truncated) -> None:
 
     assert len(response.content) == min(size, PROBE_BODY_LIMIT_BYTES) == min(size, 4096)
     assert response.truncated is truncated
+
+
+@pytest.mark.asyncio
+async def test_compressed_data_without_its_end_is_a_truncated_body() -> None:
+    async def body() -> AsyncIterator[bytes]:
+        yield gzip.compress(b"ref: refs/heads/main")[:-8]
+
+    answer = httpx.Response(200, headers={"Content-Encoding": "gzip"}, content=body())
+    async with client_for(RecordingTransport(lambda request: answer)) as client:
+        response = await client.probe(ProbeId.GIT_HEAD)
+
+    assert response.content == b"ref: refs/heads/main" and response.truncated is True
 
 
 @pytest.mark.asyncio

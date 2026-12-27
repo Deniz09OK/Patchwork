@@ -10,6 +10,7 @@ from functools import partial
 
 import pytest
 
+from patchwork import distributions
 from patchwork.ai import redact, validate
 from patchwork.ai.redact import MASK
 from patchwork.cve import correlate
@@ -225,6 +226,9 @@ def detect(text: str) -> object:
 
 EXPRESSIONS: dict[str, Callable[[str], object]] = {
     "name of a system": partial(correlate._NOT_IN_A_NAME.sub, " "),
+    "name of a distribution": lambda text: [
+        expression.search(text) for _, expression in distributions._DISTRIBUTIONS
+    ],
     "whole masking": redact.redact,
     "words of the AI": validate.technical_tokens,
     "Markdown": markdown.escape_inline,

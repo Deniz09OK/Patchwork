@@ -80,8 +80,8 @@ the target**, which a forged local file cannot do.
   no request. A private address that is not loopback is never exempt;
 - the comparison is made on the SHA-256 hash in constant time; the token is neither logged nor included in an error
   message;
-- fail closed: at the slightest doubt (response too large, truncated or compressed more than once, redirect, challenge
-  missing, expired or expired during the verification), no proof is issued. DNS TXT is not supported.
+- fail closed: at the slightest doubt (response too large, truncated or with a compression that is not read, redirect,
+  challenge missing, expired or expired during the verification), no proof is issued. DNS TXT is not supported.
 
 **Probe client (`ActiveProbeClient`).** It exists only for a valid proof and only makes three possible requests, chosen
 by identifier (never by URL or path):
@@ -122,6 +122,9 @@ word in the visible text or a documentation page is never enough.
 - 401/403 and 404/410: `not_exposed`; redirect (not followed), unexpected status, body truncated before a reliable
   conclusion, binary content, undecodable content or unsupported character set: `inconclusive`; 5xx or probe not
   completed: `error`;
+- one redirect has a conclusion: if `/` redirects to another path of the same origin, `directory-listing` is
+  `not_exposed`, with the confidence `possible`, because the site answers something else than a listing at this address.
+  This redirect is not followed either;
 - a page cut at 4 KiB (`server-status` and `directory-listing`) is `not_exposed`, with the confidence `possible`, only if
   the part that was read rules every signature of the probe out, whatever follows: its first `<title>` is complete and is
   not one that a signature requires, or `<body>` is open with no complete title before it. In any other case (title

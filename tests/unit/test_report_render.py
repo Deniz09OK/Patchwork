@@ -5,12 +5,16 @@ import hashlib
 import json
 import os
 import re
+from dataclasses import replace
 from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
 from markdown_it import MarkdownIt
 
+from patchwork.cve.correlate import NotCompared
+from patchwork.cve.service import CVEAssessment
+from patchwork.models import Component, Evidence
 from patchwork.report import html as html_module
 from patchwork.report import markdown as markdown_module
 from patchwork.report.build import build_report
@@ -226,7 +230,8 @@ def test_html_structure_is_not_modified_by_external_text() -> None:
         "Data sources",
         "Detected components",
         "Known vulnerabilities (CVE)",
-        "Pages not explored",
+        "Components not assessed",
+        "Pages not explored, or only partly",
         "Limits of this report",
     ]
     assert not any("Faux titre" in text for _, text in inspector.headings)
@@ -452,13 +457,17 @@ def test_json_markdown_and_html_tell_the_same_story(name: str) -> None:
             if status["stale_since"]:
                 assert status["stale_since"] in rendered
     for unassessed in data["cve_correlation"]["unassessed_components"]:
+        label = f"{unassessed['name']} {unassessed['version'] or '(unknown version)'}"
         for rendered in (markdown, html_text):
-            assert f"{unassessed['name']} {unassessed['version']}" in rendered
+            assert label in rendered
     for issue in data["scan"]["pages_not_explored"]:
         for rendered in (markdown, html_text):
             assert issue["url"] in rendered and issue["message"] in rendered
-    assert ("The crawl was interrupted" in markdown) == data["scan"]["crawl_interrupted"]
-    assert ("crawl interrupted" in html_text) == data["scan"]["crawl_interrupted"]
+    for rendered in (markdown, html_text):
+        # In the warnings, then with the pages. The crawl was not always stopped.
+        partial = rendered.count("The results are partial.")
+        assert partial == (2 if data["scan"]["crawl_interrupted"] else 0)
+        assert "interrupted" not in rendered
 
 
 @pytest.mark.parametrize(
@@ -538,6 +547,107 @@ def test_degraded_and_stale_states_are_visible_at_the_top_of_the_report() -> Non
     assert "Stale NVD data (fetched on 2026-12-02T12:00:00Z)" in stale
     assert "to be verified manually" in stale
     assert "backport" in stale
+
+
+def rendered_with(components: list[Component], assessment: CVEAssessment) -> tuple[str, str]:
+    """The Markdown report, and the text of the HTML one."""
+    arguments = {**cases.minimal(), "components": components, "assessment": assessment}
+    report = build_report(
+        engine=cases.engine(), clock=cases.clock, tool_version="0.1.0", **arguments
+    )
+    html = " ".join(" ".join(inspect(render_html(report)).text).split())
+    return render_markdown(report), html
+
+
+APACHE = cases.component("apache", "2.4")
+JQUERY = cases.component("jquery", None)
+NOTHING = "Nothing was compared with the CVEs: "
+CANNOT = "Patchwork cannot compare these components. The next section says why."
+NOT_COMPARED = {
+    "no component": ([], CVEAssessment(()), "no component was detected.", []),
+    "a branch": ([APACHE], CVEAssessment(()), CANNOT, ["apache 2.4: partial version"]),
+    "no version": ([JQUERY], CVEAssessment(()), CANNOT, ["jquery: unknown version"]),
+    "another technology": (
+        [cases.CUSTOM],
+        CVEAssessment(()),
+        CANNOT,
+        ["hugo 0.120.0: technology that Patchwork does not compare"],
+    ),
+    "no NVD": (
+        [cases.NGINX, APACHE],
+        CVEAssessment((), unassessed=(cases.NGINX,)),
+        "NVD gave no usable data. The next section names each component.",
+        ["apache 2.4: partial version", "nginx 1.18.0: NVD data missing or incomplete"],
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    ("components", "assessment", "reason", "lines"), NOT_COMPARED.values(), ids=NOT_COMPARED
+)
+def test_a_report_never_says_that_nothing_was_found_if_nothing_was_searched(
+    components, assessment, reason: str, lines: list[str]
+) -> None:
+    markdown, html = rendered_with(components, assessment)
+
+    for text in (markdown, html):
+        assert "No applicable CVE was found" not in text
+        assert text.count(NOTHING) == 1 and f"{NOTHING}{reason}" in text
+        assert ("Components not assessed" in text) == bool(lines)
+        assert all(line in text for line in lines)
+        missing = "Components not assessed for lack of NVD data: nginx 1.18.0."
+        assert (missing in text) == bool(assessment.unassessed)
+        assert ("CVEs not assessed (NVD unavailable)" in text) == bool(assessment.unassessed)
+
+
+def test_the_components_that_were_left_out_are_named_next_to_those_that_were_compared() -> None:
+    assessment = CVEAssessment((), assessed=(cases.NGINX,))
+
+    for text in rendered_with([cases.NGINX, APACHE, JQUERY, cases.CUSTOM], assessment):
+        assert text.count("No applicable CVE was found for the assessed components.") == 1
+        assert NOTHING not in text and "lack of NVD data" not in text
+        assert (
+            "Components that Patchwork cannot compare with the CVEs: apache 2.4 (partial version), "
+            "hugo 0.120.0, jquery (unknown version). The absence of CVEs shown does not apply to "
+            "them."
+        ) in text
+        for reason in NotCompared:
+            assert f"no CVE correlation possible ({reason})" in text
+            assert f": {reason}" in text
+        assert "nginx 1.18.0: " not in text
+
+
+@pytest.mark.parametrize("name", ["full", "minimal"])
+def test_the_delay_of_the_nvd_is_told_before_the_first_cve_and_in_the_limits(name: str) -> None:
+    """With or without a CVE. If they were not asked for, only the limits speak of it."""
+    report = build(name)
+    markdown, html = render_markdown(report), " ".join(inspect(render_html(report)).text)
+
+    delay = "NVD can take weeks or months to link a recent CVE to a product"
+    for text in (markdown, html):
+        part = text.partition("Known vulnerabilities (CVE)")[2]
+        assert text.count(delay) == (1 if name == "full" else 0)
+        if name == "full":
+            assert part.index(delay) < part.index("CVE-2026-0001")
+        limits = text.partition("Limits of this report")[2]
+        assert "The CVEs come from NVD, which links some of them to a product weeks" in limits
+
+
+def test_the_package_of_a_distribution_is_told_before_the_first_cve() -> None:
+    evidence = (Evidence("https://lab.example/", "header:server", "nginx/1.18.0 (Ubuntu)"),)
+    nginx = replace(cases.NGINX, evidence=evidence)
+    php = replace(cases.component("php", "7.4.3"), evidence=cases.PHP.evidence)
+    cve = replace(cases.full()["assessment"].findings[0], component=nginx)
+    caveat = "nginx 1.18.0 comes from a package of the Ubuntu distribution"
+
+    with_cve = rendered_with([nginx, php], CVEAssessment((cve,), assessed=(nginx, php)))
+    without = rendered_with([nginx, php], CVEAssessment((), assessed=(nginx, php)))
+
+    for text in with_cve:
+        assert text.index(caveat) < text.index("Scan summary") < text.index("CVE-2026-0001 on")
+        assert "php 7.4.3 comes from" not in text
+    for text in without:  # with its component only: there is no CVE to doubt
+        assert text.count(caveat) == 1 and caveat not in text.partition("Scan summary")[0]
 
 
 def test_report_without_cve_correlation_says_so_prominently() -> None:

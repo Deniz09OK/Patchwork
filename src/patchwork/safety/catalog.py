@@ -36,7 +36,7 @@ class ProbeResponse:
     """Réponse brute d'une sonde, non interprétée.
 
     ``content`` fait 4 Kio au plus ; ``headers`` a des noms en minuscules ; ``truncated`` indique
-    que le corps a été coupé à la limite.
+    que le corps n'est pas entier : coupé à la limite, ou données compressées sans leur fin.
     """
 
     probe_id: ProbeId

@@ -18,6 +18,7 @@ from types import MappingProxyType
 from packaging.version import Version
 
 from patchwork.cve.correlate import is_partial
+from patchwork.distributions import package_caveat
 from patchwork.models import (
     Component,
     Confidence,
@@ -195,11 +196,20 @@ class RemediationEngine:
         return self._none(component, finding.confidence, finding.cve_id)
 
     def remediate_component(self, component: Component) -> Remediation:
-        """Remédiation d'un composant détecté, sans CVE : règle de composant uniquement."""
+        """Remédiation d'un composant détecté, sans CVE : règle de composant uniquement.
+
+        If its version comes from the package of a distribution, the caveats begin with it.
+        """
         rule = self._applicable_rule(component)
-        if rule is not None:
-            return self._from_rule(rule, component, component.confidence, None)
-        return self._none(component, component.confidence, None)
+        remediation = (
+            self._none(component, component.confidence, None)
+            if rule is None
+            else self._from_rule(rule, component, component.confidence, None)
+        )
+        package = package_caveat(component)
+        if package is None:
+            return remediation
+        return replace(remediation, caveats=(package, *remediation.caveats))
 
     def remediate_config(
         self, probe_id: ProbeId, confidence: Confidence = Confidence.CONFIRMED

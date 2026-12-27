@@ -307,7 +307,7 @@ def test_a_refusal_on_a_linked_page_keeps_the_pages_already_read() -> None:
     assert "1 page(s) explored." in output and "No technology detected." in output
     assert stderr.endswith(
         f"Warning: page not explored {origin}/next: {CERTIFICATES['expired'][2]}\n"
-        "Warning: the crawl stopped before the end; the results are partial.\n"
+        "Warning: the results are partial.\n"
     )
 
 
@@ -473,7 +473,7 @@ def test_the_message_gives_the_origin_to_scan(
         origin = f"http://{NAME}:{target.port}"
         code, stderr, output = run("scan", origin)
 
-    robots = "crawling forbidden: robots.txt is unreachable or inaccessible (RFC 9309): "
+    robots = "crawling forbidden: robots.txt is unreachable or inaccessible: "
     assert target.requests == ["/robots.txt", "/"][: 1 if whole_site else 2]
     assert stderr == (
         f"Authorization confirmed for {origin}.\n"
@@ -532,7 +532,14 @@ NO_PAGE = {
         {"/robots.txt": http("200 OK", "User-agent: *\nDisallow: /")},
         "the root page is refused by the robots.txt rules",
     ),
-    "robots.txt is refused": ({"/robots.txt": http("403 Forbidden")}, "HTTP 403"),
+    "robots.txt asks for a password": (
+        {"/robots.txt": http("401 Unauthorized")},
+        "robots.txt is unreachable or inaccessible: the site asks for a password (HTTP 401)",
+    ),
+    "robots.txt is refused": (
+        {"/robots.txt": http("403 Forbidden")},
+        "robots.txt is unreachable or inaccessible: the site refuses access (HTTP 403)",
+    ),
     "robots.txt fails": ({"/robots.txt": http("500 Error")}, "HTTP 500"),
     "robots.txt is limited": (
         {"/robots.txt": http("503 Later")},
@@ -629,12 +636,15 @@ def test_a_scan_that_reads_a_page_keeps_its_code(options: list[str], expected: i
     assert ("1 page(s) explored." in output) == (expected != 2)
 
 
-def test_the_reports_of_a_scan_that_reads_a_page_do_not_change(tmp_path: Path) -> None:
+def test_the_reports_of_a_page_without_technology_say_that_nothing_was_compared(
+    tmp_path: Path,
+) -> None:
     with serve(site({"/": OK})) as target:
         options = ["--check-cve", *FORMATS, "--output", str(tmp_path / "out")]
         code, _, _ = run("scan", f"http://{ADDRESS}:{target.port}", *options)
 
     assert code == 0
     for text in written_in(tmp_path / "out")[1:]:
-        assert "No component detected." in text and "No applicable CVE was found" in text
+        assert "No component detected." in text and "No applicable CVE was found" not in text
+        assert "Nothing was compared with the CVEs: no component was detected." in text
         assert "no page was explored" not in text.lower()
