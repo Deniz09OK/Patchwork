@@ -5,11 +5,11 @@ from patchwork.fingerprint.common import (
     RELEASE,
     SUFFIX,
     VERSION,
-    component,
-    is_readable,
-    site_path,
+    Address,
+    PageComponents,
+    TimeLimit,
 )
-from patchwork.models import Component, Confidence, Evidence, ReconObservation
+from patchwork.models import Confidence, ReconObservation
 from patchwork.recon.html_parser import ObservationHTMLParser
 
 _HEADER_RULES = (
@@ -51,15 +51,19 @@ _HEADER_RULES = (
     ("varnish", "server", "Varnish"),
     ("openssl", "server", "OpenSSL"),
 )
-# The letters of OpenSSL are a part of its version: 1.1.1c is the third fix of 1.1.1.
-_OPENSSL_RELEASE = rf"/({NUMBERS}(?:[a-z]{{1,2}}+(?![a-z0-9]))?+){SUFFIX}"
+# For these two, the version goes on after its numbers: 1.1.1c is the third fix of OpenSSL 1.1.1,
+# and 1.8.0_221 is the update 221 of Java 8.
+_LONGER_RELEASES = {
+    "openssl": rf"/({NUMBERS}(?:[a-z]{{1,2}}+(?![a-z0-9]))?+){SUFFIX}",
+    "java": rf"/({NUMBERS}(?:_[0-9]++)?+){SUFFIX}",
+}
 _COMPILED_HEADERS = tuple(
     (
         name,
         header,
         re.compile(
             rf"(?<![\w.-]){re.escape(token)}"
-            rf"(?:{_OPENSSL_RELEASE if name == 'openssl' else RELEASE}|(?![\w.-]))",
+            rf"(?:{_LONGER_RELEASES.get(name, RELEASE)}|(?![\w.-]))",
             re.I,
         ),
     )
@@ -153,76 +157,57 @@ _COOKIE_RULES = (
 )
 
 
+def detect_address(address: Address, found: PageComponents) -> None:
+    """What the address of a script or of a style sheet shows."""
+    for name, pattern in _COMPILED_ASSETS:
+        if not pattern.groups and found.has_unknown_version(name):
+            continue  # these addresses never give a version: one is enough
+        match = pattern.search(address.source)
+        if match is None:
+            continue
+        if name in _SITE_SOFTWARE:
+            if not pattern.search(address.site_path):
+                continue
+        elif address.resolved is None:
+            continue
+        version = match.group(1) if pattern.groups else None
+        found.add(name, version, "html:asset-url", address.source)
+
+
 def detect_extended(
-    observation: ReconObservation, html: ObservationHTMLParser
-) -> tuple[Component, ...]:
+    observation: ReconObservation,
+    html: ObservationHTMLParser,
+    found: PageComponents,
+    assets: PageComponents,
+    limit: TimeLimit,
+) -> None:
+    """Adds what the page shows to ``found``. ``assets`` is what its addresses show."""
     http = observation.http
-    components: list[Component] = []
     for name, header, pattern in _COMPILED_HEADERS:
         for value in http.header_values(header):
             for release in pattern.finditer(value):
-                components.append(
-                    component(
-                        name,
-                        release.group(1),
-                        Evidence(http.url, f"header:{header}", release.group(0)),
-                    )
-                )
+                found.add(name, release.group(1), f"header:{header}", release.group(0))
     for name, header in _VERSION_HEADERS:
         for value in http.header_values(header):
             match = re.fullmatch(r"[0-9]+(?:\.[0-9]+){0,3}", value.strip())
             if match:
-                components.append(
-                    component(
-                        name, match.group(0), Evidence(http.url, f"header:{header}", match.group(0))
-                    )
-                )
+                found.add(name, match.group(0), f"header:{header}", match.group(0))
     for name, header in _PRESENT_HEADERS:
         if http.header_values(header):
-            components.append(
-                component(name, None, Evidence(http.url, f"header:{header}", "present"))
-            )
+            found.add(name, None, f"header:{header}", "present")
 
-    asset_urls = (*html.script_sources, *html.link_hrefs)
-    for name, pattern in _COMPILED_ASSETS:
-        for url in asset_urls:
-            match = pattern.search(url)
-            if match is None:
-                continue
-            if name in _SITE_SOFTWARE:
-                if not pattern.search(site_path(http.url, url)):
-                    continue
-            elif not is_readable(http.url, url):
-                continue
-            version = match.group(1) if pattern.groups else None
-            components.append(component(name, version, Evidence(http.url, "html:asset-url", url)))
-            if not pattern.groups:
-                break  # these addresses never give a version: one is enough
+    for name, _ in _COMPILED_ASSETS:
+        found.take(name, assets)
+    generators = dict.fromkeys(html.generators)
     for name, pattern in _COMPILED_GENERATORS:
-        for generator in html.generators:
+        for generator in limit.each(generators):
             match = pattern.search(generator.strip())
             if match:
                 version = match.group(1) if pattern.groups else None
-                components.append(
-                    component(
-                        name,
-                        version,
-                        Evidence(http.url, "html:meta-generator", generator.strip()),
-                    )
-                )
+                found.add(name, version, "html:meta-generator", generator.strip())
     for name, attribute in _HTML_ATTRIBUTE_RULES:
         if attribute in html.html_attributes:
-            components.append(
-                component(name, None, Evidence(http.url, "html:html-attribute", attribute))
-            )
+            found.add(name, None, "html:html-attribute", attribute)
     for name, prefix in _COOKIE_RULES:
         if any(cookie.name.lower().startswith(prefix) for cookie in observation.cookies):
-            components.append(
-                component(
-                    name,
-                    None,
-                    Evidence(http.url, "cookie:name", f"{prefix}*"),
-                    Confidence.POSSIBLE,
-                )
-            )
-    return tuple(components)
+            found.add(name, None, "cookie:name", f"{prefix}*", Confidence.POSSIBLE)

@@ -168,12 +168,19 @@ def test_a_site_that_asks_for_a_long_wait_is_not_requested_again(tmp_path, statu
     assert list(messages) == ["/page"] and "asks to wait 60 s" in messages["/page"]
 
 
-def test_the_time_that_runs_out_in_a_page_gives_a_partial_report(monkeypatch, tmp_path) -> None:
+@pytest.mark.parametrize(
+    "elements",
+    [b"<p>text</p>" * 1000, b"".join(b'<link href="/%d.css">' % n for n in range(200))],
+    ids=["reading", "detection"],
+)
+def test_the_time_that_runs_out_in_a_page_gives_a_partial_report(
+    monkeypatch, tmp_path, elements: bytes
+) -> None:
     seconds = itertools.count()  # one second passes each time the clock is read
     monkeypatch.setattr(
         cli, "TargetClient", functools.partial(TargetClient, clock=lambda: float(next(seconds)))
     )
-    page = PAGE + b"<p>text</p>" * 1000 + b'<script src="/bootstrap-4.5.2.min.js"></script>'
+    page = PAGE + elements + b'<link href="/bootstrap-4.5.2.min.css">'
     answers = {"/robots.txt": NOT_FOUND, "/": answer_with("200 OK", page, "Server: nginx/1.18.0")}
 
     with serve(answers) as site:

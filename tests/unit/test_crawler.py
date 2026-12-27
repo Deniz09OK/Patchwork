@@ -2,12 +2,14 @@ import asyncio
 import gzip
 from collections import Counter
 from collections.abc import AsyncIterator, Callable
+from urllib.parse import urljoin
 from urllib.robotparser import RobotFileParser
 
 import httpx
 import pytest
 
 from patchwork.config import ScanLimits
+from patchwork.fingerprint.common import ALWAYS_ANALYZED
 from patchwork.fingerprint.engine import FingerprintEngine
 from patchwork.recon.crawler import BoundedCrawler, CrawlResult
 from patchwork.recon.html_parser import ObservationHTMLParser, parse_html
@@ -977,7 +979,7 @@ async def test_each_technology_has_its_own_limit_of_versions() -> None:
     ]
 
 
-# --- Time: the analysis of the pages counts in the duration of the scan ---
+# --- Time: the reading and the detection count in the duration of the scan ---
 
 
 class Clock:
@@ -1035,6 +1037,33 @@ async def test_the_time_can_run_out_while_a_page_is_read(monkeypatch) -> None:
 
     assert page_requests(requests) == ["/"]
     assert names(result) == ["nginx", "wordpress", "jquery"]  # what precedes is kept
+    assert [(item.url, item.message, item.fatal) for item in result.errors] == [
+        ("https://example.com/", PARTLY, True)
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("max_pages", [1, 25])  # the links are not followed, or they are
+async def test_the_time_can_run_out_during_the_detection(monkeypatch, max_pages: int) -> None:
+    clock = Clock()
+
+    def join(page_url: str, address: str) -> str:
+        if address == "/vue-3.4.15.js":
+            clock.now = 300.0
+        return urljoin(page_url, address)
+
+    monkeypatch.setattr("patchwork.fingerprint.common.urljoin", join)
+    others = [f"/{number}.js" for number in range(ALWAYS_ANALYZED)]
+    scripts = [*others, "/jquery-3.6.0.js", "/vue-3.4.15.js", "/bootstrap-4.5.2.js"]
+    content = "".join(f'<script src="{address}"></script>' for address in scripts)
+    pages = {"/robots.txt": response(""), "/": response(f'{content}<a href="/a">a</a>')}
+
+    result, requests = await crawl_with(
+        clock, lambda request: pages[request.url.path], max_pages=max_pages
+    )
+
+    assert page_requests(requests) == ["/"]
+    assert names(result) == ["jquery", "vuejs"]  # what was already found is kept
     assert [(item.url, item.message, item.fatal) for item in result.errors] == [
         ("https://example.com/", PARTLY, True)
     ]

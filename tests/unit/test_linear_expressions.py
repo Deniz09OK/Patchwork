@@ -53,14 +53,17 @@ SIMPLE_HEADERS = {
         r"(?<![\w.-])OpenSSL(?:/([0-9]+(?:\.[0-9]+){0,3}(?![0-9]|\.[0-9])"
         r"(?:[a-z]{1,2}(?![a-z0-9]))?)[^\s(),;]*(?:\s*\([^()]*\))*|(?![\w.-]))"
     ),
+    "java": (
+        r"(?<![\w.-])Java(?:/([0-9]+(?:\.[0-9]+){0,3}(?![0-9]|\.[0-9])"
+        r"(?:_[0-9]+)?)[^\s(),;]*(?:\s*\([^()]*\))*|(?![\w.-]))"
+    ),
 }
 HEADERS = {
     name: pattern
-    for header, name, pattern in (
+    for _, name, pattern in (
         *engine._HEADER_RULES,
         *((header, name, pattern) for name, header, pattern in extended._COMPILED_HEADERS),
     )
-    if header == "server"
 }
 SIMPLE_GENERATOR = re.compile(rf"^Joomla!(?:\s+{SIMPLE_VERSION}|(?!\w))", re.IGNORECASE)
 SIMPLE_ODOO = re.compile(r"/web/static/src/[^\s\"']*odoo", re.IGNORECASE)
@@ -91,7 +94,7 @@ NUMBER_PIECES = [
 HEADER_PIECES = [
     *NUMBER_PIECES, "/", ",", ";", "(", ")", "(Debian)", " (Win64)", "-3+deb10u3", "zh", "é",
     "nginx/", "Apache", "Apache/2.4.38", " Tomcat", "Tomcat/", "PHP/7.4.3", "C", "Python/",
-    "OpenSSL/", "OpenSSL/1.1.1",
+    "OpenSSL/", "OpenSSL/1.1.1", "Java", "Java/1.8.0", "_",
 ]  # fmt: skip
 ADDRESS_PIECES = [
     *NUMBER_PIECES, "/", "/jquery/", "/jquery@", "/jquery-", "/jquery", "jquery", "dist/", ".slim",
@@ -236,7 +239,7 @@ def test_a_long_text_takes_a_short_time(apply, piece: str, end: str) -> None:
     assert time.perf_counter() - began < 5  # a wide margin: well under one second is expected
 
 
-@pytest.mark.parametrize("beginning", ["", "OpenSSL/1.1.1", "Joomla! "])
+@pytest.mark.parametrize("beginning", ["", "OpenSSL/1.1.1", "Java/1.8.0_", "Joomla! "])
 @pytest.mark.parametrize(
     "piece",
     [

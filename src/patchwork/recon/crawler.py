@@ -5,7 +5,7 @@ from urllib.robotparser import RobotFileParser
 
 import httpx
 
-from patchwork.fingerprint.common import MAX_VERSIONS, VersionLimit
+from patchwork.fingerprint.common import MAX_VERSIONS, TimeLimit, VersionLimit
 from patchwork.fingerprint.engine import FingerprintEngine
 from patchwork.models import ReconObservation
 from patchwork.recon.collector import ReconCollector
@@ -93,10 +93,11 @@ class BoundedCrawler:
         arrête le crawl. Dans les deux cas les observations déjà collectées sont conservées.
 
         Chaque page n'est lue qu'une fois : ses liens et ses technologies viennent de cette lecture.
-        Ce travail compte dans la durée maximale, comme les requêtes : si elle est dépassée, ce qui
-        a déjà été lu est conservé et le crawl s'arrête là. Au-delà de ``MAX_LINKS_PER_PAGE``, les
-        liens d'une page sont ignorés : le crawl est incomplet s'il restait des pages à demander.
-        Il l'est aussi au-delà de ``MAX_VERSIONS`` versions d'une même technologie.
+        Lecture et détection comptent dans la durée maximale, comme les requêtes : si elle est
+        dépassée, ce qui a déjà été trouvé est conservé et le crawl s'arrête là. Au-delà de
+        ``MAX_LINKS_PER_PAGE``, les liens d'une page sont ignorés : le crawl est incomplet s'il
+        restait des pages à demander. Il l'est aussi au-delà de ``MAX_VERSIONS`` versions d'une même
+        technologie.
         """
         start = _canonical(self._client.transport.policy.validate_url(start_url))
         robots, robots_notice = await self._load_robots(start)
@@ -135,14 +136,15 @@ class BoundedCrawler:
                 continue
 
             page = parse_html(observation.http.content, self._client.check_scan_time)
-            found = self._engine.detect_page(observation, page)
+            limit = TimeLimit(self._client.check_scan_time)
+            found = self._engine.detect_page(observation, page, limit)
             components, exceeded = versions.keep(found)
             observations.append(replace(observation, components=components))
             errors.extend(
                 CrawlError(observation.http.url, _versions_ignored(name), fatal=True)
                 for name in exceeded
             )
-            in_time = page.complete
+            in_time = page.complete and limit.complete
             followed = depth < self._client.limits.max_depth
             if in_time and followed and requested < self._client.limits.max_pages:
                 if page.links_ignored:

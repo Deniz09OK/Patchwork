@@ -82,9 +82,11 @@ post-MVP, mais seulement après un document de conception dédié et une mise à
 Règles de comportement :
 
 - **Durée globale du scan.** Toutes les requêtes, redirections et temporisations d'une même instance `TargetClient`
-  partagent la même échéance, au lieu de recevoir chacune une nouvelle durée maximale. L'analyse des pages y compte
-  aussi. Si le temps s'épuise pendant l'analyse d'une page, ce qui a déjà été lu est conservé : le rapport partiel dit
-  que cette page n'a été analysée qu'en partie, et le code de sortie est 3.
+  partagent la même échéance, au lieu de recevoir chacune une nouvelle durée maximale. La lecture des pages et la
+  détection des technologies y comptent aussi. Si le temps s'épuise pendant l'analyse d'une page, ce qui a déjà été
+  trouvé est conservé : le rapport partiel dit que cette page n'a été analysée qu'en partie, et le code de sortie est 3.
+  Les 100 premiers fichiers lus (scripts, feuilles de style, puis images) sont analysés dans tous les cas : ce qui a été
+  lu d'une page ordinaire n'est pas perdu.
 - **Durée d'une requête.** Une requête s'arrête après 10 secondes sans recevoir de données, et après 30 secondes au
   total. Après ces 30 secondes, la page est signalée comme non explorée et n'est pas redemandée.
 - **Une seule compression.** Une réponse peut être compressée une fois, en gzip ou en deflate. La limite de taille

@@ -23,18 +23,19 @@ the steps testable in isolation and replaceable.
   exclusively `TargetClient` and the existing GET connection to produce the HTTP and TLS observations, without any
   additional request. Cookies are limited to their names and security attributes, without keeping their values.
   `BoundedCrawler` applies `robots.txt`, the same origin, and the configured depth and maximum number of pages. It reads
-  each page only once: the links and the technologies come from the same pass, and this work counts in the maximum
-  duration of the scan. An error specific to one page (redirect to another origin or to a non-public address, response
-  too large, too slow or compressed more than once, transport error, redirect loop) only stops that branch: the
-  destination is refused and never followed, the page is reported and the observations already collected are kept. An
-  error that concerns the scan (target unreachable or rate-limiting after three attempts, or asking for a wait of more
-  than 10 seconds, TLS connection refused at the first one, maximum duration exceeded) stops the crawl, keeping its
-  observations and marking it interrupted. A page that is compressed more than once, or links that were ignored, mark it
-  in the same way without stopping it: the result is partial. An error on the root page makes the scan fail, for lack of
-  an observation to keep, except a refused redirect: it is reported, with no page explored. The message of an error is a
-  fixed sentence for its type (`describe_error`), or for the cause of a refused TLS connection (`tls_refusal`): the text
-  of the HTTP library is never shown, because it quotes the response. When the home page or `robots.txt` redirects to
-  another origin, the message only adds the origin to scan; for a linked page, it does not name this origin.
+  each page only once: the links and the technologies come from the same pass. This reading and the detection of the
+  technologies count in the maximum duration of the scan. An error specific to one page (redirect to another origin or
+  to a non-public address, response too large, too slow or compressed more than once, transport error, redirect loop)
+  only stops that branch: the destination is refused and never followed, the page is reported and the observations
+  already collected are kept. An error that concerns the scan (target unreachable or rate-limiting after three attempts,
+  or asking for a wait of more than 10 seconds, TLS connection refused at the first one, maximum duration exceeded)
+  stops the crawl, keeping its observations and marking it interrupted. A page that is compressed more than once, or
+  links that were ignored, mark it in the same way without stopping it: the result is partial. An error on the root page
+  makes the scan fail, for lack of an observation to keep, except a refused redirect: it is reported, with no page
+  explored. The message of an error is a fixed sentence for its type (`describe_error`), or for the cause of a refused
+  TLS connection (`tls_refusal`): the text of the HTTP library is never shown, because it quotes the response. When the
+  home page or `robots.txt` redirects to another origin, the message only adds the origin to scan; for a linked page, it
+  does not name this origin.
 - **safety/ownership** creates the local ownership challenges of the active-safe mode (random token, only the hash on
   disk, one origin = one 24 h challenge) and defines `OwnershipProof`, the capability that only the verification can
   produce; it makes no network request.
@@ -315,7 +316,7 @@ key.
 - A version has one to four numbers and is read whole. What follows them (`-4ubuntu2`, `RC1`) never shortens it, and the
   evidence keeps it, with the comments in parentheses: `Apache/2.4.38-3+deb10u3 (Debian)`. With more than four numbers
   or more than 64 characters, the version is unknown: a cut version would be another one, with other CVEs. The letters
-  of OpenSSL belong to its version (`1.1.1c`).
+  of OpenSSL and the update number of Java belong to the version (`1.1.1c`, `1.8.0_221`).
 - A version is complete with three numbers for Apache, nginx, PHP, Python, Express and Drupal 8 or later, and with two
   for WordPress, jQuery and the older branches of Drupal. A shorter one, such as `Apache/2.4`, can be any release of
   this branch. It is shown as a « partial version », but it is not sent to NVD (`cve_check` is `not_applicable`) and it

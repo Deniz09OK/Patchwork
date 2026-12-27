@@ -82,9 +82,10 @@ after a dedicated design document and an update of the authorization model.
 Behavior rules:
 
 - **Overall scan duration.** All the requests, redirects and delays of the same `TargetClient` instance share the same
-  deadline, instead of each receiving a new maximum duration. The analysis of the pages counts in it too. If the time
-  runs out while a page is analyzed, what was already read is kept: the partial report says that this page was only
-  partly analyzed, and the exit code is 3.
+  deadline, instead of each receiving a new maximum duration. The reading of the pages and the detection of the
+  technologies count in it too. If the time runs out while a page is analyzed, what was already found is kept: the
+  partial report says that this page was only partly analyzed, and the exit code is 3. The first 100 files that were
+  read (scripts, style sheets, then images) are analyzed in all cases: what was read of an ordinary page is not lost.
 - **Duration of a request.** A request ends after 10 seconds without receiving data, and after 30 seconds in total.
   After these 30 seconds, the page is reported as not explored and is not requested again.
 - **One compression at most.** A response can be compressed once, with gzip or deflate. The limit of size applies while

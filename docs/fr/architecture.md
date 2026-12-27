@@ -23,19 +23,20 @@ sortie, ce qui rend les étapes testables isolément et remplaçables.
   exclusivement `TargetClient` et la connexion GET existante pour produire les observations HTTP et TLS, sans requête
   supplémentaire. Les cookies sont limités à leurs noms et attributs de sécurité, sans conserver leurs valeurs.
   `BoundedCrawler` applique `robots.txt`, la même origine, la profondeur et le nombre maximal de pages configurés. Il
-  ne lit chaque page qu'une fois : les liens et les technologies viennent de la même lecture, et ce travail compte dans
-  la durée maximale du scan. Une erreur propre à une page (redirection vers une autre origine ou vers une adresse non
-  publique, réponse trop volumineuse, trop lente ou compressée plus d'une fois, erreur de transport, boucle de
-  redirections) n'arrête que cette branche : la destination est refusée et jamais suivie, la page est signalée et les
-  observations déjà collectées sont conservées. Une erreur qui concerne le scan (cible injoignable ou qui limite le
-  débit après trois essais, ou qui demande une attente de plus de 10 secondes, connexion TLS refusée dès le premier,
-  durée maximale dépassée) arrête le crawl en conservant ses observations et le marque interrompu. Une page compressée
-  plus d'une fois, ou des liens ignorés, le marquent de la même façon sans l'arrêter : le résultat est partiel. Une
-  erreur sur la page racine fait échouer le scan, faute d'observation à conserver, sauf une redirection refusée : elle
-  est signalée, sans aucune page explorée. Le message d'une erreur est une phrase fixe selon son type
-  (`describe_error`), ou selon la cause d'une connexion TLS refusée (`tls_refusal`) : le texte de la bibliothèque HTTP
-  n'est jamais affiché, car il cite la réponse. Quand la page d'accueil ou `robots.txt` redirige vers une autre origine,
-  le message ajoute seulement l'origine à scanner ; pour une page liée, il ne nomme pas cette origine.
+  ne lit chaque page qu'une fois : les liens et les technologies viennent de la même lecture. Cette lecture et la
+  détection des technologies comptent dans la durée maximale du scan. Une erreur propre à une page (redirection vers une
+  autre origine ou vers une adresse non publique, réponse trop volumineuse, trop lente ou compressée plus d'une fois,
+  erreur de transport, boucle de redirections) n'arrête que cette branche : la destination est refusée et jamais suivie,
+  la page est signalée et les observations déjà collectées sont conservées. Une erreur qui concerne le scan (cible
+  injoignable ou qui limite le débit après trois essais, ou qui demande une attente de plus de 10 secondes, connexion
+  TLS refusée dès le premier, durée maximale dépassée) arrête le crawl en conservant ses observations et le marque
+  interrompu. Une page compressée plus d'une fois, ou des liens ignorés, le marquent de la même façon sans l'arrêter :
+  le résultat est partiel. Une erreur sur la page racine fait échouer le scan, faute d'observation à conserver, sauf une
+  redirection refusée : elle est signalée, sans aucune page explorée. Le message d'une erreur est une phrase fixe selon
+  son type (`describe_error`), ou selon la cause d'une connexion TLS refusée (`tls_refusal`) : le texte de la
+  bibliothèque HTTP n'est jamais affiché, car il cite la réponse. Quand la page d'accueil ou `robots.txt` redirige vers
+  une autre origine, le message ajoute seulement l'origine à scanner ; pour une page liée, il ne nomme pas cette
+  origine.
 - **safety/ownership** crée les défis de propriété locaux du mode active-safe (jeton aléatoire, hachage seul sur disque,
   une origine = un défi de 24 h) et définit `OwnershipProof`, la capacité que seule la vérification peut produire ; il
   ne fait aucune requête réseau.
@@ -321,7 +322,7 @@ n'entre jamais dans la clé de cache.
 - Une version a un à quatre nombres et se lit en entier. Ce qui les suit (`-4ubuntu2`, `RC1`) ne la raccourcit jamais, et
   la preuve le garde, avec les commentaires entre parenthèses : `Apache/2.4.38-3+deb10u3 (Debian)`. Avec plus de quatre
   nombres ou plus de 64 caractères, la version est inconnue : une version coupée en serait une autre, avec d'autres CVE.
-  Les lettres d'OpenSSL font partie de sa version (`1.1.1c`).
+  Les lettres d'OpenSSL et le numéro de mise à jour de Java font partie de la version (`1.1.1c`, `1.8.0_221`).
 - Une version est complète avec trois nombres pour Apache, nginx, PHP, Python, Express et Drupal 8 ou plus, et avec deux
   pour WordPress, jQuery et les branches plus anciennes de Drupal. Une version plus courte, comme `Apache/2.4`, peut
   être n'importe quelle version de cette branche. Elle est affichée comme « partial version », mais elle n'est pas

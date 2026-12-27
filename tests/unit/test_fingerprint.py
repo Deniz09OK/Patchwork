@@ -1,11 +1,14 @@
+import encodings.idna
 import json
 import time
+from collections import Counter
 from dataclasses import replace
 from pathlib import Path
+from urllib.parse import urljoin
 
 import pytest
 
-from patchwork.fingerprint.common import site_path
+from patchwork.fingerprint.common import ALWAYS_ANALYZED, Address, Site, TimeLimit
 from patchwork.fingerprint.engine import FingerprintEngine
 from patchwork.fingerprint.extended import _SITE_SOFTWARE
 from patchwork.models import (
@@ -16,6 +19,7 @@ from patchwork.models import (
     HttpObservation,
     ReconObservation,
 )
+from patchwork.recon.html_parser import parse_html
 
 FIXTURES = Path(__file__).parent.parent / "fixtures" / "http"
 EXPECTED_VERSIONS = {
@@ -352,6 +356,10 @@ SUFFIXES = [
     ("Server", "OpenSSL/1.0.2zh-fips", "openssl", "1.0.2zh"),
     ("Server", "OpenSSL/3.0.0-beta1", "openssl", "3.0.0"),
     ("Server", "OpenSSL/3.0.0beta1", "openssl", "3.0.0"),
+    # The number of the update of Java too.
+    ("X-Powered-By", "Java/1.8.0_221", "java", "1.8.0_221"),
+    ("X-Powered-By", "Java/1.8.0_292-b10", "java", "1.8.0_292"),
+    ("X-Powered-By", "Java/17.0.10+7", "java", "17.0.10"),
 ]
 
 
@@ -570,15 +578,22 @@ def test_a_path_only_counts_on_the_site(name: str) -> None:
         ("https://lab.test/", "https://www.lab.test/a?b#c", "/a"),
         ("https://blog.lab.test/", "https://lab.test/a", ""),  # above, not below
         ("https://xn--cole-9oa.test/", "https://www.\u00e9cole.test/a", "/a"),
+        ("https://\u00e9cole.test/", "https://cdn.xn--cole-9oa.test/a", "/a"),
+        ("https://www.xn--strae-oqa.test/", "https://stra\u00dfe.test/a", "/a"),
+        ("https://xn--zzzz.test/", "https://cdn.xn--zzzz.test/a", "/a"),
         ("https://www.com/", "https://other.com/a", ""),
         ("https://lab.test/", "https://" + "\u00e9" * 100_000 + ".lab.test/a", ""),
         ("https://lab.test/", "https://\u00e9..lab.test/a", ""),
         ("https://lab.test/", "http://[", ""),
+        ("http://[", "/a", ""),
     ],
-    ids=["www", "parent", "international", "name www", "too long", "invalid", "unreadable"],
-)
+    ids=[
+        "www", "parent", "with accents", "without accents", "sharp s", "no other form", "name www",
+        "too long", "invalid", "unreadable", "unreadable page",
+    ],
+)  # fmt: skip
 def test_the_path_of_an_address_of_the_site(page_url: str, address: str, path: str) -> None:
-    assert site_path(page_url, address) == path
+    assert Address(address, Site(page_url)).site_path == path
 
 
 def test_a_library_counts_wherever_it_comes_from() -> None:
@@ -624,7 +639,7 @@ def test_a_page_that_the_crawler_has_analyzed_is_not_read_again(monkeypatch) -> 
 
 
 def test_the_proofs_of_one_version_on_one_page_are_limited() -> None:
-    same = '<script src="/jquery-3.7.1.js"></script>' * 50
+    same = script(*(f"/{'./' * n}jquery-3.7.1.js" for n in range(50)))  # only one file
     copies = "".join(f'<script src="/{n}/jquery-3.7.1.js"></script>' for n in range(50))
     old = '<script src="/jquery-1.7.1.js"></script>'
     unknown = "".join(f'<script src="/{n}/jquery.js"></script>' for n in range(50))
@@ -635,6 +650,15 @@ def test_the_proofs_of_one_version_on_one_page_are_limited() -> None:
         ("3.7.1", 20),  # 10 with this version, 10 without a version
         ("1.7.1", 1),
     ]
+
+
+def test_the_proofs_of_all_the_rules_are_counted_together() -> None:
+    names = ["WordPress"[:n].lower() + "WordPress"[n:].upper() for n in range(10)]
+    generators = "".join(f'<meta name="generator" content="{name}">' for name in names)
+
+    (wordpress,) = FingerprintEngine().detect([page(f'{generators}<img src="/wp-content/a.png">')])
+
+    assert [item.detail for item in wordpress.evidence] == names
 
 
 def test_the_proofs_without_a_version_never_hide_a_version() -> None:
@@ -656,6 +680,108 @@ def test_a_path_that_never_gives_a_version_is_proved_once_for_each_page() -> Non
         "wordpress": ["/wp-content/"],
         "woocommerce": files[:1],
     }
+
+
+def test_only_the_name_of_the_page_is_converted(monkeypatch) -> None:
+    converted = []
+    original = encodings.idna.nameprep
+
+    def nameprep(name: str) -> str:
+        converted.append(name)
+        return original(name)
+
+    monkeypatch.setattr("encodings.idna.nameprep", nameprep)
+    images = "".join(f'<img src="https://\u00e9{n}.test/wp-content/a.png">' for n in range(20))
+    observation = page(images + '<img src="https://xn--cole-9oa.test/wp-content/a.png">')
+    http = replace(observation.http, url="https://\u00e9cole.test/")
+
+    assert versions(replace(observation, http=http)) == [("wordpress", None)]
+    assert converted == ["\u00e9cole"]
+
+
+def test_an_address_is_resolved_once_for_all_the_rules(monkeypatch) -> None:
+    resolved = []
+
+    def join(page_url: str, address: str) -> str:
+        resolved.append(address)
+        return urljoin(page_url, address)
+
+    monkeypatch.setattr("patchwork.fingerprint.common.urljoin", join)
+    several = (
+        "https://other.test/wp-content/plugins/woocommerce/bitrix/js/jquery.js/vue.js/react.js"
+    )
+    elements = f'{script(several, "/jquery.js")}<link href="{several}"><img src="{several}">'
+
+    assert versions(page(elements * 2 + '<img src="/a.png">')) == [
+        ("jquery", None),
+        ("react", None),
+        ("vuejs", None),
+    ]
+    assert resolved == [several, "/jquery.js"]  # nothing recognizes the third address
+
+
+@pytest.mark.parametrize(
+    ("addresses", "created"),
+    [
+        ([f"/{n}/bootstrap-4.5.2.js" for n in range(500)], {"4.5.2": 10}),
+        ([f"/{n}/bootstrap.js" for n in range(500)], {None: 10}),
+        ([f"/bootstrap-1.{n}.0.js" for n in range(500)], {f"1.{n}.0": 1 for n in range(11)}),
+    ],
+    ids=["same version", "without a version", "other versions"],
+)
+def test_a_component_is_not_created_beyond_the_limits(monkeypatch, addresses, created) -> None:
+    components = []
+
+    def create(name: str, version: str | None, *others) -> Component:
+        components.append(version)
+        return Component(name, version, *others)
+
+    monkeypatch.setattr("patchwork.fingerprint.common.Component", create)
+
+    versions(page(script(*addresses)))
+
+    assert Counter(components) == created
+
+
+def test_another_version_is_found_after_thousands_of_addresses() -> None:
+    same = script(*(f"/{n}/{name}.js" for n in range(1500) for name in ("vue-3.4.15", "vue")))
+
+    components = FingerprintEngine().detect([page(same + script("/vue-2.7.16.js"))])
+
+    assert [(item.version, len(item.evidence)) for item in components] == [
+        ("3.4.15", 20),
+        ("2.7.16", 1),
+    ]
+
+
+ELEMENTS = {
+    "script": ('<script src="/{}.js"></script>', '<script src="/jquery-3.6.0.js"></script>'),
+    "style sheet": ('<link href="/{}.css">', '<link href="/bootstrap-4.5.2.css">'),
+    "image": ('<img src="/{}.png">', '<img src="/wp-content/a.png">'),
+    "generator": (
+        '<meta name="generator" content="{}">',
+        '<meta name="generator" content="Drupal">',
+    ),
+    "other generator": (
+        '<meta name="generator" content="{}">',
+        '<meta name="generator" content="Ghost">',
+    ),
+}
+
+
+@pytest.mark.parametrize(("ordinary", "proof"), ELEMENTS.values(), ids=ELEMENTS)
+def test_only_the_first_elements_are_analyzed_when_the_time_is_exceeded(ordinary, proof) -> None:
+    def exceeded() -> None:
+        raise TimeoutError
+
+    def analyze(before: int) -> tuple[int, bool]:
+        content = "".join(ordinary.format(number) for number in range(before)) + proof
+        limit = TimeLimit(exceeded)
+        html = parse_html(content.encode())
+        return len(FingerprintEngine().detect_page(page(content), html, limit)), limit.complete
+
+    assert analyze(ALWAYS_ANALYZED - 1) == (1, True)
+    assert analyze(ALWAYS_ANALYZED) == (0, False)
 
 
 def test_the_same_technology_on_other_pages_keeps_its_proofs() -> None:

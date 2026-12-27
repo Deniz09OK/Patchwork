@@ -1,19 +1,18 @@
 import re
 from collections.abc import Iterable, Iterator
-from urllib.parse import urljoin
 
 from patchwork.fingerprint.common import (
     NUMBERS,
     RELEASE,
     VERSION,
     WORDPRESS_JQUERY,
-    component,
-    first_proofs,
-    is_readable,
-    site_path,
+    Address,
+    PageComponents,
+    Site,
+    TimeLimit,
 )
-from patchwork.fingerprint.extended import detect_extended
-from patchwork.models import Component, Confidence, Evidence, ReconObservation
+from patchwork.fingerprint.extended import detect_address, detect_extended
+from patchwork.models import Component, Confidence, ReconObservation
 from patchwork.recon.html_parser import ObservationHTMLParser, parse_html
 
 _PHP = re.compile(rf"\bPHP{RELEASE}", re.IGNORECASE)
@@ -45,6 +44,7 @@ _JQUERY_SOURCE = re.compile(
     r")(?=[?#]|$)",
     re.IGNORECASE,
 )
+_SITE_PATHS = (("wordpress", "/wp-content/"), ("drupal", "/sites/default/files/"))
 
 
 class FingerprintEngine:
@@ -60,70 +60,60 @@ class FingerprintEngine:
         return tuple(item for matches in detections.values() for item in _by_version(matches))
 
     def detect_page(
-        self, observation: ReconObservation, html: ObservationHTMLParser
+        self,
+        observation: ReconObservation,
+        html: ObservationHTMLParser,
+        limit: TimeLimit | None = None,
     ) -> tuple[Component, ...]:
-        """What one page shows. The caller reads the page, so that it is read only once."""
+        """What one page shows. The caller reads the page, so that it is read only once.
+
+        If the time runs out, what was already found is kept and ``limit.complete`` is false.
+        """
         http = observation.http
-        components: list[Component] = []
+        limit = limit or TimeLimit()
+        assets = _read_addresses(http.url, html, limit)
+        found = PageComponents(http.url)
         for header, name, pattern in _HEADER_RULES:
             for value in http.header_values(header):
                 for release in pattern.finditer(value):
-                    components.append(
-                        component(
-                            name,
-                            release.group(1),
-                            Evidence(http.url, f"header:{header}", release.group(0)),
-                        )
-                    )
+                    found.add(name, release.group(1), f"header:{header}", release.group(0))
 
-        for generator in html.generators:
+        for generator in limit.each(dict.fromkeys(html.generators)):
             for name, pattern in _GENERATOR_RULES:
                 match = pattern.fullmatch(generator.strip())
                 if match:
-                    components.append(
-                        component(
-                            name,
-                            match.group(1),
-                            Evidence(http.url, "html:meta-generator", generator.strip()),
-                        )
-                    )
+                    found.add(name, match.group(1), "html:meta-generator", generator.strip())
 
-        for source in html.script_sources:
-            match = _JQUERY_SOURCE.search(source)
-            if match and is_readable(http.url, source):
-                address = urljoin(http.url, source)
-                components.append(
-                    component(
-                        "jquery",
-                        _jquery_version(match, address),
-                        Evidence(http.url, "html:script-src", address),
-                    )
-                )
-
+        found.take("jquery", assets)
         if any(cookie.name.lower() == "phpsessid" for cookie in observation.cookies):
-            components.append(
-                component(
-                    "php",
-                    None,
-                    Evidence(http.url, "cookie:name", "PHPSESSID"),
-                    Confidence.POSSIBLE,
-                )
-            )
+            found.add("php", None, "cookie:name", "PHPSESSID", Confidence.POSSIBLE)
+        for name, _ in _SITE_PATHS:
+            found.take(name, assets)
+        detect_extended(observation, html, found, assets, limit)
+        return tuple(found)
+
+
+def _read_addresses(page_url: str, html: ObservationHTMLParser, limit: TimeLimit) -> PageComponents:
+    """What the addresses of a page show. Each one is examined once, for all the rules."""
+    found = PageComponents(page_url)
+    site = Site(page_url)
+    scripts = dict.fromkeys(html.script_sources)
+    sheets = dict.fromkeys(html.link_hrefs)
+    for source in limit.each(scripts | sheets | dict.fromkeys(html.image_sources)):
+        address = Address(source, site)
+        if source in scripts:
+            match = _JQUERY_SOURCE.search(source)
+            if match and address.resolved is not None:
+                version = _jquery_version(match, address.resolved)
+                found.add("jquery", version, "html:script-src", address.resolved)
         # Chemins d'assets : uniquement dans des URL de ressources du site, jamais dans le texte
         # visible. L'image d'un autre site ne dit rien de celui-ci.
-        asset_urls = (*html.script_sources, *html.link_hrefs, *html.image_sources)
-        for name, path in (("wordpress", "/wp-content/"), ("drupal", "/sites/default/files/")):
-            if any(path in url and path in site_path(http.url, url) for url in asset_urls):
-                components.append(
-                    component(
-                        name,
-                        None,
-                        Evidence(http.url, "html:asset-path", path),
-                        Confidence.POSSIBLE,
-                    )
-                )
-        components.extend(detect_extended(observation, html))
-        return first_proofs(components)
+        for name, path in _SITE_PATHS:
+            if path in source and not found.has_unknown_version(name) and path in address.site_path:
+                found.add(name, None, "html:asset-path", path, Confidence.POSSIBLE)
+        if source in scripts or source in sheets:
+            detect_address(address, found)
+    return found
 
 
 def _jquery_version(match: re.Match[str], address: str) -> str | None:
