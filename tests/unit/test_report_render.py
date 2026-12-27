@@ -461,6 +461,31 @@ def test_json_markdown_and_html_tell_the_same_story(name: str) -> None:
     assert ("crawl interrupted" in html_text) == data["scan"]["crawl_interrupted"]
 
 
+@pytest.mark.parametrize(
+    ("assessed", "status", "label"),
+    [
+        (True, "not_applicable", "no CVE correlation possible (partial version)"),
+        (False, "not_requested", "CVE correlation not requested"),
+    ],
+)
+def test_a_partial_version_is_shown_with_its_number(assessed: bool, status: str, label) -> None:
+    arguments = cases.full() if assessed else cases.minimal()
+    arguments["components"] = [cases.component("drupal", "10"), cases.component("hugo", "0.120")]
+    report = build_report(
+        engine=cases.engine(), clock=cases.clock, tool_version="0.1.0", **arguments
+    )
+
+    drupal, hugo = report.components
+    assert (drupal.version, drupal.cve_check) == ("10", status)
+    assert "drupal 10 (partial version)" in drupal.remediation.summary
+    assert "partial" not in hugo.remediation.summary  # never compared with the CVEs
+    markdown, html = render_markdown(report), inspect(render_html(report))
+    titles = ["drupal 10 (partial version)", "hugo 0.120"]
+    assert re.findall(r"^### (.+)$", markdown, re.MULTILINE)[:2] == titles  # then the CVEs
+    assert [text for tag, text in html.headings if tag == "h3"][:2] == titles
+    assert label in markdown and label in " ".join(html.text)
+
+
 @pytest.mark.parametrize("name", RENDERED)
 def test_both_formats_share_the_same_warnings(name: str) -> None:
     view = build_view(build(name))

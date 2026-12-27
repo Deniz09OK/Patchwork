@@ -72,6 +72,7 @@ after a dedicated design document and an update of the authorization model.
 | Pages crawled | 25 | 100 |
 | Crawl depth | 2 | 3 |
 | Different links kept per page | 5,000 | 5,000 |
+| Different versions kept per technology | 10 | 10 |
 | Time without receiving data, per request | 10 s | 30 s |
 | Total duration of a request | 30 s | 30 s |
 | Wait accepted when the target asks for one | 10 s | 10 s |
@@ -92,6 +93,9 @@ Behavior rules:
 - **Links.** The crawler keeps the first 5,000 different links of a page (`/a#1` and `/a#2` are the same link). If it
   ignores others while pages are left to request, the scan is partial: the report gives the reason, and the exit code
   is 3.
+- **Versions.** A site can use several versions of one technology. Patchwork keeps the first 10 of the scan, because NVD
+  is asked about each one, every 6 seconds without a key. If it ignores others, the scan is partial: the report gives
+  the reason, and the exit code is 3.
 - **Same origin only.** The crawler never follows a link to another host. A redirect to another host stops the scan of
   that branch and is reported.
 - **`robots.txt` is respected** by the crawler (see "`robots.txt` compliance" below). The active-safe probes are not
@@ -171,6 +175,10 @@ sites hide their versions). Each result carries a confidence level:
 | `possible` | Version inferred indirectly or partially matching; requires manual verification. |
 
 The report must never present a `possible` result as certain.
+
+A version that only names a branch, such as `Apache/2.4` or `Drupal 10`, does not say which release is installed. The
+report shows it as a « partial version », without a CVE and without a remediation. What makes a version complete is
+described in [`architecture.md`](architecture.md#6-cve-correlation).
 
 ## 7. Data sources
 

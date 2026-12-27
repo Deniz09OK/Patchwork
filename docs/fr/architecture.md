@@ -54,11 +54,14 @@ sortie, ce qui rend les étapes testables isolément et remplaçables.
   100 technologies : serveurs/proxys, langages, frameworks back-end et JS, CMS, plugins WordPress, outils exposés et
   composants d'infrastructure. Les preuves viennent d'en-têtes, de balises meta generator, d'URL de scripts, de
   feuilles de style et d'images, d'attributs de la balise html et de noms de cookies : jamais du texte visible de la
-  page. Une adresse illisible est ignorée. Une version de plus de 64 caractères est inconnue : elle n'est jamais coupée,
-  car une version coupée en serait une autre, avec d'autres CVE. Par technologie et par page, au plus 10 preuves
-  différentes avec une version sont gardées, et 10 sans version. Chaque technologie possède une fixture positive et
-  négative. Seules les technologies avec une table CPE relue participent à la corrélation CVE ; une signature seule ne
-  suffit pas à inventer une correspondance NVD.
+  page. Le moteur ignore une adresse illisible, un script qu'un navigateur n'exécute pas (`type="text/plain"`) et le
+  contenu de `<template>` ou de `<textarea>`. Le chemin d'un fichier ne révèle WordPress, une de ses extensions, Drupal,
+  Magento, OpenCart, Bitrix ou Odoo que si ce fichier est sur le site : l'hôte de la page, avec ou sans `www.`, ou un de
+  ses sous-domaines. Une bibliothèque JavaScript compte d'où qu'elle vienne. Chaque version trouvée donne son propre
+  composant (voir « Lecture des versions » dans la section 6). Par version et par page, au plus 10 preuves différentes
+  sont gardées, et 10 sans version. Chaque technologie possède une fixture positive et négative. Seules les technologies
+  avec une table CPE relue participent à la corrélation CVE ; une signature seule ne suffit pas à inventer une
+  correspondance NVD.
 - **exposure** produit les seuls résultats de configuration d'aujourd'hui, et seulement en mode `active-safe` :
   l'exposition de `/.git/HEAD`, de `/server-status` et du listage de répertoire (les trois sondes de `safety/catalog`).
   Une exposition n'est déclarée que sur une signature structurelle observée, jamais sur un simple code 200, et aucun
@@ -272,7 +275,8 @@ Le moteur (`remediation/engine.py`, `RemediationEngine`) applique cet ordre **sa
 implémenté (le champ `cwe` d'une entrée n'est qu'une métadonnée), et **sans l'IA** : l'adaptation optionnelle par IA
 existe, mais hors du moteur, dans `adapt.py` (voir la section 6 quater). Le moteur cherche l'entrée de CVE exacte d'abord,
 puis la règle du composant dont la plage contient la version détectée, sinon « No validated remediation yet »
-(aucun composant ni CVE n'est complété par déduction). Il charge la base
+(aucun composant ni CVE n'est complété par déduction). Une version incomplète, comme `3` pour jQuery, n'entre dans
+aucune plage. Il charge la base
 embarquée avec `importlib.resources` (ou celle du dépôt en développement) et la valide au chargement.
 `remediate_config(probe_id)` résout une exposition observée par une sonde active : le `ProbeId` est associé par une
 table fixe à une entrée `config` (`EXP-GIT-HEAD`, `EXP-SERVER-STATUS`, `EXP-DIR-LISTING`), sans correspondance
@@ -311,6 +315,25 @@ Chaque entrée exige `references` et `last_reviewed`. Un job de CI signale les e
 priorité décroissante puis par identifiant. Une version inconnue, non standard ou hors de la table CPE ne produit pas de
 correspondance spéculative. Les réponses publiques sont conservées 24 h dans un cache SQLite ; la clé NVD facultative
 n'entre jamais dans la clé de cache.
+
+**Lecture des versions.**
+
+- Une version a un à quatre nombres et se lit en entier. Ce qui les suit (`-4ubuntu2`, `RC1`) ne la raccourcit jamais, et
+  la preuve le garde, avec les commentaires entre parenthèses : `Apache/2.4.38-3+deb10u3 (Debian)`. Avec plus de quatre
+  nombres ou plus de 64 caractères, la version est inconnue : une version coupée en serait une autre, avec d'autres CVE.
+  Les lettres d'OpenSSL font partie de sa version (`1.1.1c`).
+- Une version est complète avec trois nombres pour Apache, nginx, PHP, Python, Express et Drupal 8 ou plus, et avec deux
+  pour WordPress, jQuery et les branches plus anciennes de Drupal. Une version plus courte, comme `Apache/2.4`, peut
+  être n'importe quelle version de cette branche. Elle est affichée comme « partial version », mais elle n'est pas
+  envoyée à NVD (`cve_check` vaut `not_applicable`) et ne choisit aucune remédiation. Cette règle ne concerne que les
+  technologies de la table CPE.
+- Plusieurs versions d'une même technologie donnent plusieurs composants, chacun avec ses propres preuves, et tous sont
+  comparés aux CVE. Une preuve sans version rejoint la première version trouvée. Un scan garde au plus 10 versions d'une
+  même technologie : s'il y en a d'autres, il est partiel (code 3).
+- La version de jQuery vient du nom de son fichier (`jquery-1.7.js`), sinon du dossier ou du paquet d'un CDN s'il a trois
+  nombres (`/jquery/3.4.1/`, `jquery@3.4.1`), sinon du paramètre `ver` du jQuery fourni par WordPress
+  (`/wp-includes/js/jquery/jquery.min.js?ver=3.7.1`). Pour `/jquery/1.7/` ou `jquery@3`, un CDN sert la dernière version
+  de la branche : la version est alors inconnue.
 
 **Règles d'évaluation des configurations.** L'arbre des configurations NVD est conservé (opérateurs `AND`/`OR`). Un
 nœud est évalué à `correspond`, `ne correspond pas` ou `inconnu` ; seule une configuration entièrement `correspond`
@@ -430,9 +453,10 @@ sondes arrêtées. La sévérité éditoriale est toujours accompagnée de « it
 la base ou de la cible reste échappé comme avant (le catalogue de sondes ne transmet aucun contenu de réponse).
 
 Contenu : outil et version, scan (cible, mode, limites, pages explorées, pages non explorées, exploration interrompue),
-composants avec preuves, confiance et remédiation, corrélation CVE (demandée ou non, complète ou non, composants non
-évalués, état de chaque source : `fresh`, `stale` avec sa date, `unavailable` ou `not_queried`), findings CVE et
-`generated_at` (horloge injectable, UTC, `AAAA-MM-JJThh:mm:ssZ` ; les dates de relecture sont `AAAA-MM-JJ`).
+composants avec preuves, confiance et remédiation (un par version : un nom peut apparaître plusieurs fois), corrélation
+CVE (demandée ou non, complète ou non, composants non évalués, état de chaque source : `fresh`, `stale` avec sa date,
+`unavailable` ou `not_queried`), findings CVE et `generated_at` (horloge injectable, UTC, `AAAA-MM-JJThh:mm:ssZ` ; les
+dates de relecture sont `AAAA-MM-JJ`).
 
 **Rendus Markdown et HTML.** `report/view.py` calcule une seule fois, en anglais, la vue commune (avertissements en
 tête, états des sources, priorités incomplètes, libellés de remédiation directe, indirecte, de composant ou absente,
@@ -459,9 +483,10 @@ Garanties :
   par défaut ; `priority.complete` est faux, avec `missing_inputs`, quand KEV ou EPSS manquait.
 - `cvss` (score de base et niveau qualitatif) est `null` sans score : aucune sévérité n'est affichée comme si elle en
   venait d'un. La sévérité éditoriale de la base de remédiation n'apparaît que pour les sondes, sous `editorial_severity`, jamais mélangée à un CVSS.
-- Les URL des preuves, du scan et des erreurs perdent identifiants, paramètres de requête et fragment ; les valeurs
-  de cookies ne sont jamais collectées ; les suites ressemblant à un secret sont masquées (`[masked]`). Le détail d'une
-  preuve est ensuite coupé à 200 caractères.
+- Les URL des preuves, du scan et des erreurs perdent identifiants, paramètres de requête et fragment. Un seul
+  paramètre est gardé, car il est la preuve elle-même : la version du jQuery fourni par WordPress (`?ver=1.12.4-wp`).
+  Les valeurs de cookies ne sont jamais collectées ; les suites ressemblant à un secret sont masquées (`[masked]`). Le
+  détail d'une preuve est ensuite coupé à 200 caractères.
 - `remediation.relation` : `direct` (entrée de la CVE ou règle qui la cite), `indirect` (règle de composant qui ne cite
   pas la CVE : à vérifier, jamais présentée comme remédiation propre à cette CVE), `component` ou `none` (« No validated
   remediation yet »). `manual_verification_required` est vrai pour une confiance « possible » ou une

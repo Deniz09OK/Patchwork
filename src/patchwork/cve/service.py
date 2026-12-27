@@ -1,7 +1,7 @@
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
-from patchwork.cve.correlate import component_cpe, correlate
+from patchwork.cve.correlate import component_cpe, correlate, is_partial
 from patchwork.cve.enrichment import EPSSClient, KEVClient
 from patchwork.cve.errors import IncompleteDataError, PublicDataError
 from patchwork.cve.nvd import NVDClient
@@ -43,6 +43,8 @@ class CVEService:
         for component in components:
             cpe = component_cpe(component, version=component.version)
             if cpe is None or component.version is None:
+                continue
+            if is_partial(component.name, component.version):
                 continue
             try:
                 by_component.append((component, await self._nvd.vulnerabilities(cpe)))

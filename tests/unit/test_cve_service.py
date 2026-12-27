@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import httpx
 import pytest
 
@@ -96,6 +98,41 @@ async def test_all_sources_available(tmp_path) -> None:
     assert assessment.complete
     assert assessment.kev_available and assessment.epss_available
     assert assessment.stale_sources == {}
+
+
+def asked(network: Network) -> list[str]:
+    """The versions that the NVD was asked about, with their product."""
+    names = [request.url.params.get("cpeName") for request in network.requests]
+    return [":".join(name.split(":")[4:6]) for name in names if name]
+
+
+@pytest.mark.asyncio
+async def test_a_partial_version_is_not_sent_to_the_nvd(tmp_path) -> None:
+    network = Network()
+    service = build(tmp_path, network, [1_000_000.0])
+
+    assessment = await service.assess([replace(NGINX, version="1.18"), PHP])
+
+    assert asked(network) == ["php:7.4.3"]
+    assert [finding.component for finding in assessment.findings] == [PHP]
+    assert (assessment.assessed, assessment.unassessed) == ((PHP,), ())
+    assert assessment.complete
+
+
+@pytest.mark.asyncio
+async def test_each_version_of_a_technology_is_compared(tmp_path) -> None:
+    network = Network()
+    service = build(tmp_path, network, [1_000_000.0])
+    old = replace(NGINX, version="1.10.3")
+
+    assessment = await service.assess([NGINX, old])
+
+    assert asked(network) == ["nginx:1.18.0", "nginx:1.10.3"]
+    assert assessment.assessed == (NGINX, old)
+    assert [(item.cve_id, item.component) for item in assessment.findings] == [
+        ("CVE-2026-NGINX", NGINX),
+        ("CVE-2026-NGINX", old),
+    ]
 
 
 @pytest.mark.asyncio

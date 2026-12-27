@@ -1,5 +1,6 @@
 import asyncio
 import gzip
+from collections import Counter
 from collections.abc import AsyncIterator, Callable
 from urllib.robotparser import RobotFileParser
 
@@ -916,6 +917,64 @@ async def test_ignored_links_that_change_nothing_are_not_reported(
     result, _ = await crawl_result(handler, **limits)
 
     assert result.errors == () and not result.interrupted
+
+
+# --- Versions: only the first ones of a technology are kept ---
+
+
+def with_versions(*numbers: int, links: str = "") -> httpx.Response:
+    scripts = [f'<script src="/jquery-3.{number}.0.js"></script>' for number in numbers]
+    return response("".join(scripts) + '<script src="/jquery.js"></script>' + links)
+
+
+def jquery_versions(result: CrawlResult) -> list[str | None]:
+    return [item.version for item in FingerprintEngine().detect(result.observations)]
+
+
+@pytest.mark.asyncio
+async def test_the_versions_of_a_technology_are_limited_for_the_whole_crawl() -> None:
+    pages = {
+        "/robots.txt": response(""),
+        "/": with_versions(
+            *range(6), links='<a href="/a">a</a><a href="/b">b</a><a href="/c">c</a>'
+        ),
+        "/a": with_versions(*range(4, 10)),  # ten different versions with the first page
+        "/b": with_versions(*range(8, 14)),
+        "/c": with_versions(20, 3),
+    }
+
+    full, _ = await crawl_result(lambda request: pages[request.url.path], max_pages=2)
+    over, requests = await crawl_result(lambda request: pages[request.url.path], max_pages=4)
+
+    kept = [f"3.{number}.0" for number in range(10)]
+    assert (jquery_versions(full), full.errors, full.interrupted) == (kept, (), False)
+    assert page_requests(requests) == ["/", "/a", "/b", "/c"]  # the other pages are still explored
+    assert (jquery_versions(over), over.interrupted) == (kept, True)
+    assert [(item.url, item.message, item.fatal) for item in over.errors] == [
+        (
+            "https://example.com/b",
+            "More than 10 different versions of jquery were found: the next ones were ignored.",
+            True,
+        )
+    ]
+
+
+@pytest.mark.asyncio
+async def test_each_technology_has_its_own_limit_of_versions() -> None:
+    scripts = "".join(
+        f'<script src="/{name}-3.{number}.0.js"></script>'
+        for name, count in (("jquery", 11), ("bootstrap", 12), ("lodash", 10))
+        for number in range(count)
+    )
+
+    result, _ = await crawl_result(lambda request: response(scripts))
+
+    found = Counter(item.name for item in FingerprintEngine().detect(result.observations))
+    assert found == {"jquery": 10, "bootstrap": 10, "lodash": 10}
+    assert [item.message.split(" were ")[0] for item in result.errors] == [
+        "More than 10 different versions of jquery",
+        "More than 10 different versions of bootstrap",
+    ]
 
 
 # --- Time: the analysis of the pages counts in the duration of the scan ---

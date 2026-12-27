@@ -23,6 +23,7 @@ from patchwork.adapt import (
 )
 from patchwork.config import ScanLimits
 from patchwork.cve.cache import SQLiteCache
+from patchwork.cve.correlate import is_partial
 from patchwork.cve.enrichment import EPSSClient, KEVClient
 from patchwork.cve.nvd import NVDClient
 from patchwork.cve.service import CVEAssessment, CVEService
@@ -520,6 +521,8 @@ def scan(
     else:
         for component in components:
             version = component.version or "unknown version"
+            if is_partial(component.name, component.version):
+                version += " (partial version)"
             typer.echo(f"{component.name} — {version} — confidence: {component.confidence.value}")
         if check_cve:
             try:

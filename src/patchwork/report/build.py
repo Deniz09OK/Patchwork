@@ -14,6 +14,7 @@ from patchwork.ai.service import AdaptationOutcome, Fallback
 from patchwork.config import ScanLimits
 from patchwork.cve.service import CVEAssessment
 from patchwork.exposure.interpret import ProbeResult, Reason, failed
+from patchwork.fingerprint.common import WORDPRESS_JQUERY
 from patchwork.models import (
     Component,
     Confidence,
@@ -194,9 +195,18 @@ def _scan_info(
     )
 
 
+def _resource(address: str) -> str:
+    """The address of a file without its parameters, which can hold a token.
+
+    One of them is kept: the version that WordPress gives to its jQuery, which is the proof.
+    """
+    jquery = WORDPRESS_JQUERY.match(address)
+    return sanitize_url(address) + (f"?{jquery[1]}" if jquery else "")
+
+
 def _evidence_info(evidence: Evidence) -> EvidenceInfo:
     detail = (
-        sanitize_url(evidence.detail)
+        _resource(evidence.detail)
         if evidence.source in _URL_EVIDENCE_SOURCES
         else sanitize_text(evidence.detail)
     )

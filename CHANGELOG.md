@@ -23,8 +23,17 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
   scan is partial: the report gives the reason and the exit code is 3 (#131)
 - A response that is compressed more than once is refused, with a clear message and the exit code 3. One compression,
   gzip or deflate, is read as before (#131)
-- For one technology on one page, the reports keep at most 10 different pieces of evidence with a version, and 10
-  without one (#131)
+- A version that only names a branch, such as `Apache/2.4`, `Drupal 10` or `jquery-3.js`, is no longer taken for an
+  exact version. It is shown as a "partial version", without a CVE and without a remediation, because it does not say
+  which release is installed. A version needs three numbers for Apache, nginx, PHP, Python, Express and Drupal 8 or
+  later, and two for WordPress, jQuery and Drupal 7 (#132)
+- When a site uses several versions of one technology, each version is a component with its own evidence, and each one is
+  compared with the CVEs. The same name can now appear several times in the `components` of a report; the format of the
+  reports does not change (#132)
+- Patchwork keeps the first 10 versions of one technology. If it ignores others, the scan is partial: the report gives
+  the reason and the exit code is 3 (#132)
+- For one version of a technology on one page, the reports keep at most 10 different pieces of evidence, and 10 without
+  a version (#131, #132)
 
 ### Fixed
 
@@ -38,6 +47,16 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
   (#130)
 - A redirect to a malformed international host name is now a refused redirect, like the other malformed ones: the page is
   reported and the exit code is 3. A target whose host name is too long gives "Cannot resolve the host" (#130)
+- **The suffix of a package no longer changes the version.** `PHP/7.4.3-4ubuntu2` is read as PHP 7.4.3, with the same
+  CVEs as `PHP/7.4.3`. The evidence keeps the whole text, such as `Apache/2.4.38-3+deb10u3 (Debian)` (#132)
+- The version of jQuery is now read in the addresses of cdnjs, Google, jsDelivr, unpkg and BootCDN, in the name of a
+  `slim` file, and in the `ver` parameter of the jQuery that WordPress provides. The reports show this parameter, and no
+  other one. `/jquery/1.7/` and `jquery@3` lead to the last release of a branch: the version is then unknown (#132)
+- `CPython/3.8.10` and `PHP/7.4.3` in the `Server` header are now read as Python 3.8.10 and PHP 7.4.3, and
+  `Apache Tomcat/9.0.50` as Tomcat 9.0.50 instead of Apache (#132)
+- The image or the script of another site no longer reveals WordPress, one of its plugins, Drupal, Magento, OpenCart,
+  Bitrix or Odoo. A script inside `<template>` or `<textarea>`, or of a type that a browser does not run, such as
+  `text/plain`, no longer counts (#132)
 - A version of more than 64 characters is now unknown. It is never cut: a cut version would be another one, with CVEs
   that do not concern the site. The detail of a piece of evidence is cut to 200 characters in the reports (#130)
 - A cookie whose name or value is not in ASCII is no longer sent back to the site. The other cookies still are (#130)

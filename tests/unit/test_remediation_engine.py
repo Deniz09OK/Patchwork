@@ -154,15 +154,15 @@ def test_config_entries_are_ignored() -> None:
     ("bounds", "version", "expected"),
     [
         ({"version_end_excluding": "2.0"}, "1.9.9", True),
-        ({"version_end_excluding": "2.0"}, "2.0", False),
+        ({"version_end_excluding": "2.0"}, "2.0.0", False),
         ({"version_end_excluding": "2.0"}, "2.0.1", False),
-        ({"version_end_including": "2.0"}, "2.0", True),
+        ({"version_end_including": "2.0"}, "2.0.0", True),
         ({"version_end_including": "2.0"}, "2.0.1", False),
-        ({"version_start_including": "1.0", "version_end_excluding": "2.0"}, "1.0", True),
+        ({"version_start_including": "1.0", "version_end_excluding": "2.0"}, "1.0.0", True),
         ({"version_start_including": "1.0", "version_end_excluding": "2.0"}, "0.9.9", False),
-        ({"version_start_excluding": "1.0", "version_end_excluding": "2.0"}, "1.0", False),
+        ({"version_start_excluding": "1.0", "version_end_excluding": "2.0"}, "1.0.0", False),
         ({"version_start_excluding": "1.0", "version_end_excluding": "2.0"}, "1.0.1", True),
-        ({"version_end_excluding": "2.0"}, "2.0rc1", True),
+        ({"version_end_excluding": "2.0"}, "2.0.0rc1", True),
     ],
 )
 def test_version_bounds(bounds: dict, version: str, expected: bool) -> None:
@@ -187,6 +187,17 @@ def test_no_match_for_other_component_missing_or_unparsable_version(target: Comp
     result = engine(rule("nginx-rule", version_end_excluding="2.0")).remediate_component(target)
 
     assert result.match is RemediationMatch.NONE
+
+
+def test_a_partial_version_chooses_no_remediation() -> None:
+    base = engine(rule("nginx-rule", version_end_excluding="2.0"))
+    branch, unknown = component(version="1.18"), component(version=None)
+
+    assert base.remediate_component(component(version="1.18.0")).available
+    for result in (base.remediate_component(branch), base.remediate(finding(version="1.18"))):
+        assert result.match is RemediationMatch.NONE and not result.available
+        assert "nginx 1.18 (partial version)" in result.summary
+    assert "partial" not in base.remediate_component(unknown).summary
 
 
 # --- Chevauchements --------------------------------------------------------------------------
@@ -396,8 +407,8 @@ def test_backport_caveat_follows_the_rule_declaration() -> None:
     )
     base = engine(risky, safe)
 
-    assert BACKPORT_CAVEAT in base.remediate_component(component("nginx", "1.0")).caveats
-    assert BACKPORT_CAVEAT not in base.remediate_component(component("apache", "1.0")).caveats
+    assert BACKPORT_CAVEAT in base.remediate_component(component("nginx", "1.0.0")).caveats
+    assert BACKPORT_CAVEAT not in base.remediate_component(component("apache", "1.0.0")).caveats
     assert "Patchwork does not check the installed fixes" in VERSION_CAVEAT
     assert "backport" in BACKPORT_CAVEAT
 

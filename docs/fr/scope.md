@@ -72,6 +72,7 @@ post-MVP, mais seulement après un document de conception dédié et une mise à
 | Pages explorées | 25 | 100 |
 | Profondeur du crawl | 2 | 3 |
 | Liens différents gardés par page | 5 000 | 5 000 |
+| Versions différentes gardées par technologie | 10 | 10 |
 | Temps sans recevoir de données, par requête | 10 s | 30 s |
 | Durée totale d'une requête | 30 s | 30 s |
 | Attente acceptée quand la cible en demande une | 10 s | 10 s |
@@ -92,6 +93,9 @@ Règles de comportement :
 - **Liens.** Le crawler garde les 5 000 premiers liens différents d'une page (`/a#1` et `/a#2` sont le même lien). S'il
   en ignore d'autres alors qu'il reste des pages à demander, le scan est partiel : le rapport en donne la raison, et le
   code de sortie est 3.
+- **Versions.** Un site peut utiliser plusieurs versions d'une même technologie. Patchwork garde les 10 premières du
+  scan, car NVD est interrogé pour chacune, toutes les 6 secondes sans clé. S'il en ignore d'autres, le scan est
+  partiel : le rapport en donne la raison, et le code de sortie est 3.
 - **Même origine uniquement.** Le crawler ne suit jamais de lien vers un autre hôte. Une redirection vers un autre
   hôte arrête le scan de cette branche et est signalée.
 - **`robots.txt` est respecté** par le crawler (voir « Respect de `robots.txt` » ci-dessous). Les sondes active-safe
@@ -175,6 +179,10 @@ numéro de version ; beaucoup de sites masquent leurs versions). Chaque résulta
 | `possible` | Version déduite indirectement ou partiellement correspondante ; nécessite une vérification manuelle. |
 
 Le rapport ne doit jamais présenter un résultat `possible` comme certain.
+
+Une version qui ne nomme qu'une branche, comme `Apache/2.4` ou `Drupal 10`, ne dit pas quelle version est installée. Le
+rapport l'affiche comme « partial version », sans CVE et sans remédiation. Ce qui rend une version complète est décrit
+dans [`architecture.md`](architecture.md#6-corrélation-cve).
 
 ## 7. Sources de données
 

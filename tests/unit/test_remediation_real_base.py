@@ -161,6 +161,20 @@ def test_real_rule_bounds_exclude_fixed_and_older_than_covered_versions(
 
 
 @pytest.mark.parametrize(
+    ("name", "branch", "release"), [("jquery", "3", "3.4.1"), ("express", "4", "4.17.1")]
+)
+def test_a_branch_does_not_receive_the_remediation_of_its_old_releases(
+    name: str, branch: str, release: str
+) -> None:
+    def remediate(version: str) -> RemediationMatch:
+        target = Component(name, version, (), Confidence.PROBABLE)
+        return real_engine().remediate_component(target).match
+
+    assert remediate(release) is RemediationMatch.COMPONENT
+    assert remediate(branch) is RemediationMatch.NONE
+
+
+@pytest.mark.parametrize(
     ("name", "version"),
     [
         ("nginx", "1.30.0"),
