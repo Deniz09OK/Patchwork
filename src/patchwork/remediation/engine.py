@@ -9,7 +9,7 @@ jamais de l'ordre de chargement des fichiers.
 
 import re
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from itertools import combinations
 from pathlib import Path
@@ -176,7 +176,15 @@ class RemediationEngine:
         return cls((item.entry for item in result.entries), clock=clock)
 
     def remediate(self, finding: CVEFinding) -> Remediation:
-        """Remédiation d'une CVE : entrée exacte d'abord, puis règle du composant."""
+        """Remédiation d'une CVE : entrée exacte d'abord, puis règle du composant.
+
+        If the CVE is to be verified, the caveats begin with the reason.
+        """
+        remediation = self._remediate(finding)
+        reasons = tuple(f"{reason}." for reason in finding.to_verify)
+        return replace(remediation, caveats=reasons + remediation.caveats)
+
+    def _remediate(self, finding: CVEFinding) -> Remediation:
         component = finding.component
         entry = self._cve_entries.get(finding.cve_id)
         if entry is not None:

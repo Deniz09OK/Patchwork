@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import date, timedelta
 from itertools import permutations
 from pathlib import Path
@@ -379,6 +380,21 @@ def test_a_possible_result_is_to_be_verified_manually(kind: str) -> None:
 
     assert result.needs_manual_verification
     assert result.caveats[0] == MANUAL_VERIFICATION_CAVEAT
+
+
+@pytest.mark.parametrize(
+    "entries",
+    [[cve_entry()], [rule("nginx-lt-2", version_end_excluding="2.0")], []],
+    ids=["CVE entry", "component rule", "no remediation"],
+)
+def test_the_caveats_begin_with_the_reason_to_verify(entries: list[dict]) -> None:
+    possible = finding(confidence=Confidence.POSSIBLE)
+    to_verify = replace(possible, to_verify=("First reason", "Second reason"))
+
+    before, after = (engine(*entries).remediate(item) for item in (possible, to_verify))
+
+    assert before.caveats[0] == MANUAL_VERIFICATION_CAVEAT
+    assert after == replace(before, caveats=("First reason.", "Second reason.", *before.caveats))
 
 
 def test_a_probable_result_carries_no_manual_verification_notice() -> None:

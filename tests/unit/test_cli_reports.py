@@ -3,6 +3,7 @@
 import json
 import os
 import sqlite3
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -449,6 +450,51 @@ def test_fail_on_threshold_order(scan, ratings, threshold, code) -> None:
     scan.ratings = ratings
 
     assert run("--check-cve", "--fail-on", threshold).exit_code == code
+
+
+def test_fail_on_never_counts_a_cve_to_be_verified(scan) -> None:
+    scan.ratings = THREE
+    counted: set[str] = set()
+
+    def assessment(components):
+        base = scan.default_assessment(components)
+        findings = tuple(
+            item
+            if item.cve_id in counted
+            else replace(item, confidence=Confidence.POSSIBLE, to_verify=("A reason",))
+            for item in base.findings
+        )
+        return replace(base, findings=findings)
+
+    scan.assessment_factory = assessment
+
+    assert run("--check-cve", "--fail-on", "low").exit_code == 0
+    counted.add("CVE-2020-11023")  # high
+    assert run("--check-cve", "--fail-on", "high").exit_code == 1
+    assert run("--check-cve", "--fail-on", "critical").exit_code == 0
+
+
+def test_the_terminal_gives_the_reason_to_verify_and_no_invented_severity(scan) -> None:
+    scan.ratings = (
+        ("CVE-2021-23017", 9.8, Severity.CRITICAL),
+        ("CVE-2099-0001", None, Severity.INFO),
+    )
+
+    def assessment(components):
+        first, second = scan.default_assessment(components).findings
+        first = replace(first, confidence=Confidence.POSSIBLE, to_verify=("A reason", "Another"))
+        return CVEAssessment(findings=(second, first), assessed=tuple(components))
+
+    scan.assessment_factory = assessment
+
+    lines = [line for line in run("--check-cve").stdout.splitlines() if line.startswith("CVE-")]
+
+    assert " — no CVSS score — priority 0 — " in lines[0] and "info" not in lines[0]
+    assert lines[0].endswith(" — confidence: probable")
+    assert " — critical — priority 98 — " in lines[1]
+    assert lines[1].endswith(
+        " — confidence: possible (to be verified manually) — A reason — Another"
+    )
 
 
 def test_fail_on_without_any_finding_or_component_succeeds(scan, monkeypatch) -> None:

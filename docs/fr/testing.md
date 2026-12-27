@@ -181,10 +181,12 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1`.
 - Chaque règle de détection est livrée avec au moins une fixture positive et une négative.
 - La logique de plages de versions est testée avec une table de cas (bornes inclusives/exclusives, pré-versions,
   formats de version inhabituels).
-- Prévu, pas encore en place : un petit **jeu de référence** de correspondances connues (composant, version) -> liste de
-  CVE attendue, à conserver dans `tests/fixtures/benchmark.yaml`, que le matcher devrait reproduire exactement (les
-  modifications de ce fichier nécessiteraient une relecture). Aujourd'hui, le matcher est couvert par la table de cas
-  ci-dessus et par deux fixtures NVD pour nginx (`tests/fixtures/nvd/`).
+- Le **jeu de référence** (`tests/fixtures/reference/`) a 28 versions des 8 technologies comparées, avec la liste exacte
+  des CVE attendues pour chacune (`benchmark.yaml`), et les 468 fiches NVD d'où elles viennent (`nvd.json`, réduites à
+  ce que lit Patchwork). `test_cve_reference.py` donne toutes les fiches au matcher pour chaque version : les CVE sûres
+  et les CVE à vérifier doivent être exactement celles des listes. Les fiches sont des données publiques du 2026-12-25,
+  et les listes ont été calculées sans le code de Patchwork. Le jeu vérifie que Patchwork suit NVD, pas que NVD a
+  raison. Il se met à jour à la main, et une modification demande une relecture.
 - Revue des faux positifs : quand un rapport de bug montre une mauvaise correspondance, une fixture de non-régression
   est ajoutée avant le correctif.
 

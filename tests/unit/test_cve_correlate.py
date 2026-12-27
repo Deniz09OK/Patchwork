@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -6,10 +7,11 @@ from packaging.version import Version
 
 from patchwork.cve.correlate import (
     _CPE_NAMES,
-    component_cpe,
+    component_cpes,
     correlate,
     finding_confidence,
     is_partial,
+    reasons_to_verify,
     vulnerability_matches,
 )
 from patchwork.cve.nvd import _parse_cve
@@ -33,6 +35,7 @@ def component(version: str | None = "1.18.0", name: str = "nginx") -> Component:
 
 def cve(cve_id: str = "CVE-2026-0001", **match_values) -> CVE:
     criteria = match_values.pop("criteria", NGINX_WILDCARD)
+    match_values.setdefault("version_end_excluding", "99")  # without a limit, nothing is sure
     return CVE(
         id=cve_id,
         description="Fixture synthétique",
@@ -167,9 +170,37 @@ def test_cvss_severity(cvss: float | None, severity: Severity) -> None:
 
 
 def test_cpe_mapping_and_version_override() -> None:
-    assert component_cpe(component()) == NGINX_WILDCARD
-    assert component_cpe(component(), version="1.18.0").split(":")[5] == "1.18.0"
-    assert component_cpe(component(name="unknown")) is None
+    assert component_cpes(component(name="express")) == (
+        "cpe:2.3:a:openjsf:express:*:*:*:*:*:*:*:*",
+    )
+    assert component_cpes(component(), version="1.18.0") == (
+        "cpe:2.3:a:f5:nginx:1.18.0:*:*:*:*:*:*:*",
+        "cpe:2.3:a:f5:nginx_open_source:1.18.0:*:*:*:*:*:*:*",
+    )
+    assert component_cpes(component(name="unknown")) == ()
+
+
+def test_nginx_is_two_products_of_the_nvd() -> None:
+    other_name = "cpe:2.3:a:f5:nginx_open_source:*:*:*:*:*:*:*:*"
+    other_product = "cpe:2.3:a:f5:nginx_plus:*:*:*:*:*:*:*:*"
+
+    assert vulnerability_matches(component("1.18.0"), cve(criteria=other_name))
+    assert not vulnerability_matches(
+        component("1.18.0"), cve(criteria=other_name, version_end_excluding="1.18.0")
+    )
+    assert not vulnerability_matches(component("1.18.0"), cve(criteria=other_product))
+
+
+@pytest.mark.parametrize(
+    ("fields", "expected"),
+    [("*:node.js", True), ("*:wordpress", False), ("node.js:*", False)],
+    ids=["Node.js", "another platform", "another field"],
+)
+def test_the_platform_of_a_library_can_be_node_js(fields: str, expected: bool) -> None:
+    for name, product in (("express", "openjsf:express"), ("jquery", "jquery:jquery")):
+        criteria = f"cpe:2.3:a:{product}:*:*:*:*:{fields}:*:*"
+
+        assert vulnerability_matches(component("1.7.1", name), cve(criteria=criteria)) is expected
 
 
 @pytest.mark.asyncio
@@ -359,6 +390,7 @@ def test_nested_children_keep_their_own_operator() -> None:
 )
 def test_unsupported_configurations_never_produce_a_match(configuration: dict) -> None:
     assert not vulnerability_matches(component("1.18.0"), nvd_cve(configuration))
+    assert reasons_to_verify(component("1.18.0"), nvd_cve(configuration)) == ()
 
 
 @pytest.mark.parametrize(
@@ -488,7 +520,152 @@ LONG_VERSIONS = {
 @pytest.mark.parametrize("values", LONG_VERSIONS.values(), ids=LONG_VERSIONS)
 def test_an_unreadable_version_of_the_nvd_never_matches(values: dict) -> None:
     assert not vulnerability_matches(component("1.18.0"), cve(**values))
+    assert reasons_to_verify(component("1.18.0"), cve(**values)) == ()
 
 
-def test_an_unreadable_detected_version_never_matches() -> None:
-    assert not vulnerability_matches(component("9" * 5000), cve(version_end_excluding="2"))
+@pytest.mark.parametrize("version", ["9" * 5000, "1.18.0-custom"])
+def test_an_unreadable_detected_version_never_matches(version: str) -> None:
+    without_limit = nvd_cve(one_of(cpe_match()))
+
+    assert not vulnerability_matches(component(version), cve(version_end_excluding="2"))
+    assert reasons_to_verify(component(version), without_limit) == ()
+
+
+# --- CVEs to be verified: an operating system is required, or no version is given ------------
+
+AFFECTED = cpe_match(versionEndExcluding="1.20.0")
+FIXED = cpe_match(versionEndExcluding="1.10.0")
+WITHOUT_VERSION = cpe_match()
+WINDOWS = "cpe:2.3:o:microsoft:windows:-:*:*:*:*:*:*:*"
+ON_WINDOWS = cpe_match(WINDOWS, vulnerable=False)
+ON_LINUX = cpe_match("cpe:2.3:o:linux:linux_kernel:*:*:*:*:*:*:*:*", vulnerable=False)
+MODULE = cpe_match("cpe:2.3:a:other:module:*:*:*:*:*:*:*:*")
+WITH_PRODUCT = cpe_match("cpe:2.3:a:other:server:-:*:*:*:*:*:*:*", vulnerable=False)
+ON_HARDWARE = cpe_match("cpe:2.3:h:other:board:-:*:*:*:*:*:*:*", vulnerable=False)
+
+ONE_SYSTEM = "NVD limits this CVE to an operating system that Patchwork does not detect: windows"
+TWO_SYSTEMS = (
+    "NVD limits this CVE to operating systems that Patchwork does not detect: linux kernel, windows"
+)
+NO_VERSION = "NVD does not say which versions of nginx this CVE affects"
+
+
+def one_of(*matches: dict) -> dict:
+    return {"nodes": [{"operator": "OR", "cpeMatch": list(matches)}]}
+
+
+def all_of(*nodes: list[dict]) -> dict:
+    return {
+        "operator": "AND",
+        "nodes": [{"operator": "OR", "cpeMatch": matches} for matches in nodes],
+    }
+
+
+@pytest.mark.parametrize(
+    ("configurations", "reasons"),
+    [
+        ([all_of([AFFECTED], [ON_WINDOWS])], (ONE_SYSTEM,)),
+        ([all_of([FIXED, AFFECTED], [ON_WINDOWS, ON_LINUX])], (TWO_SYSTEMS,)),
+        ([{"nodes": [{"operator": "AND", "cpeMatch": [AFFECTED, ON_WINDOWS]}]}], (ONE_SYSTEM,)),
+        ([one_of(FIXED), all_of([AFFECTED], [ON_WINDOWS])], (ONE_SYSTEM,)),
+        ([one_of(MODULE), all_of([AFFECTED], [ON_WINDOWS])], (ONE_SYSTEM,)),
+        ([one_of(WITHOUT_VERSION)], (NO_VERSION,)),
+        ([one_of(MODULE, FIXED, WITHOUT_VERSION)], (NO_VERSION,)),
+        ([all_of([WITHOUT_VERSION], [ON_WINDOWS])], (ONE_SYSTEM, NO_VERSION)),
+        ([all_of([AFFECTED], [ON_WINDOWS]), all_of([AFFECTED], [ON_LINUX])], (TWO_SYSTEMS,)),
+        ([all_of([AFFECTED], [ON_WINDOWS]), one_of(WITHOUT_VERSION)], (NO_VERSION,)),
+        ([all_of([AFFECTED], [FIXED, ON_WINDOWS])], (ONE_SYSTEM,)),
+    ],
+    ids=[
+        "one system", "two systems", "same node", "second configuration", "after a module",
+        "no version", "no version among others", "both", "a system for each", "a system or not",
+        "a system or a fixed version",
+    ],
+)  # fmt: skip
+def test_a_cve_that_a_scan_cannot_check_is_to_be_verified(
+    configurations: list[dict], reasons: tuple[str, ...]
+) -> None:
+    affected = nvd_cve(*configurations)
+
+    assert not vulnerability_matches(component("1.18.0"), affected)
+    assert reasons_to_verify(component("1.18.0"), affected) == reasons
+    assert reasons_to_verify(component("1.18"), affected) == ()  # a partial version
+
+
+@pytest.mark.parametrize(
+    "configuration",
+    [
+        all_of([FIXED], [ON_WINDOWS]),
+        all_of([AFFECTED], [ON_WINDOWS], [MODULE]),
+        all_of([AFFECTED], [MODULE]),
+        all_of([AFFECTED], [WITH_PRODUCT]),
+        all_of([AFFECTED], [ON_WINDOWS, WITH_PRODUCT]),
+        all_of([AFFECTED], [ON_HARDWARE]),
+        all_of([AFFECTED], [cpe_match(WINDOWS)]),
+        all_of([WITHOUT_VERSION], [MODULE]),
+        one_of(cpe_match(vulnerable=False)),
+        one_of(ON_WINDOWS),
+        one_of(FIXED, ON_WINDOWS),
+        all_of([ON_WINDOWS], [ON_LINUX]),
+        one_of(cpe_match(NGINX_WILDCARD.replace(":a:", ":o:"), versionEndExcluding="1.20.0")),
+        {
+            "operator": "AND",
+            "nodes": [
+                {"operator": "AND", "cpeMatch": [AFFECTED, ON_WINDOWS]},
+                {"operator": "AND", "cpeMatch": []},
+            ],
+        },
+    ],
+    ids=[
+        "fixed version", "system and module", "module", "other product", "system or product",
+        "hardware", "vulnerable system", "module without a version", "not vulnerable", "system",
+        "fixed version or system", "two systems alone", "other type", "empty part",
+    ],
+)  # fmt: skip
+def test_a_cve_of_something_else_is_left_out(configuration: dict) -> None:
+    affected = nvd_cve(configuration)
+
+    assert not vulnerability_matches(component("1.18.0"), affected)
+    assert reasons_to_verify(component("1.18.0"), affected) == ()
+
+
+@pytest.mark.parametrize("other", [all_of([AFFECTED], [ON_WINDOWS]), one_of(WITHOUT_VERSION)])
+def test_one_sure_configuration_makes_the_cve_sure(other: dict) -> None:
+    for configurations in ([other, one_of(AFFECTED)], [one_of(AFFECTED), other]):
+        affected = nvd_cve(*configurations)
+
+        assert vulnerability_matches(component("1.18.0"), affected)
+        assert reasons_to_verify(component("1.18.0"), affected) == ()
+
+
+@pytest.mark.parametrize(
+    ("product", "name"),
+    [
+        ("windows_server_2012", "windows server 2012"),
+        ("z\\/os", "z/os"),
+        ("win\x1b[31m\u202edows", "win 31m dows"),
+        ("w" * 100, "w" * 64),
+        ("*", None),
+    ],
+)
+def test_the_name_of_a_system_is_safe_to_show(product: str, name: str | None) -> None:
+    system = cpe_match(f"cpe:2.3:o:vendor:{product}:-:*:*:*:*:*:*:*", vulnerable=False)
+
+    reasons = reasons_to_verify(component("1.18.0"), nvd_cve(all_of([AFFECTED], [system])))
+
+    assert reasons == ((ONE_SYSTEM.replace("windows", name),) if name else ())
+
+
+def test_a_cve_to_be_verified_comes_last_and_keeps_its_priority() -> None:
+    on_windows = replace(nvd_cve(all_of([AFFECTED], [ON_WINDOWS])), cvss=9.8)
+
+    last, first = cve("CVE-2026-0002", cvss=None), cve("CVE-2026-0001", cvss=5.0)
+    findings = correlate(
+        component(), (on_windows, last, first), kev=frozenset({on_windows.id}), epss={}
+    )
+
+    assert [(item.cve_id, item.priority, item.confidence, item.to_verify) for item in findings] == [
+        ("CVE-2026-0001", 50, Confidence.PROBABLE, ()),
+        ("CVE-2026-0002", 0, Confidence.PROBABLE, ()),
+        ("CVE-2026-0100", 10_098, Confidence.POSSIBLE, (ONE_SYSTEM,)),
+    ]

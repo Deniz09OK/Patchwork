@@ -211,22 +211,6 @@
   - Note à relire.
 - AI-generated text: it does not replace the knowledge base text above, which remains the only source of truth. Verify before any use.
 
-### CVE-2026-0003 on wordpress 5.8
-
-- Confidence: possible (to be verified manually)
-- CVSS score: 4.0 (CVSS level: medium)
-- Priority: 40
-- Active exploitation (KEV): not listed
-- Exploitation probability (EPSS): 0.010
-- Entry: [CVE-2026-0003 on the NVD](https://nvd.nist.gov/vuln/detail/CVE-2026-0003)
-- Description: Description fictive de CVE-2026-0003.
-
-**No validated remediation yet** (to be verified manually)
-
-- No validated remediation yet in the knowledge base for CVE-2026-0003 on wordpress 5.8. No remediation is deduced or invented: consult the advisories of the project or of the vendor.
-- Caveats:
-  - To be verified manually before applying: the detection or the correlation is rated only as possible.
-
 ### CVE-2099-0001 on jquery 3.4.1
 
 - Confidence: probable
@@ -262,6 +246,22 @@
 - Notes:
   - Note à relire.
 - AI-generated text: it does not replace the knowledge base text above, which remains the only source of truth. Verify before any use.
+
+### CVE-2026-0003 on wordpress 5.8
+
+- Confidence: possible (to be verified manually)
+- CVSS score: 4.0 (CVSS level: medium)
+- Priority: 40
+- Active exploitation (KEV): not listed
+- Exploitation probability (EPSS): 0.010
+- Entry: [CVE-2026-0003 on the NVD](https://nvd.nist.gov/vuln/detail/CVE-2026-0003)
+- Description: Description fictive de CVE-2026-0003.
+
+**No validated remediation yet** (to be verified manually)
+
+- No validated remediation yet in the knowledge base for CVE-2026-0003 on wordpress 5.8. No remediation is deduced or invented: consult the advisories of the project or of the vendor.
+- Caveats:
+  - To be verified manually before applying: the detection or the correlation is rated only as possible.
 
 ## Pages not explored
 

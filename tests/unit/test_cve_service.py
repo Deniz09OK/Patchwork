@@ -14,14 +14,26 @@ DAY = 86_400
 NGINX = Component("nginx", "1.18.0", (), Confidence.PROBABLE)
 PHP = Component("php", "7.4.3", (), Confidence.PROBABLE)
 
+#: The vendor of each product, and its CVE. The two products of nginx have the same one.
+PRODUCTS = {
+    "nginx": ("f5", "CVE-2026-NGINX"),
+    "nginx_open_source": ("f5", "CVE-2026-NGINX"),
+    "php": ("php", "CVE-2026-PHP"),
+}
 
-def nvd_body(product: str, cve_id: str) -> dict:
-    vendor = {"nginx": "f5", "php": "php"}[product]
-    criteria = f"cpe:2.3:a:{vendor}:{product}:*:*:*:*:*:*:*:*"
+
+def cpe_match(product: str, cve_id: str) -> dict:
+    """What the NVD says about a product: no version is given if the CVE ends with "-ANY"."""
+    criteria = f"cpe:2.3:a:{PRODUCTS[product][0]}:{product}:*:*:*:*:*:*:*:*"
+    limit = {} if cve_id.endswith("-ANY") else {"versionEndExcluding": "99"}
+    return {"vulnerable": True, "criteria": criteria, **limit}
+
+
+def nvd_body(product: str, *others: str) -> dict:
     return {
-        "resultsPerPage": 1,
+        "resultsPerPage": 1 + len(others),
         "startIndex": 0,
-        "totalResults": 1,
+        "totalResults": 1 + len(others),
         "vulnerabilities": [
             {
                 "cve": {
@@ -33,19 +45,14 @@ def nvd_body(product: str, cve_id: str) -> dict:
                             "nodes": [
                                 {
                                     "operator": "OR",
-                                    "cpeMatch": [
-                                        {
-                                            "vulnerable": True,
-                                            "criteria": criteria,
-                                            "versionEndExcluding": "99",
-                                        }
-                                    ],
+                                    "cpeMatch": [cpe_match(product, cve_id)],
                                 }
                             ]
                         }
                     ],
                 }
             }
+            for cve_id in (PRODUCTS[product][1], *others)
         ],
     }
 
@@ -55,6 +62,7 @@ class Network:
 
     def __init__(self) -> None:
         self.down: set[str] = set()
+        self.others: dict[str, list[str]] = {}  # other CVEs of a product
         self.requests: list[httpx.Request] = []
 
     def transport(self, source: str) -> RecordingTransport:
@@ -64,9 +72,12 @@ class Network:
                 return httpx.Response(503)
             if source == "nvd":
                 product = request.url.params["cpeName"].split(":")[4]
-                if product == "php" and "php" in self.down:
+                if product in self.down:
                     return httpx.Response(503)
-                return httpx.Response(200, json=nvd_body(product, f"CVE-2026-{product.upper()}"))
+                body = nvd_body(product, *self.others.get(product, ()))
+                if f"{product} cut" in self.down:
+                    body["totalResults"] += 1
+                return httpx.Response(200, json=body)
             if source == "kev":
                 return httpx.Response(200, json={"vulnerabilities": [{"cveID": "CVE-2026-NGINX"}]})
             ids = request.url.params["cve"].split(",")
@@ -127,12 +138,58 @@ async def test_each_version_of_a_technology_is_compared(tmp_path) -> None:
 
     assessment = await service.assess([NGINX, old])
 
-    assert asked(network) == ["nginx:1.18.0", "nginx:1.10.3"]
+    assert asked(network) == [
+        "nginx:1.18.0", "nginx_open_source:1.18.0", "nginx:1.10.3", "nginx_open_source:1.10.3",
+    ]  # fmt: skip
     assert assessment.assessed == (NGINX, old)
     assert [(item.cve_id, item.component) for item in assessment.findings] == [
         ("CVE-2026-NGINX", NGINX),
         ("CVE-2026-NGINX", old),
     ]
+
+
+@pytest.mark.asyncio
+async def test_the_cves_of_the_two_products_of_nginx_are_put_together(tmp_path) -> None:
+    network = Network()
+    network.others = {"nginx": ["CVE-2026-1"], "nginx_open_source": ["CVE-2026-2"]}
+
+    assessment = await build(tmp_path, network, [1_000_000.0]).assess([NGINX])
+
+    # "CVE-2026-NGINX" is in both answers: it is counted once.
+    assert [finding.cve_id for finding in assessment.findings] == [
+        "CVE-2026-NGINX", "CVE-2026-1", "CVE-2026-2",
+    ]  # fmt: skip
+    assert assessment.complete
+
+
+@pytest.mark.asyncio
+async def test_a_cve_to_be_verified_comes_after_those_of_every_component(tmp_path) -> None:
+    network = Network()
+    network.others = {"php": ["CVE-2026-0-ANY"]}
+
+    assessment = await build(tmp_path, network, [1_000_000.0]).assess([PHP, NGINX])
+
+    assert [(item.cve_id, item.confidence) for item in assessment.findings] == [
+        ("CVE-2026-NGINX", Confidence.PROBABLE),
+        ("CVE-2026-PHP", Confidence.PROBABLE),
+        ("CVE-2026-0-ANY", Confidence.POSSIBLE),
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("missing", ["nginx", "nginx_open_source"])
+@pytest.mark.parametrize("cut", [False, True], ids=["unavailable", "incomplete"])
+async def test_nginx_is_not_assessed_with_only_one_of_its_products(
+    tmp_path, missing: str, cut: bool
+) -> None:
+    network = Network()
+    network.down.add(f"{missing} cut" if cut else missing)
+
+    assessment = await build(tmp_path, network, [1_000_000.0]).assess([PHP, NGINX])
+
+    assert (assessment.assessed, assessment.unassessed) == ((PHP,), (NGINX,))
+    assert assessment.incomplete == ((NGINX,) if cut else ())
+    assert [finding.component for finding in assessment.findings] == [PHP]
 
 
 @pytest.mark.asyncio

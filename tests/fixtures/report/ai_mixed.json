@@ -373,53 +373,6 @@
     },
     {
       "component": {
-        "name": "wordpress",
-        "version": "5.8"
-      },
-      "confidence": "possible",
-      "cvss": {
-        "base_score": 4.0,
-        "rating": "medium"
-      },
-      "description": "Description fictive de CVE-2026-0003.",
-      "epss": 0.01,
-      "id": "CVE-2026-0003",
-      "kev": false,
-      "kind": "cve",
-      "priority": {
-        "complete": true,
-        "missing_inputs": [],
-        "value": 40
-      },
-      "remediation": {
-        "adaptation": {
-          "fallback_reason": null,
-          "from_cache": null,
-          "status": "not_eligible",
-          "text": null,
-          "warning": null
-        },
-        "caveats": [
-          "To be verified manually before applying: the detection or the correlation is rated only as possible."
-        ],
-        "confidence": "possible",
-        "entry_id": null,
-        "fixed_in": [],
-        "manual_verification_required": true,
-        "match": "none",
-        "references": [],
-        "relation": "none",
-        "reviewed_on": null,
-        "snippets": [],
-        "source": "kb",
-        "status": "none",
-        "steps": [],
-        "summary": "No validated remediation yet in the knowledge base for CVE-2026-0003 on wordpress 5.8. No remediation is deduced or invented: consult the advisories of the project or of the vendor.",
-        "title": null
-      }
-    },
-    {
-      "component": {
         "name": "jquery",
         "version": "3.4.1"
       },
@@ -468,6 +421,53 @@
         ],
         "summary": "Règle fictive jQuery liée à CVE-2026-0002.",
         "title": "Vulnérabilité fictive"
+      }
+    },
+    {
+      "component": {
+        "name": "wordpress",
+        "version": "5.8"
+      },
+      "confidence": "possible",
+      "cvss": {
+        "base_score": 4.0,
+        "rating": "medium"
+      },
+      "description": "Description fictive de CVE-2026-0003.",
+      "epss": 0.01,
+      "id": "CVE-2026-0003",
+      "kev": false,
+      "kind": "cve",
+      "priority": {
+        "complete": true,
+        "missing_inputs": [],
+        "value": 40
+      },
+      "remediation": {
+        "adaptation": {
+          "fallback_reason": null,
+          "from_cache": null,
+          "status": "not_eligible",
+          "text": null,
+          "warning": null
+        },
+        "caveats": [
+          "To be verified manually before applying: the detection or the correlation is rated only as possible."
+        ],
+        "confidence": "possible",
+        "entry_id": null,
+        "fixed_in": [],
+        "manual_verification_required": true,
+        "match": "none",
+        "references": [],
+        "relation": "none",
+        "reviewed_on": null,
+        "snippets": [],
+        "source": "kb",
+        "status": "none",
+        "steps": [],
+        "summary": "No validated remediation yet in the knowledge base for CVE-2026-0003 on wordpress 5.8. No remediation is deduced or invented: consult the advisories of the project or of the vendor.",
+        "title": null
       }
     }
   ],

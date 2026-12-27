@@ -177,10 +177,12 @@ run against `127.0.0.1`.
 - Every detection rule ships with at least one positive and one negative fixture.
 - The version range logic is tested with a table of cases (inclusive/exclusive bounds, pre-releases, unusual version
   formats).
-- Planned, not yet in place: a small **reference set** of known matches (component, version) -> expected list of CVEs,
-  to be kept in `tests/fixtures/benchmark.yaml`, which the matcher would have to reproduce exactly (changes to this file
-  would require a review). Today, the matcher is covered by the table of cases above and by two NVD fixtures for nginx
-  (`tests/fixtures/nvd/`).
+- The **reference set** (`tests/fixtures/reference/`) has 28 versions of the 8 technologies that are compared, with the
+  exact list of the CVEs expected for each one (`benchmark.yaml`), and the 468 NVD records they come from (`nvd.json`,
+  reduced to what Patchwork reads). `test_cve_reference.py` gives all the records to the matcher for each version: the
+  sure CVEs and those to be verified must be exactly those of the lists. The records are public data of 2026-12-25, and
+  the lists were computed without the code of Patchwork. The set checks that Patchwork follows NVD, not that NVD is
+  right. It is updated by hand, and a change requires a review.
 - Review of false positives: when a bug report shows a wrong match, a non-regression fixture is added before the fix.
 
 ## 7. Tools and thresholds

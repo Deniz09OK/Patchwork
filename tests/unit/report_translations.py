@@ -1,9 +1,9 @@
 """The fixed texts of the report data that were translated to English after version 3.
 
 The frozen reference reports (versions 2 and 3) keep the French texts. A current report must be
-equal to them except for these exact values: nothing else may differ. The fallback warnings are a
-case apart: they are fixed values of the published schema, so each version refuses those of the
-other one.
+equal to them except for these exact values, and for the order of the CVEs, because those to be
+verified are now the last ones: nothing else may differ. The fallback warnings are a case apart:
+they are fixed values of the published schema, so each version refuses those of the other one.
 """
 
 from typing import Any
@@ -142,8 +142,10 @@ def with_fallbacks(document: Any, values: dict[str, str]) -> Any:
 
 
 def translated(document: Any) -> Any:
-    """The document with each value of ``TRANSLATED_TEXTS`` replaced by its English text."""
-    return replaced(document, TRANSLATED_TEXTS)
+    """The document with the English texts of ``TRANSLATED_TEXTS`` and the current order."""
+    result = replaced(document, TRANSLATED_TEXTS)
+    result["findings"].sort(key=lambda finding: finding["confidence"] == "possible")
+    return result
 
 
 def texts(document: Any) -> set[str]:

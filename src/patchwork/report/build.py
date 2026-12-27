@@ -12,6 +12,7 @@ from typing import Literal, cast
 from patchwork import __version__
 from patchwork.ai.service import AdaptationOutcome, Fallback
 from patchwork.config import ScanLimits
+from patchwork.cve.correlate import finding_order
 from patchwork.cve.service import CVEAssessment
 from patchwork.exposure.interpret import ProbeResult, Reason, failed
 from patchwork.fingerprint.common import WORDPRESS_JQUERY
@@ -314,8 +315,7 @@ def _findings(
     ordered = sorted(
         assessment.findings,
         key=lambda finding: (
-            -finding.priority,
-            finding.cve_id,
+            *finding_order(finding),
             finding.component.name,
             finding.component.version or "",
         ),

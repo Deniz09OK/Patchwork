@@ -129,9 +129,13 @@ L'option `--check-cve` ajoute la corrélation des versions reconnues avec NVD, C
 uniquement ces services publics (jamais la cible) et utilise le cache local `~/.patchwork/cache.sqlite3`, valable 24 h.
 Une clé NVD facultative peut être fournie avec la variable d'environnement `NVD_API_KEY`. Une correspondance reste
 **probable** : elle ne prouve pas l'exploitabilité et doit être confirmée sur une cible que vous êtes autorisé à tester.
-Chaque résultat affiche sa confiance, reprise de celle du composant détecté et plafonnée à « probable » ; un résultat
-« possible » est signalé par la mention « to be verified manually ». Une version incomplète, comme `Apache/2.4`, est
-affichée (« partial version ») mais n'est pas comparée : elle ne dit pas quelle version est installée.
+Une version incomplète, comme `Apache/2.4`, est affichée (« partial version ») mais n'est pas comparée : elle ne dit pas
+quelle version est installée. NVD connaît nginx sous deux noms : sans clé, chaque version de nginx prend environ
+6 secondes de plus.
+
+Chaque résultat affiche sa confiance, plafonnée à « probable ». Une CVE est « possible (to be verified manually) » dans
+deux cas : NVD la limite à un système d'exploitation, que Patchwork ne détecte pas, ou NVD ne dit pas quelles versions
+elle touche. Ces CVE passent après toutes les autres, et le terminal et les rapports donnent la raison.
 
 ### Défi de propriété (préparation du mode active-safe)
 
@@ -191,7 +195,8 @@ code de Patchwork ou dans sa base de remédiation (`knowledge/`).
 
 `--fail-on low|medium|high|critical` (avec `--check-cve`) fait sortir avec le code `1` si un résultat a un score CVSS
 de base dont le niveau atteint le seuil (ordre : `low` < `medium` < `high` < `critical`). Un résultat sans score CVSS
-n'est jamais compté, et n'est jamais traité comme critique. Tous les résultats comptent, quelle que soit leur confiance.
+n'est jamais compté, et n'est jamais traité comme critique. Un résultat « possible », à vérifier manuellement, n'est
+jamais compté non plus. Le score est celui de CVSS v3.1, sinon v3.0, v4.0 ou v2.
 
 | Code | Signification |
 |---|---|

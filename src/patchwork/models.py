@@ -56,6 +56,8 @@ class CVEFinding:
     kev: bool | None  # None : catalogue KEV indisponible, exploitation non vérifiée
     epss: float | None
     confidence: Confidence
+    #: Why the CVE is only possible: what the NVD requires and a scan cannot check. Empty if sure.
+    to_verify: tuple[str, ...] = ()
 
 
 class RemediationMatch(StrEnum):

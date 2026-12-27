@@ -12,6 +12,7 @@ import pytest
 
 from patchwork.ai import redact, validate
 from patchwork.ai.redact import MASK
+from patchwork.cve import correlate
 from patchwork.fingerprint import engine, extended
 from patchwork.fingerprint.common import WORDPRESS_JQUERY
 from patchwork.models import HttpObservation, ReconObservation
@@ -223,6 +224,7 @@ def detect(text: str) -> object:
 
 
 EXPRESSIONS: dict[str, Callable[[str], object]] = {
+    "name of a system": partial(correlate._NOT_IN_A_NAME.sub, " "),
     "whole masking": redact.redact,
     "words of the AI": validate.technical_tokens,
     "Markdown": markdown.escape_inline,

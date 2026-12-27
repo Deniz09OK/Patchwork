@@ -25,6 +25,9 @@ runner = CliRunner()
 NAMES = ("patchwork-report.json", "patchwork-report.md", "patchwork-report.html")
 PAGE = b'<html><head><script src="/js/jquery-3.4.1.min.js"></script></head><body>x</body></html>'
 CVES = {"nginx": ("CVE-2026-1001", 9.8), "jquery": ("CVE-2026-1002", 7.5)}
+REFERENCE = Path(__file__).parent.parent / "fixtures" / "reference" / "nvd.json"
+#: Real records for PHP 8.1.28: only for Windows and in KEV, without a version, then a sure one.
+PHP_CVES = ["CVE-2024-4577", "CVE-2007-3205", "CVE-2024-9026"]
 
 
 def serve(handler: type[BaseHTTPRequestHandler]) -> Iterator[ThreadingHTTPServer]:
@@ -67,6 +70,27 @@ class ManyVersions(Target):
     page = b"".join(b'<script src="/jquery-3.%d.0.js"></script>' % number for number in range(12))
 
 
+class PhpTarget(Target):
+    """A server that gives the version of PHP."""
+
+    page = b"<html><body>x</body></html>"
+
+    def end_headers(self) -> None:
+        self.send_header("X-Powered-By", "PHP/8.1.28")
+        super().end_headers()
+
+
+def php_records() -> dict:
+    items = json.loads(REFERENCE.read_text(encoding="utf-8"))["vulnerabilities"]
+    kept = {item["cve"]["id"]: item for item in items if item["cve"]["id"] in PHP_CVES}
+    return {
+        "resultsPerPage": len(kept),
+        "startIndex": 0,
+        "totalResults": len(kept),
+        "vulnerabilities": [kept[cve_id] for cve_id in PHP_CVES],
+    }
+
+
 class FakeApis(BaseHTTPRequestHandler):
     """Une même fausse API pour NVD, KEV et EPSS ; les pannes se règlent par source."""
 
@@ -88,18 +112,21 @@ class FakeApis(BaseHTTPRequestHandler):
             source, product = "epss", ""
         type(self).requests.append((source, product))
         status = type(self).statuses.get(source, 200)
-        if source == "nvd" and product not in CVES:
-            status = 404
         if product in type(self).failing_products:
             status = 503
+        name = "nginx" if product == "nginx_open_source" else product  # one CVE for two products
+        if source == "nvd" and name not in {*CVES, "php"}:
+            status = 404
         if status != 200:
             self.send_response(status)
             self.send_header("Content-Length", "0")
             self.end_headers()
             return
-        if source == "nvd":
-            cve_id, score = CVES[product]
-            vendor = {"nginx": "f5", "jquery": "jquery"}[product]
+        if product == "php":
+            body = php_records()
+        elif source == "nvd":
+            cve_id, score = CVES[name]
+            vendor = {"nginx": "f5", "jquery": "jquery"}[name]
             criteria = f"cpe:2.3:a:{vendor}:{product}:*:*:*:*:*:*:*:*"
             body = {
                 "resultsPerPage": 1,
@@ -132,7 +159,7 @@ class FakeApis(BaseHTTPRequestHandler):
                 ],
             }
         elif source == "kev":
-            body = {"vulnerabilities": [{"cveID": "CVE-2026-1001"}]}
+            body = {"vulnerabilities": [{"cveID": "CVE-2026-1001"}, {"cveID": PHP_CVES[0]}]}
         else:
             ids = query["cve"][0].split(",")
             body = {"data": [{"cve": cve_id, "epss": "0.5"} for cve_id in ids]}
@@ -147,6 +174,11 @@ class FakeApis(BaseHTTPRequestHandler):
 @pytest.fixture
 def target() -> Iterator[ThreadingHTTPServer]:
     yield from serve(Target)
+
+
+@pytest.fixture
+def php_target() -> Iterator[ThreadingHTTPServer]:
+    yield from serve(PhpTarget)
 
 
 @pytest.fixture
@@ -229,7 +261,42 @@ def test_nominal_scan_writes_three_consistent_reports(target, apis, monkeypatch,
         assert f"### {finding['id']} on" in markdown and finding["id"] in html
     # Seules les fausses API locales ont été interrogées.
     assert {source for source, _ in FakeApis.requests} == {"nvd", "kev", "epss"}
-    assert len(FakeApis.requests) == 4
+    asked = [product for source, product in FakeApis.requests if source == "nvd"]
+    assert sorted(asked) == ["jquery", "nginx", "nginx_open_source"]
+    assert len(FakeApis.requests) == 5
+
+
+def test_a_cve_to_be_verified_is_told_everywhere_and_never_counts(
+    php_target, apis, monkeypatch, tmp_path
+) -> None:
+    point_clients_at(monkeypatch, apis.server_port)
+    monkeypatch.setitem(CVES, "nginx", ("CVE-2026-1001", 3.9))
+
+    code, stdout, stderr, data = scan(php_target, tmp_path / "out", "--fail-on", "medium")
+    low = scan(php_target, tmp_path / "low", "--fail-on", "low")[0]
+
+    order = ["CVE-2026-1001", "CVE-2024-9026", "CVE-2024-4577", "CVE-2007-3205"]
+    reasons = [
+        "NVD limits this CVE to an operating system that Patchwork does not detect: windows",
+        "NVD does not say which versions of php this CVE affects",
+    ]
+    assert (code, low) == (0, 1), stderr
+    valid_against_schema(data)
+    lines = [line for line in stdout.splitlines() if line.startswith("CVE-")]
+    assert [line.split(" ")[0] for line in lines] == order
+    assert [line.count("to be verified manually") for line in lines] == [0, 0, 1, 1]
+    assert [item["id"] for item in data["findings"]] == order
+    assert data["findings"][2]["priority"]["value"] > data["findings"][0]["priority"]["value"]
+    for line, item, reason in zip(lines[2:], data["findings"][2:], reasons, strict=True):
+        assert line.endswith(f" — {reason}")
+        assert item["confidence"] == "possible"
+        assert item["remediation"]["caveats"][0] == f"{reason}."
+    for name in NAMES[1:]:
+        report = (tmp_path / "out" / name).read_text(encoding="utf-8")
+        places = [report.index(f"{cve_id} on ") for cve_id in order]
+        assert places == sorted(places)
+        assert places[2] < report.index(f"{reasons[0]}.") < places[3]
+        assert places[3] < report.index(f"{reasons[1]}.")
 
 
 def test_a_partial_version_and_the_limit_of_versions_are_told_everywhere(
