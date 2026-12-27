@@ -270,12 +270,10 @@ def test_a_cve_to_be_verified_is_told_everywhere_and_never_counts(
     php_target, apis, monkeypatch, tmp_path
 ) -> None:
     point_clients_at(monkeypatch, apis.server_port)
-    CVES["nginx"] = ("CVE-2026-1001", 3.9)
-    try:
-        code, stdout, stderr, data = scan(php_target, tmp_path / "out", "--fail-on", "medium")
-        low = scan(php_target, tmp_path / "low", "--fail-on", "low")[0]
-    finally:
-        CVES["nginx"] = ("CVE-2026-1001", 9.8)
+    monkeypatch.setitem(CVES, "nginx", ("CVE-2026-1001", 3.9))
+
+    code, stdout, stderr, data = scan(php_target, tmp_path / "out", "--fail-on", "medium")
+    low = scan(php_target, tmp_path / "low", "--fail-on", "low")[0]
 
     order = ["CVE-2026-1001", "CVE-2024-9026", "CVE-2024-4577", "CVE-2007-3205"]
     reasons = [
