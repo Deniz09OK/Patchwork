@@ -52,9 +52,9 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
 - **The `<meta name="patchwork-verify">` tag is now read more strictly**: it must be in the `<head>` as a browser reads
   it, and `/` must be an HTML page that a browser shows. A site whose `<head>` is badly written can now be refused: the
   message then advises to publish the file `/.well-known/patchwork-verify.txt`, which has no such limit (#136)
-- `--allow-private` no longer unlocks the metadata addresses `fd00:ec2::254` (AWS), `100.100.100.200` (Alibaba Cloud)
-  and `192.0.0.192` (Oracle Cloud), nor translated IPv4 (`::ffff:0:0:0/96`) and local-use NAT64 (`64:ff9b:1::/48`)
-  (#136)
+- `--allow-private` no longer unlocks the metadata addresses `fd00:ec2::254` (AWS), `fd20:ce::254` (Google Cloud),
+  `100.100.100.200` (Alibaba Cloud), `192.0.0.192` and `fd00:c1::a9fe:a9fe` (Oracle Cloud), and `fd00:42::42`
+  (Scaleway), nor translated IPv4 (`::ffff:0:0:0/96`) and local-use NAT64 (`64:ff9b:1::/48`) (#136, #137)
 - **A CVE that a scan cannot check is now "possible (to be verified manually)"**, and the terminal and the reports give
   the reason. There are two cases. NVD limits the CVE to an operating system: it was left out, such as CVE-2024-4577 for
   PHP on Windows. NVD does not say which versions are affected: it was presented as sure, such as CVE-2007-3205 for
@@ -66,7 +66,10 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
 - The terminal shows "no CVSS score" instead of "info" for a CVE without a score (#134)
 - **A start page that answers with an error (HTTP 400 or more) now gives the exit code 3**, because it is not the page
   that was asked for. The code was 0. The page is still analyzed, the exploration goes on and the reports are written:
-  the terminal and the reports give the HTTP number and what to do. A broken link to another page changes nothing (#135)
+  the terminal and the reports give the HTTP number and what to do. A broken link to another page changes nothing. HTTP
+  429 and 503 are an exception and keep their behavior: after three attempts, or a single one if the site asks to wait
+  more than 10 seconds, the scan stops with the exit code 3 and without a report. The message now says to scan the site
+  again later (#135, #137)
 - **A page compressed with br, zstd or compress now gives the exit code 3**, like a page compressed more than once. It
   is reported as not read: it was analyzed as if it was not compressed, without a warning. If the compressed data of a
   page stops before its end, what was read is still analyzed, but the page is now reported as partly read, with the exit
@@ -98,7 +101,8 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
   assessed. Without an NVD key, each version of nginx takes about 6 seconds more (#134)
 - **The CVEs of Express were never found**, because Patchwork did not use the name that NVD gives to Express (#134)
 - **The directory listing of an Apache as it is installed was reported as `not_exposed`**, because it has no sort links.
-  The probe now recognizes it, and the one of `IndexOptions SuppressColumnSorting` too (#136)
+  The probe now recognizes it, and the one of `IndexOptions SuppressColumnSorting` too, with or without `HTMLTable`
+  (#136, #137)
 - `http://localhost` was "unreachable" when the server only listens on `127.0.0.1`: Patchwork only tried the first
   address, which is often `::1`. If the connection fails, it now tries the first address of the other family. All the
   addresses are still checked before the first connection, and the one that answers is kept for the rest of the

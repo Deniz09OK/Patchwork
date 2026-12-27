@@ -125,10 +125,13 @@ some were ignored, and when the site uses more than 10 versions of one technolog
 
 If the start page answers with an error (HTTP 400 or more), the scan is partial: the exit code is `3`. The page is still
 analyzed, the exploration goes on and the reports are written. The message gives the HTTP number and what to do, such as
-scanning the address of a page that exists. A broken link to another page changes nothing. If the start page cannot be
-read at all, the scan fails (code `3`, without a report). If no page can be explored because of `robots.txt` or of a
-redirect to another origin, the code is `3` too, but the reports are still written: the message gives the reason and,
-for a redirect, the origin to scan.
+scanning the address of a page that exists. A broken link to another page changes nothing. Only 429 and 503 are an
+exception, because the site asks to slow down: Patchwork tries three times, or once if the site asks to wait more than
+10 seconds, then the scan fails (code `3`, without a report). Scan the site again later.
+
+If the start page cannot be read at all, the scan fails too (code `3`, without a report). If no page can be explored
+because of `robots.txt` or of a redirect to another origin, the code is `3` too, but the reports are still written: the
+message gives the reason and, for a redirect, the origin to scan.
 
 The `--check-cve` option adds the correlation of recognized versions with NVD, CISA KEV and FIRST EPSS. It only contacts
 these public services (never the target) and uses the local cache `~/.patchwork/cache.sqlite3`, valid for 24 h. An

@@ -99,7 +99,9 @@ Règles de comportement :
 - **Page de départ en erreur.** Si la page de départ répond HTTP 400 ou plus, après ses redirections, elle est analysée
   comme une autre page et l'exploration continue, mais le scan est partiel, car ce n'est pas la page demandée : le code
   de sortie est 3. Le message donne le numéro HTTP et dit quoi faire. Une page liée en erreur ne change rien : les liens
-  cassés sont courants.
+  cassés sont courants. Seuls 429 et 503 font exception, car le site demande de ralentir : après trois essais, ou un
+  seul s'il demande plus de 10 secondes d'attente, le scan s'arrête avec le code de sortie 3 et sans rapport. Le message
+  dit de relancer le scan plus tard.
 - **Liens.** Le crawler garde les 5 000 premiers liens différents d'une page (`/a#1` et `/a#2` sont le même lien). S'il
   en ignore d'autres alors qu'il reste des pages à demander, le scan est partiel : le rapport en donne la raison, et le
   code de sortie est 3.
@@ -144,16 +146,16 @@ Règles de comportement :
   plages sans usage légitime pour un scan web, cibles classiques de SSRF : lien local `169.254.0.0/16` (métadonnées
   cloud) et `fe80::/10`, non spécifié ou « ce réseau » `0.0.0.0/8` et `::`, multicast `224.0.0.0/4` et `ff00::/8`,
   réservé `240.0.0.0/4` (dont la diffusion limitée `255.255.255.255`), Teredo `2001::/32`, IPv4 traduite
-  `::ffff:0:0:0/96` et NAT64 à usage local `64:ff9b:1::/48`. Elle liste aussi trois adresses de métadonnées cloud hors
-  du lien local : `fd00:ec2::254` (AWS), `100.100.100.200` (Alibaba Cloud) et `192.0.0.192` (Oracle Cloud). Seules ces
-  adresses sont bloquées, pas leurs plages, qui servent à des réseaux privés : `100.64.0.0/10` pour Tailscale, par
-  exemple. Les plages IPv4 restent refusées quand elles sont encapsulées dans une IPv6 : IPv4 mappée
-  (`::ffff:0:0/96`), NAT64 (`64:ff9b::/96`), 6to4 (`2002::/16`) et IPv4-compatible (`::/96`, hors `::1`). Teredo,
-  l'IPv4 traduite et le NAT64 à usage local ne sont pas revalidés : ils sont refusés en bloc, quelle que soit l'IPv4
-  embarquée, avec ou sans `--allow-private`. Une seule règle les applique
-  (`TargetPolicy.validate_addresses`) au scan, à `patchwork verify` et aux sondes active-safe, avec ou sans
-  `--allow-private` ; aucune option, même cachée, ne la contourne. Le message d'erreur précise que `--allow-private` ne
-  lève pas ce blocage.
+  `::ffff:0:0:0/96` et NAT64 à usage local `64:ff9b:1::/48`. Elle liste aussi six adresses de métadonnées cloud hors
+  du lien local : `fd00:ec2::254` (AWS), `fd20:ce::254` (Google Cloud), `100.100.100.200` (Alibaba Cloud), `192.0.0.192`
+  et `fd00:c1::a9fe:a9fe` (Oracle Cloud), et `fd00:42::42` (Scaleway). Seules ces adresses sont bloquées, pas leurs
+  plages, qui servent à des réseaux privés : `100.64.0.0/10` pour Tailscale, par exemple. Les plages IPv4 restent
+  refusées quand elles sont encapsulées dans une IPv6 : IPv4 mappée (`::ffff:0:0/96`), NAT64 (`64:ff9b::/96`), 6to4
+  (`2002::/16`) et IPv4-compatible (`::/96`, hors `::1`). Teredo, l'IPv4 traduite et le NAT64 à usage local ne sont pas
+  revalidés : ils sont refusés en bloc, quelle que soit l'IPv4 embarquée, avec ou sans `--allow-private`. Une seule
+  règle les applique (`TargetPolicy.validate_addresses`) au scan, à `patchwork verify` et aux sondes active-safe, avec
+  ou sans `--allow-private` ; aucune option, même cachée, ne la contourne. Le message d'erreur précise que
+  `--allow-private` ne lève pas ce blocage.
 - **Backoff** : sur HTTP 429 ou 503, ainsi que sur les erreurs de connexion, le scanner applique une temporisation
   exponentielle bornée à 10 secondes et respecte l'en-tête `Retry-After` lorsqu'il est valide. Si la cible demande une
   attente de plus de 10 secondes, le scanner ne réessaie pas : il s'arrête tout de suite, et le message donne cette

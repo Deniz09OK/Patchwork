@@ -30,13 +30,14 @@ the steps testable in isolation and replaceable.
   observations already collected are kept. An error that concerns the scan (target unreachable or rate-limiting after
   three attempts, or asking for a wait of more than 10 seconds, TLS connection refused at the first one, maximum
   duration exceeded) stops the crawl and keeps its observations: the result is partial. It is partial too, without
-  stopping the crawl, when the start page answers with an error (HTTP 400 or more: it is analyzed like the others), when
-  a page has a compression that is not read, when its compressed data stops before the end (what was read is analyzed),
-  and when links or versions were ignored. A start page that cannot be read makes the scan fail, for lack of an
-  observation to keep, except a refused redirect: it is reported, with no page explored. The message of an error is a
-  fixed sentence for its type (`describe_error`), or for the cause of a refused TLS connection (`tls_refusal`): the text
-  of the HTTP library is never shown, because it quotes the response. When the home page or `robots.txt` redirects to
-  another origin, the message only adds the origin to scan; for a linked page, it does not name this origin.
+  stopping the crawl, when the start page answers with an error (HTTP 400 or more, except 429 and 503: it is analyzed
+  like the others), when a page has a compression that is not read, when its compressed data stops before the end (what
+  was read is analyzed), and when links or versions were ignored. A start page that cannot be read makes the scan fail,
+  for lack of an observation to keep, except a refused redirect: it is reported, with no page explored. The message of
+  an error is a fixed sentence for its type (`describe_error`), or for the cause of a refused TLS connection
+  (`tls_refusal`): the text of the HTTP library is never shown, because it quotes the response. When the home page or
+  `robots.txt` redirects to another origin, the message only adds the origin to scan; for a linked page, it does not
+  name this origin.
 - **safety/ownership** creates the local ownership challenges of the active-safe mode (random token, only the hash on
   disk, one origin = one 24 h challenge) and defines `OwnershipProof`, the capability that only the verification can
   produce; it makes no network request.

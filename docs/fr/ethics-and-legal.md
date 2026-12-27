@@ -129,7 +129,7 @@ directement observée ; un code 200, un mot dans le texte visible ou une page de
 |---|---|
 | `git-head` | première ligne `ref: refs/<composants>` (composants valides, sans `..`), ou identifiant d'objet complet (40 ou 64 hexadécimaux) ; tout le fichier doit tenir sur cette ligne |
 | `server-status` | `<title>` « Apache Status » **et** `<h1>` « Apache Server Status for <hôte> [(via <ip>)] » |
-| `directory-listing` | nginx : title et h1 « Index of / » et lien `../` dans un `<pre>` ; Apache : title et h1 « Index of / », et l'un de ces signes : le lien de tri `?C=N;O=D` ; un `<ul>` où le texte de chaque lien est sa propre adresse (Apache tel qu'il s'installe) ; un `<pre>` avec la ligne « Name Last modified Size Description », des icônes et des liens (`SuppressColumnSorting`) ; Python : title et h1 « Directory listing for / » et un `<ul>` ; IIS : title identique au h1 « hôte - / », liens et lignes `<dir>` ou date/heure dans un `<pre>` |
+| `directory-listing` | nginx : title et h1 « Index of / » et lien `../` dans un `<pre>` ; Apache : title et h1 « Index of / », et l'un de ces signes : le lien de tri `?C=N;O=D` ; un `<ul>` où le texte de chaque lien est sa propre adresse (Apache tel qu'il s'installe) ; un `<pre>`, ou un `<table>` (`HTMLTable`), avec les titres « Name Last modified Size Description », des icônes et des liens (`SuppressColumnSorting`) ; Python : title et h1 « Directory listing for / » et un `<ul>` ; IIS : title identique au h1 « hôte - / », liens et lignes `<dir>` ou date/heure dans un `<pre>` |
 
 - 401/403 et 404/410 : `not_exposed` ; redirection (non suivie), statut inattendu, corps tronqué avant une conclusion
   fiable, contenu binaire, indécodable ou jeu de caractères non pris en charge : `inconclusive` ; 5xx ou sonde non
@@ -146,8 +146,8 @@ directement observée ; un code 200, un mot dans le texte visible ou une page de
   situé après le `<body>`, sont ignorées ;
 - un résultat contient seulement le chemin fixe, le statut, le nom de la signature, un code de raison et l'indicateur de
   troncature : jamais un extrait du corps, un nom de branche, un hôte ou un nom de fichier listé ;
-- limite connue : un listing d'un autre serveur n'est pas reconnu, ni un listing Apache sans liens de tri qui est un
-  tableau (`HTMLTable`), ou auquel il manque les icônes ou une colonne (faux négatif accepté plutôt qu'un faux positif).
+- limite connue : un listing d'un autre serveur n'est pas reconnu, ni un listing Apache sans liens de tri s'il lui
+  manque les icônes ou une colonne (faux négatif accepté plutôt qu'un faux positif).
 
 ### 2.3 Cibles de test locales
 

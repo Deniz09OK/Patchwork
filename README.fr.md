@@ -130,10 +130,13 @@ plus de 10 versions d'une même technologie.
 
 Si la page de départ répond par une erreur (HTTP 400 ou plus), le scan est partiel : le code de sortie est `3`. La page
 est quand même analysée, l'exploration continue et les rapports sont écrits. Le message donne le numéro HTTP et dit quoi
-faire, par exemple scanner l'adresse d'une page qui existe. Un lien cassé vers une autre page ne change rien. Si la page
-de départ ne peut pas du tout être lue, le scan échoue (code `3`, sans rapport). Si aucune page ne peut être explorée à
-cause de `robots.txt` ou d'une redirection vers une autre origine, le code est aussi `3`, mais les rapports sont quand
-même écrits : le message donne la raison et, pour une redirection, l'origine à scanner.
+faire, par exemple scanner l'adresse d'une page qui existe. Un lien cassé vers une autre page ne change rien. Seuls 429
+et 503 font exception, car le site demande de ralentir : Patchwork fait trois essais, ou un seul si le site demande plus
+de 10 secondes d'attente, puis le scan échoue (code `3`, sans rapport). Relancez alors le scan plus tard.
+
+Si la page de départ ne peut pas du tout être lue, le scan échoue aussi (code `3`, sans rapport). Si aucune page ne peut
+être explorée à cause de `robots.txt` ou d'une redirection vers une autre origine, le code est aussi `3`, mais les
+rapports sont quand même écrits : le message donne la raison et, pour une redirection, l'origine à scanner.
 
 L'option `--check-cve` ajoute la corrélation des versions reconnues avec NVD, CISA KEV et FIRST EPSS. Elle contacte
 uniquement ces services publics (jamais la cible) et utilise le cache local `~/.patchwork/cache.sqlite3`, valable 24 h.

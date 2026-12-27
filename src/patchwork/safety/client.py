@@ -231,12 +231,14 @@ class TargetClient:
                     if requested_wait is not None and requested_wait > MAX_BACKOFF_SECONDS:
                         sentence = (
                             "The target is rate limiting (429/503) and asks to wait "
-                            f"{_duration_text(requested_wait)}: no further attempt."
+                            f"{_duration_text(requested_wait)}: no further attempt. "
+                            "Scan it again later."
                         )
                         raise LongWaitError(sentence)
                     if throttled_responses >= max_attempts:
                         raise RepeatedThrottleError(
-                            "The target returned three consecutive 429/503 responses."
+                            "The target returned three consecutive 429/503 responses. "
+                            "Scan it again later."
                             if max_attempts == MAX_ATTEMPTS
                             else "The target is rate limiting (429/503): no further attempt."
                         )

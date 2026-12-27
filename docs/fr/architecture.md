@@ -30,14 +30,14 @@ sortie, ce qui rend les étapes testables isolément et remplaçables.
   la page est signalée et les observations déjà collectées sont conservées. Une erreur qui concerne le scan (cible
   injoignable ou qui limite le débit après trois essais, ou qui demande une attente de plus de 10 secondes, connexion
   TLS refusée dès le premier, durée maximale dépassée) arrête le crawl en conservant ses observations : le résultat est
-  partiel. Il l'est aussi, sans arrêter le crawl, quand la page de départ répond par une erreur (HTTP 400 ou plus : elle
-  est analysée comme les autres), quand la compression d'une page n'est pas lue, quand ses données compressées s'arrêtent
-  avant la fin (ce qui a été lu est analysé), et quand des liens ou des versions ont été ignorés. Une page de départ
-  illisible fait échouer le scan, faute d'observation à conserver, sauf une redirection refusée : elle est signalée,
-  sans aucune page explorée. Le message d'une erreur est une phrase fixe selon son type (`describe_error`), ou selon la
-  cause d'une connexion TLS refusée (`tls_refusal`) : le texte de la bibliothèque HTTP n'est jamais affiché, car il cite
-  la réponse. Quand la page d'accueil ou `robots.txt` redirige vers une autre origine, le message ajoute seulement
-  l'origine à scanner ; pour une page liée, il ne nomme pas cette origine.
+  partiel. Il l'est aussi, sans arrêter le crawl, quand la page de départ répond par une erreur (HTTP 400 ou plus, sauf
+  429 et 503 : elle est analysée comme les autres), quand la compression d'une page n'est pas lue, quand ses données
+  compressées s'arrêtent avant la fin (ce qui a été lu est analysé), et quand des liens ou des versions ont été ignorés.
+  Une page de départ illisible fait échouer le scan, faute d'observation à conserver, sauf une redirection refusée :
+  elle est signalée, sans aucune page explorée. Le message d'une erreur est une phrase fixe selon son type
+  (`describe_error`), ou selon la cause d'une connexion TLS refusée (`tls_refusal`) : le texte de la bibliothèque HTTP
+  n'est jamais affiché, car il cite la réponse. Quand la page d'accueil ou `robots.txt` redirige vers une autre origine,
+  le message ajoute seulement l'origine à scanner ; pour une page liée, il ne nomme pas cette origine.
 - **safety/ownership** crée les défis de propriété locaux du mode active-safe (jeton aléatoire, hachage seul sur disque,
   une origine = un défi de 24 h) et définit `OwnershipProof`, la capacité que seule la vérification peut produire ; il
   ne fait aucune requête réseau.

@@ -410,7 +410,9 @@ def test_fail_on_exposure_returns_1_only_when_asked_and_an_exposure_is_confirmed
     assert unflagged.exit_code == 0 and plain.exit_code == 0
 
 
-@pytest.mark.parametrize("name", ["apache-list", "apache-without-sorting"])
+@pytest.mark.parametrize(
+    "name", ["apache-list", "apache-without-sorting", "apache-table-without-sorting"]
+)
 def test_a_real_listing_of_apache_without_sort_links_is_reported(tmp_path, name) -> None:
     page = (LISTINGS / f"{name}.html").read_bytes()
     listed = reply(200, page, Content_Type="text/html;charset=ISO-8859-1")
