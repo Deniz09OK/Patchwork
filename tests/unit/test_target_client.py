@@ -23,6 +23,7 @@ from patchwork.safety.errors import (
     RepeatedThrottleError,
     ResponseTooLargeError,
     ResponseTooSlowError,
+    UnreadCompressionError,
     UnsupportedMethodError,
     describe_error,
 )
@@ -304,22 +305,81 @@ def compressed(body: bytes, *encodings: str, status: int = 200) -> httpx.Respons
     [
         ("gzip", gzip.compress(b"page")),
         ("deflate", zlib.compress(b"page")),
+        ("X-Gzip", gzip.compress(b"page")),
         ("identity", b"page"),
-        ("br", b"page"),  # unknown here, and never requested: the body is read as it is
-        ("br, GZIP", gzip.compress(b"page")),
+        ("utf-8", b"page"),  # not a compression: the body is read as it is
+        ("utf-8, GZIP", gzip.compress(b"page")),
     ],
+    ids=["gzip", "deflate", "x-gzip", "identity", "utf-8", "utf-8 and gzip"],
 )
 async def test_one_compression_is_read(encoding: str, body: bytes) -> None:
     transport = RecordingTransport(lambda request: compressed(body, encoding))
     async with client_with(transport, (PUBLIC_IP,)) as client:
         response = await client.get("https://example.com")
 
-    assert response.content == b"page"
+    assert response.content == b"page" and not response.unfinished
     assert transport.requests[0].headers["Accept-Encoding"] == "gzip, deflate"
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("encodings", [("gzip, gzip",), ("gzip", "deflate"), ("gzip, br, gzip",)])
+@pytest.mark.parametrize(
+    ("encoding", "name"),
+    [("br", "br"), ("ZSTD", "zstd"), ("compress", "compress"), ("x-compress", "compress")],
+)
+@pytest.mark.parametrize("status", [200, 302, 404, 503])
+@pytest.mark.parametrize("truncate", [False, True])
+async def test_a_compression_that_patchwork_does_not_read_is_refused(
+    encoding, name, status, truncate
+) -> None:
+    """The bytes of the page are never taken for its text."""
+    transport = RecordingTransport(lambda request: compressed(b"page", encoding, status=status))
+
+    async with client_with(transport, (PUBLIC_IP,)) as client:
+        with pytest.raises(UnreadCompressionError) as raised:
+            await client.get("https://example.com", truncate=truncate)
+
+    assert str(raised.value) == (
+        f"The response is compressed with {name}, which Patchwork does not read."
+    )
+    assert type(raised.value) is UnreadCompressionError and len(transport.requests) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("truncate", [False, True])
+async def test_compressed_data_that_stops_too_early_is_kept_and_marked(truncate: bool) -> None:
+    body = gzip.compress(b"page")[:-4]
+    transport = RecordingTransport(lambda request: compressed(body, "gzip"))
+
+    async with client_with(transport, (PUBLIC_IP,)) as client:
+        response = await client.get("https://example.com", truncate=truncate)
+
+    assert (response.content, response.unfinished, response.truncated) == (b"page", True, False)
+    assert len(transport.requests) == 1
+
+
+@pytest.mark.asyncio
+async def test_the_end_of_a_page_is_the_one_of_its_last_address() -> None:
+    """The body of a redirect is not read by anybody: only the last answer counts."""
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/":
+            answer = compressed(gzip.compress(b"moved")[:-4], "gzip", status=302)
+            answer.headers["Location"] = "/page"
+            return answer
+        return compressed(gzip.compress(b"page"), "gzip")
+
+    transport = RecordingTransport(respond)
+    async with client_with(transport, (PUBLIC_IP,)) as client:
+        response = await client.get("https://example.com")
+
+    assert (response.content, response.unfinished) == (b"page", False)
+    assert [item.unfinished for item in response.history] == [True]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "encodings", [("gzip, gzip",), ("gzip", "deflate"), ("gzip, br, gzip",), ("br, gzip",)]
+)
 @pytest.mark.parametrize("status", [200, 302, 404, 503])
 @pytest.mark.parametrize("truncate", [False, True])
 async def test_a_body_that_is_compressed_twice_is_refused(encodings, status, truncate) -> None:

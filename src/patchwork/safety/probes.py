@@ -127,5 +127,5 @@ class ActiveProbeClient:
             status_code=response.status_code,
             headers=MappingProxyType({k.lower(): v for k, v in response.headers.items()}),
             content=response.content,
-            truncated=response.truncated,
+            truncated=response.truncated or response.unfinished,
         )

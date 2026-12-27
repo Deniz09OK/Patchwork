@@ -349,8 +349,8 @@ def test_a_message_of_the_safety_rules_never_quotes_a_response() -> None:
     """``host`` is the host of the target: another origin is refused before it is resolved.
 
     ``address`` and ``blocked`` come from the DNS answer. ``destination`` is the exception: it is
-    the origin of a refused redirect, whose host has passed the rules of a host name. The others
-    only choose a sentence.
+    the origin of a refused redirect, whose host has passed the rules of a host name.
+    ``compression`` is one of the names that Patchwork knows. The others only choose a sentence.
     """
     names: set[str] = set()
     for path in sorted((PACKAGE / "safety").glob("*.py")):
@@ -364,4 +364,5 @@ def test_a_message_of_the_safety_rules_never_quotes_a_response() -> None:
                         names.update(item.id for item in found)
 
     from_the_target = {"host", "address", "blocked", "destination"}
-    assert names == from_the_target | {"max_attempts", "MAX_ATTEMPTS", "sentence", "reminder"}
+    fixed = {"max_attempts", "MAX_ATTEMPTS", "sentence", "reminder", "compression"}
+    assert names == from_the_target | fixed

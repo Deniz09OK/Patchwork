@@ -1,7 +1,7 @@
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
-from enum import Enum
+from enum import Enum, StrEnum
 
 from packaging.version import Version
 
@@ -46,6 +46,27 @@ def is_partial(name: str, version: str | None) -> bool:
         return False
     two_numbers = name in _TWO_NUMBERS or (name == "drupal" and _OLD_DRUPAL.match(version))
     return version.count(".") < (1 if two_numbers else 2)
+
+
+class NotCompared(StrEnum):
+    """Why the CVEs of a component are never searched. The value is the text to show."""
+
+    TECHNOLOGY = "technology that Patchwork does not compare"
+    UNKNOWN_VERSION = "unknown version"
+    PARTIAL_VERSION = "partial version"
+
+
+def not_compared(name: str, version: str | None) -> NotCompared | None:
+    """The reason to leave a component out of the comparison, or ``None`` if it can be compared.
+
+    It only depends on what was detected. A component that can be compared may still have no answer
+    from the NVD: this is another reason, which makes the results partial.
+    """
+    if name not in _CPE_NAMES:
+        return NotCompared.TECHNOLOGY
+    if version is None:
+        return NotCompared.UNKNOWN_VERSION
+    return NotCompared.PARTIAL_VERSION if is_partial(name, version) else None
 
 
 def component_cpes(component: Component, *, version: str | None = None) -> tuple[str, ...]:

@@ -43,6 +43,22 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
   give another exit code for the same site**: on the 468 records of the reference set, the severity of 27 CVEs goes up
   and that of 5 goes down (#134)
 - The terminal shows "no CVSS score" instead of "info" for a CVE without a score (#134)
+- **A start page that answers with an error (HTTP 400 or more) now gives the exit code 3**, because it is not the page
+  that was asked for. The code was 0. The page is still analyzed, the exploration goes on and the reports are written:
+  the terminal and the reports give the HTTP number and what to do. A broken link to another page changes nothing (#135)
+- **A page compressed with br, zstd or compress now gives the exit code 3**, like a page compressed more than once. It
+  is reported as not read: it was analyzed as if it was not compressed, without a warning. If the compressed data of a
+  page stops before its end, what was read is still analyzed, but the page is now reported as partly read, with the exit
+  code 3. In both cases, a `robots.txt` forbids everything and a proof of ownership is refused. `x-gzip` is now read
+  like gzip (#135)
+- In the JSON report, `cve_correlation.unassessed_components` now names every component that was not compared with the
+  CVEs, and no longer only those without NVD data. `components[].cve_check` gives the kind of reason: `not_applicable`
+  or `unassessed`. `complete` still only speaks of the answers of NVD. The format does not change (#135)
+- **The terminal and the reports now warn about the packages of a distribution**, such as `nginx/1.18.0 (Ubuntu)`,
+  because a distribution often fixes a CVE without changing the version number. These CVEs stay "probable" and still
+  count in `--fail-on`. The reports also say that NVD can take weeks or months to link a recent CVE to a product (#135)
+- The messages say that the results are partial, and no longer that the crawl stopped: it often went on. The message of
+  a `robots.txt` in 401 or 403 says that the site asks for a password or refuses access (#135)
 
 ### Fixed
 
@@ -82,6 +98,13 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
   damaged cache or a damaged file of ownership challenges. With a damaged answer of the NVD, the component is "not
   assessed"; a damaged entry of the cache is requested again; a damaged file of challenges is set aside and replaced. A
   CVSS score that is not between 0 and 10 is ignored (#130)
+- **"No applicable CVE was found" was shown even when nothing had been compared**: with `Apache/2.4`, jQuery without a
+  version or Bootstrap alone, and in the Markdown and HTML reports when NVD did not answer. This sentence now needs at
+  least one component that was compared. Otherwise, the terminal and the reports say why nothing was. They name each
+  component that was not compared, with the reason: technology that Patchwork does not compare, unknown version, partial
+  version, or missing NVD data (#135)
+- In `active-safe` mode, a home page that redirects to another page of the site no longer makes the scan partial (exit
+  code 3): this address does not show a listing, so the probe gives `not_exposed`. The redirect is not followed (#135)
 
 ## [0.6.2] - 2026-12-25
 

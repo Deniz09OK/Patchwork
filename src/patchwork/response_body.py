@@ -8,18 +8,32 @@ import zlib
 from collections.abc import AsyncIterable, Iterable
 
 _WINDOW_BITS = {"gzip": zlib.MAX_WBITS | 16, "deflate": zlib.MAX_WBITS}
-
-#: ``Accept-Encoding`` of the requests: nothing that Patchwork does not decompress itself.
+#: The compressions that Patchwork reads. The requests accept nothing else.
+READ_COMPRESSIONS = frozenset(_WINDOW_BITS)
 ACCEPTED_ENCODINGS = ", ".join(_WINDOW_BITS)
+#: Those that a server can send without being asked, and that Patchwork does not read.
+_NOT_READ = frozenset({"br", "compress", "zstd"})
+#: The old names of two of them, with the same meaning (RFC 9110, section 8.4.1).
+_OLD_NAMES = {"x-compress": "compress", "x-gzip": "gzip"}
+
+
+class UnfinishedBodyError(Exception):
+    """The compressed data stops before its end. ``content`` is what could be decompressed."""
+
+    def __init__(self, content: bytes) -> None:
+        super().__init__("The compressed data stops before its end.")
+        self.content = content
 
 
 def compression_layers(encodings: Iterable[str]) -> tuple[str, ...]:
-    """The known compressions among the values of the ``Content-Encoding`` headers.
+    """The compressions named by the values of the ``Content-Encoding`` headers.
 
-    Another one is left out: the body is then read as if it was not there.
+    Another word, such as ``utf-8``, is left out: servers that are badly set send it with a body
+    that is not compressed.
     """
-    names = (name.strip().lower() for value in encodings for name in value.split(","))
-    return tuple(name for name in names if name in _WINDOW_BITS)
+    words = (word.strip().lower() for value in encodings for word in value.split(","))
+    names = (_OLD_NAMES.get(word, word) for word in words)
+    return tuple(name for name in names if name in READ_COMPRESSIONS | _NOT_READ)
 
 
 async def read_body(
@@ -28,7 +42,8 @@ async def read_body(
     """The body, and whether it was cut at ``limit`` bytes.
 
     The limit applies to the bytes received and to the decompressed ones. The reading stops as soon
-    as one of them exceeds it. ``zlib.error`` is raised for a body that cannot be decompressed.
+    as one of them exceeds it. ``zlib.error`` is raised for a body that cannot be decompressed, and
+    ``UnfinishedBodyError`` for one that stops too early. An empty body is a whole one.
     """
     decompressor = None if compression is None else _Decompressor(compression)
     body = bytearray()
@@ -39,6 +54,8 @@ async def read_body(
         body += data[:room] if decompressor is None else decompressor.decompress(data, room)
         if len(body) > limit or received > limit:
             return bytes(body[:limit]), True
+    if decompressor is not None and received and not decompressor.finished:
+        raise UnfinishedBodyError(bytes(body))
     return bytes(body), False
 
 
@@ -46,6 +63,10 @@ class _Decompressor:
     def __init__(self, compression: str) -> None:
         self._stream = zlib.decompressobj(_WINDOW_BITS[compression])
         self._may_be_raw = compression == "deflate"
+
+    @property
+    def finished(self) -> bool:
+        return self._stream.eof
 
     def decompress(self, data: bytes, size: int) -> bytes:
         """At most ``size`` bytes. What follows the end of the compressed data is ignored."""

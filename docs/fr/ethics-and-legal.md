@@ -85,7 +85,7 @@ soit publié **sur la cible**, ce qu'un fichier local falsifié ne permet pas.
   Une adresse privée non loopback n'est jamais exemptée ;
 - la comparaison se fait sur l'empreinte SHA-256 en temps constant ; le jeton n'est ni journalisé ni inclus dans un
   message d'erreur ;
-- échec fermé : au moindre doute (réponse trop volumineuse, tronquée ou compressée plus d'une fois, redirection, défi
+- échec fermé : au moindre doute (réponse trop volumineuse, tronquée ou avec une compression non lue, redirection, défi
   absent, expiré ou expiré pendant la vérification), aucune preuve n'est délivrée. DNS TXT n'est pas pris en charge.
 
 **Client de sondes (`ActiveProbeClient`).** Il n'existe que pour une preuve valide et ne fait que trois requêtes
@@ -127,6 +127,9 @@ directement observée ; un code 200, un mot dans le texte visible ou une page de
 - 401/403 et 404/410 : `not_exposed` ; redirection (non suivie), statut inattendu, corps tronqué avant une conclusion
   fiable, contenu binaire, indécodable ou jeu de caractères non pris en charge : `inconclusive` ; 5xx ou sonde non
   aboutie : `error` ;
+- une seule redirection permet de conclure : si `/` redirige vers un autre chemin de la même origine,
+  `directory-listing` donne `not_exposed`, avec la confiance `possible`, car le site répond autre chose qu'un listing à
+  cette adresse. Cette redirection n'est pas suivie non plus ;
 - une page coupée à 4 Kio (`server-status` et `directory-listing`) est `not_exposed`, avec la confiance `possible`,
   seulement si la partie lue exclut toutes les signatures de la sonde, quelle que soit la suite : son premier `<title>`
   est complet et n'est pas un titre exigé par une signature, ou `<body>` est ouvert sans titre complet avant lui. Dans

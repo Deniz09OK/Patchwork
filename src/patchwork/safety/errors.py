@@ -51,7 +51,11 @@ class ResponseTooSlowError(TargetSafetyError):
     """The response is still incomplete at the end of the time given to one request."""
 
 
-class NestedCompressionError(TargetSafetyError):
+class UnreadCompressionError(TargetSafetyError):
+    """The body is compressed in a way that Patchwork does not read. The message names it."""
+
+
+class NestedCompressionError(UnreadCompressionError):
     """The body is compressed more than once: Patchwork only reads one compression."""
 
 

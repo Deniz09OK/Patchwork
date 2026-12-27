@@ -280,6 +280,29 @@ def test_degraded_scan_exposes_sources_unassessed_components_and_crawl_state() -
     assert checks == {"nginx": "assessed", "wordpress": "unassessed"}
 
 
+def test_the_list_of_components_that_were_not_assessed_is_whole() -> None:
+    """Each one has its reason, and only the NVD can make the correlation incomplete."""
+    branch = cases.component("apache", "2.4")
+    components = [cases.NGINX, cases.CUSTOM, cases.PHP, branch, cases.WORDPRESS]
+    answered = CVEAssessment(findings=(), assessed=(cases.NGINX, cases.WORDPRESS))
+    missing = CVEAssessment(findings=(), assessed=(cases.NGINX,), unassessed=(cases.WORDPRESS,))
+    never = [("apache", "2.4"), ("hugo", "0.120.0"), ("php", None)]
+
+    for assessment, complete, expected in (
+        (answered, True, never),
+        (missing, False, [*never, ("wordpress", "5.8")]),
+    ):
+        report = build("full", components=components, assessment=assessment)
+        listed = [
+            (item.name, item.version) for item in report.cve_correlation.unassessed_components
+        ]
+        assert (listed, report.cve_correlation.complete) == (expected, complete)
+        checks = {item.name: item.cve_check for item in report.components}
+        assert [checks[name] for name, _ in never] == ["not_applicable"] * 3
+        assert checks["wordpress"] == ("assessed" if complete else "unassessed")
+        validator().validate(json.loads(render_json(report)))
+
+
 def test_stale_data_is_flagged_with_its_date_and_never_presented_as_fresh() -> None:
     sources = json.loads(render_json(build("full")))["cve_correlation"]["sources"]
 

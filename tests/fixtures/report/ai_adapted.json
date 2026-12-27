@@ -253,7 +253,16 @@
         "status": "stale"
       }
     },
-    "unassessed_components": []
+    "unassessed_components": [
+      {
+        "name": "hugo",
+        "version": "0.120.0"
+      },
+      {
+        "name": "php",
+        "version": null
+      }
+    ]
   },
   "data_quality": {
     "crawl_complete": true,

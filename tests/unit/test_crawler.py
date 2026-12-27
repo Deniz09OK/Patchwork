@@ -12,7 +12,7 @@ from patchwork.addresses import MAX_ADDRESS_LENGTH
 from patchwork.config import ScanLimits
 from patchwork.fingerprint.common import ALWAYS_ANALYZED
 from patchwork.fingerprint.engine import FingerprintEngine
-from patchwork.recon.crawler import BoundedCrawler, CrawlResult
+from patchwork.recon.crawler import BoundedCrawler, CrawlError, CrawlResult
 from patchwork.recon.html_parser import ObservationHTMLParser, parse_html
 from patchwork.safety.client import TargetClient
 from patchwork.safety.errors import (
@@ -555,6 +555,69 @@ async def test_all_successful_crawl_is_unchanged_by_the_request_budget() -> None
     assert len(result.observations) == 3 and not result.errors
 
 
+# --- The start page answers with an error: it is read, and the results are partial ---
+
+PASSWORD = "the site asks for a password, and Patchwork does not log in."
+MISSING = "it does not exist. Scan the address of a page that exists."
+START_PAGE_ERRORS = {
+    400: "this is an error. Scan a page that the site gives normally.",
+    401: f"{PASSWORD} Scan a page that is open to everyone.",
+    403: "the site refuses access to it. Scan a page that the site allows.",
+    404: MISSING,
+    410: MISSING,
+    418: "this is an error. Scan a page that the site gives normally.",
+    500: "the site is in error. Scan it again when it works.",
+    502: "the site is in error. Scan it again when it works.",
+}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("status", "advice"), START_PAGE_ERRORS.items(), ids=str)
+async def test_a_start_page_in_error_is_read_and_makes_the_crawl_partial(
+    status: int, advice: str
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/robots.txt":
+            return response("")
+        return response('<a href="/a">A</a>', status) if request.url.path == "/" else response("A")
+
+    result, requests = await crawl_result(handler)
+
+    assert page_requests(requests) == ["/", "/a"]
+    assert [item.http.status_code for item in result.observations] == [status, 200]
+    message = f"The start page answers HTTP {status}: {advice}"
+    assert result.errors == (CrawlError("https://example.com/", message, fatal=True),)
+    assert result.interrupted
+
+
+@pytest.mark.asyncio
+async def test_the_error_of_the_start_page_is_the_one_after_its_redirects() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/":
+            return httpx.Response(302, headers={"Location": "/moved"})
+        return response("", 404 if request.url.path == "/moved" else 200)
+
+    result, _ = await crawl_result(handler)
+
+    assert [(item.url, item.fatal) for item in result.errors] == [
+        ("https://example.com/moved", True)
+    ]
+    assert result.errors[0].message == f"The start page answers HTTP 404: {MISSING}"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [401, 403, 404, 500])
+async def test_a_linked_page_in_error_changes_nothing(status: int) -> None:
+    pages = {"/robots.txt": response(""), "/": response('<a href="/a">A</a>')}
+
+    result, _ = await crawl_result(
+        lambda request: pages.get(request.url.path, response("", status))
+    )
+
+    assert [item.http.status_code for item in result.observations] == [200, status]
+    assert result.errors == () and not result.interrupted
+
+
 ROBOTS_LINKS = '<a href="/a">A</a><a href="/private">P</a>'
 
 
@@ -595,10 +658,20 @@ async def test_robots_5xx_forbids_everything_and_warns(status: int, expected: st
 
 
 @pytest.mark.asyncio
-async def test_robots_403_forbids_everything_and_warns() -> None:
-    result, requests = await crawl_result(robots_site(lambda r: response("", status=403)))
+@pytest.mark.parametrize(
+    ("status", "reason"),
+    [
+        (401, "the site asks for a password (HTTP 401)"),
+        (403, "the site refuses access (HTTP 403)"),
+    ],
+)
+async def test_robots_401_and_403_forbid_everything_and_say_why(status: int, reason: str) -> None:
+    result, requests = await crawl_result(robots_site(lambda r: response("", status=status)))
 
     assert_everything_forbidden(result, requests)
+    assert result.errors[0].message == (
+        f"crawling forbidden: robots.txt is unreachable or inaccessible: {reason}"
+    )
 
 
 @pytest.mark.asyncio
@@ -824,6 +897,15 @@ def compressed_twice(request: httpx.Request) -> httpx.Response:
     return httpx.Response(200, headers={"Content-Encoding": "gzip, gzip"}, content=body())
 
 
+def brotli(request: httpx.Request) -> httpx.Response:
+    """A compression that nobody asked for. The bytes would be readable."""
+
+    async def body() -> AsyncIterator[bytes]:
+        yield b"User-agent: *\nDisallow:\n"
+
+    return httpx.Response(200, headers={"Content-Encoding": "br"}, content=body())
+
+
 def endless(request: httpx.Request) -> httpx.Response:
     async def body() -> AsyncIterator[bytes]:
         while True:
@@ -835,7 +917,12 @@ def endless(request: httpx.Request) -> httpx.Response:
 
 TWICE = "The response is compressed more than once"
 TOO_SLOW = "The response was not complete after 1 s."
-REFUSED = {"compressed twice": (compressed_twice, TWICE), "too slow": (endless, TOO_SLOW)}
+BROTLI = "The response is compressed with br, which Patchwork does not read."
+REFUSED = {
+    "compressed twice": (compressed_twice, TWICE),
+    "another compression": (brotli, BROTLI),
+    "too slow": (endless, TOO_SLOW),
+}
 each_refused = pytest.mark.parametrize(("answer", "message"), REFUSED.values(), ids=REFUSED)
 
 
@@ -848,7 +935,7 @@ def short_requests(monkeypatch) -> None:
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("answer", "message", "partial"),
-    [(compressed_twice, TWICE, True), (endless, TOO_SLOW, False)],
+    [(compressed_twice, TWICE, True), (brotli, BROTLI, True), (endless, TOO_SLOW, False)],
     ids=REFUSED,
 )
 async def test_a_refused_page_stops_only_that_branch(
@@ -888,6 +975,64 @@ async def test_a_refused_first_page_fails_the_scan(short_requests, answer, messa
         await crawl_result(handler)
 
     assert str(caught.value).startswith(message)
+
+
+# --- Compressed data that stops before its end ---
+
+
+def cut(content: str, status: int = 200) -> httpx.Response:
+    async def body() -> AsyncIterator[bytes]:
+        yield gzip.compress(content.encode())[:-8]  # the text is whole, its checksum is missing
+
+    return httpx.Response(status, headers={"Content-Encoding": "gzip"}, content=body())
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("path", ["/", "/a"], ids=["start page", "linked page"])
+async def test_a_page_that_is_cut_is_analyzed_and_makes_the_crawl_partial(path: str) -> None:
+    content = f'{SITE_LINKS}<script src="/jquery-3.6.0.js"></script>'
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/robots.txt":
+            return response("")
+        return cut(content) if request.url.path == path else response(SITE_LINKS)
+
+    result, requests = await crawl_result(handler)
+    found = {item.name for page in result.observations for item in page.components or ()}
+
+    assert page_requests(requests) == ["/", "/a", "/bad", "/b"] and found == {"jquery"}
+    message = "This page was only partly read: its compressed data stops before the end."
+    assert result.errors == (CrawlError(f"https://example.com{path}", message, fatal=True),)
+    assert result.interrupted
+
+
+@pytest.mark.asyncio
+async def test_rules_of_robots_that_are_cut_forbid_everything() -> None:
+    result, requests = await crawl_result(robots_site(lambda r: cut("User-agent: *\nDisallow:")))
+
+    assert_everything_forbidden(result, requests)
+    assert result.errors[0].message.endswith(": its compressed data stops before the end")
+
+
+@pytest.mark.asyncio
+async def test_the_page_of_a_missing_robots_file_can_be_cut() -> None:
+    result, requests = await crawl_result(robots_site(lambda r: cut("not found", status=404)))
+
+    assert page_requests(requests) == ["/", "/a", "/private"] and result.errors == ()
+
+
+@pytest.mark.asyncio
+async def test_an_empty_page_that_says_it_is_compressed_is_whole() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/robots.txt":
+            return response("")
+        return httpx.Response(
+            200, headers={"Content-Encoding": "gzip"}, stream=httpx.ByteStream(b"")
+        )
+
+    result, _ = await crawl_result(handler)
+
+    assert len(result.observations) == 1 and result.errors == ()
 
 
 def busy(request: httpx.Request) -> httpx.Response:

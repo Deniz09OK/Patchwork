@@ -17,6 +17,7 @@ une exception ; au moindre doute, aucune preuve n'est délivrée (échec fermé)
 import hashlib
 import hmac
 import ipaddress
+import posixpath
 from collections.abc import Callable
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -32,6 +33,7 @@ from patchwork.safety.errors import (
     ResponseTooLargeError,
     TargetSafetyError,
     TLSRefusedError,
+    UnreadCompressionError,
 )
 from patchwork.safety.ownership import (
     CHALLENGE_TTL,
@@ -78,6 +80,8 @@ class Outcome(StrEnum):
     REDIRECT_CROSS_ORIGIN = "redirect_cross_origin"
     TOO_LARGE = "too_large"
     NESTED_COMPRESSION = "nested_compression"
+    UNREAD_COMPRESSION = "unread_compression"
+    UNFINISHED = "unfinished"
     NOT_IN_HEAD = "not_in_head"
     AMBIGUOUS = "ambiguous"
     ERROR = "error"
@@ -90,12 +94,21 @@ _OUTCOME_TEXT = {
     Outcome.REDIRECT_CROSS_ORIGIN: "redirect to another origin refused (not contacted)",
     Outcome.TOO_LARGE: "response too large",
     Outcome.NESTED_COMPRESSION: "response compressed more than once: not read",
+    Outcome.UNREAD_COMPRESSION: "response compressed in a way that Patchwork does not read",
+    Outcome.UNFINISHED: "response cut before the end of its compressed data: refused",
     Outcome.NOT_IN_HEAD: "tag found outside the <head> element: ignored",
     Outcome.AMBIGUOUS: "duplicated or malformed tag: refused",
     Outcome.ERROR: "network error or unusable response",
 }
-# Rien n'a pu être lu : ces résultats ne disent pas si la preuve est publiée.
-_UNREAD = frozenset({Outcome.ERROR, Outcome.NESTED_COMPRESSION})
+# Rien n'a pu être lu en entier : ces résultats ne disent pas si la preuve est publiée.
+_UNREAD = frozenset(
+    {
+        Outcome.ERROR,
+        Outcome.NESTED_COMPRESSION,
+        Outcome.UNREAD_COMPRESSION,
+        Outcome.UNFINISHED,
+    }
+)
 _REASON_TEXT = {
     RefusalReason.NO_CHALLENGE: "no valid challenge for this origin (missing or expired): "
     "run patchwork verify <url> first",
@@ -231,6 +244,8 @@ async def _fetch(
         return Outcome.TOO_LARGE, b""
     except NestedCompressionError:
         return Outcome.NESTED_COMPRESSION, b""
+    except UnreadCompressionError:
+        return Outcome.UNREAD_COMPRESSION, b""
     except (TargetSafetyError, httpx.HTTPError, TimeoutError):
         return Outcome.ERROR, b""
     if response.status_code in REDIRECT_STATUSES:
@@ -239,6 +254,8 @@ async def _fetch(
         return Outcome.ABSENT, b""
     if response.status_code != 200:
         return Outcome.ERROR, b""
+    if response.unfinished:
+        return Outcome.UNFINISHED, b""
     return None, response.content
 
 
@@ -252,6 +269,20 @@ def _redirect_outcome(origin: Origin, current: httpx.URL, location: str | None) 
         return Outcome.ERROR  # URL malformée ou hors HTTP(S) : jamais une preuve
     same_origin = destination == (origin.scheme, origin.host, origin.port)
     return Outcome.REDIRECT if same_origin else Outcome.REDIRECT_CROSS_ORIGIN
+
+
+def home_leads_to_another_page(origin: Origin, location: str | None) -> bool:
+    """Whether a redirect of ``/`` leads to another path of the same origin. Nothing is requested.
+
+    It does not if it leads to ``/`` itself, whatever its parameters and the way it is written, to
+    another origin, or to an address that cannot be read.
+    """
+    home = httpx.URL(f"{origin}/")
+    if _redirect_outcome(origin, home, location) is not Outcome.REDIRECT:
+        return False
+    path = home.join(location or "").path.replace("\\", "/")  # already decoded
+    names = "/".join(name.partition(";")[0] for name in path.split("/"))
+    return posixpath.normpath(names).strip("/") != ""
 
 
 async def _check_file(

@@ -8,8 +8,8 @@
 - **Warning**: FIRST EPSS unavailable: the exploitation probabilities are unknown.
 - **Warning**: Components not assessed for lack of NVD data: wordpress 5.8. The absence of CVEs shown does not apply to them.
 - **Warning**: 1 result(s) with an incomplete priority: KEV or EPSS was missing, the value is a lower bound.
-- **Warning**: The crawl stopped before the end (scan error): the results are partial.
-- **Warning**: 1 page(s) not explored: see the dedicated section.
+- **Warning**: The results are partial.
+- **Warning**: 1 page(s) not explored, or only partly: see the dedicated section.
 
 ## Scan summary
 
@@ -68,6 +68,8 @@
 
 ## Known vulnerabilities (CVE)
 
+NVD can take weeks or months to link a recent CVE to a product: such a CVE can be missing here, even if it is already public.
+
 ### CVE-2026-0001 on nginx 1.18.0
 
 - Confidence: probable
@@ -94,16 +96,17 @@
 
 ## Components not assessed
 
-- wordpress 5.8
+- wordpress 5.8: NVD data missing or incomplete
 
-## Pages not explored
+## Pages not explored, or only partly
 
-The crawl was interrupted: the results are partial.
+The results are partial.
 
-- `http://127.0.0.1:8080/b`: ReadError : `https://x.example/y` réinitialisée (interrupted the crawl)
+- `http://127.0.0.1:8080/b`: ReadError : `https://x.example/y` réinitialisée (partial results)
 
 ## Limits of this report
 
+- The CVEs come from NVD, which links some of them to a product weeks or months after their publication: the most recent ones can be missing.
 - A match by version is "probable": it does not prove exploitability.
 - A fixed version that is shown does not prove that the fix is installed: distributions can backport fixes without changing the version number, and Patchwork does not check the installed fixes.
 - A component remediation fixes the advisories it cites; it does not guarantee the absence of other vulnerabilities.

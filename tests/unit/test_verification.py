@@ -25,6 +25,7 @@ from patchwork.safety.verification import (
     Outcome,
     RefusalReason,
     VerificationRefused,
+    home_leads_to_another_page,
     verify_ownership,
 )
 from tests.fakes import FakeResolver, RecordingTransport, give_up_on_sections
@@ -369,11 +370,40 @@ async def test_oversized_file_and_page_are_refused(tmp_path) -> None:
     assert [outcome for _, outcome in error.attempts] == [Outcome.TOO_LARGE, Outcome.TOO_LARGE]
 
 
-def compressed_twice(content: str) -> httpx.Response:
+def encoded(encoding: str, data: bytes) -> httpx.Response:
     async def body() -> AsyncIterator[bytes]:
-        yield gzip.compress(gzip.compress(content.encode()))
+        yield data
 
-    return httpx.Response(200, headers={"Content-Encoding": "gzip, gzip"}, content=body())
+    return httpx.Response(200, headers={"Content-Encoding": encoding}, content=body())
+
+
+def compressed_twice(content: str) -> httpx.Response:
+    return encoded("gzip, gzip", gzip.compress(gzip.compress(content.encode())))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("encoding", "encode", "outcome", "text"),
+    [
+        ("br", bytes, Outcome.UNREAD_COMPRESSION, "a way that Patchwork does not read"),
+        # The text is whole, only the checksum is missing.
+        ("gzip", lambda data: gzip.compress(data)[:-8], Outcome.UNFINISHED, "cut before the end"),
+    ],
+    ids=["br", "cut"],
+)
+async def test_a_proof_that_cannot_be_read_whole_is_refused_with_its_reason(
+    tmp_path, encoding, encode, outcome, text
+) -> None:
+    answers = {
+        FILE_PATH: encoded(encoding, encode(TOKEN.encode())),
+        "/": encoded(encoding, encode(page(meta()).encode())),
+    }
+
+    error = await refused(setup_store(tmp_path), served(answers))
+
+    assert [found for _, found in error.attempts] == [outcome] * 2
+    assert error.reason is RefusalReason.UNAVAILABLE and error.infrastructure
+    assert str(error).count(text) == 2 and not contains(error)
 
 
 @pytest.mark.asyncio
@@ -514,6 +544,65 @@ async def test_redirects_to_variants_of_the_origin_are_cross_origin(tmp_path, lo
     error = await refused(setup_store(tmp_path), served({FILE_PATH: redirect, "/": redirect}))
 
     assert error.attempts[0][1] is Outcome.REDIRECT_CROSS_ORIGIN
+
+
+LAB = Origin.parse("http://lab.example:8080")
+
+
+@pytest.mark.parametrize(
+    "location",
+    [
+        "/login.php",
+        "login",
+        "/x?a=b/../c#d",
+        "/fr/",
+        "/a;b",
+        "/.well-known/",
+        "/...",
+        "/%2e%2e%2fx",
+        "http://lab.example:8080/x",
+        "HTTP://LAB.example:8080/x",
+        "//lab.example:8080/x",
+    ],
+)
+def test_a_redirect_of_the_home_page_leads_to_another_page(location: str) -> None:
+    assert home_leads_to_another_page(LAB, location)
+
+
+@pytest.mark.parametrize(
+    "location",
+    [
+        None,
+        "",
+        "/",
+        "?a=b",
+        "#a",
+        "//",
+        "///",
+        ".",
+        "./",
+        "/./",
+        "/../",
+        "/a/..",
+        "/%2e/",
+        "/a/%2E%2e",
+        "/%2f",
+        "/;a=b",
+        "\\",
+        "/\\",
+        "http://lab.example:8080",
+        "http://lab.example:8080//?a#b",
+        "http://lab.example/x",
+        "https://lab.example:8080/x",
+        "http://www.lab.example:8080/x",
+        "//other.example/x",
+        "http://[x]/",
+        "http://lab.example:99999/x",
+        "javascript:x",
+    ],
+)
+def test_a_redirect_to_the_home_page_or_to_another_origin_does_not(location: str | None) -> None:
+    assert not home_leads_to_another_page(LAB, location)
 
 
 @pytest.mark.asyncio
