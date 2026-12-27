@@ -91,6 +91,35 @@ def test_a_start_page_in_error_is_analyzed_and_gives_code_3(
     assert run.data["scan"]["crawl_interrupted"] and run.data["scan"]["pages_explored"] == 2
 
 
+SLOW_DOWN = {
+    "no wait": (
+        "Retry-After: 0",
+        3,
+        "The target returned three consecutive 429/503 responses.",
+    ),
+    "a long wait": (
+        "Retry-After: 11",
+        1,
+        "The target is rate limiting (429/503) and asks to wait 11 s: no further attempt.",
+    ),
+}
+
+
+@pytest.mark.parametrize("status", ["429 Too Many Requests", "503 Service Unavailable"])
+@pytest.mark.parametrize(("header", "attempts", "sentence"), SLOW_DOWN.values(), ids=[*SLOW_DOWN])
+def test_a_start_page_that_asks_to_slow_down_stops_the_scan_without_a_report(
+    tmp_path, status: str, header: str, attempts: int, sentence: str
+) -> None:
+    with serve(page(LIBRARY, header, status=status)) as site:
+        arguments = ["scan", site.origin, "--i-am-authorized", "--allow-private"]
+        out = tmp_path / "out"
+        result = CliRunner().invoke(cli.app, [*arguments, "--format", "json", "--output", str(out)])
+
+    assert result.exit_code == 3 and site.hits == ["/robots.txt", *["/"] * attempts]
+    assert result.stderr.endswith(f"failed: {sentence} Scan it again later.\n")
+    assert not out.exists()
+
+
 def test_a_broken_link_changes_nothing(tmp_path) -> None:
     with serve(page(b'<a href="/missing">page</a>', "Server: nginx/1.18.0")) as site:
         run = Run(site, tmp_path / "out")

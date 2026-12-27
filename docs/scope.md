@@ -97,7 +97,9 @@ Behavior rules:
 - **Start page in error.** If the start page answers HTTP 400 or more, after its redirects, it is analyzed like another
   page and the crawl goes on, but the scan is partial, because this is not the page that was asked for: the exit code
   is 3. The message gives the HTTP number and what to do. A linked page in error changes nothing: broken links are
-  common.
+  common. Only 429 and 503 are an exception, because the site asks to slow down: after three attempts, or a single one
+  if it asks to wait more than 10 seconds, the scan stops with the exit code 3 and without a report. The message says to
+  scan the site again later.
 - **Links.** The crawler keeps the first 5,000 different links of a page (`/a#1` and `/a#2` are the same link). If it
   ignores others while pages are left to request, the scan is partial: the report gives the reason, and the exit code
   is 3.
@@ -141,15 +143,16 @@ Behavior rules:
   with no legitimate use for a web scan, classic SSRF targets: link-local `169.254.0.0/16` (cloud metadata) and
   `fe80::/10`, unspecified or "this network" `0.0.0.0/8` and `::`, multicast `224.0.0.0/4` and `ff00::/8`, reserved
   `240.0.0.0/4` (including the limited broadcast `255.255.255.255`), Teredo `2001::/32`, translated IPv4
-  `::ffff:0:0:0/96` and local-use NAT64 `64:ff9b:1::/48`. It also lists three cloud metadata addresses that are not
-  link-local: `fd00:ec2::254` (AWS), `100.100.100.200` (Alibaba Cloud) and `192.0.0.192` (Oracle Cloud). Only these
-  addresses are blocked, not their ranges, which private networks use: `100.64.0.0/10` for Tailscale, for example. IPv4
-  ranges remain refused when they are encapsulated in IPv6: mapped IPv4 (`::ffff:0:0/96`), NAT64 (`64:ff9b::/96`), 6to4
-  (`2002::/16`) and IPv4-compatible (`::/96`, except `::1`). Teredo, translated IPv4 and local-use NAT64 are not
-  revalidated: they are refused as a whole, whatever the embedded IPv4, with or without `--allow-private`. A single rule
-  applies them (`TargetPolicy.validate_addresses`) to the scan, to `patchwork verify` and to the active-safe probes,
-  with or without `--allow-private`; no option, even a hidden one, bypasses it. The error message states that
-  `--allow-private` does not lift this block.
+  `::ffff:0:0:0/96` and local-use NAT64 `64:ff9b:1::/48`. It also lists six cloud metadata addresses that are not
+  link-local: `fd00:ec2::254` (AWS), `fd20:ce::254` (Google Cloud), `100.100.100.200` (Alibaba Cloud), `192.0.0.192` and
+  `fd00:c1::a9fe:a9fe` (Oracle Cloud), and `fd00:42::42` (Scaleway). Only these addresses are blocked, not their ranges,
+  which private networks use: `100.64.0.0/10` for Tailscale, for example. IPv4 ranges remain refused when they are
+  encapsulated in IPv6: mapped IPv4 (`::ffff:0:0/96`), NAT64 (`64:ff9b::/96`), 6to4 (`2002::/16`) and IPv4-compatible
+  (`::/96`, except `::1`). Teredo, translated IPv4 and local-use NAT64 are not revalidated: they are refused as a whole,
+  whatever the embedded IPv4, with or without `--allow-private`. A single rule applies them
+  (`TargetPolicy.validate_addresses`) to the scan, to `patchwork verify` and to the active-safe probes, with or without
+  `--allow-private`; no option, even a hidden one, bypasses it. The error message states that `--allow-private` does not
+  lift this block.
 - **Backoff**: on HTTP 429 or 503, as well as on connection errors, the scanner applies an exponential delay capped at
   10 seconds and honors the `Retry-After` header when it is valid. If the target asks for a wait of more than
   10 seconds, the scanner does not try again: it stops at once, and the message gives the wait. After three consecutive

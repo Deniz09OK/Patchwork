@@ -90,12 +90,12 @@ class BoundedCrawler:
 
         Une erreur sur la page racine fait échouer le scan : il n'y a encore rien à conserver. Une
         redirection refusée est une réponse de la cible : elle est signalée, sans aucune page. Une
-        page de départ qui répond 400 ou plus est lue et explorée comme les autres, mais le résultat
-        est partiel : ce n'est pas la page demandée. Sur une page liée, ce statut est courant et ne
-        change rien. Ensuite, une erreur propre à une page n'arrête que cette branche ; une erreur
-        de scan (cible injoignable ou qui limite le débit, connexion TLS refusée, durée maximale
-        dépassée) arrête le crawl. Dans les deux cas les observations déjà collectées sont
-        conservées.
+        page de départ qui répond 400 ou plus, sauf 429 et 503, est lue et explorée comme les
+        autres, mais le résultat est partiel : ce n'est pas la page demandée. Sur une page liée, ce
+        statut est courant et ne change rien. Ensuite, une erreur propre à une page n'arrête que
+        cette branche ; une erreur de scan (cible injoignable ou qui limite le débit, connexion TLS
+        refusée, durée maximale dépassée) arrête le crawl. Dans les deux cas les observations déjà
+        collectées sont conservées.
 
         Chaque page n'est lue qu'une fois : ses liens et ses technologies viennent de cette lecture.
         Lecture et détection comptent dans la durée maximale, comme les requêtes : si elle est
