@@ -222,10 +222,10 @@ def detect(text: str) -> object:
 
 
 EXPRESSIONS: dict[str, Callable[[str], object]] = {
+    "name of a system": partial(correlate._NOT_IN_A_NAME.sub, " "),
     "whole masking": redact.redact,
     "words of the AI": validate.technical_tokens,
     "Markdown": markdown.escape_inline,
-    "name of a system": partial(correlate._NOT_IN_A_NAME.sub, " "),
 }
 
 
