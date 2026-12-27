@@ -477,6 +477,9 @@ def test_cookie_values_never_enter_the_report() -> None:
 # --- Nettoyage -------------------------------------------------------------------------------
 
 
+LONG_HOST = "\u00e9" * 254
+
+
 @pytest.mark.parametrize(
     ("raw", "clean"),
     [
@@ -487,6 +490,8 @@ def test_cookie_values_never_enter_the_report() -> None:
         ("relative/path?x=1", "relative/path"),
         ("https://example.com", "https://example.com"),
         ("http://[bad/p?x=1", "http://[bad/p"),
+        ("http://user:pw@[bad/p?x=1", "http://[bad/p"),
+        (f"https://user:pw@{LONG_HOST}/p?x=1", f"https://{LONG_HOST}/p"),
     ],
 )
 def test_sanitize_url(raw: str, clean: str) -> None:
@@ -541,6 +546,29 @@ def test_a_long_piece_of_evidence_is_cut_after_the_secrets_are_masked() -> None:
     # Cut first, this secret would have 20 characters left: too few to be masked.
     assert shown("header:server", "." * 179 + " " + "K" * 5000) == "." * 179 + f" {MASK}"
     assert shown("html:asset-url", "/" + "a" * 5000 + "?token=1") == "/" + "a" * 198 + "\u2026"
+
+
+def long_text(end: str, length: int) -> str:
+    """A text whose cleaning leaves few characters before the end, which starts at this length."""
+    beginning = "Joomla! 4.4.2 https://a.example/?"
+    return beginning + "a" * (length - len(beginning) - 1) + " " + end
+
+
+@pytest.mark.parametrize(
+    "secret",
+    ["K" * 32, "K" * 5000, "https://KKKK:KKKK@a.example/"],
+    ids=["shortest secret", "long secret", "password"],
+)
+def test_a_secret_that_is_cut_with_a_long_text_stays_hidden(secret: str) -> None:
+    for place in range(min(len(secret), 64) + 1):
+        text = shown("html:meta-generator", long_text(secret, 8000 - place))
+
+        assert text.startswith("Joomla! 4.4.2 https://a.example/ ") and "K" not in text
+
+
+def test_only_the_beginning_of_a_long_text_is_read() -> None:
+    assert shown("header:server", long_text("end", 7999)).endswith("/ end")
+    assert shown("header:server", long_text("end", 8001)).endswith("/")
 
 
 def test_schema_command_prints_the_published_schema(capsysbinary) -> None:

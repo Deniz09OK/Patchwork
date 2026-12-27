@@ -72,6 +72,11 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
   `text/plain`, no longer counts (#132)
 - A version of more than 64 characters is now unknown. It is never cut: a cut version would be another one, with CVEs
   that do not concern the site. The detail of a piece of evidence is cut to 200 characters in the reports (#130)
+- An address of more than 8,000 characters is now ignored, like one that cannot be read: a link is not followed, a
+  script, a style sheet or an image is not analyzed, and a rule of `robots.txt` is not applied. The same holds for an
+  international host name of more than 253 characters, the limit of the DNS. The reports only read the first 8,000
+  characters of a piece of evidence, before they mask its secrets and cut it to 200 (#133)
+- The user name and the password of an address that cannot be read no longer appear in the evidence of a report (#133)
 - A cookie whose name or value is not in ASCII is no longer sent back to the site. The other cookies still are (#130)
 - A damaged answer of the NVD, of CISA KEV, of FIRST EPSS or of Ollama no longer stops the command, and neither does a
   damaged cache or a damaged file of ownership challenges. With a damaged answer of the NVD, the component is "not

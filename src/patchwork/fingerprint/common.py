@@ -6,6 +6,7 @@ from collections.abc import Callable, Iterable, Iterator
 from functools import cached_property
 from urllib.parse import urljoin, urlsplit
 
+from patchwork.addresses import MAX_HOST_LENGTH, check_address
 from patchwork.models import Component, Confidence, Evidence
 
 #: One to four numbers, read whole: what follows never shortens them. A cut version would be
@@ -35,9 +36,6 @@ MAX_PROOFS_PER_PAGE = 10
 #: Different versions kept for one technology in a whole scan: the NVD is asked about each one,
 #: every 6 seconds without a key.
 MAX_VERSIONS = 10
-
-#: The longest name of the DNS.
-MAX_HOST_LENGTH = 253
 
 #: Elements of a page that are analyzed even if the time of the scan is exceeded. The time can run
 #: out while the page is read: what was read of an ordinary page is then not lost.
@@ -171,7 +169,7 @@ class Address:
 
     @property
     def resolved(self) -> str | None:
-        """The whole address, or None if it cannot be read."""
+        """The whole address, or None if it cannot be read or is too long."""
         return self._reading[0]
 
     @property
@@ -182,7 +180,9 @@ class Address:
     @cached_property
     def _reading(self) -> tuple[str | None, str]:
         try:
+            check_address(self.source)
             whole = urljoin(self._site.page_url, self.source)
+            check_address(whole)
             parts = urlsplit(whole)
         except ValueError:  # "http://[" loads nothing
             return None, ""

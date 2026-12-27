@@ -17,7 +17,7 @@ from patchwork.fingerprint import engine, extended
 from patchwork.fingerprint.common import WORDPRESS_JQUERY
 from patchwork.models import HttpObservation, ReconObservation
 from patchwork.recon.html_parser import ObservationHTMLParser
-from patchwork.report import markdown
+from patchwork.report import markdown, sanitize
 
 SECRET_NAMES = (
     "token|secret|passw(?:or)?d|passwd|api[_-]?key|apikey|session|sessid|cookie|auth|credential|"
@@ -208,7 +208,9 @@ def test_the_version_is_the_one_of_the_simplest_form(simple, used, pieces) -> No
     assert len(found) > 10  # the random texts do contain what the expression looks for
 
 
-REPEATED = ["a", "a-", "a.", "a+", "a@", "-", "token", "token-", "eyJaaaaa-", "www", "1", "é-"]
+REPEATED = [
+    "a", "a-", "a.", "a+", "a@", "-", "token", "token-", "eyJaaaaa-", "www", "1", "é-", "://a",
+]  # fmt: skip
 
 
 def detect(text: str) -> object:
@@ -226,6 +228,8 @@ EXPRESSIONS: dict[str, Callable[[str], object]] = {
     "whole masking": redact.redact,
     "words of the AI": validate.technical_tokens,
     "Markdown": markdown.escape_inline,
+    "unreadable address": lambda text: sanitize.sanitize_url(f"https://[{text}"),
+    "text that is cut": lambda text: sanitize._CUT_HOST.sub("", f"https://{text}"),
 }
 
 
@@ -250,7 +254,12 @@ def test_a_long_text_takes_a_short_time(apply, piece: str, end: str) -> None:
         "/wp-includes/js/jquery/jquery.js?ver=1.1.1&", "&ver=1.1.1",
     ],
 )  # fmt: skip
-def test_the_versions_of_a_long_text_are_read_in_a_short_time(beginning: str, piece: str) -> None:
+def test_the_versions_of_a_long_text_are_read_in_a_short_time(
+    monkeypatch, beginning: str, piece: str
+) -> None:
+    # Without the limit of length of the addresses: the expressions must be fast by themselves.
+    monkeypatch.setattr("patchwork.addresses.MAX_ADDRESS_LENGTH", 100_000)
+    monkeypatch.setattr("patchwork.fingerprint.engine.MAX_ADDRESS_LENGTH", 100_000)
     text = beginning + piece * (50_000 // len(piece)) + "!"
 
     began = time.perf_counter()

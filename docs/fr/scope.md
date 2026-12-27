@@ -72,6 +72,7 @@ post-MVP, mais seulement après un document de conception dédié et une mise à
 | Pages explorées | 25 | 100 |
 | Profondeur du crawl | 2 | 3 |
 | Liens différents gardés par page | 5 000 | 5 000 |
+| Longueur d'une adresse suivie ou analysée | 8 000 caractères | 8 000 caractères |
 | Versions différentes gardées par technologie | 10 | 10 |
 | Temps sans recevoir de données, par requête | 10 s | 30 s |
 | Durée totale d'une requête | 30 s | 30 s |
@@ -95,6 +96,10 @@ Règles de comportement :
 - **Liens.** Le crawler garde les 5 000 premiers liens différents d'une page (`/a#1` et `/a#2` sont le même lien). S'il
   en ignore d'autres alors qu'il reste des pages à demander, le scan est partiel : le rapport en donne la raison, et le
   code de sortie est 3.
+- **Adresses.** Une adresse de plus de 8 000 caractères est ignorée sans message, comme une adresse illisible : le lien
+  n'est pas suivi, et le script, la feuille de style ou l'image n'est pas analysé. La RFC 9110 (§4.1) recommande
+  d'accepter au moins cette longueur, et les serveurs refusent en général les adresses plus longues. Un nom d'hôte
+  international de plus de 253 caractères, la limite du DNS, est ignoré de la même façon.
 - **Versions.** Un site peut utiliser plusieurs versions d'une même technologie. Patchwork garde les 10 premières du
   scan, car NVD est interrogé pour chacune, toutes les 6 secondes sans clé. S'il en ignore d'autres, le scan est
   partiel : le rapport en donne la raison, et le code de sortie est 3.
@@ -154,7 +159,7 @@ consultent pas `robots.txt`.
 
 | Réponse pour `/robots.txt` | Comportement |
 |---|---|
-| 2xx | Les règles du fichier s'appliquent. Une règle illisible est ignorée, elle seule (RFC 9309, §2.3.1.1). |
+| 2xx | Les règles du fichier s'appliquent. Une règle illisible est ignorée, elle seule (RFC 9309, §2.3.1.1). Une règle de plus de 8 000 caractères une fois décodée l'est aussi : elle ne peut correspondre à aucun lien suivi par le crawler. |
 | 401, 403 | Tout est interdit. Choix prudent, plus strict que la RFC (qui permet d'explorer). |
 | Autre 4xx (404, 410, etc.) | Fichier indisponible : tout est autorisé (RFC 9309, §2.3.1.3). |
 | 5xx | Tout est interdit (RFC 9309, §2.3.1.4). |

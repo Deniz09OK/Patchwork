@@ -54,13 +54,14 @@ the steps testable in isolation and replaceable.
   technologies: servers/proxies, languages, back-end and JS frameworks, CMSs, WordPress plugins, exposed tools and
   infrastructure components. The evidence comes from headers, meta generator tags, script URLs, style sheet and image
   URLs, attributes of the html tag and cookie names: never from the visible text of the page. The engine ignores an
-  address that cannot be read, a script that a browser does not run (`type="text/plain"`), and what is inside
-  `<template>` or `<textarea>`. The path of a file only reveals WordPress, one of its plugins, Drupal, Magento,
-  OpenCart, Bitrix or Odoo if this file is on the site: the host of the page, with or without `www.`, or one of its
-  subdomains. A JavaScript library counts wherever it comes from. Each version found gives its own component (see
-  "Reading of the versions" in section 6). For one version on one page, at most 10 different pieces of evidence are
-  kept, and 10 without a version. Each technology has a positive and a negative fixture. Only the technologies with a
-  reviewed CPE table take part in the CVE correlation; a signature alone is not enough to invent an NVD match.
+  address that cannot be read or that has more than 8,000 characters, a script that a browser does not run
+  (`type="text/plain"`), and what is inside `<template>` or `<textarea>`. The path of a file only reveals WordPress, one
+  of its plugins, Drupal, Magento, OpenCart, Bitrix or Odoo if this file is on the site: the host of the page, with or
+  without `www.`, or one of its subdomains. A JavaScript library counts wherever it comes from. Each version found gives
+  its own component (see "Reading of the versions" in section 6). For one version on one page, at most 10 different
+  pieces of evidence are kept, and 10 without a version. Each technology has a positive and a negative fixture. Only the
+  technologies with a reviewed CPE table take part in the CVE correlation; a signature alone is not enough to invent an
+  NVD match.
 - **exposure** produces the only configuration results of today, and only in `active-safe` mode: the exposure of
   `/.git/HEAD`, of `/server-status` and of the directory listing (the three probes of `safety/catalog`). An exposure is
   only declared on an observed structural signature, never on a mere 200 status, and no excerpt of the body is kept. The
@@ -131,6 +132,7 @@ Patchwork/
 │   ├── __init__.py
 │   ├── __main__.py            # entry point of the command: unexpected errors give code 3
 │   ├── active.py              # execution of the active-safe mode probes
+│   ├── addresses.py           # limits of the addresses of the target, for recon/, fingerprint/ and report/
 │   ├── adapt.py               # local AI adaptation of the remediations, before the report is built
 │   ├── cli.py                 # typer application: commands, options, exit codes
 │   ├── config.py              # settings, default values, strict ceilings
@@ -489,7 +491,8 @@ Guarantees:
 - The URLs of the evidence, of the scan and of the errors lose credentials, query parameters and fragment. Only one
   parameter is kept, because it is the evidence itself: the version of the jQuery that WordPress provides
   (`?ver=1.12.4-wp`). Cookie values are never collected; sequences that look like a secret are masked (`[masked]`). The
-  detail of a piece of evidence is then cut to 200 characters.
+  detail of a piece of evidence is then cut to 200 characters. Only its first 8,000 characters are read: a secret that
+  this limit splits is masked too.
 - `remediation.relation`: `direct` (CVE entry or rule that cites it), `indirect` (component rule that does not cite the
   CVE: to be verified, never presented as a remediation specific to that CVE), `component` or `none` (« No validated
   remediation yet »). `manual_verification_required` is true for a "possible" confidence or an indirect remediation.
