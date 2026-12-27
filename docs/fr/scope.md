@@ -178,9 +178,10 @@ numéro de version ; beaucoup de sites masquent leurs versions). Chaque résulta
 |---|---|
 | `confirmed` | Observé directement (ex. un en-tête manquant, un `/.git/HEAD` exposé). |
 | `probable` | Version détectée via une source fiable et comprise dans la plage affectée par la CVE. |
-| `possible` | Version déduite indirectement ou partiellement correspondante ; nécessite une vérification manuelle. |
+| `possible` | Technologie détectée par un indice faible, ou CVE que NVD limite à un système d'exploitation ou donne sans version ; nécessite une vérification manuelle. |
 
-Le rapport ne doit jamais présenter un résultat `possible` comme certain.
+Le rapport ne doit jamais présenter un résultat `possible` comme certain. Une CVE `possible` passe après toutes les
+autres, avec la raison, et ne compte jamais dans `--fail-on`.
 
 Une version qui ne nomme qu'une branche, comme `Apache/2.4` ou `Drupal 10`, ne dit pas quelle version est installée. Le
 rapport l'affiche comme « partial version », sans CVE et sans remédiation. Ce qui rend une version complète est décrit

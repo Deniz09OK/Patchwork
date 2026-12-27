@@ -173,9 +173,10 @@ sites hide their versions). Each result carries a confidence level:
 |---|---|
 | `confirmed` | Directly observed (e.g. a missing header, an exposed `/.git/HEAD`). |
 | `probable` | Version detected through a reliable source and within the range affected by the CVE. |
-| `possible` | Version inferred indirectly or partially matching; requires manual verification. |
+| `possible` | Technology detected through a weak sign, or CVE that NVD limits to an operating system or gives without a version; requires manual verification. |
 
-The report must never present a `possible` result as certain.
+The report must never present a `possible` result as certain. A `possible` CVE comes after all the others, with the
+reason, and never counts in `--fail-on`.
 
 A version that only names a branch, such as `Apache/2.4` or `Drupal 10`, does not say which release is installed. The
 report shows it as a « partial version », without a CVE and without a remediation. What makes a version complete is

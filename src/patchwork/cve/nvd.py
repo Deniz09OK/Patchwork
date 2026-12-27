@@ -15,12 +15,15 @@ INTERVAL_WITH_API_KEY_SECONDS = 0.6
 
 # Nombre maximal de pages demandées pour un même CPE. NVD renvoie au plus 2000 CVE par page :
 # 10 pages couvrent 20 000 CVE, très au-delà des produits corrélés (le plus chargé mesuré en
-# compte 286), et bornent un composant à 10 requêtes (une minute sans clé API). Au-delà, le
+# compte 286), et bornent un nom de produit à 10 requêtes (une minute sans clé API). Au-delà, le
 # résultat est déclaré incomplet : le composant reste « non évalué », jamais évalué sur une liste
 # tronquée.
 MAX_PAGES = 10
 
 CVES_PATH = "/rest/json/cves/2.0"
+
+# The preferred versions of CVSS first. A score of version 2 is only used if there is no other one.
+_CVSS_METRICS = ("cvssMetricV31", "cvssMetricV30", "cvssMetricV40", "cvssMetricV2")
 
 # "CVE-2021-23017" has 14 characters. The identifiers are sent to FIRST EPSS and written in reports.
 MAX_ID_LENGTH = 64
@@ -217,15 +220,24 @@ def _parse_matches(raw_matches: object) -> tuple[CPEMatch, ...]:
 
 
 def _cvss(metrics: object) -> float | None:
+    """The base score, in the first version of CVSS that has one.
+
+    The NVD can give several scores for one version: the one that it marks as primary is kept, else
+    the highest.
+    """
     if not isinstance(metrics, dict):
         return None
-    for name in ("cvssMetricV31", "cvssMetricV30", "cvssMetricV2"):
+    for name in _CVSS_METRICS:
         entries = metrics.get(name)
-        if isinstance(entries, list) and entries and isinstance(entries[0], dict):
-            data = entries[0].get("cvssData")
-            score = _score(data.get("baseScore")) if isinstance(data, dict) else None
-            if score is not None:
-                return score
+        scores = [
+            (entry.get("type") == "Primary", score)
+            for entry in (entries if isinstance(entries, list) else [])
+            if isinstance(entry, dict)
+            and isinstance(data := entry.get("cvssData"), dict)
+            and (score := _score(data.get("baseScore"))) is not None
+        ]
+        if scores:
+            return max(scores)[1]
     return None
 
 

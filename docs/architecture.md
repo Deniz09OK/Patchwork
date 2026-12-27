@@ -297,19 +297,24 @@ Each entry requires `references` and `last_reviewed`. A CI job flags the entries
 
 ## 6. CVE correlation
 
-1. Normalize the component name into a CPE vendor/product pair (mapping table `_CPE_NAMES` in
-   `src/patchwork/cve/correlate.py`).
+1. Normalize the component name into CPE vendor/product pairs (mapping table `_CPE_NAMES` in
+   `src/patchwork/cve/correlate.py`). NVD files the CVEs of nginx under two products, `f5:nginx` and
+   `f5:nginx_open_source`: both are requested, and a CVE that is in both answers counts once. If one of the answers is
+   missing, nginx is not assessed.
 2. Query the local cache; refresh from NVD if it is stale (respect the rate limits, use the API key if provided).
 3. Evaluate the NVD configurations against the detected version (see "Evaluation rules" below).
-4. Assign the confidence: that of the detected component, capped at `probable`. It is never increased by the
-   correlation; a `possible` result stays flagged as to be verified manually.
+4. Assign the confidence: that of the detected component, capped at `probable`, or `possible` if the CVE is to be
+   verified manually (see the same rules). It is never increased by the correlation.
 5. Enrich with KEV and EPSS and compute a **priority**: KEV first, then EPSS, then CVSS.
 
 `severity` represents the technical severity and `priority` the recommended order of handling. The priority is `10000`
 if the CVE is in KEV, plus `EPSS × 1000` rounded, plus `CVSS × 10` rounded. The results are sorted by decreasing
-priority then by identifier. An unknown or non-standard version, or one outside the CPE table, does not produce a
-speculative match. The public responses are kept 24 h in a SQLite cache; the optional NVD key never enters the cache
-key.
+priority then by identifier, but the `possible` ones come after all the others, whatever their priority, and never count
+in `--fail-on`. An unknown or non-standard version, or one outside the CPE table, does not produce a speculative match.
+The public responses are kept 24 h in a SQLite cache; the optional NVD key never enters the cache key.
+
+**Score.** The base score is the one of CVSS v3.1, else v3.0, v4.0 or v2. If NVD gives several scores for this version
+of CVSS, the one that it marks as primary is kept, else the highest.
 
 **Reading of the versions.**
 
@@ -329,13 +334,18 @@ key.
   provides (`/wp-includes/js/jquery/jquery.min.js?ver=3.7.1`). A CDN answers `/jquery/1.7/` or `jquery@3` with the last
   release of the branch: the version is then unknown.
 
-**Configuration evaluation rules.** The NVD configuration tree is kept (`AND`/`OR` operators). A node is evaluated as
-`matches`, `does not match` or `unknown`; only a configuration that entirely `matches` produces a result. Are `unknown`,
-hence never kept: another product or a platform ("running on"), a negation, an unhandled operator, a CPE edition,
-language or platform field (except the `open_source` software edition, used by NVD for nginx). The CPE version `-` means
-"not applicable" and never "all versions". A detected stable version does not match a pre-release or an update
-(`8.1.0:rc1`, `beta`, `sp1`). Accepted consequence: a CVE that only applies under a specific platform is ignored rather
-than assumed applicable.
+**Configuration evaluation rules.** The NVD configuration tree is kept (`AND`/`OR` operators). A CVE is sure
+(`probable`) if one of its configurations entirely matches. Otherwise, it is to be verified (`possible`) in two cases:
+
+- the version matches, but NVD also requires an operating system, and nothing else. Patchwork does not detect the
+  operating system, and does not deduce it from `(Debian)` or `(Win64)`;
+- NVD does not say which versions of the product are affected.
+
+The terminal and the first caveat of the remediation (`remediation.caveats`) give the reason. Are unknown, hence never
+kept: another product or a module ("running on"), a negation, an unhandled operator, a CPE edition, language or platform
+field, except two values: the `open_source` software edition, used by NVD for nginx, and the `node.js` platform, used
+for Express. The CPE version `-` means "not applicable" and never "all versions". A detected stable version does not
+match a pre-release or an update (`8.1.0:rc1`, `beta`, `sp1`).
 
 **Robustness of the public sources (NVD, KEV, EPSS).**
 
@@ -343,7 +353,7 @@ than assumed applicable.
   above the cap abandons the source), no retry for client errors other than 429. A source that has exhausted its
   attempts is no longer queried during the scan.
 - Rate: NVD is spaced by 6 s without an API key and by 0.6 s with a key (5 and 50 requests per 30 s); EPSS by 1 s between
-  two batches of 100 CVEs.
+  two batches of 100 CVEs. Because of its two products, each version of nginx takes about 6 s more without a key.
 - Response size: each response is read as a stream and refused as soon as it exceeds the ceiling of its source
   (`max_response_bytes`, in decoded bytes: a compressed response does not bypass it). Ceilings: NVD 16 MiB, KEV 8 MiB,
   EPSS 1 MiB, i.e. 4 to 100 times the sizes measured on 2026-12-17 (heaviest NVD response 2.06 MB for 225 CVEs, KEV feed
@@ -483,7 +493,8 @@ Guarantees:
 - `remediation.relation`: `direct` (CVE entry or rule that cites it), `indirect` (component rule that does not cite the
   CVE: to be verified, never presented as a remediation specific to that CVE), `component` or `none` (« No validated
   remediation yet »). `manual_verification_required` is true for a "possible" confidence or an indirect remediation.
-  The caveats (backporting, scope of the advisories, old entry) are carried over into `caveats`.
+  The caveats (reason why a CVE is to be verified, backporting, scope of the advisories, old entry) are carried over
+  into `caveats`.
 - **Schema version**: any change of the structure (addition, removal, renaming, change of type or of semantics)
   increments `schema_version` and publishes a new `report-vN.schema.json` file; the old schemas stay published and a
   report of version N stays valid against schema N. A reader refuses an unknown version.

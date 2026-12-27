@@ -302,20 +302,26 @@ Chaque entrée exige `references` et `last_reviewed`. Un job de CI signale les e
 
 ## 6. Corrélation CVE
 
-1. Normaliser le nom du composant en une paire vendeur/produit CPE (table de correspondance `_CPE_NAMES` dans
-   `src/patchwork/cve/correlate.py`).
+1. Normaliser le nom du composant en paires vendeur/produit CPE (table de correspondance `_CPE_NAMES` dans
+   `src/patchwork/cve/correlate.py`). NVD range les CVE de nginx sous deux produits, `f5:nginx` et
+   `f5:nginx_open_source` : les deux sont demandés, et une CVE présente dans les deux réponses ne compte qu'une fois.
+   S'il manque une des réponses, nginx n'est pas évalué.
 2. Interroger le cache local ; rafraîchir depuis NVD s'il est périmé (respecter les limites de débit, utiliser la clé
    API si fournie).
 3. Évaluer les configurations NVD par rapport à la version détectée (voir « Règles d'évaluation » ci-dessous).
-4. Attribuer la confiance : celle du composant détecté, plafonnée à `probable`. Elle n'est jamais augmentée par la
-   corrélation ; un résultat `possible` reste signalé comme à vérifier manuellement.
+4. Attribuer la confiance : celle du composant détecté, plafonnée à `probable`, ou `possible` si la CVE est à vérifier
+   manuellement (voir les mêmes règles). Elle n'est jamais augmentée par la corrélation.
 5. Enrichir avec KEV et EPSS et calculer une **priorité** : KEV d'abord, puis EPSS, puis CVSS.
 
 `severity` représente la gravité technique et `priority` l'ordre de traitement recommandé. La priorité vaut
 `10000` si la CVE est dans KEV, plus `EPSS × 1000` arrondi, plus `CVSS × 10` arrondi. Les résultats sont triés par
-priorité décroissante puis par identifiant. Une version inconnue, non standard ou hors de la table CPE ne produit pas de
-correspondance spéculative. Les réponses publiques sont conservées 24 h dans un cache SQLite ; la clé NVD facultative
-n'entre jamais dans la clé de cache.
+priorité décroissante puis par identifiant, mais les résultats `possible` passent après tous les autres, quelle que soit
+leur priorité, et ne comptent jamais dans `--fail-on`. Une version inconnue, non standard ou hors de la table CPE ne
+produit pas de correspondance spéculative. Les réponses publiques sont conservées 24 h dans un cache SQLite ; la clé NVD
+facultative n'entre jamais dans la clé de cache.
+
+**Score.** Le score de base est celui de CVSS v3.1, sinon v3.0, v4.0 ou v2. Si NVD donne plusieurs scores pour cette
+version de CVSS, celui qu'il marque comme principal (`Primary`) est gardé, sinon le plus haut.
 
 **Lecture des versions.**
 
@@ -336,14 +342,20 @@ n'entre jamais dans la clé de cache.
   (`/wp-includes/js/jquery/jquery.min.js?ver=3.7.1`). Pour `/jquery/1.7/` ou `jquery@3`, un CDN sert la dernière version
   de la branche : la version est alors inconnue.
 
-**Règles d'évaluation des configurations.** L'arbre des configurations NVD est conservé (opérateurs `AND`/`OR`). Un
-nœud est évalué à `correspond`, `ne correspond pas` ou `inconnu` ; seule une configuration entièrement `correspond`
-produit un résultat. Sont `inconnus`, donc jamais retenus : un autre produit ou une plateforme (« running on »), une
-négation, un opérateur non géré, un champ CPE d'édition, de langue ou de plateforme (hors l'édition logicielle
-`open_source`, utilisée par NVD pour nginx). La version CPE `-` signifie « sans
-objet » et jamais « toutes les versions ». Une version détectée stable ne correspond pas à une pré-version ou une mise à
-jour (`8.1.0:rc1`, `beta`, `sp1`). Conséquence assumée : une CVE qui ne s'applique que sous une plateforme précise est
-ignorée plutôt que supposée applicable.
+**Règles d'évaluation des configurations.** L'arbre des configurations NVD est conservé (opérateurs `AND`/`OR`). Une CVE
+est sûre (`probable`) si une de ses configurations correspond entièrement. Sinon, elle est à vérifier (`possible`) dans
+deux cas :
+
+- la version correspond, mais NVD demande aussi un système d'exploitation, et rien d'autre. Patchwork ne détecte pas le
+  système d'exploitation, et ne le déduit pas de `(Debian)` ou de `(Win64)` ;
+- NVD ne dit pas quelles versions du produit sont touchées.
+
+Le terminal et la première mise en garde de la remédiation (`remediation.caveats`) donnent la raison. Sont inconnus,
+donc jamais retenus : un autre produit ou un module (« running on »), une négation, un opérateur non géré, un champ CPE
+d'édition, de langue ou de plateforme, sauf deux valeurs : l'édition logicielle `open_source`, utilisée par NVD pour
+nginx, et la plateforme `node.js`, utilisée pour Express. La version CPE `-` signifie « sans objet » et jamais « toutes
+les versions ». Une version détectée stable ne correspond pas à une pré-version ou une mise à jour (`8.1.0:rc1`, `beta`,
+`sp1`).
 
 **Robustesse des sources publiques (NVD, KEV, EPSS).**
 
@@ -351,7 +363,7 @@ ignorée plutôt que supposée applicable.
   valeur supérieure au plafond abandonne la source), aucun réessai pour les erreurs client hors 429. Une source qui a
   épuisé ses tentatives n'est plus sollicitée pendant le scan.
 - Débit : NVD est espacé de 6 s sans clé API et de 0,6 s avec clé (5 et 50 requêtes par 30 s) ; EPSS d'1 s entre deux
-  lots de 100 CVE.
+  lots de 100 CVE. À cause de ses deux produits, chaque version de nginx prend environ 6 s de plus sans clé.
 - Taille des réponses : chaque réponse est lue en flux et refusée dès qu'elle dépasse le plafond de sa source
   (`max_response_bytes`, en octets décodés : une réponse compressée ne le contourne pas). Plafonds : NVD 16 Mio, KEV
   8 Mio, EPSS 1 Mio, soit 4 à 100 fois les tailles mesurées le 2026-12-17 (réponse NVD la plus lourde 2,06 Mo pour
@@ -491,8 +503,8 @@ Garanties :
 - `remediation.relation` : `direct` (entrée de la CVE ou règle qui la cite), `indirect` (règle de composant qui ne cite
   pas la CVE : à vérifier, jamais présentée comme remédiation propre à cette CVE), `component` ou `none` (« No validated
   remediation yet »). `manual_verification_required` est vrai pour une confiance « possible » ou une
-  remédiation indirecte. Les mises en garde (rétroportage, portée des avis, entrée ancienne) sont reprises dans
-  `caveats`.
+  remédiation indirecte. Les mises en garde (raison pour laquelle une CVE est à vérifier, rétroportage, portée des
+  avis, entrée ancienne) sont reprises dans `caveats`.
 - **Version du schéma** : toute modification de la structure (ajout, retrait, renommage, changement de type ou de
   sémantique) incrémente `schema_version` et publie un nouveau fichier `report-vN.schema.json` ; les anciens schémas
   restent publiés et un rapport de version N reste valide contre le schéma N. Un lecteur refuse une version inconnue.

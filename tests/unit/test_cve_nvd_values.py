@@ -120,3 +120,38 @@ def test_a_score_that_is_not_between_0_and_10_is_ignored(value: object) -> None:
 @pytest.mark.parametrize("value", [0, 0.0, 9.8, 10, 10.0])
 def test_every_real_score_is_kept(value: float) -> None:
     assert score(cvssMetricV31=value, cvssMetricV2=5.0) == float(value)
+
+
+def test_the_versions_of_cvss_have_an_order() -> None:
+    values = {"cvssMetricV2": 2.0, "cvssMetricV40": 4.0, "cvssMetricV30": 3.0, "cvssMetricV31": 3.1}
+
+    for expected in (3.1, 3.0, 4.0, 2.0):
+        assert score(**values) == expected
+        values = {name: value for name, value in values.items() if value != expected}
+    assert score(**values) is None
+
+
+@pytest.mark.parametrize(
+    ("entries", "expected"),
+    [
+        ([("Secondary", 8.7), ("Primary", 9.8)], 9.8),
+        ([("Secondary", 9.8), ("Primary", 6.5)], 6.5),
+        ([("Primary", 6.5), ("Secondary", 9.8)], 6.5),
+        ([("Secondary", 5.9), ("Secondary", 7.5), ("Secondary", 3.1)], 7.5),
+        ([("Primary", "9.8"), ("Secondary", 7.5)], 7.5),
+        ([(None, 4.0), ("Primary", 0.0)], 0.0),
+    ],
+    ids=["primary", "lower primary", "first", "highest", "unreadable primary", "zero"],
+)
+def test_the_primary_score_wins_then_the_highest(entries: list, expected: float) -> None:
+    metrics = {
+        "cvssMetricV31": [
+            "x", {"type": "Primary"},
+            *({"type": kind, "cvssData": {"baseScore": value}} for kind, value in entries),
+        ],
+        "cvssMetricV2": [{"type": "Primary", "cvssData": {"baseScore": 10.0}}],
+    }  # fmt: skip
+
+    parsed = _parse_cve({"cve": {"id": "CVE-2026-0001", "metrics": metrics}})
+
+    assert parsed is not None and parsed.cvss == expected

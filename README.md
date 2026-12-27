@@ -124,10 +124,13 @@ origin to scan.
 The `--check-cve` option adds the correlation of recognized versions with NVD, CISA KEV and FIRST EPSS. It only contacts
 these public services (never the target) and uses the local cache `~/.patchwork/cache.sqlite3`, valid for 24 h. An
 optional NVD key can be provided with the `NVD_API_KEY` environment variable. A match remains **probable**: it does not
-prove exploitability and must be confirmed on a target that you are authorized to test. Each result shows its
-confidence, taken from that of the detected component and capped at "probable"; a "possible" result is flagged as
-needing manual verification. A partial version, such as `Apache/2.4`, is shown ("partial version") but not compared: it
-does not say which release is installed.
+prove exploitability and must be confirmed on a target that you are authorized to test. A partial version, such as
+`Apache/2.4`, is shown ("partial version") but not compared: it does not say which release is installed. NVD knows nginx
+under two names: without a key, each version of nginx takes about 6 seconds more.
+
+Each result shows its confidence, capped at "probable". A CVE is "possible (to be verified manually)" in two cases: NVD
+limits it to an operating system, which Patchwork does not detect, or NVD does not say which versions it affects. These
+CVEs come after all the others, and the terminal and the reports give the reason.
 
 ### Ownership challenge (preparation for active-safe mode)
 
@@ -187,7 +190,8 @@ knowledge base (`knowledge/`).
 
 `--fail-on low|medium|high|critical` (with `--check-cve`) makes the command exit with code `1` if a result has a CVSS
 base score whose level reaches the threshold (order: `low` < `medium` < `high` < `critical`). A result with no CVSS
-score is never counted, and is never treated as critical. All results count, whatever their confidence.
+score is never counted, and is never treated as critical. A "possible" result, to be verified manually, is never counted
+either. The score is the one of CVSS v3.1, else v3.0, v4.0 or v2.
 
 | Code | Meaning |
 |---|---|

@@ -34,6 +34,15 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
   the reason and the exit code is 3 (#132)
 - For one version of a technology on one page, the reports keep at most 10 different pieces of evidence, and 10 without
   a version (#131, #132)
+- **A CVE that a scan cannot check is now "possible (to be verified manually)"**, and the terminal and the reports give
+  the reason. There are two cases. NVD limits the CVE to an operating system: it was left out, such as CVE-2024-4577 for
+  PHP on Windows. NVD does not say which versions are affected: it was presented as sure, such as CVE-2007-3205 for
+  every version of PHP. These CVEs come after all the others and never count in `--fail-on` (#134)
+- The score of a CVE is now the one that NVD marks as primary, else the highest, instead of the first one of the list. A
+  CVE that only has a score of CVSS v4.0 now has a severity (the order is v3.1, v3.0, v4.0, then v2). **`--fail-on` can
+  give another exit code for the same site**: on the 468 records of the reference set, the severity of 27 CVEs goes up
+  and that of 5 goes down (#134)
+- The terminal shows "no CVSS score" instead of "info" for a CVE without a score (#134)
 
 ### Fixed
 
@@ -47,6 +56,10 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
   (#130)
 - A redirect to a malformed international host name is now a refused redirect, like the other malformed ones: the page is
   reported and the exit code is 3. A target whose host name is too long gives "Cannot resolve the host" (#130)
+- **Most CVEs of nginx were missing.** NVD files them under two names, and Patchwork only asked for one of them: nginx
+  1.18.0 now has 31 CVEs instead of 6. If NVD does not answer for one of the two names, nginx is reported as not
+  assessed. Without an NVD key, each version of nginx takes about 6 seconds more (#134)
+- **The CVEs of Express were never found**, because Patchwork did not use the name that NVD gives to Express (#134)
 - **The suffix of a package no longer changes the version.** `PHP/7.4.3-4ubuntu2` is read as PHP 7.4.3, with the same
   CVEs as `PHP/7.4.3`. The evidence keeps the whole text, such as `Apache/2.4.38-3+deb10u3 (Debian)` (#132)
 - The version of jQuery is now read in the addresses of cdnjs, Google, jsDelivr, unpkg and BootCDN, in the name of a

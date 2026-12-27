@@ -392,7 +392,7 @@ def scan(
             help=(
                 "With --check-cve: exit with code 1 if a finding has a CVSS base score rating at "
                 "or above this level (low, medium, high or critical). Findings without a CVSS "
-                "score never count."
+                "score, or to be verified manually, never count."
             ),
         ),
     ] = None,
@@ -739,13 +739,16 @@ def _threshold_reached(assessment: CVEAssessment | None, threshold: FailOn) -> b
     """Vrai si un finding a un score CVSS dont le niveau atteint le seuil.
 
     Un finding sans score CVSS n'est jamais compté : son niveau « info » est une valeur par
-    défaut, pas une mesure.
+    défaut, pas une mesure. A CVE that is to be verified never counts either: nothing says that it
+    concerns the target.
     """
     if assessment is None:
         return False
     limit = _FAIL_ON_RANK[threshold]
     return any(
-        finding.cvss is not None and _SEVERITY_RANK[finding.severity] >= limit
+        finding.cvss is not None
+        and finding.confidence is not Confidence.POSSIBLE
+        and _SEVERITY_RANK[finding.severity] >= limit
         for finding in assessment.findings
     )
 
@@ -791,15 +794,17 @@ def _format_finding(finding: CVEFinding, assessment: CVEAssessment) -> str:
         epss = "unavailable"
     else:
         epss = f"{finding.epss:.3f}" if finding.epss is not None else "unknown"
+    severity = finding.severity.value if finding.cvss is not None else "no CVSS score"
     incomplete = not assessment.kev_available or not assessment.epss_available
     priority = f"priority {finding.priority}" + (" (incomplete)" if incomplete else "")
     line = (
         f"{finding.cve_id} — {finding.component.name} {finding.component.version} — "
-        f"{finding.severity.value} — {priority} — {enrichment} — EPSS {epss} — "
+        f"{severity} — {priority} — {enrichment} — EPSS {epss} — "
         f"confidence: {finding.confidence.value}"
     )
     if finding.confidence is Confidence.POSSIBLE:
         line += " (to be verified manually)"
+    line += "".join(f" — {reason}" for reason in finding.to_verify)
     if assessment.stale_sources:
         line += f" — stale data: {', '.join(sorted(assessment.stale_sources))}"
     return line

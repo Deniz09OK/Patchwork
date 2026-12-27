@@ -163,14 +163,14 @@ def test_output_does_not_depend_on_input_order() -> None:
         assert render_json(report) == reference
 
 
-def test_findings_are_sorted_by_priority_then_identifier() -> None:
+def test_findings_are_sorted_by_priority_then_identifier_and_those_to_verify_are_last() -> None:
     report = build("full")
 
-    assert [finding.id for finding in report.findings] == [
-        "CVE-2026-0001",
-        "CVE-2026-0002",
-        "CVE-2026-0003",
-        "CVE-2099-0001",
+    assert [(finding.id, finding.priority.value) for finding in report.findings] == [
+        ("CVE-2026-0001", 11_098),
+        ("CVE-2026-0002", 575),
+        ("CVE-2099-0001", 0),
+        ("CVE-2026-0003", 40),  # "possible"
     ]
     assert [component.name for component in report.components] == [
         "hugo",
