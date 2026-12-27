@@ -3,11 +3,12 @@ import gzip
 from collections import Counter
 from collections.abc import AsyncIterator, Callable
 from urllib.parse import urljoin
-from urllib.robotparser import RobotFileParser
+from urllib.robotparser import RobotFileParser, RuleLine
 
 import httpx
 import pytest
 
+from patchwork.addresses import MAX_ADDRESS_LENGTH
 from patchwork.config import ScanLimits
 from patchwork.fingerprint.common import ALWAYS_ANALYZED
 from patchwork.fingerprint.engine import FingerprintEngine
@@ -643,6 +644,54 @@ async def test_an_unreadable_line_of_robots_is_ignored_alone(line: str, place: s
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "rule",
+    ["http://[", "/" + "a" * MAX_ADDRESS_LENGTH, "//" + "\u00e9" * 254],
+    ids=["unreadable", "too long", "name of a host that is too long"],
+)
+async def test_an_ignored_rule_of_robots_still_ends_a_list_of_agents(monkeypatch, rule) -> None:
+    read = []
+
+    def rule_line(path: str, allowance: bool) -> RuleLine:
+        read.append(path)
+        return RuleLine(path, allowance)
+
+    monkeypatch.setattr("urllib.robotparser.RuleLine", rule_line)
+    lines = ["User-agent: *", f"Disallow: {rule}", "User-agent: other", "Disallow: /"]
+
+    _, requests = await crawl_result(robots_site(lambda r: response("\n".join(lines))))
+
+    assert page_requests(requests) == ["/", "/a", "/private"]
+    assert rule == "http://[" or rule not in read
+
+
+LONG_PATH = "/private/" + "a" * 3000
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "rule",
+    [
+        LONG_PATH + " " * 9000,
+        LONG_PATH + "#" + "a" * 9000,
+        "/private/" + "%61" * 3000,
+        "/" + "a" * (MAX_ADDRESS_LENGTH - 1) + f"\nDisallow: {LONG_PATH}",
+    ],
+    ids=["spaces", "comment", "escaped characters", "after the longest rule"],
+)
+async def test_a_rule_of_robots_is_measured_as_it_is_applied(rule: str) -> None:
+    pages = {
+        "/robots.txt": response(f"User-agent: *\nDisallow: {rule}"),
+        "/": linked(LONG_PATH, "/a"),
+    }
+
+    result, requests = await crawl_result(lambda r: pages.get(r.url.path, response("")))
+
+    assert page_requests(requests) == ["/", "/a"]
+    assert result.errors == ()
+
+
+@pytest.mark.asyncio
 async def test_a_crawl_delay_does_not_end_a_group_of_agents() -> None:
     # RFC 9309, section 2.2.4: a record that is not in the RFC never ends a group.
     lines = ["User-agent: *", "Crawl-delay: 5", "User-agent: other", "Disallow: /private"]
@@ -919,6 +968,24 @@ async def test_ignored_links_that_change_nothing_are_not_reported(
     result, _ = await crawl_result(handler, **limits)
 
     assert result.errors == () and not result.interrupted
+
+
+@pytest.mark.asyncio
+async def test_a_link_that_is_too_long_is_not_followed() -> None:
+    longest = "/" + "a" * (MAX_ADDRESS_LENGTH - len("https://example.com/"))
+    home = linked(
+        longest,
+        longest + "a",  # too long with the origin
+        "/" + "\u00e9" * 2000,  # 12,000 characters in a request
+        "/" + "a/../" * 1600 + "b",  # too long as it is written
+        "/end",
+    )
+    pages = {"/robots.txt": response(""), "/": home}
+
+    result, requests = await crawl_result(lambda r: pages.get(r.url.path, response("")))
+
+    assert page_requests(requests) == ["/", longest, "/end"]
+    assert result.errors == ()
 
 
 # --- Versions: only the first ones of a technology are kept ---

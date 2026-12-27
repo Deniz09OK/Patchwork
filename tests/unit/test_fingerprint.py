@@ -8,6 +8,7 @@ from urllib.parse import urljoin
 
 import pytest
 
+from patchwork.addresses import MAX_ADDRESS_LENGTH
 from patchwork.fingerprint.common import ALWAYS_ANALYZED, Address, Site, TimeLimit
 from patchwork.fingerprint.engine import FingerprintEngine
 from patchwork.fingerprint.extended import _SITE_SOFTWARE
@@ -721,6 +722,45 @@ def test_an_address_is_resolved_once_for_all_the_rules(monkeypatch) -> None:
 
 
 @pytest.mark.parametrize(
+    ("element", "path", "found"),
+    [
+        ('<script src="{}"></script>', "/jquery-3.6.0.js?", ("jquery", "3.6.0")),
+        ('<link href="{}">', "/bootstrap-4.5.2.css?", ("bootstrap", "4.5.2")),
+        ('<img src="{}">', "/wp-content/a.png?", ("wordpress", None)),
+    ],
+    ids=["script", "style sheet", "image"],
+)
+def test_an_address_that_is_too_long_is_not_analyzed(monkeypatch, element, path, found) -> None:
+    examined = []
+
+    def address(source: str, site: Site) -> Address:
+        examined.append(source)
+        return Address(source, site)
+
+    monkeypatch.setattr("patchwork.fingerprint.engine.Address", address)
+    origin = "https://lab.test"
+    longest = origin + path + "a" * (MAX_ADDRESS_LENGTH - len(origin + path))
+    relative = longest.removeprefix(origin)
+
+    assert versions(page(element.format(longest))) == [found]
+    assert versions(page(element.format(relative))) == [found]
+    assert versions(page(element.format(relative + "a"))) == []  # too long with the origin
+    assert versions(page(element.format(longest + "a"))) == []
+    assert examined == [longest, relative, relative + "a"]
+
+
+@pytest.mark.parametrize(
+    "address",
+    ["/" + "a/../" * 1600 + "jquery-3.6.0.js", "//" + "\u00e9" * 254 + "/jquery-3.6.0.js"],
+    ids=["address", "name of the host"],
+)
+def test_an_address_that_is_too_long_is_not_resolved(monkeypatch, address: str) -> None:
+    monkeypatch.delattr("patchwork.fingerprint.common.urljoin")
+
+    assert Address(address, Site("https://lab.test/")).resolved is None
+
+
+@pytest.mark.parametrize(
     ("addresses", "created"),
     [
         ([f"/{n}/bootstrap-4.5.2.js" for n in range(500)], {"4.5.2": 10}),
@@ -804,7 +844,10 @@ REPEATED = {
 
 
 @pytest.mark.parametrize(("piece", "end", "names"), REPEATED.values(), ids=REPEATED)
-def test_a_long_address_is_searched_in_a_short_time(piece: str, end: str, names) -> None:
+def test_a_long_address_is_searched_in_a_short_time(monkeypatch, piece, end, names) -> None:
+    # Without the limit of length: the expressions must be fast by themselves.
+    monkeypatch.setattr("patchwork.addresses.MAX_ADDRESS_LENGTH", 200_000)
+    monkeypatch.setattr("patchwork.fingerprint.engine.MAX_ADDRESS_LENGTH", 200_000)
     address = piece * (100_000 // len(piece)) + end
     observation = page(f'<script src="{address}"></script>')
 
