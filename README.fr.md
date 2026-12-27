@@ -116,13 +116,14 @@ composants détectés avec leur version et niveau de confiance. Les cibles local
 patchwork scan http://127.0.0.1:8080 --i-am-authorized --allow-private --max-pages 25 --max-depth 2
 ```
 
-Une page qui échoue (redirection vers une autre origine, réponse trop volumineuse, erreur réseau) n'arrête que sa
-branche du crawl : elle est signalée par un avertissement et les pages déjà explorées sont conservées. Si l'exploration
-est interrompue par une erreur de scan (cible injoignable ou qui limite le débit, certificat refusé, durée maximale
-dépassée), les résultats partiels sont affichés et le code de sortie est `3`. Une erreur sur la page d'accueil fait
-échouer le scan (code `3`). Si aucune page ne peut être explorée à cause de `robots.txt` ou d'une redirection vers une
-autre origine, le code est aussi `3`, mais les rapports sont quand même écrits : le message donne la raison et, pour une
-redirection, l'origine à scanner.
+Une page qui échoue (redirection vers une autre origine, réponse trop volumineuse ou trop lente, erreur réseau)
+n'arrête que sa branche du crawl : elle est signalée par un avertissement et les pages déjà explorées sont conservées.
+Si l'exploration est interrompue par une erreur de scan (cible injoignable ou qui limite le débit, certificat refusé,
+durée maximale dépassée), les résultats partiels sont affichés et le code de sortie est `3`. Le code est aussi `3` quand
+une page est compressée plus d'une fois, ou contient tant de liens que certains ont été ignorés. Une erreur sur la page
+d'accueil fait échouer le scan (code `3`). Si aucune page ne peut être explorée à cause de `robots.txt` ou d'une
+redirection vers une autre origine, le code est aussi `3`, mais les rapports sont quand même écrits : le message donne
+la raison et, pour une redirection, l'origine à scanner.
 
 L'option `--check-cve` ajoute la corrélation des versions reconnues avec NVD, CISA KEV et FIRST EPSS. Elle contacte
 uniquement ces services publics (jamais la cible) et utilise le cache local `~/.patchwork/cache.sqlite3`, valable 24 h.

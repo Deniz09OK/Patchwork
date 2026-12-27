@@ -85,8 +85,8 @@ soit publié **sur la cible**, ce qu'un fichier local falsifié ne permet pas.
   Une adresse privée non loopback n'est jamais exemptée ;
 - la comparaison se fait sur l'empreinte SHA-256 en temps constant ; le jeton n'est ni journalisé ni inclus dans un
   message d'erreur ;
-- échec fermé : au moindre doute (réponse trop volumineuse, tronquée, redirection, défi absent, expiré ou expiré pendant
-  la vérification), aucune preuve n'est délivrée. DNS TXT n'est pas pris en charge.
+- échec fermé : au moindre doute (réponse trop volumineuse, tronquée ou compressée plus d'une fois, redirection, défi
+  absent, expiré ou expiré pendant la vérification), aucune preuve n'est délivrée. DNS TXT n'est pas pris en charge.
 
 **Client de sondes (`ActiveProbeClient`).** Il n'existe que pour une preuve valide et ne fait que trois requêtes
 possibles, choisies par identifiant (jamais par URL ou chemin) :

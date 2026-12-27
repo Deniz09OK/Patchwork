@@ -3,7 +3,9 @@
 Le jeton ne doit jamais apparaître dans une sortie de test : les assertions sont booléennes.
 """
 
+import gzip
 import logging
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -365,6 +367,35 @@ async def test_oversized_file_and_page_are_refused(tmp_path) -> None:
     error = await refused(setup_store(tmp_path), transport)
 
     assert [outcome for _, outcome in error.attempts] == [Outcome.TOO_LARGE, Outcome.TOO_LARGE]
+
+
+def compressed_twice(content: str) -> httpx.Response:
+    async def body() -> AsyncIterator[bytes]:
+        yield gzip.compress(gzip.compress(content.encode()))
+
+    return httpx.Response(200, headers={"Content-Encoding": "gzip, gzip"}, content=body())
+
+
+@pytest.mark.asyncio
+async def test_a_proof_that_is_compressed_twice_is_refused_with_its_reason(tmp_path) -> None:
+    answers = {FILE_PATH: compressed_twice(TOKEN), "/": compressed_twice(page(meta()))}
+
+    error = await refused(setup_store(tmp_path), served(answers))
+
+    assert [outcome for _, outcome in error.attempts] == [Outcome.NESTED_COMPRESSION] * 2
+    assert error.reason is RefusalReason.UNAVAILABLE and error.infrastructure
+    assert str(error).count("response compressed more than once: not read") == 2
+
+
+@pytest.mark.asyncio
+async def test_a_missing_file_and_a_page_compressed_twice_prove_nothing(tmp_path) -> None:
+    error = await refused(setup_store(tmp_path), served({"/": compressed_twice(page(meta()))}))
+
+    assert [outcome for _, outcome in error.attempts] == [
+        Outcome.ABSENT,
+        Outcome.NESTED_COMPRESSION,
+    ]
+    assert error.reason is RefusalReason.NOT_PROVEN
 
 
 @pytest.mark.asyncio

@@ -71,14 +71,27 @@ after a dedicated design document and an update of the authorization model.
 | Concurrent connections | 2 | 5 |
 | Pages crawled | 25 | 100 |
 | Crawl depth | 2 | 3 |
-| Timeout per request | 10 s | 30 s |
+| Different links kept per page | 5,000 | 5,000 |
+| Time without receiving data, per request | 10 s | 30 s |
+| Total duration of a request | 30 s | 30 s |
+| Wait accepted when the target asks for one | 10 s | 10 s |
 | Scan duration | 5 min | 15 min |
-| Response body read | 2 MiB per response | 5 MiB |
+| Response body read, once decompressed | 2 MiB per response | 5 MiB |
 
 Behavior rules:
 
 - **Overall scan duration.** All the requests, redirects and delays of the same `TargetClient` instance share the same
-  deadline, instead of each receiving a new maximum duration.
+  deadline, instead of each receiving a new maximum duration. The analysis of the pages counts in it too. If the time
+  runs out while a page is analyzed, what was already read is kept: the partial report says that this page was only
+  partly analyzed, and the exit code is 3.
+- **Duration of a request.** A request ends after 10 seconds without receiving data, and after 30 seconds in total.
+  After these 30 seconds, the page is reported as not explored and is not requested again.
+- **One compression at most.** A response can be compressed once, with gzip or deflate. The limit of size applies while
+  it is decompressed. A response that is compressed more than once is refused: the message says so, and the exit code
+  is 3.
+- **Links.** The crawler keeps the first 5,000 different links of a page (`/a#1` and `/a#2` are the same link). If it
+  ignores others while pages are left to request, the scan is partial: the report gives the reason, and the exit code
+  is 3.
 - **Same origin only.** The crawler never follows a link to another host. A redirect to another host stops the scan of
   that branch and is reported.
 - **`robots.txt` is respected** by the crawler (see "`robots.txt` compliance" below). The active-safe probes are not
@@ -115,10 +128,11 @@ Behavior rules:
   `patchwork verify` and to the active-safe probes, with or without `--allow-private`; no option, even a hidden one,
   bypasses it. The error message states that `--allow-private` does not lift this block.
 - **Backoff**: on HTTP 429 or 503, as well as on connection errors, the scanner applies an exponential delay capped at
-  10 seconds and honors the `Retry-After` header when it is valid. After three consecutive failures, it stops instead of
-  retrying aggressively. It does not try again after a TLS refusal that another attempt would not change (certificate
-  refused, no common version, port that does not speak TLS): the scan and the ownership verification give the cause. The
-  verification of the certificate is never disabled.
+  10 seconds and honors the `Retry-After` header when it is valid. If the target asks for a wait of more than
+  10 seconds, the scanner does not try again: it stops at once, and the message gives the wait. After three consecutive
+  failures, it stops instead of retrying aggressively. It does not try again after a TLS refusal that another attempt
+  would not change (certificate refused, no common version, port that does not speak TLS): the scan and the ownership
+  verification give the cause. The verification of the certificate is never disabled.
 - **No retention of the target's content** beyond what the report needs (see [`ai.md`](ai.md) for what can leave the
   machine).
 
@@ -134,7 +148,7 @@ consult `robots.txt`.
 | 401, 403 | Everything is forbidden. Cautious choice, stricter than the RFC (which allows crawling). |
 | Other 4xx (404, 410, etc.) | File unavailable: everything is allowed (RFC 9309, §2.3.1.3). |
 | 5xx | Everything is forbidden (RFC 9309, §2.3.1.4). |
-| Unreachable: transport error, file too large, redirect outside the origin or refused, rate-limited (repeated 429/503) | Everything is forbidden. |
+| Unreachable: transport error, file too large, too slow or compressed more than once, redirect outside the origin or refused, rate-limited (repeated 429/503, or a wait of more than 10 s) | Everything is forbidden. |
 | Target unreachable, TLS connection refused, host not resolved or non-public address, maximum duration exceeded | Scan error, as for any request. |
 
 The `Crawl-delay` and `Request-rate` lines are not in the RFC and are not used: the rate of the requests has its own

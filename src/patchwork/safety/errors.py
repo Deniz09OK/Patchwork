@@ -39,8 +39,20 @@ class RepeatedThrottleError(TargetSafetyError):
     pass
 
 
+class LongWaitError(RepeatedThrottleError):
+    """The target asks for a longer wait than Patchwork accepts. The message gives this wait."""
+
+
 class ResponseTooLargeError(TargetSafetyError):
     pass
+
+
+class ResponseTooSlowError(TargetSafetyError):
+    """The response is still incomplete at the end of the time given to one request."""
+
+
+class NestedCompressionError(TargetSafetyError):
+    """The body is compressed more than once: Patchwork only reads one compression."""
 
 
 class RequestBudgetError(TargetSafetyError):

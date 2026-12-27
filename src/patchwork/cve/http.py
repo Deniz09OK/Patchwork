@@ -2,6 +2,7 @@ import asyncio
 import json
 import random
 import time
+import zlib
 from collections.abc import Awaitable, Callable
 from typing import Any, Self
 
@@ -9,6 +10,7 @@ import httpx
 
 from patchwork.cve.cache import SQLiteCache
 from patchwork.cve.errors import PublicDataError
+from patchwork.response_body import ACCEPTED_ENCODINGS, compression_layers, read_body
 from patchwork.retry_after import parse_retry_after
 
 MAX_ATTEMPTS = 4
@@ -79,7 +81,7 @@ class PublicDataClient:
         self._outage: PublicDataError | None = None
         self._client = httpx.AsyncClient(
             base_url=self.origin,
-            headers=headers,
+            headers={"Accept-Encoding": ACCEPTED_ENCODINGS, **(headers or {})},
             timeout=30,
             follow_redirects=False,
             trust_env=False,
@@ -189,10 +191,10 @@ class PublicDataClient:
         """Corps de la réponse, lu en flux et refusé dès qu'il dépasse ``max_response_bytes``.
 
         La taille compte les octets décodés (une réponse compressée ne contourne pas le plafond) ;
-        un ``Content-Length`` déjà au-dessus du plafond est refusé sans lire le corps. Le refus est
-        une ``PublicDataError`` : il suit le même chemin qu'une panne réseau (donnée périmée
-        autorisée par ``allow_stale``), n'est jamais réessayé ni mis en cache, et ne bloque pas la
-        source pour les requêtes suivantes.
+        un ``Content-Length`` déjà au-dessus du plafond, ou un corps compressé plusieurs fois, est
+        refusé sans lire le corps. Le refus est une ``PublicDataError`` : il suit le même chemin
+        qu'une panne réseau (donnée périmée autorisée par ``allow_stale``), n'est jamais réessayé ni
+        mis en cache, et ne bloque pas la source pour les requêtes suivantes.
         """
         limit = self.max_response_bytes
         announced = _announced_length(response)
@@ -202,14 +204,22 @@ class PublicDataClient:
                 f"announced, limit of {limit} bytes.",
                 source=self.source,
             )
-        body = bytearray()
-        async for chunk in response.aiter_bytes():
-            body += chunk
-            if len(body) > limit:
-                raise PublicDataError(
-                    f"{self.source} returned a response that is too large (limit: {limit} bytes).",
-                    source=self.source,
-                )
+        layers = compression_layers(response.headers.get_list("content-encoding"))
+        if len(layers) > 1:
+            raise PublicDataError(
+                f"{self.source} returned a body that is compressed more than once.",
+                source=self.source,
+            )
+        assert isinstance(response.stream, httpx.AsyncByteStream)
+        try:
+            body, cut = await read_body(response.stream, layers[0] if layers else None, limit)
+        except zlib.error as error:
+            raise httpx.DecodingError("Invalid compressed data.") from error
+        if cut:
+            raise PublicDataError(
+                f"{self.source} returned a response that is too large (limit: {limit} bytes).",
+                source=self.source,
+            )
         # JSON is in UTF-8 whatever the charset of the header says (RFC 8259, section 11).
         return body.decode("utf-8", errors="replace")
 

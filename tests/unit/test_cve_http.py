@@ -1,5 +1,7 @@
 import gzip
 import json
+import tracemalloc
+import zlib
 from datetime import UTC, datetime
 
 import httpx
@@ -575,6 +577,64 @@ async def test_the_cap_applies_to_the_decompressed_size(tmp_path, monkeypatch) -
 
     with pytest.raises(PublicDataError, match="returned a response that is too large"):
         await client.known_exploited()
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_a_large_body_is_decompressed_within_the_cap(tmp_path) -> None:
+    body = gzip.compress(b" " * 64 * 1024 * 1024)
+
+    async def stream():
+        yield body
+
+    response = httpx.Response(200, headers={"Content-Encoding": "gzip"}, content=stream())
+    client = kev_client(tmp_path, scripted(response), RecordingSleeper())
+
+    tracemalloc.start()
+    try:
+        with pytest.raises(PublicDataError, match="returned a response that is too large"):
+            await client.known_exploited()
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    await client.aclose()
+
+    assert peak < 4 * KEVClient.max_response_bytes  # 32 MiB
+
+
+@pytest.mark.asyncio
+async def test_a_body_that_is_compressed_twice_is_refused_without_another_attempt(tmp_path) -> None:
+    body = gzip.compress(gzip.compress(json.dumps(KEV_BODY).encode()))
+
+    async def stream():
+        yield body
+
+    transport = RecordingTransport(
+        lambda request: httpx.Response(
+            200, headers={"Content-Encoding": "gzip, gzip"}, content=stream()
+        )
+    )
+    cache = SQLiteCache(tmp_path / "cache.sqlite3")
+    client = KEVClient(cache, transport=transport, sleeper=RecordingSleeper())
+
+    with pytest.raises(PublicDataError, match="kev returned a body that is compressed more than"):
+        await client.known_exploited()
+    await client.aclose()
+
+    assert len(transport.requests) == 1
+    assert transport.requests[0].headers["Accept-Encoding"] == "gzip, deflate"
+    assert cache.get_entry("kev", KEV_KEY) is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("encoding", ["gzip", "deflate"])
+async def test_a_compressed_body_is_read(tmp_path, encoding: str) -> None:
+    body = json.dumps(KEV_BODY).encode()
+    compressed = gzip.compress(body) if encoding == "gzip" else zlib.compress(body)
+    response = httpx.Response(200, headers={"Content-Encoding": encoding}, content=compressed)
+    client = kev_client(tmp_path, scripted(response), RecordingSleeper())
+
+    assert await client.known_exploited() == frozenset({"CVE-2026-0001"})
     await client.aclose()
 
 

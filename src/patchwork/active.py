@@ -17,15 +17,21 @@ from patchwork.exposure.interpret import Outcome, ProbeResult, Reason, failed, i
 from patchwork.safety.catalog import ProbeId
 from patchwork.safety.errors import (
     ExpiredProofError,
+    LongWaitError,
+    NestedCompressionError,
     ProbesHaltedError,
     RepeatedConnectionError,
     RepeatedThrottleError,
     RequestBudgetError,
+    ResponseTooSlowError,
     TargetSafetyError,
     TLSRefusedError,
 )
 from patchwork.safety.ownership import OwnershipProof
 from patchwork.safety.probes import PROBE_FAILURES, ActiveProbeClient
+
+# Their message is a fixed sentence, which names the cause: at most a duration is added to it.
+_EXPLICIT_ERRORS = (LongWaitError, NestedCompressionError, ResponseTooSlowError, TLSRefusedError)
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,12 +58,12 @@ def _problem(error: BaseException) -> str:
         return "request budget exhausted"
     if isinstance(error, ExpiredProofError):
         return "ownership proof expired"
+    if isinstance(error, _EXPLICIT_ERRORS):
+        return str(error).removesuffix(".")
     if isinstance(error, RepeatedThrottleError):
         return "rate limiting by the target (429 or 503)"
     if isinstance(error, RepeatedConnectionError):
         return "target unreachable (repeated errors)"
-    if isinstance(error, TLSRefusedError):
-        return str(error).removesuffix(".")  # a fixed sentence, which names the cause
     if isinstance(error, TimeoutError):
         return "maximum scan duration exceeded"
     if isinstance(error, TargetSafetyError):

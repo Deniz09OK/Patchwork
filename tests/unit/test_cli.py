@@ -527,6 +527,17 @@ def test_page_errors_are_reported_without_losing_the_scan(monkeypatch) -> None:
     assert "results are partial" not in result.output
 
 
+def test_a_page_that_was_only_partly_analyzed_is_not_called_unexplored(monkeypatch) -> None:
+    page = observation()
+    error = CrawlError(page.http.url, "This page was only partly analyzed.", fatal=True)
+
+    result = scan_crawl(monkeypatch, CrawlResult((page,), (error,)))
+
+    assert result.exit_code == 3
+    assert f"Warning: page partly explored {page.http.url}: {error.message}" in result.output
+    assert "not explored" not in result.output
+
+
 def test_interrupted_crawl_keeps_the_results_but_exits_with_code_3(monkeypatch) -> None:
     result = scan_crawl(
         monkeypatch,

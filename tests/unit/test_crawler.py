@@ -1,10 +1,15 @@
-from collections.abc import Callable
+import asyncio
+import gzip
+from collections.abc import AsyncIterator, Callable
+from urllib.robotparser import RobotFileParser
 
 import httpx
 import pytest
 
 from patchwork.config import ScanLimits
+from patchwork.fingerprint.engine import FingerprintEngine
 from patchwork.recon.crawler import BoundedCrawler, CrawlResult
+from patchwork.recon.html_parser import ObservationHTMLParser, parse_html
 from patchwork.safety.client import TargetClient
 from patchwork.safety.errors import (
     InvalidTargetError,
@@ -12,6 +17,7 @@ from patchwork.safety.errors import (
     RepeatedConnectionError,
     RepeatedThrottleError,
     ResponseTooLargeError,
+    TargetSafetyError,
 )
 from patchwork.safety.policy import HostResolver
 from tests.fakes import FakeResolver, RecordingTransport
@@ -754,3 +760,282 @@ async def test_unresolvable_host_while_loading_robots_fails_the_scan() -> None:
 async def test_non_public_address_while_loading_robots_fails_the_scan() -> None:
     with pytest.raises(NonPublicAddressError):
         await crawl_with_resolver(FakeResolver(("10.0.0.5",)))
+
+
+# --- Responses that are refused: a page, robots.txt, the first page ---
+
+
+def compressed_twice(request: httpx.Request) -> httpx.Response:
+    async def body() -> AsyncIterator[bytes]:
+        yield gzip.compress(gzip.compress(b"page"))
+
+    return httpx.Response(200, headers={"Content-Encoding": "gzip, gzip"}, content=body())
+
+
+def endless(request: httpx.Request) -> httpx.Response:
+    async def body() -> AsyncIterator[bytes]:
+        while True:
+            yield b"a"
+            await asyncio.sleep(0.01)
+
+    return httpx.Response(200, content=body())
+
+
+TWICE = "The response is compressed more than once"
+TOO_SLOW = "The response was not complete after 1 s."
+REFUSED = {"compressed twice": (compressed_twice, TWICE), "too slow": (endless, TOO_SLOW)}
+each_refused = pytest.mark.parametrize(("answer", "message"), REFUSED.values(), ids=REFUSED)
+
+
+@pytest.fixture
+def short_requests(monkeypatch) -> None:
+    # Short, but far more than the other requests of these tests need, even on a busy computer.
+    monkeypatch.setattr("patchwork.safety.client.REQUEST_DURATION_SECONDS", 1)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("answer", "message", "partial"),
+    [(compressed_twice, TWICE, True), (endless, TOO_SLOW, False)],
+    ids=REFUSED,
+)
+async def test_a_refused_page_stops_only_that_branch(
+    short_requests, answer, message, partial
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/bad":
+            return answer(request)
+        return response(SITE_LINKS) if request.url.path == "/" else response("")
+
+    result, requests = await crawl_result(handler)
+
+    assert page_requests(requests) == ["/", "/a", "/bad", "/b"]  # requested only once
+    assert [(item.url, item.fatal) for item in result.errors] == [
+        ("https://example.com/bad", partial)
+    ]
+    assert result.errors[0].message.startswith(message)
+    assert result.interrupted is partial
+
+
+@pytest.mark.asyncio
+@each_refused
+async def test_a_refused_robots_file_forbids_everything(short_requests, answer, message) -> None:
+    result, requests = await crawl_result(robots_site(answer))
+
+    assert_everything_forbidden(result, requests)
+    assert message in result.errors[0].message
+
+
+@pytest.mark.asyncio
+@each_refused
+async def test_a_refused_first_page_fails_the_scan(short_requests, answer, message) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return answer(request) if request.url.path == "/" else response("")
+
+    with pytest.raises(TargetSafetyError) as caught:
+        await crawl_result(handler)
+
+    assert str(caught.value).startswith(message)
+
+
+def busy(request: httpx.Request) -> httpx.Response:
+    return httpx.Response(429, headers={"Retry-After": "60"})
+
+
+@pytest.mark.asyncio
+async def test_a_long_wait_stops_the_crawl_and_keeps_the_observations() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/bad":
+            return busy(request)
+        return response(SITE_LINKS) if request.url.path == "/" else response("")
+
+    result, requests = await crawl_result(handler)
+
+    assert page_requests(requests) == ["/", "/a", "/bad"]
+    assert len(result.observations) == 2 and result.interrupted
+    assert "asks to wait 60 s" in result.errors[0].message
+
+
+@pytest.mark.asyncio
+async def test_a_long_wait_for_robots_forbids_everything_and_gives_the_wait() -> None:
+    result, requests = await crawl_result(robots_site(busy))
+
+    assert_everything_forbidden(result, requests)
+    assert "asks to wait 60 s" in result.errors[0].message
+    assert len(requests) == 1
+
+
+# --- Links: only the first ones of a page are followed ---
+
+
+def linked(*paths: str) -> httpx.Response:
+    return response("".join(f'<a href="{path}">link</a>' for path in paths))
+
+
+@pytest.fixture
+def three_links(monkeypatch) -> None:
+    monkeypatch.setattr("patchwork.recon.html_parser.MAX_LINKS_PER_PAGE", 3)
+
+
+@pytest.mark.asyncio
+async def test_ignored_links_make_the_crawl_partial_if_pages_are_left(three_links) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/robots.txt":
+            return response("User-agent: *\nDisallow: /b")
+        return linked("/a", "/b", "/c", "/d") if request.url.path == "/" else response("")
+
+    result, requests = await crawl_result(handler, max_pages=4)
+
+    assert page_requests(requests) == ["/", "/a", "/c"]
+    assert result.interrupted
+    assert [(item.url, item.message) for item in result.errors] == [
+        (
+            "https://example.com/",
+            "This page has more than 5000 different links: the next ones were ignored.",
+        )
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("paths", "limits"),
+    [
+        (("/a", "/b", "/c", "/d"), {"max_pages": 4}),  # no page is left to request
+        (("/a", "/b", "/c", "/d"), {"max_pages": 1}),
+        (("/a", "/b", "/c", "/d"), {"max_depth": 0}),  # no link is followed
+        (("/a", "/b", "/a", "/b", "/a#1", "/a#2", "#1", "#2", "#3", "/c"), {}),
+    ],
+    ids=["all pages requested", "one page", "no depth", "same links"],
+)
+async def test_ignored_links_that_change_nothing_are_not_reported(
+    three_links, paths, limits
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return linked(*paths) if request.url.path == "/" else response("")
+
+    result, _ = await crawl_result(handler, **limits)
+
+    assert result.errors == () and not result.interrupted
+
+
+# --- Time: the analysis of the pages counts in the duration of the scan ---
+
+
+class Clock:
+    """A clock that only moves when a test moves it."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+async def crawl_with(clock: Clock, handler, **limits) -> tuple[CrawlResult, list[httpx.Request]]:
+    transport = RecordingTransport(handler)
+    async with TargetClient(
+        limits=ScanLimits(requests_per_second=10, **limits),
+        resolver=FakeResolver((PUBLIC_IP,)),
+        transport=transport,
+        clock=clock,
+    ) as client:
+        return await BoundedCrawler(client).crawl("https://example.com/"), transport.requests
+
+
+PARTLY = "This page was only partly analyzed: the maximum scan duration is exceeded."
+
+
+def home_page(request: httpx.Request) -> httpx.Response:
+    content = (
+        '<head><meta name="generator" content="WordPress 6.4.2"><script src="/jquery-3.6.0.js">'
+        '</script></head><h1>home</h1><script src="/bootstrap-4.5.2.js"></script>'
+        '<a href="/a">a</a><a href="/b">b</a>'
+    )
+    if request.url.path == "/robots.txt":
+        return response("User-agent: *\nDisallow: /a\nDisallow: /b")
+    return httpx.Response(200, headers={"Server": "nginx/1.18.0"}, content=content.encode())
+
+
+def names(result: CrawlResult) -> list[str]:
+    return [item.name for page in result.observations for item in page.components or ()]
+
+
+@pytest.mark.asyncio
+async def test_the_time_can_run_out_while_a_page_is_read(monkeypatch) -> None:
+    clock = Clock()
+    original = ObservationHTMLParser.handle_data
+
+    def handle_data(self: ObservationHTMLParser, data: str) -> None:
+        if data == "home":
+            clock.now = 300.0
+        original(self, data)
+
+    monkeypatch.setattr(ObservationHTMLParser, "handle_data", handle_data)
+
+    result, requests = await crawl_with(clock, home_page)
+
+    assert page_requests(requests) == ["/"]
+    assert names(result) == ["nginx", "wordpress", "jquery"]  # what precedes is kept
+    assert [(item.url, item.message, item.fatal) for item in result.errors] == [
+        ("https://example.com/", PARTLY, True)
+    ]
+
+
+@pytest.mark.asyncio
+async def test_the_time_can_run_out_while_the_links_are_resolved(monkeypatch) -> None:
+    clock = Clock()
+
+    def slow_parse(content: bytes, check_time: Callable[[], None]) -> ObservationHTMLParser:
+        page = parse_html(content, check_time)
+        clock.now = 300.0
+        return page
+
+    monkeypatch.setattr("patchwork.recon.crawler.parse_html", slow_parse)
+
+    result, requests = await crawl_with(clock, home_page)
+    clock.now = 0.0
+    alone, _ = await crawl_with(clock, home_page, max_pages=1)
+
+    assert page_requests(requests) == ["/"]
+    assert names(result) == ["nginx", "wordpress", "jquery", "bootstrap"]
+    assert [(item.message, item.fatal) for item in result.errors] == [(PARTLY, True)]
+    assert alone.errors == ()  # its links are not followed: nothing was left to do
+
+
+@pytest.mark.asyncio
+async def test_the_time_can_run_out_on_addresses_refused_by_robots(monkeypatch) -> None:
+    clock = Clock()
+    original = RobotFileParser.can_fetch
+
+    def can_fetch(self: RobotFileParser, agent: str, url: str) -> bool:
+        if url.endswith("/a"):
+            clock.now = 300.0
+        return original(self, agent, url)
+
+    monkeypatch.setattr(RobotFileParser, "can_fetch", can_fetch)
+
+    result, requests = await crawl_with(clock, home_page)
+
+    assert page_requests(requests) == ["/"]
+    assert [(item.url, item.message, item.fatal) for item in result.errors] == [
+        ("https://example.com/b", "The maximum scan duration is exceeded.", True)
+    ]
+
+
+@pytest.mark.asyncio
+async def test_each_page_is_read_once(monkeypatch) -> None:
+    read: list[str] = []
+    original = ObservationHTMLParser.feed
+
+    def feed(self: ObservationHTMLParser, data: str) -> None:
+        read.append(data)
+        original(self, data)
+
+    monkeypatch.setattr(ObservationHTMLParser, "feed", feed)
+    pages = {"/robots.txt": response(""), "/": linked("/a", "/b"), "/a": linked("/")}
+
+    result, _ = await crawl_result(lambda r: pages.get(r.url.path, response("last")))
+    FingerprintEngine().detect(result.observations)
+
+    assert read == [page.http.content.decode() for page in result.observations]
+    assert len(read) == 3

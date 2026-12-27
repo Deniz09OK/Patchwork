@@ -478,9 +478,12 @@ def scan(
 
     components = FingerprintEngine().detect(crawl.observations)
     typer.echo(f"{len(crawl.observations)} page(s) explored.")
+    explored = {page.http.url for page in crawl.observations}
     for crawl_error in crawl.errors:
+        state = "partly" if crawl_error.url in explored else "not"
         typer.secho(
-            f"Warning: page not explored {sanitize_url(crawl_error.url)}: {crawl_error.message}",
+            f"Warning: page {state} explored {sanitize_url(crawl_error.url)}: "
+            f"{crawl_error.message}",
             err=True,
             fg=typer.colors.YELLOW,
         )

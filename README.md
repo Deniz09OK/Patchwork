@@ -112,10 +112,11 @@ the detected components with their version and confidence level. Local targets r
 patchwork scan http://127.0.0.1:8080 --i-am-authorized --allow-private --max-pages 25 --max-depth 2
 ```
 
-A page that fails (redirect to another origin, response too large, network error) only stops its own branch of the
-crawl: it is reported with a warning and the pages already explored are kept. If the exploration is interrupted by a
-scan error (target unreachable or rate-limiting, certificate refused, maximum duration exceeded), the partial results
-are displayed and the exit code is `3`. An error on the home page makes the scan fail (code `3`). If no page can be
+A page that fails (redirect to another origin, response too large or too slow, network error) only stops its own branch
+of the crawl: it is reported with a warning and the pages already explored are kept. If the exploration is interrupted
+by a scan error (target unreachable or rate-limiting, certificate refused, maximum duration exceeded), the partial
+results are displayed and the exit code is `3`. The code is `3` too when a page is compressed more than once, or has so
+many links that some were ignored. An error on the home page makes the scan fail (code `3`). If no page can be
 explored because of `robots.txt` or of a redirect to another origin, the code is `3` too, but the reports are still
 written: the message gives the reason and, for a redirect, the origin to scan.
 

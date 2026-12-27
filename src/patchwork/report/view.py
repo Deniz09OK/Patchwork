@@ -9,6 +9,7 @@ import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from patchwork.config import REQUEST_DURATION_SECONDS
 from patchwork.report.links import nvd_url, safe_https_url
 from patchwork.report.model import (
     AdaptationInfo,
@@ -460,7 +461,8 @@ def _limits(report: Report) -> tuple[str, ...]:
         f"{limits.requests_per_second:g} request(s) per second, "
         f"{limits.max_concurrent_requests} simultaneous connection(s)",
         f"{limits.max_pages} page(s) at most, depth {limits.max_depth}",
-        f"timeout per request {limits.request_timeout_seconds:g} s, "
+        f"timeout per request {limits.request_timeout_seconds:g} s without receiving data, "
+        f"{REQUEST_DURATION_SECONDS} s in total, "
         f"scan duration {limits.scan_duration_seconds} s, "
         f"response limited to {limits.max_response_bytes} bytes",
         "private addresses allowed (local lab)"

@@ -6,6 +6,7 @@ import pytest
 from patchwork.config import ScanLimits
 from patchwork.recon.collector import ReconCollector
 from patchwork.recon.cookies import collect_cookies
+from patchwork.recon.html_parser import MAX_LINKS_PER_PAGE, parse_html
 from patchwork.safety.client import TargetClient, TargetResponse
 from tests.fakes import FakeResolver, RecordingTransport
 
@@ -103,3 +104,62 @@ def test_html_parser_exposes_link_hrefs_and_html_attributes_separately_from_anch
     assert parsed.link_hrefs == ["/a.css", "/b.css"]
     assert parsed.html_attributes == ["lang", "data-wf-site"]
     assert parsed.links == ["/page"]
+
+
+def test_each_page_that_a_link_leads_to_counts_once() -> None:
+    page = parse_html(
+        b'<a href="/b">1</a><a href="/a#one">2</a><a href="/a#two">3</a><a href="/a">4</a>'
+        b'<a href="#top">5</a><a href="#">6</a><a href="">7</a><a name="x">8</a>'
+        b'<a href="?p=1">9</a>'
+    )
+
+    assert page.links == ["/b", "/a", "?p=1"]
+    assert not page.links_ignored
+
+
+def test_the_links_of_a_page_are_limited() -> None:
+    links = [f'<a href="/{number}">link</a><a href="#{number}">note</a>' for number in range(5001)]
+    full = parse_html("".join(links[:5000] * 2).encode())
+    over = parse_html("".join(links).encode())
+
+    assert MAX_LINKS_PER_PAGE == 5000
+    assert full.links == over.links == [f"/{number}" for number in range(5000)]
+    assert (full.links_ignored, over.links_ignored) == (False, True)
+
+
+PIECES = {
+    "start tag": "<p>",
+    "end tag": "</p>",
+    "text": "1 < 2 ",
+    "comment": "<!--c-->",
+    "declaration": "<!doctype html>",
+    "instruction": "<?php ?>",
+    "section": "<![CDATA[x]]>",
+    "malformed section": "<![ x]>",
+    "script": "<script>x</script>",
+    "empty tag": "<br/>",
+}
+
+
+@pytest.mark.parametrize("piece", PIECES.values(), ids=PIECES)
+def test_the_reading_of_a_page_stops_when_the_time_runs_out(piece: str) -> None:
+    calls = 0
+
+    def check_time() -> None:
+        nonlocal calls
+        calls += 1
+        if calls == 10:
+            raise TimeoutError
+
+    head = (
+        '<html lang="en"><meta name="generator" content="WordPress"><script src="/a.js"></script>'
+    )
+    page = parse_html(f"{head}{piece * 500}<script src='/late.js'></script>".encode(), check_time)
+
+    assert calls == 10
+    assert not page.complete
+    assert (page.generators, page.script_sources) == (["WordPress"], ["/a.js"])
+
+
+def test_a_page_that_is_read_in_time_is_complete() -> None:
+    assert parse_html(b"<p>page</p><!-- never closed", lambda: None).complete

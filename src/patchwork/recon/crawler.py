@@ -1,21 +1,26 @@
 from collections import deque
-from dataclasses import dataclass
+from collections.abc import Iterator
+from dataclasses import dataclass, replace
 from urllib.robotparser import RobotFileParser
 
 import httpx
 
+from patchwork.fingerprint.engine import FingerprintEngine
 from patchwork.models import ReconObservation
 from patchwork.recon.collector import ReconCollector
-from patchwork.recon.html_parser import parse_html
+from patchwork.recon.html_parser import MAX_LINKS_PER_PAGE, ObservationHTMLParser, parse_html
 from patchwork.safety.client import USER_AGENT, TargetClient
 from patchwork.safety.errors import (
     InvalidTargetError,
+    LongWaitError,
+    NestedCompressionError,
     NonPublicAddressError,
     OtherOriginError,
     RedirectPolicyError,
     RepeatedConnectionError,
     RepeatedThrottleError,
     ResponseTooLargeError,
+    ResponseTooSlowError,
     TLSRefusedError,
     describe_error,
 )
@@ -26,6 +31,8 @@ from patchwork.safety.policy import origin
 _PAGE_ERRORS = (
     RedirectPolicyError,
     ResponseTooLargeError,
+    ResponseTooSlowError,
+    NestedCompressionError,
     NonPublicAddressError,
     InvalidTargetError,
     httpx.HTTPError,
@@ -35,12 +42,19 @@ _PAGE_ERRORS = (
 _FATAL_ERRORS = (RepeatedConnectionError, RepeatedThrottleError, TLSRefusedError, TimeoutError)
 # Erreurs propres à robots.txt. Connexion TLS refusée, hôte non résolu et adresse non publique
 # concernent la cible entière : elles remontent et font échouer le scan.
-_ROBOTS_ERRORS = (RedirectPolicyError, ResponseTooLargeError, httpx.HTTPError)
+_ROBOTS_ERRORS = (
+    RedirectPolicyError,
+    ResponseTooLargeError,
+    ResponseTooSlowError,
+    NestedCompressionError,
+    LongWaitError,
+    httpx.HTTPError,
+)
 
 
 @dataclass(frozen=True, slots=True)
 class CrawlError:
-    """Page non explorée, avec la raison."""
+    """Page non explorée, ou explorée en partie, avec la raison."""
 
     url: str
     message: str
@@ -54,7 +68,8 @@ class CrawlResult:
 
     @property
     def interrupted(self) -> bool:
-        """Vrai si le crawl s'est arrêté avant d'avoir épuisé ses pages (erreur de scan)."""
+        """Vrai si le résultat est partiel : crawl arrêté avant la fin, liens ignorés, page
+        compressée deux fois."""
         return any(error.fatal for error in self.errors)
 
 
@@ -62,6 +77,7 @@ class BoundedCrawler:
     def __init__(self, client: TargetClient) -> None:
         self._client = client
         self._collector = ReconCollector(client)
+        self._engine = FingerprintEngine()
 
     async def crawl(self, start_url: str) -> CrawlResult:
         """Explore la cible à partir de ``start_url``.
@@ -74,6 +90,11 @@ class BoundedCrawler:
         Ensuite, une erreur propre à une page n'arrête que cette branche ; une erreur de scan
         (cible injoignable ou qui limite le débit, connexion TLS refusée, durée maximale dépassée)
         arrête le crawl. Dans les deux cas les observations déjà collectées sont conservées.
+
+        Chaque page n'est lue qu'une fois : ses liens et ses technologies viennent de cette lecture.
+        Ce travail compte dans la durée maximale, comme les requêtes : si elle est dépassée, ce qui
+        a déjà été lu est conservé et le crawl s'arrête là. Au-delà de ``MAX_LINKS_PER_PAGE``, les
+        liens d'une page sont ignorés : le crawl est incomplet s'il restait des pages à demander.
         """
         start = _canonical(self._client.transport.policy.validate_url(start_url))
         robots, robots_notice = await self._load_robots(start)
@@ -82,6 +103,7 @@ class BoundedCrawler:
         observations: list[ReconObservation] = []
         errors: list[CrawlError] = []
         requested = 0  # pages demandées, en succès ou en erreur ; robots.txt n'y figure pas
+        pages_with_ignored_links: list[str] = []
         if robots_notice is not None:
             errors.append(CrawlError(str(start), robots_notice))
         elif not robots.can_fetch(USER_AGENT, str(start)):
@@ -89,10 +111,11 @@ class BoundedCrawler:
 
         while queue and requested < self._client.limits.max_pages:
             url, depth = queue.popleft()
-            if not robots.can_fetch(USER_AGENT, url):
-                continue
-            requested += 1
             try:
+                self._client.check_scan_time()  # no request is sent for a page that is refused
+                if not robots.can_fetch(USER_AGENT, url):
+                    continue
+                requested += 1
                 observation = await self._collector.collect(url)
             except _FATAL_ERRORS as error:
                 if depth == 0 and not observations:
@@ -104,44 +127,68 @@ class BoundedCrawler:
                     raise
                 elsewhere = depth > 0 and isinstance(error, OtherOriginError)
                 message = _LINK_NOT_FOLLOWED if elsewhere else describe_error(error)
-                errors.append(CrawlError(url, message))
-                continue
-            observations.append(observation)
-            if depth >= self._client.limits.max_depth:
+                partial = isinstance(error, NestedCompressionError)
+                errors.append(CrawlError(url, message, fatal=partial))
                 continue
 
-            for link in parse_html(observation.http.content).links:
+            page = parse_html(observation.http.content, self._client.check_scan_time)
+            components = self._engine.detect_page(observation, page)
+            observations.append(replace(observation, components=components))
+            in_time = page.complete
+            followed = depth < self._client.limits.max_depth
+            if in_time and followed and requested < self._client.limits.max_pages:
+                if page.links_ignored:
+                    pages_with_ignored_links.append(observation.http.url)
                 try:
-                    candidate = httpx.URL(observation.http.url).join(link)
-                    candidate = self._client.transport.policy.validate_url(candidate)
-                except (InvalidTargetError, httpx.InvalidURL, TypeError, ValueError):
-                    continue
-                candidate = _canonical(candidate.copy_with(fragment=None))
-                if origin(start) != origin(candidate):
-                    continue
-                normalized = str(candidate)
-                if normalized not in queued:
-                    queued.add(normalized)
-                    queue.append((normalized, depth + 1))
+                    for link in self._internal_links(page, httpx.URL(observation.http.url), start):
+                        if link not in queued:
+                            queued.add(link)
+                            queue.append((link, depth + 1))
+                except TimeoutError:
+                    in_time = False
+            if not in_time:
+                errors.append(CrawlError(observation.http.url, _PARTLY_ANALYZED, fatal=True))
+                break
+
+        if requested < self._client.limits.max_pages:
+            errors.extend(
+                CrawlError(url, _LINKS_IGNORED, fatal=True) for url in pages_with_ignored_links
+            )
         return CrawlResult(tuple(observations), tuple(errors))
+
+    def _internal_links(
+        self, page: ObservationHTMLParser, page_url: httpx.URL, start: httpx.URL
+    ) -> Iterator[str]:
+        """The links of a page that stay on the origin of the scan, as addresses to request."""
+        scan_origin = origin(start)
+        for link in page.links:
+            self._client.check_scan_time()
+            try:
+                candidate = self._client.transport.policy.validate_url(page_url.join(link))
+            except (InvalidTargetError, httpx.InvalidURL, TypeError, ValueError):
+                continue
+            candidate = _canonical(candidate.copy_with(fragment=None))
+            if origin(candidate) == scan_origin:
+                yield str(candidate)
 
     async def _load_robots(self, start: httpx.URL) -> tuple[RobotFileParser, str | None]:
         """Charge robots.txt (RFC 9309) ; renvoie aussi l'avis à afficher si tout est interdit.
 
         2xx : règles du fichier. 401/403 : tout interdit (choix prudent, plus strict que la RFC).
         Autre 4xx : fichier indisponible, tout autorisé. 5xx ou fichier injoignable (erreur de
-        transport, contenu trop gros, redirection refusée ou hors origine, débit limité) : tout
-        interdit, donc aucune page explorée. Cible injoignable, connexion TLS refusée, hôte non
-        résolu, adresse non publique ou durée maximale dépassée restent des erreurs de scan.
+        transport, contenu trop gros, trop lent ou compressé deux fois, redirection refusée ou hors
+        origine, débit limité) : tout interdit, donc aucune page explorée. Cible injoignable,
+        connexion TLS refusée, hôte non résolu, adresse non publique ou durée maximale dépassée
+        restent des erreurs de scan.
         """
         robots_url = start.copy_with(path="/robots.txt", query=None, fragment=None)
         robots = RobotFileParser(str(robots_url))
         try:
             response = await self._client.get(str(robots_url))
-        except RepeatedThrottleError:
-            return _forbid_all(robots), _unreachable("the target is rate limiting (429/503)")
         except _ROBOTS_ERRORS as error:
             return _forbid_all(robots), _unreachable(describe_error(error))
+        except RepeatedThrottleError:
+            return _forbid_all(robots), _unreachable("the target is rate limiting (429/503)")
         status = response.status_code
         if status in {401, 403} or status >= 500:
             return _forbid_all(robots), _unreachable(f"HTTP {status}")
@@ -155,6 +202,10 @@ class BoundedCrawler:
 _ROOT_REFUSED = "crawling forbidden: the root page is refused by the robots.txt rules"
 # A link often leads to the service of somebody else, such as a login page: no advice to scan it.
 _LINK_NOT_FOLLOWED = "The page redirects to another origin, which Patchwork does not follow."
+_PARTLY_ANALYZED = "This page was only partly analyzed: the maximum scan duration is exceeded."
+_LINKS_IGNORED = (
+    f"This page has more than {MAX_LINKS_PER_PAGE} different links: the next ones were ignored."
+)
 _RULES = frozenset({"allow", "disallow"})
 _UNUSED_RECORDS = frozenset({"crawl-delay", "request-rate"})
 

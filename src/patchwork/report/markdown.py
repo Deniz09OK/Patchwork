@@ -18,7 +18,10 @@ from patchwork.report.view import build_view
 
 _SPECIAL = re.compile(r"([\\`*_\[\]<>#|~!&$])")
 # Liens et adresses que certains moteurs Markdown rendent cliquables sans syntaxe de lien.
-_AUTOLINK = re.compile(r"(?i)(?:https?://|www\.)\S+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+# An address is only tried from its first character: the time follows the length of the text.
+_AUTOLINK = re.compile(
+    r"(?i)(?:https?://|www\.)\S+|(?<![\w.+-])(?:[\w.+-]++@[\w-]++(?:\.[\w-]++)++)++"
+)
 # Début de texte qui deviendrait une liste imbriquée ou un trait horizontal une fois placé derrière
 # « - » ou « 1. » : un tiret ou un plus de tête, ou un nombre suivi de « . » ou « ) ».
 _LEADING_MARKER = re.compile(r"^(?:[-+]|(\d{1,9})([.)])(?=\s|$))")
