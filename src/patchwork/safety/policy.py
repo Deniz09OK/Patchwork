@@ -83,8 +83,11 @@ ALWAYS_BLOCKED: tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...] = tupl
         # Métadonnées cloud hors du lien local. L'adresse seule : le reste de ces plages sert à des
         # réseaux privés (Tailscale dans 100.64.0.0/10, réseaux locaux dans fd00::/8).
         "fd00:ec2::254/128",  # AWS
+        "fd20:ce::254/128",  # Google Cloud (its documentation)
         "100.100.100.200/32",  # Alibaba Cloud
         "192.0.0.192/32",  # Oracle Cloud
+        "fd00:c1::a9fe:a9fe/128",  # Oracle Cloud (code of cloud-init)
+        "fd00:42::42/128",  # Scaleway (code of cloud-init)
     )
 )
 

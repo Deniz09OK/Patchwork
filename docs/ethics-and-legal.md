@@ -121,7 +121,7 @@ word in the visible text or a documentation page is never enough.
 |---|---|
 | `git-head` | first line `ref: refs/<components>` (valid components, without `..`), or a full object identifier (40 or 64 hexadecimal characters); the whole file must fit on this line |
 | `server-status` | `<title>` "Apache Status" **and** `<h1>` "Apache Server Status for <host> [(via <ip>)]" |
-| `directory-listing` | nginx: title and h1 "Index of /" and a `../` link in a `<pre>`; Apache: title and h1 "Index of /", and one of these: the sort link `?C=N;O=D`; a `<ul>` where the text of each link is its own address (Apache as installed); a `<pre>` with the line "Name Last modified Size Description", icons and links (`SuppressColumnSorting`); Python: title and h1 "Directory listing for /" and a `<ul>`; IIS: title identical to the h1 "host - /", links and `<dir>` or date/time lines in a `<pre>` |
+| `directory-listing` | nginx: title and h1 "Index of /" and a `../` link in a `<pre>`; Apache: title and h1 "Index of /", and one of these: the sort link `?C=N;O=D`; a `<ul>` where the text of each link is its own address (Apache as installed); a `<pre>`, or a `<table>` (`HTMLTable`), with the titles "Name Last modified Size Description", icons and links (`SuppressColumnSorting`); Python: title and h1 "Directory listing for /" and a `<ul>`; IIS: title identical to the h1 "host - /", links and `<dir>` or date/time lines in a `<pre>` |
 
 - 401/403 and 404/410: `not_exposed`; redirect (not followed), unexpected status, body truncated before a reliable
   conclusion, binary content, undecodable content or unsupported character set: `inconclusive`; 5xx or probe not
@@ -138,9 +138,8 @@ word in the visible text or a documentation page is never enough.
   the `<body>`, are ignored;
 - a result only contains the fixed path, the status, the name of the signature, a reason code and the truncation
   indicator: never an excerpt of the body, a branch name, a host or a listed file name;
-- known limitation: a listing from another server is not recognized, nor an Apache listing that has no sort links and is
-  a table (`HTMLTable`), or has no icons or not all the columns (a false negative is accepted rather than a false
-  positive).
+- known limitation: a listing from another server is not recognized, nor an Apache listing without sort links if its
+  icons or one of its columns are missing (a false negative is accepted rather than a false positive).
 
 ### 2.3 Local test targets
 

@@ -3,6 +3,7 @@
 import dataclasses
 import logging
 import random
+import re
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -171,12 +172,16 @@ def test_a_bom_and_a_latin1_page_are_decoded() -> None:
 #: accents, a colon, "&", "%", "#", "?", quotes, a tag, a long name, and one that is not in UTF-8.
 APACHE_PAGES = Path(__file__).parents[1] / "fixtures" / "listings"
 APACHE_HTML = {"content-type": "text/html;charset=ISO-8859-1"}
-#: As installed, then with "IndexOptions FancyIndexing SuppressColumnSorting".
-RECOGNIZED = ["apache-list", "apache-without-sorting"]
-#: The same with "HTMLTable" in addition, then with "SuppressIcon".
-NOT_RECOGNIZED = ["apache-table-without-sorting", "apache-without-icons"]
+#: As installed, then with "IndexOptions FancyIndexing SuppressColumnSorting", then with "HTMLTable"
+#: in addition, as in the packages of Debian, Ubuntu and Red Hat.
+RECOGNIZED = ["apache-list", "apache-without-sorting", "apache-table-without-sorting"]
+#: With "IndexOptions FancyIndexing SuppressColumnSorting SuppressIcon".
+NOT_RECOGNIZED = ["apache-without-icons"]
 LIST = '<li><a href="report.txt"> report.txt</a></li>'
 COLUMNS = "Name                    Last modified      Size  Description"
+TITLES = "<th>Name</th><th>Last modified</th><th>Size</th><th>Description</th>"
+ICON = '<img src="/a.gif">'
+FILE = f'<tr><td>{ICON}</td><td><a href="a">a</a></td></tr>'
 
 
 def real(name: str) -> str:
@@ -209,7 +214,7 @@ def test_the_other_listings_of_apache_without_sort_links_are_a_known_limit(name)
 def test_a_real_listing_that_is_cut_is_never_said_not_exposed(name) -> None:
     page = real(name)
     first_link = page.index("</a>") + len("</a>")
-    # In the list, a link counts once it is whole. In the other form, its beginning is enough.
+    # In the list, a link counts once it is whole. In the other forms, its beginning is enough.
     enough = first_link if name == "apache-list" else page.index(">", page.index("<a ")) + 1
 
     outcomes = [apache(page[:size], truncated=True).outcome for size in range(len(page))]
@@ -249,6 +254,10 @@ def test_an_address_is_decoded_as_the_standard_library_does(codec) -> None:
         real("apache-without-sorting").replace("<hr>", "\n"),  # IndexOptions SuppressRules
         real("apache-without-sorting").replace("</body>", "<pre>text</pre></body>"),
         real("apache-without-sorting").replace("<pre>", "<pre>text</pre><pre>"),
+        re.sub("<tr><th.*<hr>.*\n", "", real("apache-table-without-sorting")),  # SuppressRules
+        real("apache-table-without-sorting").replace("<h1>", "<table><tr><td>a</table><h1>"),
+        real("apache-table-without-sorting").replace("</body>", "<table></table></body>"),
+        real("apache-table-without-sorting").replace('[ICO]">', '[ICO]" />'),  # XHTML
     ],
 )
 def test_a_real_listing_with_a_small_change_is_still_exposed(page) -> None:
@@ -263,6 +272,11 @@ def list_of(*entries: str) -> str:
 
 def columns(content: str) -> str:
     return f"<title>Index of /</title><h1>Index of /</h1><pre>{content}</pre>"
+
+
+def table(titles: str = TITLES, files: str = FILE) -> str:
+    rows = f"<tr><th></th>{titles}</tr>{files}"
+    return f"<title>Index of /</title><h1>Index of /</h1><table>{rows}</table>"
 
 
 @pytest.mark.parametrize(
@@ -297,6 +311,25 @@ def columns(content: str) -> str:
         f'{columns(f"<img src=/a.gif> {COLUMNS}")}<a href="a">a</a>',
         columns(f'<img src="/a.gif"> {COLUMNS}<hr><a href="a">a</a>').replace("pre>", "div>"),
         columns(f'<img src="/a.gif"> {COLUMNS}<hr><a href="a">a</a>').replace("h1>", "h2>"),
+        table(files=""),
+        table(files=f"<tr><td>{ICON}</td><td>a</td></tr>"),
+        table(files='<tr><td></td><td><a href="a">a</a></td></tr>'),
+        table(TITLES + "<th>Owner</th>"),
+        table(TITLES.removesuffix("<th>Description</th>")),
+        table(TITLES.replace("Last modified", "Last Modified")),
+        table("<th>Name</th><th>Size</th><th>Last modified</th><th>Description</th>"),
+        table(TITLES.replace("th>", "td>")),
+        table(TITLES.replace("<th>Size", "</tr><tr><th>Size")),
+        table(TITLES.replace("<th>Size", "</tr></table><table><tr><th>Size")),
+        table("", f"<tr>{TITLES}</tr>{FILE}"),
+        table(TITLES.replace("Name", '<a href="?name">Name</a>')),
+        table(files="") + FILE,
+        table(files="") + f"<table>{FILE}</table>",
+        table(files=f"<tr><td><table>{FILE}</table></td></tr>"),
+        table().replace("table>", "div>"),
+        table().replace("h1>", "h2>"),
+        table().replace("<title>Index of /</title>", "<title>Index of /docs</title>"),
+        table().replace("<table>", "<template><table>").replace("</table>", "</table></template>"),
     ],
 )
 def test_a_page_that_only_looks_like_a_listing_of_apache_is_not_one(page) -> None:
@@ -309,6 +342,7 @@ def test_the_pages_that_look_like_a_listing_only_miss_one_thing() -> None:
     assert html(LISTING, list_of(LIST)).outcome is Outcome.EXPOSED
     whole = columns(f'<img src="/a.gif"> {COLUMNS}<hr><a href="a">a</a>')
     assert html(LISTING, whole).outcome is Outcome.EXPOSED
+    assert html(LISTING, table()).outcome is Outcome.EXPOSED
 
 
 def test_only_the_last_link_of_a_page_that_is_cut_can_be_unfinished() -> None:

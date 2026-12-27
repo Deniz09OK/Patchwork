@@ -209,6 +209,12 @@ LAB_ADDRESSES = [
     "fd00:ec2::253",
     "fd00:ec2::255",
     "192.0.0.191",
+    "fd20:ce::253",
+    "fd20:ce::255",
+    "fd00:c1::a9fe:a9fd",
+    "fd00:c1::a9fe:a9ff",
+    "fd00:42::41",
+    "fd00:42::43",
 ]
 
 # Plages sans usage légitime pour un scan web (SSRF) : jamais débloquées par --allow-private.
@@ -261,8 +267,11 @@ ALWAYS_BLOCKED_ADDRESSES = [
     "64:ff9b:1::1",
     # The metadata of a cloud, outside the link-local range, also inside an IPv6 address.
     "fd00:ec2::254",
+    "fd20:ce::254",
     "100.100.100.200",
     "192.0.0.192",
+    "fd00:c1::a9fe:a9fe",
+    "fd00:42::42",
     "::ffff:100.100.100.200",
     "64:ff9b::6464:64c8",
     "2002:6464:64c8::",
@@ -309,8 +318,11 @@ def test_always_blocked_is_the_single_source_of_the_unconditional_blocks() -> No
         "::ffff:0:0:0/96",
         "64:ff9b:1::/48",
         "fd00:ec2::254/128",
+        "fd20:ce::254/128",
         "100.100.100.200/32",
         "192.0.0.192/32",
+        "fd00:c1::a9fe:a9fe/128",
+        "fd00:42::42/128",
     }
 
 

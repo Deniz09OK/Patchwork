@@ -603,6 +603,7 @@ LONG_WAITS = {
 async def test_a_long_wait_stops_the_request_at_once(
     status: int, max_attempts: int, retry_after: Callable[[], str], wait: str
 ) -> None:
+    sentence = rf"asks to wait {wait}: no further attempt\. Scan it again later\.$"
     answer = httpx.Response(status, headers={"Retry-After": retry_after()})
     transport = RecordingTransport(lambda request: answer)
     delays: list[float] = []
@@ -611,7 +612,7 @@ async def test_a_long_wait_stops_the_request_at_once(
         delays.append(delay)
 
     async with client_with(transport, (PUBLIC_IP,), sleeper=sleep) as client:
-        with pytest.raises(LongWaitError, match=rf"asks to wait {wait}: no further attempt\.$"):
+        with pytest.raises(LongWaitError, match=sentence):
             await client.get("https://example.com", max_attempts=max_attempts)
 
     assert delays == []

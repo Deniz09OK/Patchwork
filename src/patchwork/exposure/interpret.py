@@ -13,6 +13,7 @@ ignorées après la comparaison.
 
 import codecs
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from enum import StrEnum
 
@@ -232,8 +233,10 @@ class _Anchor:
 
 
 @dataclass(slots=True)
-class _Pre:
-    """A ``<pre>``: its text before its first link or line, then whether it has icons and links."""
+class _Columns:
+    """A ``<pre>`` or a ``<table>``: its text before its first link or line, then whether it has
+    icons and links. In a table, this text is the titles of the first row.
+    """
 
     heading: list[str] = field(default_factory=list)
     heading_done: bool = False
@@ -242,7 +245,7 @@ class _Pre:
 
 
 class _Page(TolerantHTMLParser):
-    """Relève la structure utile : titre, h1, ancres, listes ul, blocs pre et leur texte."""
+    """Relève la structure utile : titre, h1, ancres, listes ul, blocs pre et tableaux."""
 
     # Contenus où une balise n'est jamais un élément réel du document.
     _INERT = frozenset(
@@ -258,7 +261,10 @@ class _Page(TolerantHTMLParser):
         self.h1: list[str] = []
         self.anchors: list[_Anchor] = []
         self.pre_text: list[str] = []
-        self.pres: list[_Pre] = []
+        self.pres: list[_Columns] = []
+        self.tables: list[_Columns] = []
+        #: Those that are not closed yet, one inside another.
+        self._open_tables: list[_Columns] = []
         #: The links of each list. Those of a list inside another one belong to the first one.
         self.lists: list[list[_Anchor]] = []
         self._ul = 0
@@ -294,8 +300,15 @@ class _Page(TolerantHTMLParser):
             self._h1_buffer = []
         elif tag == "pre":
             if self._pre == 0:
-                self.pres.append(_Pre())
+                self.pres.append(_Columns())
             self._pre += 1
+        elif tag == "table":
+            self.tables.append(_Columns())
+            self._open_tables.append(self.tables[-1])
+        elif tag == "th" and self._open_tables:
+            self._open_tables[-1].heading.append(" ")  # two titles are not one word
+        elif tag == "td" and self._open_tables:
+            self._open_tables[-1].heading_done = True  # an ordinary cell is not a title
         elif tag == "ul":
             if self._ul == 0:
                 self.lists.append([])
@@ -305,10 +318,12 @@ class _Page(TolerantHTMLParser):
             href = next((value for key, value in attrs if key == "href"), None)
             if href is not None:
                 self._start_anchor(href)
-        elif self._pre and tag == "hr":
-            self.pres[-1].heading_done = True
-        elif self._pre and tag == "img":
-            self.pres[-1].has_icon = True
+        elif tag == "hr":
+            for block in self._open_blocks():
+                block.heading_done = True
+        elif tag == "img":
+            for block in self._open_blocks():
+                block.has_icon = True
 
     def handle_endtag(self, tag: str) -> None:
         if tag in self._INERT:
@@ -324,18 +339,29 @@ class _Page(TolerantHTMLParser):
             self.h1.append(_clean("".join(self._h1_buffer)))
         elif tag == "pre":
             self._pre = max(0, self._pre - 1)
+        elif tag == "tr" and self._open_tables:
+            self._open_tables[-1].heading_done = True
+        elif tag == "table" and self._open_tables:
+            self._open_tables.pop()
         elif tag == "ul":
             self._ul = max(0, self._ul - 1)
         elif tag == "a":
             self._end_anchor()
+
+    def _open_blocks(self) -> Iterator[_Columns]:
+        """The ``<pre>`` and the table that hold what is read now."""
+        if self._pre:
+            yield self.pres[-1]
+        if self._open_tables:
+            yield self._open_tables[-1]
 
     def _start_anchor(self, href: str) -> None:
         self._anchor = _Anchor(href, self._pre > 0)
         self.anchors.append(self._anchor)
         if self._ul:
             self.lists[-1].append(self._anchor)
-        if self._pre:
-            self.pres[-1].heading_done = self.pres[-1].has_link = True
+        for block in self._open_blocks():
+            block.heading_done = block.has_link = True
 
     def _end_anchor(self) -> None:
         """At ``</a>``, or at the next ``<a>``: a link is never inside another one."""
@@ -354,8 +380,9 @@ class _Page(TolerantHTMLParser):
             self._anchor.text.append(data)
         if self._pre:
             self.pre_text.append(data)
-            if not self.pres[-1].heading_done:
-                self.pres[-1].heading.append(data)
+        for block in self._open_blocks():
+            if not block.heading_done:
+                block.heading.append(data)
 
     @property
     def has_ul(self) -> bool:
@@ -450,7 +477,7 @@ def _listing(
             return Signature.LISTING_APACHE
         if any(_lists_files(links, codec, truncated=truncated) for links in page.lists):
             return Signature.LISTING_APACHE
-        if any(_has_apache_columns(pre) for pre in page.pres):
+        if any(_has_apache_columns(block) for block in (*page.pres, *page.tables)):
             return Signature.LISTING_APACHE
     if Signature.LISTING_PYTHON in candidates and page.has_ul:
         return Signature.LISTING_PYTHON
@@ -492,6 +519,9 @@ def _decoded(address: str, codec: str) -> str:
     return _ESCAPED.sub(characters, address)
 
 
-def _has_apache_columns(pre: _Pre) -> bool:
-    """The listing of Apache with ``IndexOptions SuppressColumnSorting``."""
-    return pre.has_icon and pre.has_link and _clean("".join(pre.heading)) == _APACHE_COLUMNS
+def _has_apache_columns(block: _Columns) -> bool:
+    """The listing of Apache with ``IndexOptions SuppressColumnSorting``. It is a table with
+    ``HTMLTable``, as in the packages of Debian, Ubuntu and Red Hat.
+    """
+    columns = _clean("".join(block.heading))
+    return block.has_icon and block.has_link and columns == _APACHE_COLUMNS
