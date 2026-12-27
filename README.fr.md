@@ -120,18 +120,35 @@ Une page qui échoue (redirection vers une autre origine, réponse trop volumine
 n'arrête que sa branche du crawl : elle est signalée par un avertissement et les pages déjà explorées sont conservées.
 Si l'exploration est interrompue par une erreur de scan (cible injoignable ou qui limite le débit, certificat refusé,
 durée maximale dépassée), les résultats partiels sont affichés et le code de sortie est `3`. Le code est aussi `3` quand
-une page est compressée plus d'une fois ou contient tant de liens que certains ont été ignorés, et quand le site utilise
-plus de 10 versions d'une même technologie. Une erreur sur la page d'accueil fait échouer le scan (code `3`). Si aucune
-page ne peut être explorée à cause de `robots.txt` ou d'une redirection vers une autre origine, le code est aussi `3`,
-mais les rapports sont quand même écrits : le message donne la raison et, pour une redirection, l'origine à scanner.
+une page ne peut pas être lue en entier (compressée plus d'une fois, ou en br, zstd ou compress, ou coupée avant la fin
+de ses données compressées), quand elle contient tant de liens que certains ont été ignorés, et quand le site utilise
+plus de 10 versions d'une même technologie.
+
+Si la page de départ répond par une erreur (HTTP 400 ou plus), le scan est partiel : le code de sortie est `3`. La page
+est quand même analysée, l'exploration continue et les rapports sont écrits. Le message donne le numéro HTTP et dit quoi
+faire, par exemple scanner l'adresse d'une page qui existe. Un lien cassé vers une autre page ne change rien. Si la page
+de départ ne peut pas du tout être lue, le scan échoue (code `3`, sans rapport). Si aucune page ne peut être explorée à
+cause de `robots.txt` ou d'une redirection vers une autre origine, le code est aussi `3`, mais les rapports sont quand
+même écrits : le message donne la raison et, pour une redirection, l'origine à scanner.
 
 L'option `--check-cve` ajoute la corrélation des versions reconnues avec NVD, CISA KEV et FIRST EPSS. Elle contacte
 uniquement ces services publics (jamais la cible) et utilise le cache local `~/.patchwork/cache.sqlite3`, valable 24 h.
 Une clé NVD facultative peut être fournie avec la variable d'environnement `NVD_API_KEY`. Une correspondance reste
 **probable** : elle ne prouve pas l'exploitabilité et doit être confirmée sur une cible que vous êtes autorisé à tester.
-Une version incomplète, comme `Apache/2.4`, est affichée (« partial version ») mais n'est pas comparée : elle ne dit pas
-quelle version est installée. NVD connaît nginx sous deux noms : sans clé, chaque version de nginx prend environ
-6 secondes de plus.
+NVD connaît nginx sous deux noms : sans clé, chaque version de nginx prend environ 6 secondes de plus.
+
+Patchwork détecte 100 technologies, mais seulement 8 technologies sont comparées aux CVE : nginx, Apache, PHP, Python,
+Express, WordPress, Drupal et jQuery. Le terminal et les rapports citent chaque composant non comparé, avec la raison :
+une technologie que Patchwork ne compare pas, une version inconnue, une version incomplète comme `Apache/2.4`, qui ne
+dit pas quelle version est installée, ou des données NVD absentes. Seule l'absence de données NVD change le code de
+sortie, qui devient `3`.
+
+Cette comparaison a deux limites, rappelées dans les rapports :
+
+- NVD met parfois des semaines ou des mois à relier une CVE récente à un produit : les plus récentes peuvent manquer.
+- Une distribution, comme Debian ou Ubuntu, corrige souvent une CVE sans changer le numéro de version. Quand un
+  composant vient du paquet d'une distribution, un avertissement dit que certaines de ses CVE sont peut-être déjà
+  corrigées. Ces CVE restent « probable » et comptent dans `--fail-on`.
 
 Chaque résultat affiche sa confiance, plafonnée à « probable ». Une CVE est « possible (to be verified manually) » dans
 deux cas : NVD la limite à un système d'exploitation, que Patchwork ne détecte pas, ou NVD ne dit pas quelles versions
@@ -175,8 +192,9 @@ NOT RUN » dans le rapport, jamais « not exposed ».
 
 Le rapport contient la preuve (méthode, dates, identifiant court du défi ; jamais le jeton ni son empreinte complète), les
 résultats des trois sondes (`exposed`, `not_exposed`, `inconclusive`, `error`), leur remédiation et la qualité des données.
-`--fail-on-exposure` fait sortir en `1` si au moins une exposition est confirmée ; sans lui, une exposition ne change jamais
-le code de sortie. Une exposition observée ne prouve pas qu'elle a été exploitée.
+Une page d'accueil qui redirige vers une autre page du site n'est pas un listing : la sonde donne `not_exposed`, et la
+redirection n'est pas suivie. `--fail-on-exposure` fait sortir en `1` si au moins une exposition est confirmée ; sans
+lui, une exposition ne change jamais le code de sortie. Une exposition observée ne prouve pas qu'elle a été exploitée.
 
 ### Rapports et seuil d'échec
 
@@ -204,7 +222,7 @@ jamais compté non plus. Le score est celui de CVSS v3.1, sinon v3.0, v4.0 ou v2
 | `0` | scan complet, aucun seuil `--fail-on` atteint, aucune exposition avec `--fail-on-exposure` |
 | `1` | scan complet, seuil `--fail-on` atteint ou exposition confirmée avec `--fail-on-exposure` |
 | `2` | usage ou autorisation : options incompatibles, destination refusée, fichier existant sans `--force`, `--fail-on` sans `--check-cve`, `--fail-on-exposure` sans `--mode active-safe`, **preuve de propriété absente, expirée ou refusée** (détecté avant toute reconnaissance et toute sonde) |
-| `3` | erreur d'exécution, **prévue ou non**, **ou résultat partiel** : reconnaissance impossible, aucune page explorée, exploration interrompue, corrélation CVE incomplète ou sans donnée NVD, cache illisible, écriture d'un rapport impossible, **cible injoignable pendant la vérification, sonde interrompue, non lancée, en erreur ou non concluante** |
+| `3` | erreur d'exécution, **prévue ou non**, **ou résultat partiel** : reconnaissance impossible, **page de départ en erreur (HTTP 400 ou plus)**, aucune page explorée, exploration interrompue ou partielle, corrélation CVE incomplète ou sans donnée NVD, cache illisible, écriture d'un rapport impossible, **cible injoignable pendant la vérification, sonde interrompue, non lancée, en erreur ou non concluante** |
 
 Les codes se résolvent dans cet ordre : `2` avant le scan, puis `3` l'emporte sur `1`, puis `1`, puis `0`. Un scan partiel
 sort donc en `3` même si un seuil est atteint. Les rapports sont tout de même écrits dans ce cas (ils documentent
@@ -227,7 +245,7 @@ Robustesse de `--check-cve` :
 - Si KEV ou EPSS est indisponible, les corrélations NVD sont conservées : l'enrichissement manquant est marqué
   « unavailable », la priorité est signalée « incomplete » et un avertissement est affiché.
 - Si NVD est indisponible pour un composant, les autres restent évalués ; les composants non évalués sont listés et le
-  code de sortie est `3`. Sans aucune donnée NVD, la commande échoue avec le code `3` au lieu d'annoncer
+  code de sortie est `3`. Sans aucune donnée NVD, le code est aussi `3`, et ni le terminal ni les rapports n'annoncent
   `No applicable CVE was found`.
 - Hors ligne, un cache encore frais suffit. Un cache périmé n'est utilisé que si vous le demandez avec
   `--allow-stale-cache` ; il est alors signalé par un avertissement et par un marqueur sur chaque résultat.

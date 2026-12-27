@@ -133,7 +133,7 @@ def test_probe_cards_show_every_field_and_the_direct_remediation() -> None:
     assert "**Remediation specific to this exposure (knowledge base entry)**" in git
     assert "Entrée fictive : dépôt Git exposé" in git
     listing = probe_section(markdown, "Directory listing: /")
-    assert "- Truncated body: yes (body cut at the limit)" in listing
+    assert "- Truncated body: yes (body cut before its end)" in listing
     clean = probe_section(markdown, "Apache status page: /server-status")
     assert "- Result: **not exposed**" in clean and "- Response: HTTP 404" in clean
     assert "- Confidence: probable" in clean and "Remediation" not in clean
@@ -274,6 +274,20 @@ def test_json_markdown_and_html_tell_the_same_probe_story(name: str) -> None:
     assert (ownership["challenge_fingerprint"] is None) == (cases.FINGERPRINT not in markdown)
 
 
+def test_a_home_page_that_redirects_says_so_instead_of_a_missing_signature() -> None:
+    listing = dataclasses.replace(cases.CLEAN_LISTING, status_code=302)
+    results = [cases.CLEAN_GIT, cases.CLEAN_STATUS, listing]
+    report = build_report(
+        engine=cases.engine(),
+        clock=cases.clock,
+        tool_version="0.1.0",
+        **{**cases.active_loopback(), "probe_results": results},
+    )
+
+    for text in (render_markdown(report), " ".join(inspect(render_html(report)).text)):
+        assert text.count("redirect to another page of the site: no listing at this address") == 1
+
+
 # --- Hostile ---
 
 
@@ -290,7 +304,8 @@ def test_hostile_remediations_of_probes_cannot_change_the_structure() -> None:
         "Active probes",
         "Detected components",
         "Known vulnerabilities (CVE)",
-        "Pages not explored",
+        "Components not assessed",
+        "Pages not explored, or only partly",
         "Limits of this report",
     ]
     assert headings(markdown, "h2") == expected

@@ -8,7 +8,12 @@ from collections.abc import AsyncIterator, Callable
 
 import pytest
 
-from patchwork.response_body import ACCEPTED_ENCODINGS, compression_layers, read_body
+from patchwork.response_body import (
+    ACCEPTED_ENCODINGS,
+    UnfinishedBodyError,
+    compression_layers,
+    read_body,
+)
 
 TEXT = bytes(random.Random(1).choices(b"abcdef ", k=20_000))
 
@@ -38,6 +43,10 @@ BODIES: dict[str, tuple[str | None, Callable[[bytes], bytes]]] = {
     "deflate without its header": ("deflate", raw_deflate),
 }
 each_body = pytest.mark.parametrize(("compression", "encode"), BODIES.values(), ids=BODIES)
+COMPRESSED = {name: body for name, body in BODIES.items() if body[0]}
+each_compression = pytest.mark.parametrize(
+    ("compression", "encode"), COMPRESSED.values(), ids=COMPRESSED
+)
 
 
 @pytest.mark.asyncio
@@ -93,6 +102,36 @@ async def test_what_follows_the_end_of_the_compressed_data_is_ignored() -> None:
 
 
 @pytest.mark.asyncio
+@each_compression
+@pytest.mark.parametrize("size", [7, 65_536])
+async def test_compressed_data_that_stops_too_early_keeps_what_was_read(
+    compression, encode, size: int
+) -> None:
+    half = encode(TEXT)[: len(encode(TEXT)) // 2]
+
+    with pytest.raises(UnfinishedBodyError) as raised:
+        await read_body(Pieces(half, size), compression, len(TEXT))
+
+    assert len(raised.value.content) > 5000 and TEXT.startswith(raised.value.content)
+
+
+@pytest.mark.asyncio
+@each_compression
+async def test_the_first_and_the_last_byte_count(compression, encode) -> None:
+    for part, content in ((encode(TEXT)[:1], b""), (encode(TEXT)[:-1], TEXT)):
+        with pytest.raises(UnfinishedBodyError) as raised:
+            await read_body(Pieces(part), compression, len(TEXT))
+        assert raised.value.content == content
+
+
+@pytest.mark.asyncio
+async def test_the_limit_is_reached_before_the_missing_end() -> None:
+    half = gzip.compress(TEXT)[:-1000]
+
+    assert await read_body(Pieces(half), "gzip", 4096) == (TEXT[:4096], True)
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("compression", ["gzip", "deflate"])
 async def test_a_body_that_cannot_be_decompressed_is_an_error(compression: str) -> None:
     with pytest.raises(zlib.error):
@@ -122,11 +161,19 @@ async def test_an_empty_body_is_empty(compression: str | None) -> None:
         (["gzip"], ("gzip",)),
         ([" GZIP "], ("gzip",)),
         (["identity"], ()),
-        (["br"], ()),
-        (["br, gzip"], ("gzip",)),
+        (["X-GZIP"], ("gzip",)),
+        (["br"], ("br",)),
+        (["zstd"], ("zstd",)),
+        (["compress"], ("compress",)),
+        (["x-compress"], ("compress",)),
+        (["br, gzip"], ("br", "gzip")),
         (["gzip, gzip"], ("gzip", "gzip")),
         (["gzip", "deflate"], ("gzip", "deflate")),
-        (["gzip, br, deflate"], ("gzip", "deflate")),
+        (["gzip, br, deflate"], ("gzip", "br", "deflate")),
+        # The words of servers that are badly set: the body is not compressed with them.
+        (["utf-8"], ()),
+        (["none, , aes128gcm"], ()),
+        (["utf-8, gzip"], ("gzip",)),
     ],
 )
 def test_the_known_compressions_are_found_in_every_header(values, layers) -> None:

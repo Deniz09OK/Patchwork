@@ -8,6 +8,7 @@ import pytest
 import patchwork.active as active
 from patchwork.active import ProbeRun, run_probes
 from patchwork.exposure.interpret import Outcome, Reason
+from patchwork.models import Confidence
 from patchwork.safety.catalog import ProbeId, ProbeResponse
 from patchwork.safety.errors import (
     ExpiredProofError,
@@ -19,6 +20,7 @@ from patchwork.safety.errors import (
     RepeatedThrottleError,
     RequestBudgetError,
     ResponseTooSlowError,
+    UnreadCompressionError,
 )
 from patchwork.safety.ownership import Origin, OwnershipMethod, _grant
 
@@ -109,6 +111,7 @@ async def test_exposures_are_listed_and_do_not_make_the_run_incomplete(fake) -> 
         (InvalidTargetError("secret-content"), "safety rules"),
         (LongWaitError("The target asks to wait 60 s."), "The target asks to wait 60 s"),
         (NestedCompressionError("Compressed twice."), "Compressed twice"),
+        (UnreadCompressionError("Compressed with br."), "Compressed with br"),
         (ResponseTooSlowError("Not complete."), "Not complete"),
     ],
 )
@@ -156,6 +159,57 @@ async def test_an_inconclusive_probe_makes_the_run_incomplete(fake) -> None:
 
     assert result.results[0].outcome is Outcome.INCONCLUSIVE
     assert result.incomplete and result.problems == ()
+
+
+def redirect(probe: ProbeId, location: str | None, status: int = 302) -> ProbeResponse:
+    headers = {} if location is None else {"location": location}
+    return ProbeResponse(probe, status, headers, b"", truncated=False)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [301, 302, 303, 307, 308])
+@pytest.mark.parametrize("location", ["/login.php", "https://lab.example/fr/", "home?next=/"])
+async def test_a_home_page_that_redirects_to_another_page_has_no_listing(
+    fake, status: int, location: str
+) -> None:
+    listing = redirect(ProbeId.DIRECTORY_LISTING, location, status)
+    others = [response(ProbeId.GIT_HEAD), response(ProbeId.SERVER_STATUS)]
+
+    result = await run([*others, listing], fake)
+
+    found = result.results[2]
+    assert (found.outcome, found.confidence, found.reason) == (
+        Outcome.NOT_EXPOSED,
+        Confidence.POSSIBLE,
+        Reason.SIGNATURE_ABSENT,
+    )
+    assert found.status_code == status and not result.incomplete and result.problems == ()
+    assert fake.calls == list(ProbeId)  # the redirect is not followed
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("probe", "location", "status"),
+    [
+        (ProbeId.GIT_HEAD, "/login.php", 302),
+        (ProbeId.SERVER_STATUS, "/login.php", 302),
+        (ProbeId.DIRECTORY_LISTING, "https://other.example/login.php", 302),
+        (ProbeId.DIRECTORY_LISTING, "http://lab.example/login.php", 302),
+        (ProbeId.DIRECTORY_LISTING, "/", 302),
+        (ProbeId.DIRECTORY_LISTING, "http://[", 302),
+        (ProbeId.DIRECTORY_LISTING, None, 302),
+        (ProbeId.DIRECTORY_LISTING, "/login.php", 304),  # not a redirect
+    ],
+)
+async def test_every_other_redirect_stays_inconclusive(fake, probe, location, status) -> None:
+    script = [
+        redirect(item, location, status) if item is probe else response(item) for item in ProbeId
+    ]
+
+    result = await run(script, fake)
+
+    found = next(item for item in result.results if item.probe_id is probe)
+    assert found.outcome is Outcome.INCONCLUSIVE and result.incomplete
 
 
 @pytest.mark.asyncio

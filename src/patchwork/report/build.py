@@ -141,7 +141,7 @@ def build_report(
         raise ValueError("Active mode requires both the proof of ownership and the probes.")
     ordered_components = sorted(components, key=_component_key)
     scan = _scan_info(target, limits, allow_private, crawl, active=ownership is not None)
-    correlation = _correlation_info(assessment, correlation_requested)
+    correlation = _correlation_info(ordered_components, assessment, correlation_requested)
     probes = _probes_info(probe_results, engine, ai)
     components_info = [
         _component_info(component, assessment, engine, correlation_requested, ai)
@@ -263,14 +263,26 @@ def _ref(component: Component) -> ComponentRef:
 
 
 def _correlation_info(
-    assessment: CVEAssessment | None, correlation_requested: bool
+    components: Sequence[Component], assessment: CVEAssessment | None, correlation_requested: bool
 ) -> CveCorrelation:
+    """What was compared with the CVEs, and what was not.
+
+    ``unassessed_components`` gives every component that was not compared, whatever the reason: the
+    ``cve_check`` of each one tells whether the NVD gave no data. ``complete`` only depends on the
+    answers of the NVD.
+    """
+    not_assessed = [
+        _ref(component)
+        for component in components
+        if _cve_check(component, assessment, correlation_requested)
+        in {"unassessed", "not_applicable"}
+    ]
     if assessment is None:
         not_queried = SourceStatus(status="not_queried", stale_since=None)
         return CveCorrelation(
             requested=correlation_requested,
             complete=True if correlation_requested else None,
-            unassessed_components=[],
+            unassessed_components=not_assessed,
             sources=DataSources(nvd=not_queried, kev=not_queried, epss=not_queried),
         )
     stale = assessment.stale_sources
@@ -289,10 +301,7 @@ def _correlation_info(
     return CveCorrelation(
         requested=True,
         complete=assessment.complete,
-        unassessed_components=sorted(
-            (_ref(component) for component in assessment.unassessed),
-            key=lambda ref: (ref.name, ref.version or ""),
-        ),
+        unassessed_components=not_assessed,
         sources=DataSources(
             nvd=source("nvd", available=nvd_available, queried=nvd_queried),
             kev=source("kev", available=assessment.kev_available),

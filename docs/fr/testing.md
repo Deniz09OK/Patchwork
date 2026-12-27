@@ -81,6 +81,11 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1`.
   `tests/integration/test_cli_reports_local.py` (scan d'une cible locale avec de fausses API NVD, KEV et EPSS : nominal,
   pannes, cache périmé, scan partiel, seuils ; la résolution DNS publique est bloquée pendant ces tests) ;
   `tests/integration/test_cli_wheel.py` exécute le CLI installé depuis la wheel, hors du dépôt, avec les trois formats.
+- Résultats honnêtes : `tests/integration/test_honest_results_local.py` (terminal, trois rapports et code de sortie pour
+  une page de départ en erreur, des composants non comparés, une panne de NVD, le paquet d'une distribution et une page
+  d'accueil qui redirige en mode active-safe), `test_bounded_reading_local.py` (compressions non lues, données
+  compressées coupées avant la fin) et `tests/unit/test_distributions.py` (liste fermée, le texte de l'en-tête n'est
+  jamais affiché).
 - `tests/fixtures/report/` : fichiers de référence (golden) du rapport JSON v2 passif (minimal, complet, dégradé) et
   actif (`active_verified`, `active_loopback`, `active_partial`, `active_degraded`), construits avec une horloge fixe et
   une base de remédiation synthétique ; ils sont aussi validés contre le schéma publié. `tests/fixtures/report/v1/`

@@ -220,7 +220,7 @@ def test_check_cve_without_applicable_finding_says_so(monkeypatch) -> None:
         return CrawlResult((observation,))
 
     async def fake_assess(components, *, allow_stale):
-        return CVEAssessment(findings=())
+        return CVEAssessment(findings=(), assessed=tuple(components))
 
     monkeypatch.setattr("patchwork.cli._collect", fake_collect)
     monkeypatch.setattr("patchwork.cli._assess", fake_assess)

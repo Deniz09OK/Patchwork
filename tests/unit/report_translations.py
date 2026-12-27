@@ -1,8 +1,9 @@
 """The fixed texts of the report data that were translated to English after version 3.
 
 The frozen reference reports (versions 2 and 3) keep the French texts. A current report must be
-equal to them except for these exact values, and for the order of the CVEs, because those to be
-verified are now the last ones: nothing else may differ. The fallback warnings are a case apart:
+equal to them except for these exact values, for the order of the CVEs, because those to be
+verified are now the last ones, and for the list of the components that were not assessed, which now
+gives all of them: nothing else may differ. The fallback warnings are a case apart:
 they are fixed values of the published schema, so each version refuses those of the other one.
 """
 
@@ -142,9 +143,16 @@ def with_fallbacks(document: Any, values: dict[str, str]) -> Any:
 
 
 def translated(document: Any) -> Any:
-    """The document with the English texts of ``TRANSLATED_TEXTS`` and the current order."""
+    """The document with the English texts of ``TRANSLATED_TEXTS``, the current order and every
+    component that was not assessed, whatever the reason.
+    """
     result = replaced(document, TRANSLATED_TEXTS)
     result["findings"].sort(key=lambda finding: finding["confidence"] == "possible")
+    result["cve_correlation"]["unassessed_components"] = [
+        {"name": component["name"], "version": component["version"]}
+        for component in result["components"]
+        if component["cve_check"] in {"unassessed", "not_applicable"}
+    ]
     return result
 
 

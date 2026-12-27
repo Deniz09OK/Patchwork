@@ -5,10 +5,12 @@ from pathlib import Path
 
 import pytest
 
+from patchwork.distributions import package_caveat
 from patchwork.models import (
     Component,
     Confidence,
     CVEFinding,
+    Evidence,
     Remediation,
     RemediationMatch,
     Severity,
@@ -380,6 +382,25 @@ def test_a_possible_result_is_to_be_verified_manually(kind: str) -> None:
 
     assert result.needs_manual_verification
     assert result.caveats[0] == MANUAL_VERIFICATION_CAVEAT
+
+
+@pytest.mark.parametrize(
+    "entries",
+    [[rule("nginx-lt-2", version_end_excluding="2.0")], []],
+    ids=["component rule", "no remediation"],
+)
+def test_the_caveats_of_a_component_begin_with_its_distribution(entries: list[dict]) -> None:
+    evidence = (Evidence("https://lab.example/", "header:server", "nginx/1.18.0 (Ubuntu)"),)
+    packaged = replace(component(), evidence=evidence)
+    base = engine(*entries)
+
+    before, after = (base.remediate_component(item) for item in (component(), packaged))
+
+    assert after == replace(before, caveats=(package_caveat(packaged), *before.caveats))
+    assert "Ubuntu" in after.caveats[0]
+    # Said once for the component, and not again for each of its CVEs.
+    for_the_cve = base.remediate(replace(finding(), component=packaged))
+    assert for_the_cve == base.remediate(finding())
 
 
 @pytest.mark.parametrize(

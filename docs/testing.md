@@ -82,6 +82,10 @@ run against `127.0.0.1`.
   failures, stale cache, partial scan, thresholds; public DNS resolution is blocked during these tests);
   `tests/integration/test_cli_wheel.py` runs the CLI installed from the wheel, outside the repository, with the three
   formats.
+- Honest results: `tests/integration/test_honest_results_local.py` (terminal, three reports and exit code for a start
+  page in error, components that are not compared, an outage of NVD, the package of a distribution and a home page that
+  redirects in active-safe mode), `test_bounded_reading_local.py` (compressions that are not read, compressed data that
+  stops before the end) and `tests/unit/test_distributions.py` (closed list, the text of the header is never shown).
 - `tests/fixtures/report/`: reference files (golden) of the passive v2 JSON report (minimal, full, degraded) and of the
   active one (`active_verified`, `active_loopback`, `active_partial`, `active_degraded`), built with a fixed clock and a
   synthetic remediation knowledge base; they are also validated against the published schema.

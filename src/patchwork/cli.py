@@ -23,10 +23,11 @@ from patchwork.adapt import (
 )
 from patchwork.config import ScanLimits
 from patchwork.cve.cache import SQLiteCache
-from patchwork.cve.correlate import is_partial
+from patchwork.cve.correlate import NotCompared, is_partial, not_compared
 from patchwork.cve.enrichment import EPSSClient, KEVClient
 from patchwork.cve.nvd import NVDClient
 from patchwork.cve.service import CVEAssessment, CVEService
+from patchwork.distributions import package_caveat
 from patchwork.exposure.interpret import ProbeResult
 from patchwork.fingerprint.engine import FingerprintEngine
 from patchwork.models import Component, Confidence, CVEFinding, Severity
@@ -481,12 +482,15 @@ def scan(
 
     components = FingerprintEngine().detect(crawl.observations)
     typer.echo(f"{len(crawl.observations)} page(s) explored.")
-    explored = {page.http.url for page in crawl.observations}
+    statuses = {page.http.url: page.http.status_code for page in crawl.observations}
     for crawl_error in crawl.errors:
-        state = "partly" if crawl_error.url in explored else "not"
+        status = statuses.get(crawl_error.url)
+        if status is None:
+            state = "page not explored"
+        else:
+            state = "page partly explored" if status < 400 else "error page explored"
         typer.secho(
-            f"Warning: page {state} explored {sanitize_url(crawl_error.url)}: "
-            f"{crawl_error.message}",
+            f"Warning: {state} {sanitize_url(crawl_error.url)}: {crawl_error.message}",
             err=True,
             fg=typer.colors.YELLOW,
         )
@@ -499,12 +503,12 @@ def scan(
         )
     if crawl.interrupted:
         typer.secho(
-            "Warning: the crawl stopped before the end; the results are partial.",
+            "Warning: the results are partial.",
             err=True,
             fg=typer.colors.YELLOW,
         )
-    # Une exploration interrompue par une erreur de scan, ou sans aucune page, est incomplète :
-    # code 3.
+    # Une exploration partielle (arrêtée avant la fin, page de départ en erreur, page lue en
+    # partie...) ou sans aucune page est incomplète : code 3.
     complete = bool(crawl.observations) and not crawl.interrupted
     exit_code = ExitCode.SUCCESS if complete else ExitCode.EXECUTION_ERROR
 
@@ -520,6 +524,8 @@ def scan(
         typer.echo("No page was explored: the technologies of the target were not analyzed.")
     elif not components:
         typer.echo("No technology detected.")
+        if check_cve:
+            typer.echo("Nothing was compared with the CVEs.")
     else:
         for component in components:
             version = component.version or "unknown version"
@@ -544,7 +550,7 @@ def scan(
                 message = f"CVE correlation failed: {describe_error(error)}"
                 typer.secho(message, err=True, fg=typer.colors.RED)
                 raise typer.Exit(code=ExitCode.EXECUTION_ERROR) from None
-            verdict = _report_assessment(assessment, allow_stale=allow_stale_cache)
+            verdict = _report_assessment(assessment, components, allow_stale=allow_stale_cache)
             if verdict is not ExitCode.SUCCESS:
                 exit_code = ExitCode.EXECUTION_ERROR
 
@@ -755,8 +761,23 @@ def _threshold_reached(assessment: CVEAssessment | None, threshold: FailOn) -> b
     )
 
 
-def _report_assessment(assessment: CVEAssessment, *, allow_stale: bool) -> ExitCode:
-    """Affiche le résultat de la corrélation ; retourne 3 s'il est incomplet, sinon 0."""
+def _report_assessment(
+    assessment: CVEAssessment, components: Iterable[Component], *, allow_stale: bool
+) -> ExitCode:
+    """Affiche le résultat de la corrélation ; retourne 3 s'il est incomplet, sinon 0.
+
+    Each component that was not compared is named, with the reason. Only the lack of an answer from
+    the NVD makes the result incomplete: a technology that is never compared does not.
+    """
+    if assessment.findings:
+        for finding in assessment.findings:
+            typer.echo(_format_finding(finding, assessment))
+    elif assessment.assessed:
+        typer.echo("No applicable CVE was found for the assessed components.")
+    elif not assessment.unassessed:
+        typer.echo("Nothing was compared with the CVEs.")
+    for reason, names in _not_compared(components).items():
+        typer.echo(f"Not compared with the CVEs ({reason.value}): {', '.join(names)}.")
     if assessment.unassessed and not assessment.assessed:
         hint = (
             " No cached data is available either."
@@ -773,18 +794,20 @@ def _report_assessment(assessment: CVEAssessment, *, allow_stale: bool) -> ExitC
             err=True,
             fg=typer.colors.RED,
         )
-        return ExitCode.EXECUTION_ERROR
-
-    if assessment.findings:
-        for finding in assessment.findings:
-            typer.echo(_format_finding(finding, assessment))
-    else:
-        scope = "the assessed components" if assessment.unassessed else "the recognized versions"
-        typer.echo(f"No applicable CVE was found for {scope}.")
-    warnings = _assessment_warnings(assessment)
-    for warning in warnings:
+    for warning in _assessment_warnings(assessment):
         typer.secho(f"Warning: {warning}", err=True, fg=typer.colors.YELLOW)
     return ExitCode.SUCCESS if assessment.complete else ExitCode.EXECUTION_ERROR
+
+
+def _not_compared(components: Iterable[Component]) -> dict[NotCompared, list[str]]:
+    """The components whose CVEs were never searched, by reason."""
+    names: dict[NotCompared, list[str]] = {}
+    for component in components:
+        reason = not_compared(component.name, component.version)
+        if reason is not None:
+            label = f"{component.name} {component.version}" if component.version else component.name
+            names.setdefault(reason, []).append(label)
+    return names
 
 
 def _format_finding(finding: CVEFinding, assessment: CVEAssessment) -> str:
@@ -813,7 +836,8 @@ def _format_finding(finding: CVEFinding, assessment: CVEAssessment) -> str:
 
 
 def _assessment_warnings(assessment: CVEAssessment) -> list[str]:
-    warnings: list[str] = []
+    concerned = dict.fromkeys(finding.component for finding in assessment.findings)
+    warnings = [caveat for component in concerned if (caveat := package_caveat(component))]
     for source, fetched_at in sorted(assessment.stale_sources.items()):
         moment = datetime.fromtimestamp(fetched_at, UTC).strftime("%Y-%m-%d %H:%M UTC")
         warnings.append(

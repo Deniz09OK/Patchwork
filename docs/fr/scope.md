@@ -90,9 +90,16 @@ Règles de comportement :
   lu d'une page ordinaire n'est pas perdu.
 - **Durée d'une requête.** Une requête s'arrête après 10 secondes sans recevoir de données, et après 30 secondes au
   total. Après ces 30 secondes, la page est signalée comme non explorée et n'est pas redemandée.
-- **Une seule compression.** Une réponse peut être compressée une fois, en gzip ou en deflate. La limite de taille
-  s'applique pendant la décompression. Une réponse compressée plus d'une fois est refusée : le message le dit, et le
-  code de sortie est 3.
+- **Une seule compression.** Une réponse peut être compressée une fois, en gzip (ou `x-gzip`, son ancien nom :
+  RFC 9110, §8.4.1.3) ou en deflate. La limite de taille s'applique pendant la décompression. Une réponse compressée
+  plus d'une fois, ou en br, zstd ou compress, n'est pas lue : le message le dit, et le code de sortie est 3. Si les
+  données compressées s'arrêtent avant la fin, ce qui a été lu est analysé, la page est signalée comme lue en partie et
+  le code de sortie est 3. Un autre mot dans `Content-Encoding`, comme `utf-8`, est sans effet : des serveurs l'envoient
+  avec une page qui n'est pas compressée.
+- **Page de départ en erreur.** Si la page de départ répond HTTP 400 ou plus, après ses redirections, elle est analysée
+  comme une autre page et l'exploration continue, mais le scan est partiel, car ce n'est pas la page demandée : le code
+  de sortie est 3. Le message donne le numéro HTTP et dit quoi faire. Une page liée en erreur ne change rien : les liens
+  cassés sont courants.
 - **Liens.** Le crawler garde les 5 000 premiers liens différents d'une page (`/a#1` et `/a#2` sont le même lien). S'il
   en ignore d'autres alors qu'il reste des pages à demander, le scan est partiel : le rapport en donne la raison, et le
   code de sortie est 3.
@@ -166,10 +173,10 @@ consultent pas `robots.txt`.
 | Réponse pour `/robots.txt` | Comportement |
 |---|---|
 | 2xx | Les règles du fichier s'appliquent. Une règle illisible est ignorée, elle seule (RFC 9309, §2.3.1.1). Une règle de plus de 8 000 caractères une fois décodée l'est aussi : elle ne peut correspondre à aucun lien suivi par le crawler. |
-| 401, 403 | Tout est interdit. Choix prudent, plus strict que la RFC (qui permet d'explorer). |
+| 401, 403 | Tout est interdit. Choix prudent, plus strict que la RFC (qui permet d'explorer). Le message dit que le site demande un mot de passe (401) ou refuse l'accès (403). |
 | Autre 4xx (404, 410, etc.) | Fichier indisponible : tout est autorisé (RFC 9309, §2.3.1.3). |
 | 5xx | Tout est interdit (RFC 9309, §2.3.1.4). |
-| Injoignable : erreur de transport, fichier trop gros, trop lent ou compressé plus d'une fois, redirection hors origine ou refusée, débit limité (429/503 répétés, ou attente de plus de 10 s) | Tout est interdit. |
+| Injoignable : erreur de transport, fichier trop gros ou trop lent, avec une compression non lue ou coupé avant la fin de ses données compressées, redirection hors origine ou refusée, débit limité (429/503 répétés, ou attente de plus de 10 s) | Tout est interdit. |
 | Cible injoignable, connexion TLS refusée, hôte non résolu ou adresse non publique, durée maximale dépassée | Erreur de scan, comme pour toute requête. |
 
 Les lignes `Crawl-delay` et `Request-rate` ne sont pas dans la RFC et ne sont pas utilisées : le débit des requêtes a sa
@@ -197,6 +204,10 @@ autres, avec la raison, et ne compte jamais dans `--fail-on`.
 Une version qui ne nomme qu'une branche, comme `Apache/2.4` ou `Drupal 10`, ne dit pas quelle version est installée. Le
 rapport l'affiche comme « partial version », sans CVE et sans remédiation. Ce qui rend une version complète est décrit
 dans [`architecture.md`](architecture.md#6-corrélation-cve).
+
+Le terminal et les rapports n'annoncent jamais plus que ce qui a été comparé : ils citent chaque composant non comparé
+aux CVE, avec la raison. Ils indiquent aussi deux limites de la comparaison : NVD met parfois des semaines ou des mois à
+relier une CVE récente à un produit, et le paquet d'une distribution peut déjà contenir le correctif d'une CVE.
 
 ## 7. Sources de données
 

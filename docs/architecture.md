@@ -25,17 +25,18 @@ the steps testable in isolation and replaceable.
   `BoundedCrawler` applies `robots.txt`, the same origin, and the configured depth and maximum number of pages. It reads
   each page only once: the links and the technologies come from the same pass. This reading and the detection of the
   technologies count in the maximum duration of the scan. An error specific to one page (redirect to another origin or
-  to a non-public address, response too large, too slow or compressed more than once, transport error, redirect loop)
-  only stops that branch: the destination is refused and never followed, the page is reported and the observations
-  already collected are kept. An error that concerns the scan (target unreachable or rate-limiting after three attempts,
-  or asking for a wait of more than 10 seconds, TLS connection refused at the first one, maximum duration exceeded)
-  stops the crawl, keeping its observations and marking it interrupted. A page that is compressed more than once, or
-  links that were ignored, mark it in the same way without stopping it: the result is partial. An error on the root page
-  makes the scan fail, for lack of an observation to keep, except a refused redirect: it is reported, with no page
-  explored. The message of an error is a fixed sentence for its type (`describe_error`), or for the cause of a refused
-  TLS connection (`tls_refusal`): the text of the HTTP library is never shown, because it quotes the response. When the
-  home page or `robots.txt` redirects to another origin, the message only adds the origin to scan; for a linked page, it
-  does not name this origin.
+  to a non-public address, response too large, too slow or with a compression that is not read, transport error,
+  redirect loop) only stops that branch: the destination is refused and never followed, the page is reported and the
+  observations already collected are kept. An error that concerns the scan (target unreachable or rate-limiting after
+  three attempts, or asking for a wait of more than 10 seconds, TLS connection refused at the first one, maximum
+  duration exceeded) stops the crawl and keeps its observations: the result is partial. It is partial too, without
+  stopping the crawl, when the start page answers with an error (HTTP 400 or more: it is analyzed like the others), when
+  a page has a compression that is not read, when its compressed data stops before the end (what was read is analyzed),
+  and when links or versions were ignored. A start page that cannot be read makes the scan fail, for lack of an
+  observation to keep, except a refused redirect: it is reported, with no page explored. The message of an error is a
+  fixed sentence for its type (`describe_error`), or for the cause of a refused TLS connection (`tls_refusal`): the text
+  of the HTTP library is never shown, because it quotes the response. When the home page or `robots.txt` redirects to
+  another origin, the message only adds the origin to scan; for a linked page, it does not name this origin.
 - **safety/ownership** creates the local ownership challenges of the active-safe mode (random token, only the hash on
   disk, one origin = one 24 h challenge) and defines `OwnershipProof`, the capability that only the verification can
   produce; it makes no network request.
@@ -62,7 +63,7 @@ the steps testable in isolation and replaceable.
   its own component (see "Reading of the versions" in section 6). For one version on one page, at most 10 different
   pieces of evidence are kept, and 10 without a version. Each technology has a positive and a negative fixture. Only the
   technologies with a reviewed CPE table take part in the CVE correlation; a signature alone is not enough to invent an
-  NVD match.
+  NVD match. These 8 technologies have one: nginx, Apache, PHP, Python, Express, WordPress, Drupal and jQuery.
 - **exposure** produces the only configuration results of today, and only in `active-safe` mode: the exposure of
   `/.git/HEAD`, of `/server-status` and of the directory listing (the three probes of `safety/catalog`). An exposure is
   only declared on an observed structural signature, never on a mere 200 status, and no excerpt of the body is kept. The
@@ -337,6 +338,15 @@ of CVSS, the one that it marks as primary is kept, else the highest.
   provides (`/wp-includes/js/jquery/jquery.min.js?ver=3.7.1`). A CDN answers `/jquery/1.7/` or `jquery@3` with the last
   release of the branch: the version is then unknown.
 
+**Components that are not compared.** The terminal and the reports name each one, with its reason:
+
+- a technology outside the CPE table, an unknown version or a partial version. These three reasons do not change the
+  exit code: otherwise, any site with Bootstrap would give the code 3;
+- NVD data missing or incomplete: the scan is partial (code 3).
+
+« No applicable CVE was found for the assessed components » is only shown if at least one component was compared.
+Otherwise, the sentence says why nothing was.
+
 **Configuration evaluation rules.** The NVD configuration tree is kept (`AND`/`OR` operators). A CVE is sure
 (`probable`) if one of its configurations entirely matches. Otherwise, it is to be verified (`possible`) in two cases:
 
@@ -377,12 +387,22 @@ match a pre-release or an update (`8.1.0:rc1`, `beta`, `sp1`).
   marker on each result).
 - Degradation: an outage of KEV or EPSS keeps the NVD correlations with the enrichment marked « UNAVAILABLE »;
   an NVD outage (or an incomplete NVD result) on a component leaves it « not assessed » without preventing
-  the others. With no NVD data at all, the CVE scan fails (code 3) rather than announcing the absence of CVEs.
+  the others. With no NVD data at all, the code is 3, and neither the terminal nor the reports announce the absence of
+  CVEs.
 - Isolation: the public clients have a fixed HTTPS origin, follow no redirect and import neither `safety` nor `recon`.
   Only the detected product and version leave the machine, never the URL of the target.
 
-Known limitation: backported fixes (distribution packages) make the version-based matching produce false positives. The
-report states it for the components concerned instead of hiding it.
+**Known limits.** The reports state them instead of hiding them.
+
+- *Delay of NVD.* NVD can take weeks or months to link a recent CVE to a product. The part of the reports on the CVEs
+  begins with this sentence, whether there are CVEs or not.
+- *Packages of a distribution.* A distribution often fixes a CVE without changing the version number: the version-based
+  matching then gives false positives. `patchwork/distributions.py` recognizes a closed list in the headers: Debian,
+  Ubuntu, Red Hat, CentOS, Rocky Linux, AlmaLinux, Oracle Linux, Amazon Linux and SUSE. The warning gives the component
+  and the name of this list, never the text of the header. It is in the `remediation.caveats` of the component and, if a
+  CVE concerns this component, on the terminal and before the first CVE of the reports. Only the evidence of the
+  component counts: `Apache/2.4.38 (Debian)` says nothing about the PHP that runs next to it, which is often compiled
+  separately. These CVEs stay `probable` and count in `--fail-on`.
 
 ## 6 bis. Report model and JSON export
 
@@ -460,9 +480,19 @@ content).
 
 Contents: tool and version, scan (target, mode, limits, pages crawled, pages not crawled, interrupted crawl), components
 with evidence, confidence and remediation (one for each version: a name can appear several times), CVE correlation
-(requested or not, complete or not, components not evaluated, state of each source: `fresh`, `stale` with its date,
+(requested or not, complete or not, components not compared, state of each source: `fresh`, `stale` with its date,
 `unavailable` or `not_queried`), CVE findings and `generated_at` (injectable clock, UTC, `YYYY-MM-DDThh:mm:ssZ`; the
 review dates are `YYYY-MM-DD`).
+
+Meaning of the fields that say what is missing:
+
+- `cve_correlation.unassessed_components` names every component that was not compared with the CVEs, whatever the reason.
+  `components[].cve_check` gives the kind of reason: `not_applicable` (technology outside the CPE table, unknown or
+  partial version) or `unassessed` (NVD data missing or incomplete).
+- `cve_correlation.complete` only speaks of the answers of NVD: it stays `true` when all the components of this list are
+  `not_applicable`.
+- `scan.crawl_interrupted` means that the results of the crawl are partial, even if it went on until the end.
+  `scan.pages_not_explored` also names a start page in error and the pages that were only read in part.
 
 **Markdown and HTML renderings.** `report/view.py` computes the common view only once, in English (top warnings, source
 states, incomplete priorities, labels for direct, indirect, component or absent remediation, backporting and limits of
@@ -517,6 +547,10 @@ mode filled).
   `probe_failed` then `probes_halted` for the following probes; budget -> `budget_exhausted`; expired proof or refused
   address -> `not_run` / `probes_halted`. No error text from the target is kept.
 - A probe without a conclusion (`inconclusive`, `error`) makes the scan partial: code `3`, report still written.
+- If `/` redirects to another path of the same origin, the listing probe is `not_exposed`, with the reason
+  `signature_absent` and the confidence `possible`: the site answers something else than a listing at this address. The
+  redirect is not followed. Every other redirect is `inconclusive`: for `/.git/HEAD` or `/server-status`, to another
+  origin, from `/` to itself, or to an address that cannot be read.
 
 ## 6 quater. Local AI adaptation in the CLI
 
@@ -535,12 +569,12 @@ is invalid). Details, degradation and limits: [`docs/ai.md`](ai.md), section 13.
   of the `patchwork.ai` logger (no code emits records on it yet).
 - Exit codes, usable in CI pipelines. In order of priority: `2` usage or authorization error, detected **before any
   request** (incompatible options, reports destination refused, existing file without `--force`, `--fail-on` without
-  `--check-cve`); `3` runtime error or incomplete result (reconnaissance impossible, no page explored, exploration
-  interrupted or partial, incomplete CVE correlation or without NVD data, unreadable cache, invalid remediation
-  knowledge base, report could not be written, unexpected error); `1` `--fail-on` threshold reached or, with
-  `--fail-on-exposure`, exposure confirmed by a probe, only if the scan is complete; `0` otherwise. A partial scan (code
-  `3`) therefore always takes precedence over the threshold, because an incomplete result does not prove the absence of
-  a more serious vulnerability.
+  `--check-cve`); `3` runtime error or incomplete result (reconnaissance impossible, start page in error, no page
+  explored, exploration interrupted or partial, incomplete CVE correlation or without NVD data, unreadable cache,
+  invalid remediation knowledge base, report could not be written, unexpected error); `1` `--fail-on` threshold reached
+  or, with `--fail-on-exposure`, exposure confirmed by a probe, only if the scan is complete; `0` otherwise. A partial
+  scan (code `3`) therefore always takes precedence over the threshold, because an incomplete result does not prove the
+  absence of a more serious vulnerability.
 - Reports (`--format`, `--output`, `--force`): without `--format`, no file is written. The files have fixed names
   (`patchwork-report.json`, `.md`, `.html`), independent of the target. Each file is written to a temporary file in the
   same folder then replaced atomically; if a write fails, the files created by the call are removed and no temporary file

@@ -142,6 +142,8 @@ class HttpObservation:
     content: bytes
     redirect_urls: tuple[str, ...]
     tls: TLSMetadata | None
+    #: True if the compressed data of the page stops before its end: ``content`` is its beginning.
+    unfinished: bool = False
 
     def header_values(self, name: str) -> tuple[str, ...]:
         normalized_name = name.lower()

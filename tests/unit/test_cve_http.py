@@ -627,6 +627,38 @@ async def test_a_body_that_is_compressed_twice_is_refused_without_another_attemp
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("encoding", "encode", "message"),
+    [
+        ("br", bytes, "compressed with br, which Patchwork does not read"),
+        # The JSON is whole, only the checksum is missing: it may be damaged.
+        ("gzip", lambda data: gzip.compress(data)[:-8], r"an unreadable body \(DecodingError\)"),
+    ],
+    ids=["br", "cut"],
+)
+async def test_a_body_that_cannot_be_read_whole_is_refused_without_another_attempt(
+    tmp_path, encoding, encode, message
+) -> None:
+    async def stream():
+        yield encode(json.dumps(KEV_BODY).encode())
+
+    transport = RecordingTransport(
+        lambda request: httpx.Response(
+            200, headers={"Content-Encoding": encoding}, content=stream()
+        )
+    )
+    cache = SQLiteCache(tmp_path / "cache.sqlite3")
+    client = KEVClient(cache, transport=transport, sleeper=RecordingSleeper())
+
+    with pytest.raises(PublicDataError, match=message) as error:
+        await client.known_exploited()
+    await client.aclose()
+
+    assert error.value.source == "kev" and len(transport.requests) == 1
+    assert cache.get_entry("kev", KEV_KEY) is None
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("encoding", ["gzip", "deflate"])
 async def test_a_compressed_body_is_read(tmp_path, encoding: str) -> None:
     body = json.dumps(KEV_BODY).encode()
