@@ -55,14 +55,14 @@ sortie, ce qui rend les étapes testables isolément et remplaçables.
   100 technologies : serveurs/proxys, langages, frameworks back-end et JS, CMS, plugins WordPress, outils exposés et
   composants d'infrastructure. Les preuves viennent d'en-têtes, de balises meta generator, d'URL de scripts, de
   feuilles de style et d'images, d'attributs de la balise html et de noms de cookies : jamais du texte visible de la
-  page. Le moteur ignore une adresse illisible, un script qu'un navigateur n'exécute pas (`type="text/plain"`) et le
-  contenu de `<template>` ou de `<textarea>`. Le chemin d'un fichier ne révèle WordPress, une de ses extensions, Drupal,
-  Magento, OpenCart, Bitrix ou Odoo que si ce fichier est sur le site : l'hôte de la page, avec ou sans `www.`, ou un de
-  ses sous-domaines. Une bibliothèque JavaScript compte d'où qu'elle vienne. Chaque version trouvée donne son propre
-  composant (voir « Lecture des versions » dans la section 6). Par version et par page, au plus 10 preuves différentes
-  sont gardées, et 10 sans version. Chaque technologie possède une fixture positive et négative. Seules les technologies
-  avec une table CPE relue participent à la corrélation CVE ; une signature seule ne suffit pas à inventer une
-  correspondance NVD.
+  page. Le moteur ignore une adresse illisible ou de plus de 8 000 caractères, un script qu'un navigateur n'exécute pas
+  (`type="text/plain"`) et le contenu de `<template>` ou de `<textarea>`. Le chemin d'un fichier ne révèle WordPress,
+  une de ses extensions, Drupal, Magento, OpenCart, Bitrix ou Odoo que si ce fichier est sur le site : l'hôte de la
+  page, avec ou sans `www.`, ou un de ses sous-domaines. Une bibliothèque JavaScript compte d'où qu'elle vienne. Chaque
+  version trouvée donne son propre composant (voir « Lecture des versions » dans la section 6). Par version et par page,
+  au plus 10 preuves différentes sont gardées, et 10 sans version. Chaque technologie possède une fixture positive et
+  négative. Seules les technologies avec une table CPE relue participent à la corrélation CVE ; une signature seule ne
+  suffit pas à inventer une correspondance NVD.
 - **exposure** produit les seuls résultats de configuration d'aujourd'hui, et seulement en mode `active-safe` :
   l'exposition de `/.git/HEAD`, de `/server-status` et du listage de répertoire (les trois sondes de `safety/catalog`).
   Une exposition n'est déclarée que sur une signature structurelle observée, jamais sur un simple code 200, et aucun
@@ -135,6 +135,7 @@ Patchwork/
 │   ├── __init__.py
 │   ├── __main__.py            # point d'entrée de la commande : une erreur inattendue donne le code 3
 │   ├── active.py              # exécution des sondes du mode active-safe
+│   ├── addresses.py           # limites des adresses de la cible, pour recon/, fingerprint/ et report/
 │   ├── adapt.py               # adaptation IA locale des remédiations, avant la construction du rapport
 │   ├── cli.py                 # application typer : commandes, options, codes de sortie
 │   ├── config.py              # réglages, valeurs par défaut, plafonds stricts
@@ -487,7 +488,8 @@ Garanties :
 - Les URL des preuves, du scan et des erreurs perdent identifiants, paramètres de requête et fragment. Un seul
   paramètre est gardé, car il est la preuve elle-même : la version du jQuery fourni par WordPress (`?ver=1.12.4-wp`).
   Les valeurs de cookies ne sont jamais collectées ; les suites ressemblant à un secret sont masquées (`[masked]`). Le
-  détail d'une preuve est ensuite coupé à 200 caractères.
+  détail d'une preuve est ensuite coupé à 200 caractères. Seuls ses 8 000 premiers caractères sont lus : un secret que
+  cette limite coupe en deux est masqué aussi.
 - `remediation.relation` : `direct` (entrée de la CVE ou règle qui la cite), `indirect` (règle de composant qui ne cite
   pas la CVE : à vérifier, jamais présentée comme remédiation propre à cette CVE), `component` ou `none` (« No validated
   remediation yet »). `manual_verification_required` est vrai pour une confiance « possible » ou une

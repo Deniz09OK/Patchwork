@@ -1,10 +1,12 @@
 from collections import deque
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
+from urllib.parse import unquote
 from urllib.robotparser import RobotFileParser
 
 import httpx
 
+from patchwork.addresses import check_address
 from patchwork.fingerprint.common import MAX_VERSIONS, TimeLimit, VersionLimit
 from patchwork.fingerprint.engine import FingerprintEngine
 from patchwork.models import ReconObservation
@@ -174,12 +176,15 @@ class BoundedCrawler:
         for link in page.links:
             self._client.check_scan_time()
             try:
+                check_address(link)
                 candidate = self._client.transport.policy.validate_url(page_url.join(link))
+                candidate = _canonical(candidate.copy_with(fragment=None))
+                address = str(candidate)
+                check_address(address)
             except (InvalidTargetError, httpx.InvalidURL, TypeError, ValueError):
                 continue
-            candidate = _canonical(candidate.copy_with(fragment=None))
             if origin(candidate) == scan_origin:
-                yield str(candidate)
+                yield address
 
     async def _load_robots(self, start: httpx.URL) -> tuple[RobotFileParser, str | None]:
         """Charge robots.txt (RFC 9309) ; renvoie aussi l'avis à afficher si tout est interdit.
@@ -217,6 +222,9 @@ _LINKS_IGNORED = (
     f"This page has more than {MAX_LINKS_PER_PAGE} different links: the next ones were ignored."
 )
 _RULES = frozenset({"allow", "disallow"})
+# A path begins with "/": this rule never applies. It keeps the place of an ignored one, because the
+# "User-agent" lines that no rule separates share the same rules.
+_IGNORED_RULE = "Disallow: -"
 _UNUSED_RECORDS = frozenset({"crawl-delay", "request-rate"})
 
 
@@ -235,20 +243,23 @@ def _readable_lines(text: str) -> list[str]:
     """Lines of robots.txt without those that would stop the parser of Python.
 
     RFC 9309 asks to follow the rules that can be parsed: a rule with an unreadable address is
-    ignored alone. ``Crawl-delay`` and ``Request-rate`` are not in the RFC, and Patchwork does not
-    use them: they are never read.
+    ignored alone. So is a rule that is too long, once decoded, to match a link that is followed.
+    ``Crawl-delay`` and ``Request-rate`` are not in the RFC, and Patchwork does not use them: they
+    are never read.
     """
     alone = RobotFileParser()
     lines = []
     for line in text.splitlines():
-        record = line.partition("#")[0].partition(":")[0].strip().lower()
+        name, _, value = line.partition("#")[0].partition(":")
+        record = name.strip().lower()
         if record in _UNUSED_RECORDS:
             continue
         if record in _RULES:
             try:
+                check_address(unquote(value.strip()))
                 alone.parse(["User-agent: *", line])
             except ValueError:
-                continue
+                line = _IGNORED_RULE
         lines.append(line)
     return lines
 

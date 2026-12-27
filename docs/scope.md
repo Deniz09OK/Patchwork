@@ -72,6 +72,7 @@ after a dedicated design document and an update of the authorization model.
 | Pages crawled | 25 | 100 |
 | Crawl depth | 2 | 3 |
 | Different links kept per page | 5,000 | 5,000 |
+| Length of an address that is followed or analyzed | 8,000 characters | 8,000 characters |
 | Different versions kept per technology | 10 | 10 |
 | Time without receiving data, per request | 10 s | 30 s |
 | Total duration of a request | 30 s | 30 s |
@@ -94,6 +95,10 @@ Behavior rules:
 - **Links.** The crawler keeps the first 5,000 different links of a page (`/a#1` and `/a#2` are the same link). If it
   ignores others while pages are left to request, the scan is partial: the report gives the reason, and the exit code
   is 3.
+- **Addresses.** An address of more than 8,000 characters is ignored without a message, like one that cannot be read:
+  the link is not followed, and the script, the style sheet or the image is not analyzed. RFC 9110 (§4.1) recommends to
+  support at least this length, and servers usually refuse longer addresses. An international host name of more than
+  253 characters, the limit of the DNS, is ignored in the same way.
 - **Versions.** A site can use several versions of one technology. Patchwork keeps the first 10 of the scan, because NVD
   is asked about each one, every 6 seconds without a key. If it ignores others, the scan is partial: the report gives
   the reason, and the exit code is 3.
@@ -149,7 +154,7 @@ consult `robots.txt`.
 
 | Response for `/robots.txt` | Behavior |
 |---|---|
-| 2xx | The rules of the file apply. A rule that cannot be read is ignored alone (RFC 9309, §2.3.1.1). |
+| 2xx | The rules of the file apply. A rule that cannot be read is ignored alone (RFC 9309, §2.3.1.1). So is a rule of more than 8,000 characters once decoded: it cannot match a link that the crawler follows. |
 | 401, 403 | Everything is forbidden. Cautious choice, stricter than the RFC (which allows crawling). |
 | Other 4xx (404, 410, etc.) | File unavailable: everything is allowed (RFC 9309, §2.3.1.3). |
 | 5xx | Everything is forbidden (RFC 9309, §2.3.1.4). |

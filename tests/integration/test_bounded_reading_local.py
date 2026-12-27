@@ -5,6 +5,7 @@ import gzip
 import itertools
 import json
 import time
+import unicodedata
 import zlib
 
 import pytest
@@ -195,6 +196,48 @@ def test_the_time_that_runs_out_in_a_page_gives_a_partial_report(
     assert report["scan"]["pages_explored"] == 1 and report["scan"]["crawl_interrupted"]
     for name in REPORTS[1:]:
         assert reason in (tmp_path / "out" / name).read_text(encoding="utf-8")
+
+
+def test_the_addresses_that_are_too_long_are_ignored_without_a_message(
+    monkeypatch, tmp_path
+) -> None:
+    converted = []
+    original = unicodedata.normalize
+
+    def normalize(form: str, text: str) -> str:
+        converted.append(len(text))
+        return original(form, text)
+
+    monkeypatch.setattr(unicodedata, "normalize", normalize)
+    site_name = "\u00e9" * 20_000 + ".test"
+    home = (
+        f'<meta name="generator" content="Joomla! 4.4.2 http://{site_name}/">'
+        f'<script src="//{site_name}/jquery-1.7.1.js"></script>'
+        f'<link href="//{site_name}/bootstrap-4.5.2.css"><img src="//{site_name}/wp-content/a">'
+        f'<a href="//{site_name}/">1</a><a href="/{"a" * 8000}">2</a>'
+    )
+    robots = f"User-agent: *\nDisallow: //{site_name}/\nDisallow: /private"
+    answers = {
+        "/robots.txt": answer_with("200 OK", robots.encode()),
+        "/": answer_with(
+            "200 OK",
+            home.encode() + PAGE + b'<a href="/private">3</a>',
+            f"Server: Apache/2.4.38 (http://{site_name[-1000:]}/)",
+        ),
+        "/page": answer_with("200 OK", b"page"),
+    }
+
+    with serve(answers) as site:
+        code, _, _, messages = scan(site, tmp_path / "out", "passive")
+
+    assert (code, messages) == (0, {})
+    assert site.hits == ["/robots.txt", "/", "/page"]
+    assert components(tmp_path / "out") == {
+        "apache": "2.4.38",
+        "joomla": "4.4.2",
+        "jquery": "3.6.0",
+    }
+    assert max(converted, default=0) <= 253  # the longest name of the DNS
 
 
 def test_too_many_links_give_a_partial_report(tmp_path) -> None:

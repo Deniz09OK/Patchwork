@@ -1,6 +1,7 @@
 import re
 from collections.abc import Iterable, Iterator
 
+from patchwork.addresses import MAX_ADDRESS_LENGTH
 from patchwork.fingerprint.common import (
     NUMBERS,
     RELEASE,
@@ -100,6 +101,8 @@ def _read_addresses(page_url: str, html: ObservationHTMLParser, limit: TimeLimit
     scripts = dict.fromkeys(html.script_sources)
     sheets = dict.fromkeys(html.link_hrefs)
     for source in limit.each(scripts | sheets | dict.fromkeys(html.image_sources)):
+        if len(source) > MAX_ADDRESS_LENGTH:
+            continue
         address = Address(source, site)
         if source in scripts:
             match = _JQUERY_SOURCE.search(source)
