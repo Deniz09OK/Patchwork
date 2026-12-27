@@ -112,6 +112,10 @@ the detected components with their version and confidence level. Local targets r
 patchwork scan http://127.0.0.1:8080 --i-am-authorized --allow-private --max-pages 25 --max-depth 2
 ```
 
+The address must be complete, with `http://` or `https://`. A mistyped address gives the exit code `2`, before any
+request, with the reason and an example. So does a private address, or a name that leads to one such as `localhost`,
+without `--allow-private`: the message names the option.
+
 A page that fails (redirect to another origin, response too large or too slow, network error) only stops its own branch
 of the crawl: it is reported with a warning and the pages already explored are kept. If the exploration is interrupted
 by a scan error (target unreachable or rate-limiting, certificate refused, maximum duration exceeded), the partial
@@ -204,7 +208,9 @@ The files have fixed names, unrelated to the target: `patchwork-report.json`, `p
 a standalone page with no script or external resource. No file is overwritten without `--force` (the check is done
 before the scan, for all the requested formats). Each file is written atomically: a report is never half-written and no
 temporary file remains after a failure. `--output` refuses a folder located inside Patchwork's code or its remediation
-knowledge base (`knowledge/`).
+knowledge base (`knowledge/`). It accepts `~` for your home folder. If the folder exists, Patchwork checks before the
+scan that it can write there: otherwise, the exit code is `2` and nothing is sent. A folder that does not exist is
+created with the reports: if this fails, the exit code is `3`.
 
 `--fail-on low|medium|high|critical` (with `--check-cve`) makes the command exit with code `1` if a result has a CVSS
 base score whose level reaches the threshold (order: `low` < `medium` < `high` < `critical`). A result with no CVSS
@@ -215,8 +221,9 @@ either. The score is the one of CVSS v3.1, else v3.0, v4.0 or v2.
 |---|---|
 | `0` | complete scan, no `--fail-on` threshold reached, no exposure with `--fail-on-exposure` |
 | `1` | complete scan, `--fail-on` threshold reached or exposure confirmed with `--fail-on-exposure` |
-| `2` | usage or authorization: incompatible options, destination refused, existing file without `--force`, `--fail-on` without `--check-cve`, `--fail-on-exposure` without `--mode active-safe`, **proof of ownership missing, expired or refused** (detected before any reconnaissance and any probe) |
+| `2` | usage or authorization: incompatible options, **mistyped address, private address without `--allow-private`**, destination refused or protected, existing file without `--force`, `--fail-on` without `--check-cve`, `--fail-on-exposure` without `--mode active-safe`, **proof of ownership missing, expired or refused** (detected before any reconnaissance and any probe) |
 | `3` | runtime error, **expected or not**, **or partial result**: reconnaissance impossible, **start page in error (HTTP 400 or more)**, no page explored, exploration interrupted or partial, incomplete CVE correlation or without NVD data, unreadable cache, report could not be written, **target unreachable during verification, probe interrupted, not run, in error or inconclusive** |
+| `130` | stopped with `Ctrl+C`: one line says so |
 
 The codes are resolved in this order: `2` before the scan, then `3` takes precedence over `1`, then `1`, then `0`. A
 partial scan therefore exits with `3` even if a threshold is reached. The reports are still written in that case (they
@@ -243,7 +250,8 @@ Robustness of `--check-cve`:
 - Offline, a cache that is still fresh is enough. A stale cache is only used if you request it with
   `--allow-stale-cache`; it is then flagged by a warning and by a marker on each result.
 - A corrupted cache file produces a clear message and exit code `3`; delete `~/.patchwork/cache.sqlite3` to recreate
-  it.
+  it. If another program is using the cache, the message says to try again later: do not delete it.
+- A cached response dated in the future, for example after the clock of the computer was wrong, counts as stale.
 
 ### Adaptation by local AI (optional)
 

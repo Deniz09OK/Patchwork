@@ -11,6 +11,21 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
 
 ### Changed
 
+- **A mistyped address now gives the exit code 2 instead of 3**, before any request, with the reason and an example. A
+  port that does not exist, such as 99999, is a mistyped address. **A private address without `--allow-private` also
+  gives the code 2 instead of 3**, and the message names the option. A script that expects the code 3 in these cases
+  must change. An address that stays forbidden with the option, such as `169.254.169.254`, keeps the code 3 (#138)
+- **The lines of the terminal now have "-" between two values, and no longer a long dash**, such as
+  `nginx - 1.18.0 - confidence: probable`: a console of Windows that does not use UTF-8 showed other characters. A
+  script that reads these lines must change, or read the JSON report, whose format does not change (#138)
+- If the folder of `--output` exists, Patchwork now checks before the scan that it can write there. If it cannot, the
+  exit code is 2 and nothing is sent; it was 3, after the whole scan. A folder that does not exist is still created with
+  the reports. `--output ~/reports` now goes to the home folder (#138)
+- "Authorization confirmed for" no longer shows the parameters and the fragment of the address: they can hold a token.
+  The scan still uses them (#138)
+- `Ctrl+C` now shows one line, "Interrupted: Patchwork stopped before the end." The exit code stays 130 (#138)
+- On Linux and macOS, only the user can now read the cache, whichever version of Patchwork created it. The folder
+  `~/.patchwork` is created for the user alone; one that exists keeps its rights (#138)
 - The `Crawl-delay` and `Request-rate` lines of `robots.txt`, which Patchwork does not use, no longer end a group of
   rules, as RFC 9309 asks. When such a line is alone between two `User-agent` lines, the two agents now share the rules
   that follow: Patchwork can then explore fewer pages than before (#130)
@@ -119,6 +134,25 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
   version, or missing NVD data (#135)
 - In `active-safe` mode, a home page that redirects to another page of the site no longer makes the scan partial (exit
   code 3): this address does not show a listing, so the probe gives `not_exposed`. The redirect is not followed (#135)
+- **On Windows with Python 3.12, a folder that refuses writing blocked Patchwork, without a message**, at the end of the
+  scan or in `verify`. It is now a clean error (#138)
+- A forbidden folder, a name that is too long or a link that cannot be read in `--output` is now a refused destination,
+  with the exit code 2, the reason and the path. It was an unexpected error (#138)
+- The JSON and HTML reports now replace control, direction and invisible characters by a space, as the Markdown report
+  did. The ends of lines and the tabulations stay (#138)
+- A character that the encoding of the terminal does not have no longer stops the command: it is replaced (#138)
+- When another program uses the cache, the message now says to try again later, instead of advising to delete the file.
+  The message about the folder of the cache no longer shows a number of error (#138)
+- A cached response dated in the future, for example after the clock of the computer was wrong, is now stale (#138)
+- `verify --check` and the `active-safe` mode no longer ask for `--allow-private` when the option does not unlock the
+  address: they say so, like a passive scan. For `0.0.0.0`, the message now gives the address to use, such as
+  `http://127.0.0.1:8000` (#138)
+- The completion works again in PowerShell, which needs the help of each option on one line. In a terminal of less than
+  72 columns, the help no longer cuts the names of the options (#138)
+- A text adapted by the local AI is no longer refused because it says "make", as in "Make sure that...". The terminal
+  now gives the same number of adapted remediations as the reports (#138)
+- The documentation said that any value that looks like a secret is masked. It now says what the reports do: an address
+  keeps its path, and elsewhere a run of 32 characters or more is masked. Read a report again before you share it (#138)
 
 ## [0.6.2] - 2026-12-25
 

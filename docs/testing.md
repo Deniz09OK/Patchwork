@@ -86,6 +86,11 @@ run against `127.0.0.1`.
   page in error, components that are not compared, an outage of NVD, the package of a distribution and a home page that
   redirects in active-safe mode), `test_bounded_reading_local.py` (compressions that are not read, compressed data that
   stops before the end) and `tests/unit/test_distributions.py` (closed list, the text of the header is never shown).
+- Typed address, files and terminal: `tests/unit/test_cli_address.py` (mistyped, private and always forbidden
+  addresses, with no request sent), `test_local_files.py` (temporary files, POSIX permissions, a real folder that
+  refuses writing), `test_terminal.py` (lines in ASCII, encodings, width of the help, PowerShell completion, Ctrl+C),
+  `test_report_controls.py` (one cleaning for the three formats) and `tests/integration/test_interrupt_local.py` (a
+  real `Ctrl+C`, on Linux and macOS).
 - `tests/fixtures/report/`: reference files (golden) of the passive v2 JSON report (minimal, full, degraded) and of the
   active one (`active_verified`, `active_loopback`, `active_partial`, `active_degraded`), built with a fixed clock and a
   synthetic remediation knowledge base; they are also validated against the published schema.
@@ -173,7 +178,8 @@ run against `127.0.0.1`.
 - The strict ceilings cannot be raised by the configuration or the CLI.
 - Methods other than `GET` and `HEAD` raise an error.
 - No scan starts without `--i-am-authorized`; the active mode fails without a valid verification.
-- Values that look like secrets are masked in reports and logs.
+- The reports remove the credentials, the parameters and the fragment of the addresses, and mask the long runs of
+  characters elsewhere. The path of an address stays.
 - A corpus of attacks on the model output and on the report data is replayed at every level, with a simulated provider
   and no network (`tests/unit/test_ai_injection.py`, `test_ai_eval.py`, `tools/ai_eval.py`); see `docs/ai.md`,
   section 14.

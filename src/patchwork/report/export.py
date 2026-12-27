@@ -1,7 +1,8 @@
 """Export JSON du rapport, schémas JSON publiés et choix du modèle selon ``schema_version``.
 
 Sortie déterministe : clés triées, indentation de 2 espaces, UTF-8 sans BOM, une seule fin de ligne
-(LF, jamais CRLF, y compris sous Windows).
+(LF, jamais CRLF, y compris sous Windows). The control characters of each text are removed, as in
+the two other formats.
 
 Un lecteur choisit le schéma d'après ``schema_version`` (``schemas/report-v<N>.schema.json``) et
 refuse toute version inconnue : ``load_report`` le fait pour les versions 1 à 4.
@@ -16,6 +17,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from patchwork.report import model, model_v1, model_v2, model_v3
+from patchwork.report.sanitize import remove_controls
 from patchwork.safety.catalog import MAX_PROBE_REQUESTS
 
 SCHEMA_DIALECT = "https://json-schema.org/draft/2020-12/schema"
@@ -34,8 +36,19 @@ class UnsupportedSchemaVersionError(ValueError):
     """``schema_version`` absent, invalide ou inconnu : le rapport n'est pas lu."""
 
 
+def _clean(value: Any) -> Any:
+    """The same document, where each text went through ``remove_controls``."""
+    if isinstance(value, str):
+        return remove_controls(value, keep_newlines=True)
+    if isinstance(value, list):
+        return [_clean(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _clean(item) for key, item in value.items()}
+    return value
+
+
 def render_json(report: BaseModel) -> str:
-    data = report.model_dump(mode="json")
+    data = _clean(report.model_dump(mode="json"))
     return json.dumps(data, sort_keys=True, indent=2, ensure_ascii=False) + "\n"
 
 

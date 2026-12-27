@@ -227,7 +227,7 @@ def test_the_verification_never_quotes_a_response(monkeypatch) -> None:
         (ValueError(MARKER), "Unexpected error (ValueError)."),
         (
             PermissionError(13, "Permission denied", "cache"),
-            "[Errno 13] Permission denied: 'cache'",
+            "Permission denied (cache).",
         ),
     ],
     ids=["httpx", "invalid value", "local folder"],

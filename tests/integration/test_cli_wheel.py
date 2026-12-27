@@ -86,7 +86,7 @@ def test_installed_cli_writes_the_three_formats_outside_the_repository(
     assert wheel.name.startswith(f"patchwork_scan-{VERSION}-")  # distribution « patchwork-scan »
     assert sorted(path.name for path in out.iterdir()) == sorted(NAMES)
     assert REPOSITORY.resolve() not in out.resolve().parents
-    assert "nginx — 1.18.0" in first.stdout and "jquery — 3.4.1" in first.stdout
+    assert "nginx - 1.18.0" in first.stdout and "jquery - 3.4.1" in first.stdout
     assert "Report written" in first.stderr
 
     data = json.loads((out / NAMES[0]).read_text(encoding="utf-8"))

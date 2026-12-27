@@ -385,6 +385,7 @@ async def test_nothing_is_written_to_disk(tmp_path, monkeypatch) -> None:
 
     monkeypatch.chdir(tmp_path)
     original_open = builtins.open
+    monkeypatch.setattr(os, "open", forbidden)
     monkeypatch.setattr(tempfile, "mkstemp", forbidden)
     monkeypatch.setattr(tempfile, "NamedTemporaryFile", forbidden)
     monkeypatch.setattr(os, "replace", forbidden)

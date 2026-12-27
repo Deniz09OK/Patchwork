@@ -1,5 +1,7 @@
 import contextlib
+import os
 import sqlite3
+import stat
 
 import pytest
 
@@ -73,6 +75,38 @@ def test_cache_get_never_returns_stale_data_but_get_entry_does(tmp_path) -> None
     assert entry is not None
     assert entry.payload == "payload"
     assert entry.fetched_at == 1_000.0
+
+
+@pytest.mark.parametrize("ahead", [0.5, 60, 10 * 365 * 86_400])
+def test_an_entry_dated_in_the_future_is_stale(tmp_path, ahead: float) -> None:
+    now = [NOW + ahead]
+    cache = SQLiteCache(tmp_path / "cache.sqlite3", clock=lambda: now[0])
+    cache.set("nvd", "request", "payload")
+    assert cache.get("nvd", "request", ttl_seconds=60) == "payload"  # its age is zero
+
+    now[0] = NOW  # the clock of the computer is right again
+
+    assert cache.get("nvd", "request", ttl_seconds=60) is None
+    entry = cache.get_entry("nvd", "request")  # still there for --allow-stale-cache
+    assert entry is not None and entry.payload == "payload"
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Windows has no such rights")
+def test_the_cache_is_readable_by_the_user_alone(tmp_path) -> None:
+    folder = tmp_path / ".patchwork"
+    path = folder / "cache.sqlite3"
+
+    def rights(item) -> int:
+        return stat.S_IMODE(item.stat().st_mode)
+
+    cache = SQLiteCache(path, clock=frozen)
+    assert (rights(folder), rights(path)) == (0o700, 0o600)
+
+    folder.chmod(0o755)
+    path.chmod(0o644)  # as the first releases left them
+    cache.set("nvd", "request", "payload")
+
+    assert (rights(folder), rights(path)) == (0o755, 0o600)
 
 
 def test_corrupted_cache_file_raises_a_sqlite_error(tmp_path) -> None:

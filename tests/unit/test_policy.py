@@ -71,6 +71,21 @@ def test_default_policy_and_origin_helpers() -> None:
     assert host_header(httpx.URL("http://[::1]")) == "[::1]"
 
 
+@pytest.mark.parametrize("port", [0, 65536, 99999])
+@pytest.mark.parametrize("host", ["example.com", "127.0.0.1", "[::1]"])
+def test_a_port_that_does_not_exist_is_refused(host: str, port: int) -> None:
+    url = f"http://{host}:{port}/"
+
+    for value in (url, httpx.URL(url)):
+        with pytest.raises(InvalidTargetError, match="port .* between 1 and 65535"):
+            TargetPolicy(allow_private=True).validate_url(value)
+
+
+@pytest.mark.parametrize("port", ["", ":", ":1", ":80", ":65535"])
+def test_every_port_that_exists_is_accepted(port: str) -> None:
+    assert TargetPolicy().validate_url(f"http://example.com{port}/").host == "example.com"
+
+
 def test_effective_port_rejects_an_unknown_scheme() -> None:
     with pytest.raises(InvalidTargetError):
         effective_port(httpx.URL("ftp://example.com"))

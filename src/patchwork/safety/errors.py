@@ -19,6 +19,10 @@ class NonPublicAddressError(TargetSafetyError):
     pass
 
 
+class AlwaysBlockedAddressError(NonPublicAddressError):
+    """An address that ``--allow-private`` does not unlock. The message says so."""
+
+
 class RedirectPolicyError(TargetSafetyError):
     pass
 

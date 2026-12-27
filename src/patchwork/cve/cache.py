@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+from patchwork.local_files import create_private_folder, keep_private
+
 
 @dataclass(frozen=True, slots=True)
 class CacheEntry:
@@ -22,7 +24,7 @@ class SQLiteCache:
     ) -> None:
         self.path = Path(path)
         self._clock = clock
-        self.path.parent.mkdir(parents=True, exist_ok=True)
+        create_private_folder(self.path.parent)
         with self._connect() as connection:
             connection.execute(
                 """
@@ -37,9 +39,12 @@ class SQLiteCache:
             )
 
     def get(self, source: str, key: str, *, ttl_seconds: int) -> str | None:
-        """Retourne uniquement une donnée fraîche, jamais une donnée périmée."""
+        """Retourne uniquement une donnée fraîche, jamais une donnée périmée.
+
+        A date in the future comes from a clock that was wrong: the age of the entry is unknown.
+        """
         entry = self.get_entry(source, key)
-        if entry is None or self._clock() - entry.fetched_at >= ttl_seconds:
+        if entry is None or not 0 <= self._clock() - entry.fetched_at < ttl_seconds:
             return None
         return entry.payload
 
@@ -81,6 +86,7 @@ class SQLiteCache:
         # sous Windows le fichier resterait verrouillé et impossible à supprimer.
         connection = sqlite3.connect(self.path)
         try:
+            keep_private(self.path)
             with connection:
                 yield connection
         finally:

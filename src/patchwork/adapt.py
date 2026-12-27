@@ -119,7 +119,10 @@ class GuardedCache:
 
 @dataclass(frozen=True, slots=True)
 class AIRun:
-    """Résultat de l'adaptation, prêt pour le rapport et pour l'affichage."""
+    """Résultat de l'adaptation, prêt pour le rapport et pour l'affichage.
+
+    ``adapted`` and ``fallback`` count each place of the report, as its ``ai`` block does.
+    """
 
     context: AIReportContext
     provider: str
@@ -131,16 +134,16 @@ class AIRun:
     cache_failed: bool
 
 
-def _pairs(
+def _places(
     engine: RemediationEngine, components: Iterable[Component], assessment: CVEAssessment | None
 ) -> list[Pair]:
-    """Les remédiations (et leur composant) que le rapport publiera, sans doublon."""
+    """The remediation and the component of each place of the report: two can be the same."""
     found: list[Pair] = [
         (engine.remediate_component(component), component) for component in components
     ]
     if assessment is not None:
         found += [(engine.remediate(finding), finding.component) for finding in assessment.findings]
-    return list(dict.fromkeys(found))
+    return found
 
 
 async def adapt_remediations(
@@ -151,7 +154,7 @@ async def adapt_remediations(
     plan: AIPlan,
     open_cache: Callable[[], TextCache],
 ) -> AIRun:
-    """Adapte chaque remédiation de CVE ou de composant, l'une après l'autre.
+    """Adapte chaque remédiation de CVE ou de composant, l'une après l'autre et une seule fois.
 
     ``plan.use_cache=False`` contourne le cache : ni lecture, ni écriture, et il n'est pas ouvert.
     Le fournisseur n'est appelé qu'après le cache, et plus du tout après deux erreurs consécutives
@@ -161,13 +164,14 @@ async def adapt_remediations(
     cache = GuardedCache(open_cache) if plan.use_cache else None
     service = AdaptationService(provider, cache=cache, use_cache=plan.use_cache, model_id=model)
     outcomes: dict[Pair, AdaptationOutcome] = {}
-    for remediation, component in _pairs(engine, components, assessment):
+    places = _places(engine, components, assessment)
+    for remediation, component in dict.fromkeys(places):
         outcomes[(remediation, component)] = await service.adapt(remediation, component)
 
     def outcome_for(remediation: Remediation, component: Component) -> AdaptationOutcome:
         return outcomes[(remediation, component)]  # absent : bug du constructeur, qui se propage
 
-    results = list(outcomes.values())
+    results = [outcomes[place] for place in places]
     return AIRun(
         context=AIReportContext(provider=provider.name, model=model, outcome_for=outcome_for),
         provider=provider.name,

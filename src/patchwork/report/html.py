@@ -1,7 +1,8 @@
 """Rendu HTML du rapport : page autonome, sans script ni ressource externe.
 
 L'échappement automatique de Jinja2 est activé explicitement pour toutes les valeurs : aucun
-filtre ni type de désactivation de l'échappement n'est utilisé. Seuls les liens validés
+filtre ni type de désactivation de l'échappement n'est utilisé. Before that, ``finalize`` removes
+the control characters of each text, as in the two other formats. Seuls les liens validés
 (références HTTPS de la base, liens NVD construits depuis un identifiant de CVE valide) sont
 cliquables. Une politique CSP restrictive n'autorise que la feuille de style intégrée,
 identifiée par son empreinte SHA-256.
@@ -11,20 +12,27 @@ import base64
 import hashlib
 import re
 from pathlib import Path
+from typing import Any
 
 from jinja2 import Environment, PackageLoader, StrictUndefined
 
 from patchwork.report.model import Report
+from patchwork.report.sanitize import remove_controls
 from patchwork.report.view import build_view
 
 TEMPLATE = "report.html.j2"
 _STYLE = re.compile(r"<style>(.*?)</style>", re.DOTALL)
 
 
+def _finalize(value: Any) -> Any:
+    return remove_controls(value, keep_newlines=True) if isinstance(value, str) else value
+
+
 def _environment() -> Environment:
     return Environment(
         loader=PackageLoader("patchwork.report", "templates"),
         autoescape=True,
+        finalize=_finalize,
         undefined=StrictUndefined,
         trim_blocks=True,
         lstrip_blocks=True,

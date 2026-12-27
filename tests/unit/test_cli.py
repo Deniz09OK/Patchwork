@@ -1,3 +1,5 @@
+import contextlib
+import re
 import sqlite3
 
 import pytest
@@ -5,6 +7,7 @@ from typer.testing import CliRunner
 
 from patchwork import __version__
 from patchwork.cli import app
+from patchwork.cve.cache import SQLiteCache
 from patchwork.cve.service import CVEAssessment
 from patchwork.models import (
     Component,
@@ -108,7 +111,7 @@ def test_authorized_scan_reports_crawled_pages_and_components(monkeypatch) -> No
     assert result.exit_code == 0
     assert calls == [("http://lab.test", True, 3, 1)]
     assert "1 page(s) explored" in result.output
-    assert "nginx — 1.18.0 — confidence: probable" in result.output
+    assert "nginx - 1.18.0 - confidence: probable" in result.output
 
 
 def test_scan_shows_the_number_of_a_partial_version(monkeypatch) -> None:
@@ -122,9 +125,9 @@ def test_scan_shows_the_number_of_a_partial_version(monkeypatch) -> None:
     result = scan_crawl(monkeypatch, CrawlResult((ReconObservation(http=page, cookies=()),)))
 
     assert result.exit_code == 0
-    assert "apache — 2.4 (partial version) — confidence: probable" in result.output
-    assert "drupal — 10 (partial version) — confidence: probable" in result.output
-    assert "bootstrap — 4 — confidence: probable" in result.output  # not compared with the CVEs
+    assert "apache - 2.4 (partial version) - confidence: probable" in result.output
+    assert "drupal - 10 (partial version) - confidence: probable" in result.output
+    assert "bootstrap - 4 - confidence: probable" in result.output  # not compared with the CVEs
 
 
 def test_scan_without_detected_component_says_so(monkeypatch) -> None:
@@ -137,13 +140,13 @@ def test_scan_without_detected_component_says_so(monkeypatch) -> None:
 
 def test_scan_reports_reconnaissance_errors(monkeypatch) -> None:
     async def fail_collect(*args, **kwargs):
-        raise InvalidTargetError("The target URL is invalid.")
+        raise InvalidTargetError("Cannot resolve the host 'lab.example'.")
 
     monkeypatch.setattr("patchwork.cli._collect", fail_collect)
-    result = runner.invoke(app, ["scan", "invalid", "--i-am-authorized"])
+    result = runner.invoke(app, ["scan", "https://lab.example", "--i-am-authorized"])
 
     assert result.exit_code == 3
-    assert "Reconnaissance failed: The target URL is invalid." in result.output
+    assert "Reconnaissance failed: Cannot resolve the host 'lab.example'." in result.output
 
 
 def test_check_cve_reports_enriched_findings(monkeypatch) -> None:
@@ -294,6 +297,85 @@ def test_check_cve_with_a_real_corrupted_cache_file(monkeypatch, tmp_path) -> No
     assert result.exit_code == 3
     assert "CVE correlation failed" in result.output
     assert "Traceback" not in result.output
+
+
+DELETE = "Delete this file to recreate it."
+LATER = "Try again later."
+
+
+def sqlite_error(kind: type[sqlite3.Error], code: int | None) -> sqlite3.Error:
+    """An error as SQLite gives it: the code is an attribute, absent from some errors."""
+    error = kind("reason of SQLite")
+    if code is not None:
+        error.sqlite_errorcode = code
+    return error
+
+
+def scan_with_cache_error(monkeypatch, error: Exception):
+    async def broken_cache(components, *, allow_stale):
+        raise error
+
+    monkeypatch.setattr("patchwork.cli._assess", broken_cache)
+    return scan_crawl(monkeypatch, CrawlResult((observation(),)), "--check-cve")
+
+
+@pytest.mark.parametrize(
+    ("code", "advice"),
+    [
+        (sqlite3.SQLITE_CORRUPT, DELETE),
+        (sqlite3.SQLITE_CORRUPT_INDEX, DELETE),  # an extended code: the same kind of error
+        (sqlite3.SQLITE_NOTADB, DELETE),
+        (None, DELETE),
+        (sqlite3.SQLITE_BUSY, LATER),
+        (sqlite3.SQLITE_BUSY_SNAPSHOT, LATER),
+        (sqlite3.SQLITE_LOCKED, LATER),
+        (sqlite3.SQLITE_LOCKED_SHAREDCACHE, LATER),
+        (sqlite3.SQLITE_READONLY, None),
+        (sqlite3.SQLITE_CANTOPEN, None),
+        (sqlite3.SQLITE_FULL, None),
+        (sqlite3.SQLITE_IOERR_READ, None),
+    ],
+)
+def test_only_a_damaged_cache_is_to_be_deleted(monkeypatch, code, advice) -> None:
+    result = scan_with_cache_error(monkeypatch, sqlite_error(sqlite3.DatabaseError, code))
+
+    assert result.exit_code == 3
+    assert "CVE correlation failed: " in result.stderr and "reason of SQLite" in result.stderr
+    assert [text for text in (DELETE, LATER) if text in result.stderr] == (
+        [] if advice is None else [advice]
+    )
+
+
+def test_a_cache_that_another_program_uses_is_not_to_be_deleted(monkeypatch, tmp_path) -> None:
+    path = tmp_path / "cache.sqlite3"
+    SQLiteCache(path)
+    monkeypatch.setattr("patchwork.cli.CACHE_PATH", path)
+    real = sqlite3.connect
+    monkeypatch.setattr(sqlite3, "connect", lambda database: real(database, timeout=0))
+
+    with contextlib.closing(real(path)) as other:
+        other.execute("BEGIN EXCLUSIVE")
+        result = scan_crawl(monkeypatch, CrawlResult((observation(),)), "--check-cve")
+
+    assert result.exit_code == 3
+    assert (
+        f"CVE correlation failed: another program is using the local cache {path} "
+        "(database is locked). Try again later.\n" in result.stderr
+    )
+
+
+def test_a_folder_that_cannot_hold_the_cache_is_named_without_an_error_number(
+    monkeypatch, tmp_path
+) -> None:
+    folder = tmp_path / ".patchwork"
+    folder.write_text("a file, not a folder", encoding="utf-8")
+    monkeypatch.setattr("patchwork.cli.CACHE_PATH", folder / "cache.sqlite3")
+
+    result = scan_crawl(monkeypatch, CrawlResult((observation(),)), "--check-cve")
+
+    assert result.exit_code == 3
+    assert re.search(r"CVE correlation failed: [^\[\]]+ \(.*\.patchwork\)\.\n", result.stderr)
+    assert "Errno" not in result.stderr and "WinError" not in result.stderr
 
 
 # --- Corrélation CVE dégradée -----------------------------------------------------------------
@@ -535,7 +617,7 @@ def test_page_errors_are_reported_without_losing_the_scan(monkeypatch) -> None:
 
     assert result.exit_code == 0
     assert "1 page(s) explored." in result.output
-    assert "nginx — 1.18.0" in result.output
+    assert "nginx - 1.18.0" in result.output
     assert (
         "Warning: page not explored https://example.com/redir: "
         "The redirect contains an invalid URL." in result.output
@@ -570,7 +652,7 @@ def test_interrupted_crawl_keeps_the_results_but_exits_with_code_3(monkeypatch) 
     )
 
     assert result.exit_code == 3
-    assert "nginx — 1.18.0" in result.output
+    assert "nginx - 1.18.0" in result.output
     assert "page not explored https://example.com/b" in result.output
     assert "the results are partial" in result.output
 
