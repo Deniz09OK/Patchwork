@@ -61,10 +61,10 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1`.
   toute résolution DNS et toute connexion, n'affichent jamais le jeton (assertions booléennes) et testent les droits
   POSIX ou, sous Windows, l'absence de garantie.
 - Vérification de propriété : `tests/unit/test_verification.py` (résolveur et transport factices : jeton valide par
-  fichier et par meta, faux, absent, expiré, meta hors `<head>` ou dupliquée, redirections, corps trop gros ou
-  tronqué, HTTPS, loopback, adresses épinglées, absence du jeton dans les sorties), `test_cli_verify_check.py` (codes de
-  sortie, autorisation) et `tests/integration/test_verification_local.py` (vrais serveurs HTTP locaux, dont une
-  redirection vers un second serveur qui ne doit jamais être contacté).
+  fichier et par meta, faux, absent, expiré, meta hors `<head>` ou dupliquée, `<head>` mal écrit, réponse qui n'est pas
+  une page, redirections, corps trop gros ou tronqué, HTTPS, loopback, adresses épinglées, absence du jeton dans les
+  sorties), `test_cli_verify_check.py` (codes de sortie, autorisation) et `tests/integration/test_verification_local.py`
+  (vrais serveurs HTTP locaux, dont une redirection vers un second serveur qui ne doit jamais être contacté).
 - Sondes actives : `tests/unit/test_probes.py` (catalogue, preuve expirée ou fausse, adresses épinglées sans DNS,
   redirections, plafond de 4 Kio, budget de 12, 429/503, erreurs répétées, rien sur disque),
   `test_probe_isolation.py` (analyse statique : aucun module n'importe les sondes, le crawler passif ne peut pas les
@@ -72,7 +72,8 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1`.
 - Interprétation des sondes : `tests/unit/test_exposure_interpret.py` (réponses positives réalistes, soft-404, pages de
   documentation, texte sans structure, HTML hostile, troncature à chaque position avec des suites hostiles, charsets,
   absence de contenu dans les résultats et les journaux, tous les états) ; l'analyse statique vérifie que le module ne
-  peut atteindre aucun code réseau.
+  peut atteindre aucun code réseau. Les pages de `tests/fixtures/listings/` viennent d'un vrai Apache (image
+  `httpd:2.4`, 2.4.72) : tel qu'il s'installe, puis avec d'autres valeurs de `IndexOptions`.
 - Remédiations de configuration : `tests/unit/test_remediate_config.py` (validation des trois entrées réelles,
   association exacte de chaque `ProbeId`, aucune correspondance approximative, sources officielles, extraits,
   avertissements) et `tests/integration/test_remediation_wheel.py` (les trois entrées sont présentes dans la wheel).
@@ -168,7 +169,8 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1`.
 
 - Les requêtes vers `127.0.0.1`, `10.x`, `192.168.x`, `169.254.169.254`, le loopback IPv6 sont refusées sans
   `--allow-private`.
-- Un nom d'hôte qui se résout vers une IP privée est refusé, y compris pour une IPv4 encapsulée dans IPv6.
+- Un nom d'hôte qui se résout vers une IP privée est refusé, y compris pour une IPv4 encapsulée dans IPv6. Si l'hôte a
+  plusieurs adresses, une seule interdite suffit, avant toute connexion.
 - Un DNS qui change de réponse entre la validation et la connexion ne peut pas contourner le contrôle : la connexion
   reste liée à l'adresse validée et le certificat TLS est vérifié pour le nom d'hôte initial.
 - Une redirection d'un hôte public vers une IP privée ou un autre hôte est refusée.

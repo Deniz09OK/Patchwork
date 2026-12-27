@@ -70,7 +70,11 @@ the target**, which a forged local file cannot do.
   the token, with spaces and line endings tolerated around it), then, only if needed, the page `/` (64 KiB at most); the
   file takes priority;
 - the tag `<meta name="patchwork-verify" content="…">` is only accepted in the `<head>`, once, with the exact content; a
-  tag in a comment, a script, a `<noscript>`, the page body or duplicated is refused;
+  tag in a comment, a script, a `<noscript>`, a `<template>`, the page body or duplicated is refused;
+- the `<head>` must be written in the page, before any content. It ends as in a browser: at its end tag, at the first
+  element that it cannot hold, or at the first text. The page must also be one that a browser shows: a response of
+  another type than `text/html`, or sent as a file to download (`Content-Disposition`), is refused. A `<head>` that can
+  be read in two ways proves nothing. Some real pages have one: the message then advises to publish the file;
 - HTTPS is mandatory for a public host; HTTP is only tolerated for loopback and for the private targets allowed with
   `--allow-private`;
 - the host is resolved **only once**; the validated addresses are pinned for the requests and kept in the proof, so that
@@ -117,7 +121,7 @@ word in the visible text or a documentation page is never enough.
 |---|---|
 | `git-head` | first line `ref: refs/<components>` (valid components, without `..`), or a full object identifier (40 or 64 hexadecimal characters); the whole file must fit on this line |
 | `server-status` | `<title>` "Apache Status" **and** `<h1>` "Apache Server Status for <host> [(via <ip>)]" |
-| `directory-listing` | nginx: title and h1 "Index of /" and a `../` link in a `<pre>`; Apache: title and h1 "Index of /" and the sort link `?C=N;O=D`; Python: title and h1 "Directory listing for /" and a `<ul>`; IIS: title identical to the h1 "host - /", links and `<dir>` or date/time lines in a `<pre>` |
+| `directory-listing` | nginx: title and h1 "Index of /" and a `../` link in a `<pre>`; Apache: title and h1 "Index of /", and one of these: the sort link `?C=N;O=D`; a `<ul>` where the text of each link is its own address (Apache as installed); a `<pre>` with the line "Name Last modified Size Description", icons and links (`SuppressColumnSorting`); Python: title and h1 "Directory listing for /" and a `<ul>`; IIS: title identical to the h1 "host - /", links and `<dir>` or date/time lines in a `<pre>` |
 
 - 401/403 and 404/410: `not_exposed`; redirect (not followed), unexpected status, body truncated before a reliable
   conclusion, binary content, undecodable content or unsupported character set: `inconclusive`; 5xx or probe not
@@ -134,8 +138,9 @@ word in the visible text or a documentation page is never enough.
   the `<body>`, are ignored;
 - a result only contains the fixed path, the status, the name of the signature, a reason code and the truncation
   indicator: never an excerpt of the body, a branch name, a host or a listed file name;
-- known limitation: an Apache listing without sort links, or a listing from another server, is not recognized (a false
-  negative is accepted rather than a false positive).
+- known limitation: a listing from another server is not recognized, nor an Apache listing that has no sort links and is
+  a table (`HTMLTable`), or has no icons or not all the columns (a false negative is accepted rather than a false
+  positive).
 
 ### 2.3 Local test targets
 
@@ -151,9 +156,10 @@ and cannot be disabled by plugins or by configuration.
   [`scope.md`](scope.md#5-strict-limits-enforced-in-the-code-never-configurable-above-the-ceiling)).
 - Same-origin enforcement: requests to a host other than the declared target are rejected.
 - Non-public addresses blocked by default, unless `--allow-private` is enabled. Even then, link-local, multicast, the
-  unspecified address, the reserved range `240.0.0.0/4` and Teredo remain always refused. The connection stays bound to
-  the validated IP address, with no uncontrolled DNS resolution, while keeping the original name for `Host`, the SNI and
-  the TLS certificate. Each redirect is revalidated and cannot change origin (see
+  unspecified address, the reserved range `240.0.0.0/4`, Teredo, translated IPv4, local-use NAT64 and the metadata
+  addresses of the clouds remain always refused. The connection stays bound to the validated IP addresses, with no
+  uncontrolled DNS resolution, while keeping the original name for `Host`, the SNI and the TLS certificate. Each
+  redirect is revalidated and cannot change origin (see
   [`scope.md`](scope.md#5-strict-limits-enforced-in-the-code-never-configurable-above-the-ceiling)).
 - Only the `GET` and `HEAD` methods are allowed. No request body is sent to the target in the MVP.
 - Fixed, documented list of paths for the active-safe probes. No wordlist.

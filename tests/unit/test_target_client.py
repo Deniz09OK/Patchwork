@@ -29,7 +29,7 @@ from patchwork.safety.errors import (
 )
 from patchwork.safety.policy import TargetPolicy
 from patchwork.safety.transport import PinnedTargetTransport
-from tests.fakes import FakeResolver, RecordingTransport
+from tests.fakes import FakeResolver, RecordingTransport, no_sleep
 
 PUBLIC_IP = "93.184.216.34"
 
@@ -675,6 +675,143 @@ async def test_repeated_connection_errors_stop_the_request() -> None:
 
     assert delays == [1.0, 2.0]
     assert len(transport.requests) == 3
+
+
+# --- A host with several addresses ---
+
+FIRST_IPV6, SECOND_IPV6 = "2606:4700::1", "2606:4700::2"
+FIRST_IPV4, SECOND_IPV4 = "93.184.216.34", "93.184.216.35"
+
+
+def only_at(*answering: str, error: Exception | None = None) -> RecordingTransport:
+    """A target where the connection fails at every other address."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host not in answering:
+            raise httpx.ConnectError("refused") if error is None else error
+        return httpx.Response(200, content=request.url.host.encode())
+
+    return RecordingTransport(handler)
+
+
+def contacted(transport: RecordingTransport) -> list[str]:
+    return [request.url.host for request in transport.requests]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("error", [None, httpx.ConnectTimeout("no answer")])
+@pytest.mark.parametrize("addresses", [("::1", "127.0.0.1"), ("127.0.0.1", "::1")])
+async def test_the_next_address_is_tried_then_the_one_that_answered_is_kept(
+    addresses: tuple[str, str], error: Exception | None
+) -> None:
+    transport = only_at(addresses[1], error=error)
+
+    async with client_with(transport, addresses, allow_private=True) as client:
+        for _ in range(3):
+            response = await client.get("http://localhost:8080/page")
+            assert response.status_code == 200
+
+    assert contacted(transport) == [*addresses, addresses[1], addresses[1]]
+    assert {request.headers["host"] for request in transport.requests} == {"localhost:8080"}
+
+
+@pytest.mark.asyncio
+async def test_only_one_ipv6_and_one_ipv4_address_are_tried() -> None:
+    transport = only_at()
+    addresses = (FIRST_IPV4, SECOND_IPV4, FIRST_IPV6, SECOND_IPV6)
+
+    async with client_with(transport, addresses) as client:
+        with pytest.raises(RepeatedConnectionError):
+            await client.get("https://example.com", max_attempts=1)
+
+    assert contacted(transport) == [FIRST_IPV4, FIRST_IPV6]
+
+
+@pytest.mark.asyncio
+async def test_an_address_that_answers_is_not_left_for_another_one() -> None:
+    transport = only_at(FIRST_IPV6, FIRST_IPV4)
+
+    async with client_with(transport, (FIRST_IPV6, FIRST_IPV4)) as client:
+        await client.get("https://example.com")
+
+    assert contacted(transport) == [FIRST_IPV6]
+
+
+@pytest.mark.asyncio
+async def test_a_failure_after_the_connection_does_not_try_another_address() -> None:
+    transport = only_at(error=httpx.ReadTimeout("silent"))
+
+    async with client_with(transport, (FIRST_IPV6, FIRST_IPV4)) as client:
+        with pytest.raises(httpx.ReadTimeout):
+            await client.get("https://example.com")
+
+    assert contacted(transport) == [FIRST_IPV6]
+
+
+@pytest.mark.asyncio
+async def test_an_address_that_accepts_the_connection_is_kept_after_another_failure() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "::1":
+            raise httpx.ConnectError("refused")
+        if request.url.path == "/slow":
+            raise httpx.ReadTimeout("silent")
+        return httpx.Response(200)
+
+    transport = RecordingTransport(handler)
+
+    async with client_with(transport, ("::1", "127.0.0.1"), allow_private=True) as client:
+        with pytest.raises(httpx.ReadTimeout):
+            await client.get("http://localhost/slow")
+        await client.get("http://localhost/page")
+
+    assert contacted(transport) == ["::1", "127.0.0.1", "127.0.0.1"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("forbidden", ["127.0.0.1", "169.254.169.254", "fd00:ec2::254"])
+@pytest.mark.parametrize("last", [True, False])
+async def test_every_address_is_validated_before_the_first_connection(
+    forbidden: str, last: bool
+) -> None:
+    transport = only_at(FIRST_IPV4)
+    addresses = (FIRST_IPV4, FIRST_IPV6, forbidden) if last else (forbidden, FIRST_IPV4)
+
+    async with client_with(transport, addresses) as client:
+        with pytest.raises(NonPublicAddressError):
+            await client.get("https://example.com")
+
+    assert contacted(transport) == []
+
+
+@pytest.mark.asyncio
+async def test_the_address_that_answered_is_not_used_once_it_left_the_host() -> None:
+    transport = only_at(FIRST_IPV4, SECOND_IPV4)
+
+    async with client_with(transport, (FIRST_IPV4,), (SECOND_IPV4,)) as client:
+        await client.get("https://example.com")
+        await client.get("https://example.com")
+
+    assert contacted(transport) == [FIRST_IPV4, SECOND_IPV4]
+
+
+@pytest.mark.asyncio
+async def test_every_address_is_tried_again_once_the_one_that_answered_no_longer_does() -> None:
+    answering = [FIRST_IPV4]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host not in answering:
+            raise httpx.ConnectError("refused")
+        return httpx.Response(200)
+
+    transport = RecordingTransport(handler)
+
+    async with client_with(transport, (FIRST_IPV6, FIRST_IPV4), sleeper=no_sleep) as client:
+        await client.get("https://example.com")
+        answering[:] = [FIRST_IPV6]
+        await client.get("https://example.com")
+
+    first, second = [FIRST_IPV6, FIRST_IPV4], [FIRST_IPV4, FIRST_IPV6]
+    assert contacted(transport) == first + second
 
 
 @pytest.mark.asyncio

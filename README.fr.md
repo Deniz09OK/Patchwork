@@ -162,10 +162,11 @@ elle prépare seulement le défi. Le jeton n'est affiché qu'une fois et seul so
 `~/.patchwork/challenges.json` ; sous Windows, les droits restrictifs du fichier ne sont pas garantis.
 
 Une fois le jeton publié, `patchwork verify https://example.org --check --i-am-authorized` vérifie la publication
-(**deux requêtes au plus** : le fichier, puis la balise meta dans le `<head>` de `/`). Sans `--i-am-authorized`, rien
-n'est envoyé. HTTPS est obligatoire pour un hôte public ; une cible privée exige `--allow-private`. Seul le loopback est
-exempté (`loopback_exempt`, aucune requête). Les redirections ne sont jamais suivies. La commande confirme la preuve et
-les adresses épinglées. `patchwork scan --mode active-safe` refait cette vérification à chaque scan.
+(**deux requêtes au plus** : le fichier, puis la balise meta dans le `<head>` de `/`). Le fichier est la méthode la plus
+sûre : la balise est refusée si le `<head>` est mal écrit ou si `/` n'est pas une page HTML. Sans `--i-am-authorized`,
+rien n'est envoyé. HTTPS est obligatoire pour un hôte public ; une cible privée exige `--allow-private`. Seul le
+loopback est exempté (`loopback_exempt`, aucune requête). Les redirections ne sont jamais suivies. La commande confirme
+la preuve et les adresses épinglées. `patchwork scan --mode active-safe` refait cette vérification à chaque scan.
 
 ### Mode actif (`--mode active-safe`)
 

@@ -156,8 +156,9 @@ prepares the challenge. The token is shown only once and only its SHA-256 is kep
 Windows, restrictive file permissions are not guaranteed.
 
 Once the token is published, `patchwork verify https://example.org --check --i-am-authorized` verifies the publication
-(**at most two requests**: the file, then the meta tag in the `<head>` of `/`). Without `--i-am-authorized`, nothing is
-sent. HTTPS is required for a public host; a private target requires `--allow-private`. Only loopback is exempt
+(**at most two requests**: the file, then the meta tag in the `<head>` of `/`). The file is the surest method: the tag
+is refused if the `<head>` is badly written or if `/` is not an HTML page. Without `--i-am-authorized`, nothing is sent.
+HTTPS is required for a public host; a private target requires `--allow-private`. Only loopback is exempt
 (`loopback_exempt`, no request). Redirects are never followed. The command confirms the proof and the pinned addresses.
 `patchwork scan --mode active-safe` repeats this verification on every scan.
 

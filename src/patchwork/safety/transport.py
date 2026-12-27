@@ -1,4 +1,6 @@
+import ipaddress
 import ssl
+from collections.abc import Iterable
 from datetime import UTC, datetime
 from typing import Protocol, runtime_checkable
 
@@ -6,6 +8,7 @@ import httpx
 
 from patchwork.config import ScanLimits
 from patchwork.models import TLSMetadata
+from patchwork.safety.errors import tls_refusal
 from patchwork.safety.policy import TargetPolicy, host_header
 
 
@@ -55,7 +58,23 @@ def extract_tls_metadata(response: httpx.Response) -> TLSMetadata | None:
     )
 
 
+def _one_of_each_family(addresses: Iterable[str]) -> tuple[str, ...]:
+    """The first IPv6 address and the first IPv4 one, in the order received."""
+    first: dict[int, str] = {}
+    for address in addresses:
+        first.setdefault(ipaddress.ip_address(address).version, address)
+    return tuple(first.values())
+
+
 class PinnedTargetTransport(httpx.AsyncBaseTransport):
+    """Connects to the validated addresses of the target, never to its name.
+
+    A host can have an address where nothing answers: ``localhost`` often gives ``::1`` first, while
+    the server only listens on ``127.0.0.1``. The next address is then tried, one IPv6 and one IPv4
+    at most. A refusal of TLS is an answer: no other address is tried. The one that accepts the
+    connection is kept for the next requests, as long as it belongs to the host and accepts them.
+    """
+
     def __init__(
         self,
         policy: TargetPolicy,
@@ -79,10 +98,23 @@ class PinnedTargetTransport(httpx.AsyncBaseTransport):
             if transport is None
             else transport
         )
+        self._kept: str | None = None
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         url = self.policy.validate_url(request.url)
-        address = await self.policy.resolve_public_address(url)
+        addresses = await self.policy.resolve_addresses(url)
+        if self._kept is not None and self._kept in addresses:
+            return await self._send(request, url, self._kept)
+        *others, last = _one_of_each_family(addresses)
+        for address in others:
+            try:
+                return await self._send(request, url, address)
+            except (httpx.ConnectError, httpx.ConnectTimeout) as error:
+                if tls_refusal(error) is not None:
+                    raise
+        return await self._send(request, url, last)
+
+    async def _send(self, request: httpx.Request, url: httpx.URL, address: str) -> httpx.Response:
         headers = request.headers.copy()
         headers["Host"] = host_header(url)
         extensions = dict(request.extensions)
@@ -96,7 +128,14 @@ class PinnedTargetTransport(httpx.AsyncBaseTransport):
             content=b"",
             extensions=extensions,
         )
-        return await self.transport.handle_async_request(pinned_request)
+        connected = True
+        try:
+            return await self.transport.handle_async_request(pinned_request)
+        except (httpx.ConnectError, httpx.ConnectTimeout):
+            connected = False
+            raise
+        finally:
+            self._kept = address if connected else None
 
     async def aclose(self) -> None:
         await self.transport.aclose()

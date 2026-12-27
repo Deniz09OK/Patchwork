@@ -14,6 +14,7 @@ from patchwork import distributions
 from patchwork.ai import redact, validate
 from patchwork.ai.redact import MASK
 from patchwork.cve import correlate
+from patchwork.exposure import interpret
 from patchwork.fingerprint import engine, extended
 from patchwork.fingerprint.common import WORDPRESS_JQUERY
 from patchwork.models import HttpObservation, ReconObservation
@@ -211,6 +212,7 @@ def test_the_version_is_the_one_of_the_simplest_form(simple, used, pieces) -> No
 
 REPEATED = [
     "a", "a-", "a.", "a+", "a@", "-", "token", "token-", "eyJaaaaa-", "www", "1", "é-", "://a",
+    "%", "%aa",
 ]  # fmt: skip
 
 
@@ -234,6 +236,7 @@ EXPRESSIONS: dict[str, Callable[[str], object]] = {
     "Markdown": markdown.escape_inline,
     "unreadable address": lambda text: sanitize.sanitize_url(f"https://[{text}"),
     "text that is cut": lambda text: sanitize._CUT_HOST.sub("", f"https://{text}"),
+    "address of a file": lambda text: interpret._decoded(text, "utf-8"),
 }
 
 

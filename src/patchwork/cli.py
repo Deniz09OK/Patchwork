@@ -142,8 +142,8 @@ def verify(
         typer.Option(
             "--allow-private",
             help="With --check: allow private or loopback targets. Never unlocks "
-            "link-local, unspecified, multicast, reserved (240.0.0.0/4) or Teredo "
-            "(2001::/32) addresses.",
+            "link-local, unspecified, multicast, reserved (240.0.0.0/4), Teredo "
+            "(2001::/32), translated IPv4 or cloud metadata addresses.",
         ),
     ] = False,
 ) -> None:
@@ -314,7 +314,9 @@ def scan(
             help="Allow scanning private addresses in a local lab. Never unlocks "
             "link-local (169.254.0.0/16, fe80::/10), unspecified (0.0.0.0/8, ::), "
             "multicast (224.0.0.0/4, ff00::/8), reserved (240.0.0.0/4, which includes "
-            "255.255.255.255) or Teredo (2001::/32) addresses.",
+            "255.255.255.255), Teredo (2001::/32), translated IPv4 (::ffff:0:0:0/96, "
+            "64:ff9b:1::/48) or cloud metadata (fd00:ec2::254, 100.100.100.200, "
+            "192.0.0.192) addresses.",
         ),
     ] = False,
     max_pages: Annotated[

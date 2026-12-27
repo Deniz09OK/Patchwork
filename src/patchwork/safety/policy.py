@@ -44,6 +44,7 @@ FORBIDDEN_IPV6_NETWORKS = tuple(
         "::/128",  # non spécifiée (RFC 4291)
         "::1/128",  # bouclage (RFC 4291)
         "::/96",  # IPv4-compatible, obsolète (RFC 4291 §2.5.5.1)
+        "::ffff:0:0:0/96",  # IPv4 traduite, obsolète (RFC 2765) : refusée en bloc
         "64:ff9b:1::/48",  # NAT64 à usage local (RFC 8215)
         "100::/64",  # préfixe de rejet (RFC 6666)
         "2001:db8::/32",  # documentation (RFC 3849)
@@ -77,6 +78,13 @@ ALWAYS_BLOCKED: tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...] = tupl
         "fe80::/10",  # lien local (RFC 4291)
         "ff00::/8",  # multicast (RFC 4291)
         "2001::/32",  # Teredo (RFC 4380) : tunnel obsolète, refusé en bloc
+        "::ffff:0:0:0/96",  # IPv4 traduite (RFC 2765) : obsolète, refusée en bloc
+        "64:ff9b:1::/48",  # NAT64 à usage local (RFC 8215) : refusé en bloc
+        # Métadonnées cloud hors du lien local. L'adresse seule : le reste de ces plages sert à des
+        # réseaux privés (Tailscale dans 100.64.0.0/10, réseaux locaux dans fd00::/8).
+        "fd00:ec2::254/128",  # AWS
+        "100.100.100.200/32",  # Alibaba Cloud
+        "192.0.0.192/32",  # Oracle Cloud
     )
 )
 
@@ -188,12 +196,11 @@ class TargetPolicy:
             raise InvalidTargetError("Credentials in the target URL are forbidden.")
         return url
 
-    async def resolve_public_address(self, url: httpx.URL) -> str:
-        host = url.host
-        port = effective_port(url)
-        addresses = await self.resolver.resolve(host, port)
-        self.validate_addresses(host, addresses)
-        return addresses[0]
+    async def resolve_addresses(self, url: httpx.URL) -> tuple[str, ...]:
+        """Every address of the host, validated: a single forbidden one refuses them all."""
+        addresses = await self.resolver.resolve(url.host, effective_port(url))
+        self.validate_addresses(url.host, addresses)
+        return addresses
 
     def validate_addresses(self, host: str, addresses: Iterable[str]) -> None:
         checked = tuple(addresses)

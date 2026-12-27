@@ -125,26 +125,32 @@ Règles de comportement :
   `169.254.0.0/16` (lien local, métadonnées cloud `169.254.169.254`), `172.16.0.0/12`, `192.0.0.0/24`, `192.0.2.0/24`,
   `192.88.99.0/24`, `192.168.0.0/16`, `198.18.0.0/15`, `198.51.100.0/24`, `203.0.113.0/24`, `224.0.0.0/4` (multicast) et
   `240.0.0.0/4` (dont `255.255.255.255`). Plages IPv6 : `::/128`, `::1/128`, `::/96` (IPv4-compatible, obsolète),
-  `64:ff9b:1::/48` (NAT64 à usage local), `100::/64`, `2001:db8::/32`, `fc00::/7`, `fe80::/10`, `fec0::/10` (site-local),
-  `ff00::/8`, `2001:2::/48` (tests de performance), `2001:10::/28` (ORCHID), `3fff::/20` (documentation) et `5f00::/16`
-  (SRv6). **6to4** (`2002::/16`, retiré par la RFC 7526) et **Teredo** (`2001::/32`) sont refusés en bloc, quelle que
-  soit l'IPv4 embarquée : ce sont des tunnels obsolètes dont l'IPv4 désigne un relais ou un client, pas la cible (Teredo
-  l'est même avec `--allow-private`, voir plus bas). Une
+  `::ffff:0:0:0/96` (IPv4 traduite, obsolète), `64:ff9b:1::/48` (NAT64 à usage local), `100::/64`, `2001:db8::/32`,
+  `fc00::/7`, `fe80::/10`, `fec0::/10` (site-local), `ff00::/8`, `2001:2::/48` (tests de performance), `2001:10::/28`
+  (ORCHID), `3fff::/20` (documentation) et `5f00::/16` (SRv6). **6to4** (`2002::/16`, retiré par la RFC 7526) et
+  **Teredo** (`2001::/32`) sont refusés en bloc, quelle que soit l'IPv4 embarquée : ce sont des tunnels obsolètes dont
+  l'IPv4 désigne un relais ou un client, pas la cible (Teredo l'est même avec `--allow-private`, voir plus bas). Une
   adresse IPv6 avec identifiant de zone (`fe80::1%eth0`) est refusée. Une adresse NAT64 qui embarque une IPv4 publique
-  reste acceptée (réseaux IPv6 seuls avec NAT64 légitime). Le scan est refusé si l'une des adresses
-  retournées par le DNS n'est pas publique. La connexion utilise ensuite l'adresse validée,
-  sans nouvelle résolution DNS incontrôlée, tout en conservant le nom d'hôte initial pour l'en-tête `Host`, le SNI et la
-  validation du certificat TLS. Les redirections ne sont pas suivies automatiquement : chaque redirection est revalidée
-  et doit conserver la même origine. Scanner une cible de test locale (ex. Juice Shop dans Docker) nécessite le flag
-  explicite `--allow-private`, qui lève les plages d'un labo local (bouclage, `10.0.0.0/8`, `172.16.0.0/12`,
+  reste acceptée (réseaux IPv6 seuls avec NAT64 légitime). Le scan est refusé si l'une des adresses retournées par le
+  DNS n'est pas publique. La connexion utilise ensuite une adresse validée, sans nouvelle résolution DNS incontrôlée,
+  tout en conservant le nom d'hôte initial pour l'en-tête `Host`, le SNI et la validation du certificat TLS. Si la
+  connexion à la première adresse échoue, la première de l'autre famille est essayée : une IPv6 et une IPv4 au plus,
+  dans l'ordre donné par le système. Celle qui répond est gardée pour la suite du scan. Un refus TLS est une réponse :
+  aucune autre adresse n'est essayée. Les redirections ne sont pas suivies automatiquement : chaque redirection est
+  revalidée et doit conserver la même origine. Scanner une cible de test locale (ex. Juice Shop dans Docker) nécessite
+  le flag explicite `--allow-private`, qui lève les plages d'un labo local (bouclage, `10.0.0.0/8`, `172.16.0.0/12`,
   `192.168.0.0/16`, etc.) mais jamais les plages ci-dessous.
 - **Plages jamais débloquées par `--allow-private`.** La constante `ALWAYS_BLOCKED` (`safety/policy.py`) liste les
   plages sans usage légitime pour un scan web, cibles classiques de SSRF : lien local `169.254.0.0/16` (métadonnées
   cloud) et `fe80::/10`, non spécifié ou « ce réseau » `0.0.0.0/8` et `::`, multicast `224.0.0.0/4` et `ff00::/8`,
-  réservé `240.0.0.0/4` (dont la diffusion limitée `255.255.255.255`) et Teredo `2001::/32`. Les plages IPv4 restent
-  refusées quand elles sont encapsulées dans une IPv6 : IPv4 mappée (`::ffff:0:0/96`), NAT64 (`64:ff9b::/96`), 6to4
-  (`2002::/16`) et IPv4-compatible (`::/96`, hors `::1`). Teredo n'est pas revalidé : il est refusé en bloc, quelle que
-  soit l'IPv4 embarquée, avec ou sans `--allow-private`. Une seule règle les applique
+  réservé `240.0.0.0/4` (dont la diffusion limitée `255.255.255.255`), Teredo `2001::/32`, IPv4 traduite
+  `::ffff:0:0:0/96` et NAT64 à usage local `64:ff9b:1::/48`. Elle liste aussi trois adresses de métadonnées cloud hors
+  du lien local : `fd00:ec2::254` (AWS), `100.100.100.200` (Alibaba Cloud) et `192.0.0.192` (Oracle Cloud). Seules ces
+  adresses sont bloquées, pas leurs plages, qui servent à des réseaux privés : `100.64.0.0/10` pour Tailscale, par
+  exemple. Les plages IPv4 restent refusées quand elles sont encapsulées dans une IPv6 : IPv4 mappée
+  (`::ffff:0:0/96`), NAT64 (`64:ff9b::/96`), 6to4 (`2002::/16`) et IPv4-compatible (`::/96`, hors `::1`). Teredo,
+  l'IPv4 traduite et le NAT64 à usage local ne sont pas revalidés : ils sont refusés en bloc, quelle que soit l'IPv4
+  embarquée, avec ou sans `--allow-private`. Une seule règle les applique
   (`TargetPolicy.validate_addresses`) au scan, à `patchwork verify` et aux sondes active-safe, avec ou sans
   `--allow-private` ; aucune option, même cachée, ne la contourne. Le message d'erreur précise que `--allow-private` ne
   lève pas ce blocage.

@@ -34,6 +34,12 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
   the reason and the exit code is 3 (#132)
 - For one version of a technology on one page, the reports keep at most 10 different pieces of evidence, and 10 without
   a version (#131, #132)
+- **The `<meta name="patchwork-verify">` tag is now read more strictly**: it must be in the `<head>` as a browser reads
+  it, and `/` must be an HTML page that a browser shows. A site whose `<head>` is badly written can now be refused: the
+  message then advises to publish the file `/.well-known/patchwork-verify.txt`, which has no such limit (#136)
+- `--allow-private` no longer unlocks the metadata addresses `fd00:ec2::254` (AWS), `100.100.100.200` (Alibaba Cloud)
+  and `192.0.0.192` (Oracle Cloud), nor translated IPv4 (`::ffff:0:0:0/96`) and local-use NAT64 (`64:ff9b:1::/48`)
+  (#136)
 - **A CVE that a scan cannot check is now "possible (to be verified manually)"**, and the terminal and the reports give
   the reason. There are two cases. NVD limits the CVE to an operating system: it was left out, such as CVE-2024-4577 for
   PHP on Windows. NVD does not say which versions are affected: it was presented as sure, such as CVE-2007-3205 for
@@ -76,6 +82,14 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
   1.18.0 now has 31 CVEs instead of 6. If NVD does not answer for one of the two names, nginx is reported as not
   assessed. Without an NVD key, each version of nginx takes about 6 seconds more (#134)
 - **The CVEs of Express were never found**, because Patchwork did not use the name that NVD gives to Express (#134)
+- **The directory listing of an Apache as it is installed was reported as `not_exposed`**, because it has no sort links.
+  The probe now recognizes it, and the one of `IndexOptions SuppressColumnSorting` too (#136)
+- `http://localhost` was "unreachable" when the server only listens on `127.0.0.1`: Patchwork only tried the first
+  address, which is often `::1`. If the connection fails, it now tries the first address of the other family. All the
+  addresses are still checked before the first connection, and the one that answers is kept for the rest of the
+  scan (#136)
+- The correction for nginx of the directory listing now says to add `autoindex off;` to the existing block: nginx
+  refuses a second `location /` block (#136)
 - **The suffix of a package no longer changes the version.** `PHP/7.4.3-4ubuntu2` is read as PHP 7.4.3, with the same
   CVEs as `PHP/7.4.3`. The evidence keeps the whole text, such as `Apache/2.4.38-3+deb10u3 (Debian)` (#132)
 - The version of jQuery is now read in the addresses of cdnjs, Google, jsDelivr, unpkg and BootCDN, in the name of a
