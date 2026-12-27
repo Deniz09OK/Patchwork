@@ -50,13 +50,11 @@ PAGE_LIMIT_BYTES = 64 * 1024
 META_NAME = "patchwork-verify"
 _FETCH_DURATION_SECONDS = 30
 _ABSENT_STATUSES = frozenset({401, 403, 404, 410})
-# Contenus où une balise <meta> n'est jamais une vraie balise de l'en-tête.
-_INERT_CONTAINERS = frozenset(
-    {
-        "noscript", "template", "svg", "math", "title", "textarea", "iframe",
-        "noembed", "xmp", "select", "object", "frameset",
-    }
-)  # fmt: skip
+#: What a head can hold: elements without content, and others whose content is only text for a
+#: browser. ``<template>`` is left out: it holds a page of its own.
+_EMPTY_ELEMENTS = frozenset({"base", "basefont", "bgsound", "link", "meta"})
+_TEXT_ELEMENTS = frozenset({"noframes", "noscript", "script", "style", "title"})
+_HTML_SPACES = "\t\n\f\r "
 
 
 class RefusalReason(StrEnum):
@@ -79,6 +77,7 @@ class Outcome(StrEnum):
     TOO_LARGE = "too_large"
     NESTED_COMPRESSION = "nested_compression"
     NOT_IN_HEAD = "not_in_head"
+    NOT_A_PAGE = "not_a_page"
     AMBIGUOUS = "ambiguous"
     ERROR = "error"
 
@@ -91,6 +90,7 @@ _OUTCOME_TEXT = {
     Outcome.TOO_LARGE: "response too large",
     Outcome.NESTED_COMPRESSION: "response compressed more than once: not read",
     Outcome.NOT_IN_HEAD: "tag found outside the <head> element: ignored",
+    Outcome.NOT_A_PAGE: "response not shown as an HTML page: refused",
     Outcome.AMBIGUOUS: "duplicated or malformed tag: refused",
     Outcome.ERROR: "network error or unusable response",
 }
@@ -104,6 +104,8 @@ _REASON_TEXT = {
     RefusalReason.NOT_PROVEN: "the challenge token was not found on the target",
     RefusalReason.UNAVAILABLE: "the target could not be queried",
 }
+#: The tag may be there, but it proves nothing in such a page. The file has no such limit.
+_FILE_IS_BETTER = frozenset({Outcome.NOT_A_PAGE, Outcome.NOT_IN_HEAD})
 
 
 class VerificationRefused(Exception):
@@ -114,7 +116,11 @@ class VerificationRefused(Exception):
     ) -> None:
         details = "; ".join(f"{method}: {_OUTCOME_TEXT[outcome]}" for method, outcome in attempts)
         message = f"Verification refused: {_REASON_TEXT[reason]}"
-        super().__init__(f"{message} ({details})" if details else message)
+        if details:
+            message += f" ({details})"
+        if any(outcome in _FILE_IS_BETTER for _, outcome in attempts):
+            message += f". Publish the file {FILE_PATH} instead of the tag"
+        super().__init__(message)
         self.reason = reason
         self.attempts = attempts
 
@@ -237,9 +243,23 @@ async def _fetch(
         return _redirect_outcome(origin, response.url, response.headers.get("location")), b""
     if response.status_code in _ABSENT_STATUSES:
         return Outcome.ABSENT, b""
+    if response.status_code == 200 and path == "/" and not _is_page(response.headers):
+        return Outcome.NOT_A_PAGE, b""
     if response.status_code != 200:
         return Outcome.ERROR, b""
     return None, response.content
+
+
+def _is_page(headers: httpx.Headers) -> bool:
+    """Whether a browser shows the response as an HTML page.
+
+    A text or a file that the site only gives back can come from a visitor: it proves nothing.
+    Without these headers, the response is read.
+    """
+    kind = str(headers.get("content-type", "text/html"))
+    disposition = str(headers.get("content-disposition", "inline"))
+    names = [value.partition(";")[0].strip().lower() for value in (kind, disposition)]
+    return names == ["text/html", "inline"]
 
 
 def _redirect_outcome(origin: Origin, current: httpx.URL, location: str | None) -> Outcome:
@@ -285,7 +305,7 @@ async def _check_page(
     if failure is not None:
         return failure
     parser = _HeadMetaParser()
-    parser.feed(content.decode("utf-8", errors="replace"))
+    parser.feed(content.decode("utf-8-sig", errors="replace"))
     parser.close()
     if len(parser.in_head) > 1:
         return Outcome.AMBIGUOUS
@@ -299,7 +319,13 @@ async def _check_page(
 
 
 class _HeadMetaParser(TolerantHTMLParser):
-    """Relève les balises <meta name="patchwork-verify"> et si elles sont dans le <head>."""
+    """Finds the ``<meta name="patchwork-verify">`` tags, and tells which ones are in the head.
+
+    The head must be written in the page, before any content. It ends as in a browser: at its end
+    tag, at the first element that it cannot hold, or at the first text. A zone of text, such as a
+    title, is ignored and only ends at its own end tag. If a browser could read the page in another
+    way, the head is over: a tag that comes later proves nothing.
+    """
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
@@ -307,28 +333,63 @@ class _HeadMetaParser(TolerantHTMLParser):
         self.outside_head = 0
         self._head_open = False
         self._head_done = False
-        self._inert_depth = 0
+        self._zone: str | None = None
+
+    def _end_head(self) -> None:
+        self._head_open, self._head_done, self._zone = False, True, None
+
+    def _check_zone(self, text: str) -> None:
+        """A browser also ends a zone at an end tag inside a comment or an attribute."""
+        if self._zone is not None and f"</{self._zone}" in text.lower():
+            self._end_head()
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        if tag == "head":
-            self._head_open = not self._head_done
-        elif tag == "body":
-            self._head_open = False
-            self._head_done = True
-        elif tag in _INERT_CONTAINERS:
-            self._inert_depth += 1
-        elif tag == "meta" and self._is_verification_meta(attrs):
-            if self._head_open and self._inert_depth == 0:
+        self._check_zone(self.get_starttag_text() or "")
+        if tag == "meta" and self._is_verification_meta(attrs):
+            if self._head_open and self._zone is None:
                 self.in_head.append(self._content(attrs))
             else:
                 self.outside_head += 1
+        if self._zone is not None or tag == "html":
+            return
+        if tag == "head":
+            self._head_open = not self._head_done
+        elif self._head_open and tag in _TEXT_ELEMENTS:
+            self._zone = tag
+        elif not (self._head_open and tag in _EMPTY_ELEMENTS):
+            self._end_head()
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        """A browser ignores the slash of ``<title/>``: what follows it is inside the title."""
+        if tag in _TEXT_ELEMENTS:
+            self._end_head()
+        self.handle_starttag(tag, attrs)
+
+    def parse_endtag(self, i: int) -> int:
+        """``</ title>`` is no end tag for a browser, but it is one for some versions of Python."""
+        if self.rawdata[i + 2 : i + 3].isspace():
+            self._end_head()
+        return super().parse_endtag(i)
 
     def handle_endtag(self, tag: str) -> None:
-        if tag == "head":
-            self._head_open = False
-            self._head_done = True
-        elif tag in _INERT_CONTAINERS:
-            self._inert_depth = max(0, self._inert_depth - 1)
+        if self._zone is None:
+            if tag in {"head", "body", "html", "br"}:
+                self._end_head()
+        elif tag == self._zone:
+            self._zone = None
+
+    def handle_data(self, data: str) -> None:
+        self._check_zone(data)
+        if self._zone is None and data.strip(_HTML_SPACES):
+            self._end_head()
+
+    def handle_comment(self, data: str) -> None:
+        self._check_zone(data)
+        if data.startswith((">", "->")) or "--!>" in data:  # a browser ends this comment earlier
+            self._end_head()
+
+    def unknown_decl(self, data: str) -> None:
+        self._end_head()
 
     @staticmethod
     def _is_verification_meta(attrs: list[tuple[str, str | None]]) -> bool:

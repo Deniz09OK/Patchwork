@@ -61,10 +61,10 @@ run against `127.0.0.1`.
   any connection, never print the token (boolean assertions) and test the POSIX permissions or, on Windows, the absence
   of a guarantee.
 - Ownership verification: `tests/unit/test_verification.py` (fake resolver and transport: valid token by file and by
-  meta, wrong, missing, expired, meta outside `<head>` or duplicated, redirects, body too large or truncated, HTTPS,
-  loopback, pinned addresses, absence of the token in the outputs), `test_cli_verify_check.py` (exit codes,
-  authorization) and `tests/integration/test_verification_local.py` (real local HTTP servers, including a redirect to a
-  second server that must never be contacted).
+  meta, wrong, missing, expired, meta outside `<head>` or duplicated, badly written `<head>`, response that is not a
+  page, redirects, body too large or truncated, HTTPS, loopback, pinned addresses, absence of the token in the outputs),
+  `test_cli_verify_check.py` (exit codes, authorization) and `tests/integration/test_verification_local.py` (real local
+  HTTP servers, including a redirect to a second server that must never be contacted).
 - Active probes: `tests/unit/test_probes.py` (catalog, expired or wrong proof, pinned addresses without DNS, redirects,
   4 KiB ceiling, budget of 12, 429/503, repeated errors, nothing on disk), `test_probe_isolation.py` (static analysis: no
   module imports the probes, the passive crawler cannot reach them) and `tests/integration/test_active_probes_local.py`
@@ -72,7 +72,8 @@ run against `127.0.0.1`.
 - Probe interpretation: `tests/unit/test_exposure_interpret.py` (realistic positive responses, soft-404, documentation
   pages, text without structure, hostile HTML, truncation at every position with hostile continuations, character sets,
   absence of content in the results and in the logs, all the states); static analysis checks that the module cannot
-  reach any network code.
+  reach any network code. The pages of `tests/fixtures/listings/` were given by a real Apache (`httpd:2.4` image,
+  2.4.72): as installed, then with other values of `IndexOptions`.
 - Configuration remediations: `tests/unit/test_remediate_config.py` (validation of the three real entries, exact
   association of each `ProbeId`, no approximate match, official sources, snippets, warnings) and
   `tests/integration/test_remediation_wheel.py` (the three entries are present in the wheel).
@@ -159,7 +160,8 @@ run against `127.0.0.1`.
 
 - Requests to `127.0.0.1`, `10.x`, `192.168.x`, `169.254.169.254`, the IPv6 loopback are refused without
   `--allow-private`.
-- A host name that resolves to a private IP is refused, including for an IPv4 encapsulated in IPv6.
+- A host name that resolves to a private IP is refused, including for an IPv4 encapsulated in IPv6. If the host has
+  several addresses, a single forbidden one is enough, before any connection.
 - A DNS that changes its answer between the validation and the connection cannot bypass the check: the connection stays
   bound to the validated address and the TLS certificate is verified for the original host name.
 - A redirect from a public host to a private IP or to another host is refused.

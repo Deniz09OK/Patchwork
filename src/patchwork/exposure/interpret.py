@@ -13,7 +13,7 @@ ignorées après la comparaison.
 
 import codecs
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 
 from patchwork.markup import TolerantHTMLParser
@@ -201,7 +201,7 @@ def _interpret_html(response: ProbeResponse) -> ProbeResult:
     signature = (
         _server_status(page, candidates)
         if response.probe_id is ProbeId.SERVER_STATUS
-        else _listing(page, candidates)
+        else _listing(page, candidates, codec, truncated=response.truncated)
     )
     if signature is not None:
         return _result(
@@ -226,10 +226,23 @@ def _media_type(value: str | None) -> tuple[str | None, str | None]:
 class _Anchor:
     href: str
     in_pre: bool
+    text: list[str] = field(default_factory=list)
+    #: False if the page stops before the end of the link.
+    whole: bool = False
+
+
+@dataclass(slots=True)
+class _Pre:
+    """A ``<pre>``: its text before its first link or line, then whether it has icons and links."""
+
+    heading: list[str] = field(default_factory=list)
+    heading_done: bool = False
+    has_icon: bool = False
+    has_link: bool = False
 
 
 class _Page(TolerantHTMLParser):
-    """Relève la structure utile : titre, h1, ancres, blocs pre, ul et texte des pre."""
+    """Relève la structure utile : titre, h1, ancres, listes ul, blocs pre et leur texte."""
 
     # Contenus où une balise n'est jamais un élément réel du document.
     _INERT = frozenset(
@@ -245,7 +258,11 @@ class _Page(TolerantHTMLParser):
         self.h1: list[str] = []
         self.anchors: list[_Anchor] = []
         self.pre_text: list[str] = []
-        self.has_ul = False
+        self.pres: list[_Pre] = []
+        #: The links of each list. Those of a list inside another one belong to the first one.
+        self.lists: list[list[_Anchor]] = []
+        self._ul = 0
+        self._anchor: _Anchor | None = None
         self._inert = 0
         self._in_title = False
         self._title_done = False
@@ -276,13 +293,22 @@ class _Page(TolerantHTMLParser):
             self._in_h1 = True
             self._h1_buffer = []
         elif tag == "pre":
+            if self._pre == 0:
+                self.pres.append(_Pre())
             self._pre += 1
         elif tag == "ul":
-            self.has_ul = True
+            if self._ul == 0:
+                self.lists.append([])
+            self._ul += 1
         elif tag == "a":
+            self._end_anchor()
             href = next((value for key, value in attrs if key == "href"), None)
             if href is not None:
-                self.anchors.append(_Anchor(href, self._pre > 0))
+                self._start_anchor(href)
+        elif self._pre and tag == "hr":
+            self.pres[-1].heading_done = True
+        elif self._pre and tag == "img":
+            self.pres[-1].has_icon = True
 
     def handle_endtag(self, tag: str) -> None:
         if tag in self._INERT:
@@ -298,6 +324,24 @@ class _Page(TolerantHTMLParser):
             self.h1.append(_clean("".join(self._h1_buffer)))
         elif tag == "pre":
             self._pre = max(0, self._pre - 1)
+        elif tag == "ul":
+            self._ul = max(0, self._ul - 1)
+        elif tag == "a":
+            self._end_anchor()
+
+    def _start_anchor(self, href: str) -> None:
+        self._anchor = _Anchor(href, self._pre > 0)
+        self.anchors.append(self._anchor)
+        if self._ul:
+            self.lists[-1].append(self._anchor)
+        if self._pre:
+            self.pres[-1].heading_done = self.pres[-1].has_link = True
+
+    def _end_anchor(self) -> None:
+        """At ``</a>``, or at the next ``<a>``: a link is never inside another one."""
+        if self._anchor is not None:
+            self._anchor.whole = True
+            self._anchor = None
 
     def handle_data(self, data: str) -> None:
         if self._inert:
@@ -306,8 +350,16 @@ class _Page(TolerantHTMLParser):
             self.title.append(data)
         if self._in_h1:
             self._h1_buffer.append(data)
+        if self._anchor is not None:
+            self._anchor.text.append(data)
         if self._pre:
             self.pre_text.append(data)
+            if not self.pres[-1].heading_done:
+                self.pres[-1].heading.append(data)
+
+    @property
+    def has_ul(self) -> bool:
+        return bool(self.lists)
 
     @property
     def title_text(self) -> str:
@@ -350,6 +402,9 @@ def _title_is_settled(text: str) -> bool:
 
 _APACHE_STATUS_H1 = re.compile(r"Apache Server Status for \S+(?: \(via [0-9A-Fa-f:.]+\))?")
 _APACHE_SORT_LINK = re.compile(r"\?C=[NMSD][;&]O=[AD]")
+_ESCAPED = re.compile(r"(?:%[0-9A-Fa-f]{2})+")
+#: The columns of a listing without sort links, in the order that Apache always writes.
+_APACHE_COLUMNS = "Name Last modified Size Description"
 _IIS_ROW = re.compile(r"<dir>|\d{1,2}/\d{1,2}/\d{4}\s+\d{1,2}:\d{2}\s+[AP]M\s+\d", re.IGNORECASE)
 
 #: Title required by each HTML signature: the only definition. The functions below only look at the
@@ -382,7 +437,9 @@ def _server_status(page: _Page, candidates: frozenset[Signature]) -> Signature |
     return None
 
 
-def _listing(page: _Page, candidates: frozenset[Signature]) -> Signature | None:
+def _listing(
+    page: _Page, candidates: frozenset[Signature], codec: str, *, truncated: bool
+) -> Signature | None:
     if page.title_text not in page.h1:  # every listing repeats its title in a h1
         return None
     if Signature.LISTING_NGINX in candidates:
@@ -391,6 +448,10 @@ def _listing(page: _Page, candidates: frozenset[Signature]) -> Signature | None:
     if Signature.LISTING_APACHE in candidates:
         if any(_APACHE_SORT_LINK.fullmatch(anchor.href) for anchor in page.anchors):
             return Signature.LISTING_APACHE
+        if any(_lists_files(links, codec, truncated=truncated) for links in page.lists):
+            return Signature.LISTING_APACHE
+        if any(_has_apache_columns(pre) for pre in page.pres):
+            return Signature.LISTING_APACHE
     if Signature.LISTING_PYTHON in candidates and page.has_ul:
         return Signature.LISTING_PYTHON
     if Signature.LISTING_IIS in candidates:
@@ -398,3 +459,39 @@ def _listing(page: _Page, candidates: frozenset[Signature]) -> Signature | None:
         if any(anchor.in_pre for anchor in page.anchors) and _IIS_ROW.search(rows):
             return Signature.LISTING_IIS
     return None
+
+
+def _lists_files(links: list[_Anchor], codec: str, *, truncated: bool) -> bool:
+    """The list of Apache without ``IndexOptions``: each link shows the name of a file, which is
+    also its address. The last link of a page that is cut can be unfinished: it does not count.
+    """
+    if truncated and links and not links[-1].whole:
+        links = links[:-1]
+    return bool(links) and all(_shows_its_address(link, codec) for link in links)
+
+
+def _shows_its_address(link: _Anchor, codec: str) -> bool:
+    """Apache writes the bytes of a name as they are, whatever the charset of the page. A name with
+    a colon has an address that begins with "./".
+    """
+    address = link.href.removeprefix("./")
+    name = address.removesuffix("/")
+    if not name or not {"/", "?", "#"}.isdisjoint(name):
+        return False
+    return _clean(_decoded(address, codec)) == _clean("".join(link.text))
+
+
+def _decoded(address: str, codec: str) -> str:
+    """The name that an address gives: "%20" is a space. ``urllib`` has a function for it, but this
+    module imports nothing that can make a request.
+    """
+
+    def characters(escaped: re.Match[str]) -> str:
+        return bytes.fromhex(escaped[0].replace("%", "")).decode(codec, "replace")
+
+    return _ESCAPED.sub(characters, address)
+
+
+def _has_apache_columns(pre: _Pre) -> bool:
+    """The listing of Apache with ``IndexOptions SuppressColumnSorting``."""
+    return pre.has_icon and pre.has_link and _clean("".join(pre.heading)) == _APACHE_COLUMNS

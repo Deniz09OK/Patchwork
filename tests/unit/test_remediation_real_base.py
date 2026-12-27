@@ -18,6 +18,8 @@ from patchwork.remediation.validate import validate_knowledge_base
 REVIEWED = date(2026, 12, 5)
 # Entries whose sources were read again after the first review.
 REVIEWED_AGAIN = date(2026, 12, 22)
+# The last review of the base: an earlier clock would refuse its entry as a future date.
+LOADED_ON = date(2026, 12, 27)
 REVIEW_DATES = {
     "CVE-2018-7600": REVIEWED_AGAIN,
     "CVE-2020-11022": REVIEWED_AGAIN,
@@ -26,7 +28,7 @@ REVIEW_DATES = {
 }
 
 
-def real_engine(today: date = REVIEWED_AGAIN) -> RemediationEngine:
+def real_engine(today: date = LOADED_ON) -> RemediationEngine:
     return RemediationEngine.from_knowledge_base(clock=lambda: today)
 
 
@@ -59,7 +61,7 @@ CVE_CASES = [
 
 
 def test_the_real_base_contains_exactly_the_expected_entries() -> None:
-    result = validate_knowledge_base(default_knowledge_root(), today=REVIEWED_AGAIN)
+    result = validate_knowledge_base(default_knowledge_root(), today=LOADED_ON)
     entries = [item.entry for item in result.entries]
 
     assert result.errors == ()

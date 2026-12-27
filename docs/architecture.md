@@ -41,7 +41,8 @@ the steps testable in isolation and replaceable.
   produce; it makes no network request.
 - **safety/verification** (`verify_ownership`) verifies the publication of the token (`.well-known` file then meta tag,
   at most two requests through `TargetClient`, with no redirect or retry), pins the validated addresses and issues the
-  `OwnershipProof`. It is called by `cli.py` for `patchwork verify` and for `scan --mode active-safe`.
+  `OwnershipProof`. It reads the `<head>` as a browser does, and refuses the tag at the slightest doubt. It is called by
+  `cli.py` for `patchwork verify` and for `scan --mode active-safe`.
 - **safety/probes** (`ActiveProbeClient`) is the client of the active probes: it can only be built from a valid
   `OwnershipProof` and is only used by `ProbeId` (a closed catalog of three probes). It sends the probes and returns raw
   `ProbeResponse` objects, without interpreting them: that is the role of **exposure/interpret** (see below). Only

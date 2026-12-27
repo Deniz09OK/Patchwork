@@ -73,7 +73,13 @@ soit publié **sur la cible**, ce qu'un fichier local falsifié ne permet pas.
   contenant uniquement le jeton, espaces et fins de ligne tolérés autour), puis, seulement si nécessaire, la page `/`
   (64 Kio au plus) ; le fichier est prioritaire ;
 - la balise `<meta name="patchwork-verify" content="…">` n'est acceptée que dans le `<head>`, une seule fois, avec le
-  contenu exact ; une balise dans un commentaire, un script, un `<noscript>`, le corps de page ou dupliquée est refusée ;
+  contenu exact ; une balise dans un commentaire, un script, un `<noscript>`, un `<template>`, le corps de page ou
+  dupliquée est refusée ;
+- le `<head>` doit être écrit dans la page, avant tout contenu. Il se ferme comme dans un navigateur : à sa balise de
+  fin, au premier élément qui n'y a pas sa place, ou au premier texte. La page doit aussi être une page qu'un navigateur
+  affiche : une réponse d'un autre type que `text/html`, ou envoyée comme un fichier à télécharger
+  (`Content-Disposition`), est refusée. Un `<head>` qui peut se lire de deux façons ne prouve rien. Certaines vraies
+  pages en ont un : le message conseille alors de publier le fichier ;
 - HTTPS est obligatoire pour un hôte public ; HTTP n'est toléré que pour le loopback et les cibles privées autorisées
   avec `--allow-private` ;
 - l'hôte est résolu **une seule fois** ; les adresses validées sont épinglées pour les requêtes et conservées dans la
@@ -122,7 +128,7 @@ directement observée ; un code 200, un mot dans le texte visible ou une page de
 |---|---|
 | `git-head` | première ligne `ref: refs/<composants>` (composants valides, sans `..`), ou identifiant d'objet complet (40 ou 64 hexadécimaux) ; tout le fichier doit tenir sur cette ligne |
 | `server-status` | `<title>` « Apache Status » **et** `<h1>` « Apache Server Status for <hôte> [(via <ip>)] » |
-| `directory-listing` | nginx : title et h1 « Index of / » et lien `../` dans un `<pre>` ; Apache : title et h1 « Index of / » et lien de tri `?C=N;O=D` ; Python : title et h1 « Directory listing for / » et un `<ul>` ; IIS : title identique au h1 « hôte - / », liens et lignes `<dir>` ou date/heure dans un `<pre>` |
+| `directory-listing` | nginx : title et h1 « Index of / » et lien `../` dans un `<pre>` ; Apache : title et h1 « Index of / », et l'un de ces signes : le lien de tri `?C=N;O=D` ; un `<ul>` où le texte de chaque lien est sa propre adresse (Apache tel qu'il s'installe) ; un `<pre>` avec la ligne « Name Last modified Size Description », des icônes et des liens (`SuppressColumnSorting`) ; Python : title et h1 « Directory listing for / » et un `<ul>` ; IIS : title identique au h1 « hôte - / », liens et lignes `<dir>` ou date/heure dans un `<pre>` |
 
 - 401/403 et 404/410 : `not_exposed` ; redirection (non suivie), statut inattendu, corps tronqué avant une conclusion
   fiable, contenu binaire, indécodable ou jeu de caractères non pris en charge : `inconclusive` ; 5xx ou sonde non
@@ -136,8 +142,8 @@ directement observée ; un code 200, un mot dans le texte visible ou une page de
   situé après le `<body>`, sont ignorées ;
 - un résultat contient seulement le chemin fixe, le statut, le nom de la signature, un code de raison et l'indicateur de
   troncature : jamais un extrait du corps, un nom de branche, un hôte ou un nom de fichier listé ;
-- limite connue : un listing Apache sans liens de tri, ou d'un autre serveur, n'est pas reconnu (faux négatif accepté
-  plutôt qu'un faux positif).
+- limite connue : un listing d'un autre serveur n'est pas reconnu, ni un listing Apache sans liens de tri qui est un
+  tableau (`HTMLTable`), ou auquel il manque les icônes ou une colonne (faux négatif accepté plutôt qu'un faux positif).
 
 ### 2.3 Cibles de test locales
 
@@ -154,9 +160,10 @@ des tests et ne peuvent être désactivés ni par des plugins ni par la configur
   [`scope.md`](scope.md#5-limites-strictes-appliquées-dans-le-code-jamais-configurables-au-dessus-du-plafond)).
 - Application de la même origine : les requêtes vers un hôte autre que la cible déclarée sont rejetées.
 - Blocage par défaut des adresses non publiques, sauf si `--allow-private` est activé. Même alors, le lien local, le
-  multicast, l'adresse non spécifiée, la plage réservée `240.0.0.0/4` et Teredo restent toujours refusés. La connexion
-  reste liée à l'adresse IP validée, sans résolution DNS incontrôlée, tout en conservant le nom initial pour `Host`, le
-  SNI et le certificat TLS. Chaque redirection est revalidée et ne peut pas changer d'origine (voir
+  multicast, l'adresse non spécifiée, la plage réservée `240.0.0.0/4`, Teredo, l'IPv4 traduite, le NAT64 à usage local
+  et les adresses de métadonnées des clouds restent toujours refusés. La connexion reste liée aux adresses IP validées,
+  sans résolution DNS incontrôlée, tout en conservant le nom initial pour `Host`, le SNI et le certificat TLS. Chaque
+  redirection est revalidée et ne peut pas changer d'origine (voir
   [`scope.md`](scope.md#5-limites-strictes-appliquées-dans-le-code-jamais-configurables-au-dessus-du-plafond)).
 - Seules les méthodes `GET` et `HEAD` sont autorisées. Aucun corps de requête n'est envoyé à la cible dans le MVP.
 - Liste fixe et documentée de chemins pour les sondes active-safe. Aucune wordlist.

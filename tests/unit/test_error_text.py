@@ -143,6 +143,21 @@ def test_an_error_that_another_attempt_could_avoid_is_not_a_refusal(
     assert tls_refusal(failed) is None
 
 
+@pytest.mark.asyncio
+async def test_a_refusal_does_not_try_the_other_address_of_the_host() -> None:
+    def refuse(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError(MARKER) from certificate_error(10)
+
+    transport = RecordingTransport(refuse)
+    resolver = FakeResolver(("2606:4700:4700::1111", "1.1.1.1"))
+
+    async with TargetClient(resolver=resolver, transport=transport) as client:
+        with pytest.raises(TLSRefusedError, match="has expired"):
+            await client.get("https://example.com")
+
+    assert [request.url.host for request in transport.requests] == ["2606:4700:4700::1111"]
+
+
 # --- The end of the scan duration: asyncio raises an error without a text ---------------------
 
 

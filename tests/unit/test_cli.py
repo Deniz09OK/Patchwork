@@ -635,18 +635,29 @@ def test_unresolvable_target_fails_the_scan_with_an_error_message(monkeypatch) -
     assert "page(s) explored" not in result.output
 
 
-def test_allow_private_does_not_unlock_the_cloud_metadata_address(monkeypatch) -> None:
+@pytest.mark.parametrize(
+    "address",
+    [
+        "169.254.169.254",
+        "100.100.100.200",
+        "192.0.0.192",
+        "[fd00:ec2::254]",
+        "[::ffff:0:a9fe:a9fe]",
+        "[64:ff9b:1:a9fe:a9:fe00::]",
+    ],
+)
+def test_allow_private_does_not_unlock_the_cloud_metadata_address(monkeypatch, address) -> None:
     def no_network(*args, **kwargs):
         raise AssertionError("aucune requête réseau ne doit partir")
 
     monkeypatch.setattr("httpx.AsyncHTTPTransport.handle_async_request", no_network)
 
     result = runner.invoke(
-        app, ["scan", "http://169.254.169.254", "--i-am-authorized", "--allow-private"]
+        app, ["scan", f"http://{address}", "--i-am-authorized", "--allow-private"]
     )
 
     assert result.exit_code == 3
     assert "Reconnaissance failed" in result.output
-    assert "169.254.169.254" in result.output
+    assert address.strip("[]") in result.output
     assert "--allow-private does not" in result.output
     assert "page(s) explored" not in result.output

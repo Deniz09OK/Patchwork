@@ -11,6 +11,7 @@ from patchwork.safety.policy import (
     TargetPolicy,
     effective_port,
     host_header,
+    is_public_address,
     origin,
 )
 
@@ -124,6 +125,7 @@ FORBIDDEN_ADDRESSES = [
     "::1",
     "::7f00:1",  # IPv4-compatible (::127.0.0.1), obsolète
     "::808:808",  # IPv4-compatible avec une IPv4 publique : refusée aussi
+    "::ffff:0:808:808",  # translated IPv4, obsolete: refused with a public one too
     "64:ff9b:1::1",
     "100::1",
     "2001:db8::1",
@@ -171,6 +173,12 @@ def test_forbidden_ranges_and_encapsulated_private_addresses_are_refused(address
         TargetPolicy().validate_addresses("example.com", [address])
 
 
+@pytest.mark.parametrize("address", ["::ffff:0:808:808", "::ffff:0:a9fe:a9fe"])
+def test_a_translated_ipv4_address_is_not_public(address: str) -> None:
+    # Python can say that it is global: the list of the forbidden ranges decides.
+    assert is_public_address(ipaddress.ip_address(address)) is False
+
+
 @pytest.mark.parametrize("address", PUBLIC_ADDRESSES)
 def test_public_addresses_stay_accepted(address: str) -> None:
     TargetPolicy().validate_addresses("example.com", [address])
@@ -195,6 +203,12 @@ LAB_ADDRESSES = [
     "::ffff:127.0.0.1",
     "::ffff:10.0.0.1",
     "64:ff9b::7f00:1",
+    # Next to the metadata addresses: Tailscale, the local networks and the rest of 192.0.0.0/24.
+    "100.100.100.199",
+    "100.100.100.201",
+    "fd00:ec2::253",
+    "fd00:ec2::255",
+    "192.0.0.191",
 ]
 
 # Plages sans usage légitime pour un scan web (SSRF) : jamais débloquées par --allow-private.
@@ -239,6 +253,20 @@ ALWAYS_BLOCKED_ADDRESSES = [
     "2002:f000:1::",
     "::a9fe:a9fe",
     "::f000:1",
+    # IPv4 translated, and NAT64 for local use: whatever the IPv4 that they hold.
+    "::ffff:0:a9fe:a9fe",
+    "::ffff:0:7f00:1",
+    "::ffff:0:808:808",
+    "64:ff9b:1:a9fe:a9:fe00::",
+    "64:ff9b:1::1",
+    # The metadata of a cloud, outside the link-local range, also inside an IPv6 address.
+    "fd00:ec2::254",
+    "100.100.100.200",
+    "192.0.0.192",
+    "::ffff:100.100.100.200",
+    "64:ff9b::6464:64c8",
+    "2002:6464:64c8::",
+    "::c000:c0",
 ]
 
 
@@ -278,6 +306,11 @@ def test_always_blocked_is_the_single_source_of_the_unconditional_blocks() -> No
         "::/128",
         "ff00::/8",
         "2001::/32",
+        "::ffff:0:0:0/96",
+        "64:ff9b:1::/48",
+        "fd00:ec2::254/128",
+        "100.100.100.200/32",
+        "192.0.0.192/32",
     }
 
 

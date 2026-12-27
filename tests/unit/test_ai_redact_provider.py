@@ -250,7 +250,7 @@ def test_only_the_report_builder_and_the_cli_adapter_import_the_ai_package() -> 
 
 
 def test_every_real_cve_and_component_entry_builds_a_prompt() -> None:
-    result = validate_knowledge_base(KNOWLEDGE, today=date(2026, 12, 22))
+    result = validate_knowledge_base(KNOWLEDGE, today=date(2026, 12, 27))
     assert result.errors == ()
     built = 0
     for item in result.entries:
