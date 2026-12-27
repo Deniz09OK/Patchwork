@@ -44,7 +44,7 @@ def _prepare_terminal() -> None:
         # A character that the encoding does not have must not stop the command. For stderr,
         # Python already chooses "backslashreplace".
         sys.stdout.reconfigure(errors="replace")
-    if COMPLETION_VARIABLE in os.environ:
+    if os.environ.get(COMPLETION_VARIABLE):
         os.environ["COLUMNS"] = "10000"  # PowerShell wants the help of an option on one line
     elif shutil.get_terminal_size().columns < NARROWEST_TABLE:
         os.environ.setdefault("TYPER_USE_RICH", "0")

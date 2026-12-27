@@ -156,6 +156,17 @@ def test_powershell_receives_the_help_of_each_option_on_one_line(columns: str) -
     assert [line for line in lines if ":::" not in line] == []
 
 
+def test_the_help_keeps_its_width_after_a_completion(variables) -> None:
+    # PowerShell 7.5 and later keep the variable of the completion, empty, after the Tab key.
+    variables.setenv("_PATCHWORK_COMPLETE", "")
+    variables.setenv("COLUMNS", "80")
+    variables.setattr(cli, "app", lambda: None)
+
+    main()
+
+    assert os.environ["COLUMNS"] == "80"
+
+
 # --- Ctrl+C ---
 
 
