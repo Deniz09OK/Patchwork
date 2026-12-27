@@ -42,6 +42,7 @@ def serve(handler: type[BaseHTTPRequestHandler]) -> Iterator[ThreadingHTTPServer
 class Target(BaseHTTPRequestHandler):
     server_version = "nginx/1.18.0"
     sys_version = ""
+    page = PAGE
 
     def log_message(self, *args) -> None:
         return
@@ -54,9 +55,16 @@ class Target(BaseHTTPRequestHandler):
             return
         self.send_response(200)
         self.send_header("Content-Type", "text/html")
-        self.send_header("Content-Length", str(len(PAGE)))
+        self.send_header("Content-Length", str(len(self.page)))
         self.end_headers()
-        self.wfile.write(PAGE)
+        self.wfile.write(self.page)
+
+
+class ManyVersions(Target):
+    """The branch of a server, and twelve versions of one library."""
+
+    server_version = "nginx/1.18"
+    page = b"".join(b'<script src="/jquery-3.%d.0.js"></script>' % number for number in range(12))
 
 
 class FakeApis(BaseHTTPRequestHandler):
@@ -142,6 +150,11 @@ def target() -> Iterator[ThreadingHTTPServer]:
 
 
 @pytest.fixture
+def many_versions() -> Iterator[ThreadingHTTPServer]:
+    yield from serve(ManyVersions)
+
+
+@pytest.fixture
 def apis() -> Iterator[ThreadingHTTPServer]:
     FakeApis.statuses = {}
     FakeApis.failing_products = set()
@@ -217,6 +230,32 @@ def test_nominal_scan_writes_three_consistent_reports(target, apis, monkeypatch,
     # Seules les fausses API locales ont été interrogées.
     assert {source for source, _ in FakeApis.requests} == {"nvd", "kev", "epss"}
     assert len(FakeApis.requests) == 4
+
+
+def test_a_partial_version_and_the_limit_of_versions_are_told_everywhere(
+    many_versions, apis, monkeypatch, tmp_path
+) -> None:
+    point_clients_at(monkeypatch, apis.server_port)
+
+    code, stdout, stderr, data = scan(many_versions, tmp_path / "out")
+
+    reason = "More than 10 different versions of jquery were found: the next ones were ignored."
+    kept = [f"3.{number}.0" for number in range(10)]
+    assert code == 3
+    valid_against_schema(data)
+    assert [(item["name"], item["version"], item["cve_check"]) for item in data["components"]] == [
+        *(("jquery", version, "assessed") for version in kept),
+        ("nginx", "1.18", "not_applicable"),
+    ]
+    assert [item["component"]["version"] for item in data["findings"]] == kept
+    assert [product for source, product in FakeApis.requests if source == "nvd"] == ["jquery"] * 10
+    assert "nginx — 1.18 (partial version) — confidence: probable" in stdout
+    assert stderr.count(reason) == 1
+    assert data["scan"]["crawl_interrupted"] is True
+    assert [item["message"] for item in data["scan"]["pages_not_explored"]] == [reason]
+    for name in NAMES[1:]:
+        report = (tmp_path / "out" / name).read_text(encoding="utf-8")
+        assert reason in report and "(partial version)" in report
 
 
 def test_kev_and_epss_outage_keeps_the_correlation_and_marks_the_reports(

@@ -17,6 +17,7 @@ from types import MappingProxyType
 
 from packaging.version import Version
 
+from patchwork.cve.correlate import is_partial
 from patchwork.models import (
     Component,
     Confidence,
@@ -210,7 +211,7 @@ class RemediationEngine:
         return self._build(RemediationMatch.CONFIG, entry, (), confidence, caveats)
 
     def _applicable_rule(self, component: Component) -> ComponentEntry | None:
-        if component.version is None:
+        if component.version is None or is_partial(component.name, component.version):
             return None
         try:
             Version(component.version)
@@ -306,6 +307,8 @@ class RemediationEngine:
     @staticmethod
     def _none(component: Component, confidence: Confidence, cve_id: str | None) -> Remediation:
         subject = f"{component.name} {component.version}" if component.version else component.name
+        if is_partial(component.name, component.version):
+            subject += " (partial version)"
         target = f"{cve_id} on {subject}" if cve_id else subject
         caveats = [MANUAL_VERIFICATION_CAVEAT] if confidence is Confidence.POSSIBLE else []
         return Remediation(

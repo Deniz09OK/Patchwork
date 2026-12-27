@@ -502,17 +502,39 @@ def test_sanitize_text_cleans_urls_and_masks_long_tokens_only_outside_urls() -> 
     assert sanitize_text("nginx/1.18.0 (Ubuntu)") == "nginx/1.18.0 (Ubuntu)"
 
 
-def test_a_long_piece_of_evidence_is_cut_after_the_secrets_are_masked() -> None:
-    def shown(source: str, detail: str) -> str:
-        found = Component(
-            "nginx",
-            "1.18.0",
-            (Evidence("https://a.example/", source, detail),),
-            Confidence.PROBABLE,
-        )
-        (component,) = build("minimal", components=[found]).components
-        return component.evidence[0].detail
+def shown(source: str, detail: str) -> str:
+    """What a report shows of a proof."""
+    proof = Evidence("https://a.example/", source, detail)
+    found = Component("nginx", "1.18.0", (proof,), Confidence.PROBABLE)
+    (component,) = build("minimal", components=[found]).components
+    return component.evidence[0].detail
 
+
+JQUERY_FOLDER = "https://a.example/wp-includes/js/jquery"
+
+
+@pytest.mark.parametrize(
+    ("address", "expected"),
+    [
+        ("jquery.js?ver=1.12.4-wp", "jquery.js?ver=1.12.4-wp"),
+        ("jquery.min.js?token=abc&ver=3.7.1&key=x#top", "jquery.min.js?ver=3.7.1"),
+        ("jquery.min.js?ver=3.7.1&ver=3.7.1-secret", "jquery.min.js?ver=3.7.1"),
+        ("jquery.min.js?ver=3.7.1-secret", "jquery.min.js"),
+        ("jquery.min.js?token=ver=3.7.1", "jquery.min.js"),
+        ("jquery-migrate.min.js?ver=3.4.1", "jquery-migrate.min.js"),
+    ],
+)
+def test_the_version_is_the_only_parameter_that_a_report_shows(address, expected) -> None:
+    assert shown("html:script-src", f"{JQUERY_FOLDER}/{address}") == f"{JQUERY_FOLDER}/{expected}"
+
+
+def test_the_version_in_an_address_does_not_bring_its_credentials() -> None:
+    address = "https://user:pw@a.example/wp-includes/js/jquery/jquery.js?ver=1.12.4-wp"
+
+    assert shown("html:script-src", address) == f"{JQUERY_FOLDER}/jquery.js?ver=1.12.4-wp"
+
+
+def test_a_long_piece_of_evidence_is_cut_after_the_secrets_are_masked() -> None:
     ordinary, words = "nginx/1.18.0 " * 15, "ab " * 1000
     assert len(ordinary) == 195 and shown("header:server", ordinary) == ordinary
     assert shown("header:server", words) == words[:199] + "\u2026"

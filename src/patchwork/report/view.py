@@ -10,6 +10,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from patchwork.config import REQUEST_DURATION_SECONDS
+from patchwork.cve.correlate import is_partial
 from patchwork.report.links import nvd_url, safe_https_url
 from patchwork.report.model import (
     AdaptationInfo,
@@ -169,6 +170,7 @@ CVE_CHECK_LABELS = {
     "not_applicable": "no CVE correlation possible (version or technology without a CPE table)",
     "not_requested": "CVE correlation not requested",
 }
+PARTIAL_VERSION_LABEL = "no CVE correlation possible (partial version)"
 GENERAL_LIMITS = (
     'A match by version is "probable": it does not prove exploitability.',
     "A fixed version that is shown does not prove that the fix is installed: distributions "
@@ -452,7 +454,9 @@ def _adaptation(info: AdaptationInfo) -> AdaptationView | None:
 
 
 def _label(name: str, version: str | None) -> str:
-    return f"{name} {version}" if version else f"{name} (unknown version)"
+    if not version:
+        return f"{name} (unknown version)"
+    return f"{name} {version}" + (" (partial version)" if is_partial(name, version) else "")
 
 
 def _limits(report: Report) -> tuple[str, ...]:
@@ -585,10 +589,13 @@ def _remediation(
 
 
 def _component(component: ComponentInfo) -> ComponentView:
+    cve_check = CVE_CHECK_LABELS[component.cve_check]
+    if component.cve_check == "not_applicable" and is_partial(component.name, component.version):
+        cve_check = PARTIAL_VERSION_LABEL
     return ComponentView(
         heading=_label(component.name, component.version),
         confidence_label=CONFIDENCE_LABELS[component.confidence.value],
-        cve_check_label=CVE_CHECK_LABELS[component.cve_check],
+        cve_check_label=cve_check,
         evidence=tuple(EvidenceView(e.url, e.source, e.detail) for e in component.evidence),
         remediation=_remediation(component.remediation),
     )

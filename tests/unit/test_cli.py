@@ -111,6 +111,22 @@ def test_authorized_scan_reports_crawled_pages_and_components(monkeypatch) -> No
     assert "nginx — 1.18.0 — confidence: probable" in result.output
 
 
+def test_scan_shows_the_number_of_a_partial_version(monkeypatch) -> None:
+    content = (
+        b'<meta name="generator" content="Drupal 10 (https://www.drupal.org)">'
+        b'<script src="/bootstrap-4.js"></script>'
+    )
+    headers = (("server", "Apache/2.4"),)
+    page = HttpObservation("https://example.com/", 200, headers, content, (), None)
+
+    result = scan_crawl(monkeypatch, CrawlResult((ReconObservation(http=page, cookies=()),)))
+
+    assert result.exit_code == 0
+    assert "apache — 2.4 (partial version) — confidence: probable" in result.output
+    assert "drupal — 10 (partial version) — confidence: probable" in result.output
+    assert "bootstrap — 4 — confidence: probable" in result.output  # not compared with the CVEs
+
+
 def test_scan_without_detected_component_says_so(monkeypatch) -> None:
     page = HttpObservation("https://example.com/", 200, (), b"", (), None)
     result = scan_crawl(monkeypatch, CrawlResult((ReconObservation(http=page, cookies=()),)))

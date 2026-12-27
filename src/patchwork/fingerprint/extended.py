@@ -1,10 +1,17 @@
 import re
 
-from patchwork.fingerprint.common import component, is_readable
-from patchwork.models import Component, Confidence, Evidence, ReconObservation
+from patchwork.fingerprint.common import (
+    NUMBERS,
+    RELEASE,
+    SUFFIX,
+    VERSION,
+    Address,
+    PageComponents,
+    TimeLimit,
+)
+from patchwork.models import Confidence, ReconObservation
 from patchwork.recon.html_parser import ObservationHTMLParser
 
-_VERSION = r"([0-9]+(?:\.[0-9]+){0,3})"
 _HEADER_RULES = (
     ("cloudflare", "server", "cloudflare"),
     ("litespeed", "server", "LiteSpeed"),
@@ -14,6 +21,7 @@ _HEADER_RULES = (
     ("envoy", "server", "envoy"),
     ("kestrel", "server", "Kestrel"),
     ("tomcat", "x-powered-by", "Tomcat"),
+    ("tomcat", "server", "Tomcat"),
     ("jetty", "server", "Jetty"),
     ("wildfly", "server", "WildFly"),
     ("gunicorn", "server", "gunicorn"),
@@ -43,11 +51,21 @@ _HEADER_RULES = (
     ("varnish", "server", "Varnish"),
     ("openssl", "server", "OpenSSL"),
 )
+# For these two, the version goes on after its numbers: 1.1.1c is the third fix of OpenSSL 1.1.1,
+# and 1.8.0_221 is the update 221 of Java 8.
+_LONGER_RELEASES = {
+    "openssl": rf"/({NUMBERS}(?:[a-z]{{1,2}}+(?![a-z0-9]))?+){SUFFIX}",
+    "java": rf"/({NUMBERS}(?:_[0-9]++)?+){SUFFIX}",
+}
 _COMPILED_HEADERS = tuple(
     (
         name,
         header,
-        re.compile(rf"(?<![\w.-]){re.escape(token)}(?:/{_VERSION})?(?![\w.-])", re.I),
+        re.compile(
+            rf"(?<![\w.-]){re.escape(token)}"
+            rf"(?:{_LONGER_RELEASES.get(name, RELEASE)}|(?![\w.-]))",
+            re.I,
+        ),
     )
     for name, header, token in _HEADER_RULES
 )
@@ -65,28 +83,28 @@ _PRESENT_HEADERS = (
 # feuille de style, balise meta generator, attribut de la balise html), jamais au texte visible :
 # une page qui parle de « Ghost » ou de « Joomla! » ne les utilise pas pour autant.
 _ASSET_RULES = (
-    ("jquery-ui", rf"(?:^|/)jquery-ui(?:-{_VERSION})?(?:\.min)?\.js"),
-    ("bootstrap", rf"(?:^|/)bootstrap(?:-{_VERSION})?(?:\.min)?\.(?:js|css)"),
-    ("underscore", rf"(?:^|/)underscore(?:-{_VERSION})?(?:-min|\.min)?\.js"),
-    ("react", rf"(?:^|/)react(?:-{_VERSION})?(?:\.production)?(?:\.min)?\.js"),
-    ("lodash", rf"(?:^|/)lodash(?:-{_VERSION})?(?:\.min)?\.js"),
-    ("modernizr", rf"(?:^|/)modernizr(?:-{_VERSION})?(?:\.min)?\.js"),
-    ("popper", rf"(?:^|/)popper(?:-{_VERSION})?(?:\.min)?\.js"),
-    ("momentjs", rf"(?:^|/)moment(?:-{_VERSION})?(?:\.min)?\.js"),
-    ("gsap", rf"(?:^|/)gsap(?:-{_VERSION})?(?:\.min)?\.js"),
-    ("backbone", rf"(?:^|/)backbone(?:-{_VERSION})?(?:\.min)?\.js"),
-    ("vuejs", rf"(?:^|/)vue(?:-{_VERSION})?(?:\.min)?\.js"),
-    ("angular", rf"(?:^|/)angular(?:-{_VERSION})?(?:\.min)?\.js"),
-    ("angularjs", rf"(?:^|/)angularjs(?:-{_VERSION})?(?:\.min)?\.js"),
-    ("requirejs", rf"(?:^|/)require(?:-{_VERSION})?(?:\.min)?\.js"),
-    ("mootools", rf"(?:^|/)mootools(?:-{_VERSION})?(?:\.min)?\.js"),
-    ("prototype", rf"(?:^|/)prototype(?:-{_VERSION})?(?:\.min)?\.js"),
-    ("handlebars", rf"(?:^|/)handlebars(?:-{_VERSION})?(?:\.min)?\.js"),
-    ("knockout", rf"(?:^|/)knockout(?:-{_VERSION})?(?:\.min)?\.js"),
+    ("jquery-ui", rf"(?:^|/)jquery-ui(?:-{VERSION})?(?:\.min)?\.js"),
+    ("bootstrap", rf"(?:^|/)bootstrap(?:-{VERSION})?(?:\.min)?\.(?:js|css)"),
+    ("underscore", rf"(?:^|/)underscore(?:-{VERSION})?(?:-min|\.min)?\.js"),
+    ("react", rf"(?:^|/)react(?:-{VERSION})?(?:\.production)?(?:\.min)?\.js"),
+    ("lodash", rf"(?:^|/)lodash(?:-{VERSION})?(?:\.min)?\.js"),
+    ("modernizr", rf"(?:^|/)modernizr(?:-{VERSION})?(?:\.min)?\.js"),
+    ("popper", rf"(?:^|/)popper(?:-{VERSION})?(?:\.min)?\.js"),
+    ("momentjs", rf"(?:^|/)moment(?:-{VERSION})?(?:\.min)?\.js"),
+    ("gsap", rf"(?:^|/)gsap(?:-{VERSION})?(?:\.min)?\.js"),
+    ("backbone", rf"(?:^|/)backbone(?:-{VERSION})?(?:\.min)?\.js"),
+    ("vuejs", rf"(?:^|/)vue(?:-{VERSION})?(?:\.min)?\.js"),
+    ("angular", rf"(?:^|/)angular(?:-{VERSION})?(?:\.min)?\.js"),
+    ("angularjs", rf"(?:^|/)angularjs(?:-{VERSION})?(?:\.min)?\.js"),
+    ("requirejs", rf"(?:^|/)require(?:-{VERSION})?(?:\.min)?\.js"),
+    ("mootools", rf"(?:^|/)mootools(?:-{VERSION})?(?:\.min)?\.js"),
+    ("prototype", rf"(?:^|/)prototype(?:-{VERSION})?(?:\.min)?\.js"),
+    ("handlebars", rf"(?:^|/)handlebars(?:-{VERSION})?(?:\.min)?\.js"),
+    ("knockout", rf"(?:^|/)knockout(?:-{VERSION})?(?:\.min)?\.js"),
     ("polyfillio", r"^https://polyfill\.io/v\d+/polyfill(?:\.min)?\.js"),
     ("aspnet-ajax", r"/ScriptResource\.axd\?"),
-    ("htmx", rf"(?:^|/)htmx(?:-{_VERSION})?(?:\.min)?\.js"),
-    ("svelte", rf"(?:^|/)svelte(?:-{_VERSION})?(?:\.min)?\.js"),
+    ("htmx", rf"(?:^|/)htmx(?:-{VERSION})?(?:\.min)?\.js"),
+    ("svelte", rf"(?:^|/)svelte(?:-{VERSION})?(?:\.min)?\.js"),
     ("woocommerce", r"/wp-content/plugins/woocommerce/"),
     ("shopify", r"^https://cdn\.shopify\.com/"),
     ("wix", r"^https://static\.wixstatic\.com/"),
@@ -100,17 +118,32 @@ _ASSET_RULES = (
     ("contactform7", r"/wp-content/plugins/contact-form-7/"),
     ("wpbakery", r"/wp-content/plugins/js_composer/"),
 )
+# Software of the server, recognized by the path of its files: they must be on the site. A
+# JavaScript library counts wherever it comes from.
+_SITE_SOFTWARE = frozenset(
+    {
+        "woocommerce",
+        "magento",
+        "opencart",
+        "bitrix",
+        "odoo",
+        "elementor",
+        "yoastseo",
+        "contactform7",
+        "wpbakery",
+    }
+)
 _GENERATOR_RULES = (
     ("squarespace", r"^Squarespace\s+[0-9.]+$"),
-    ("joomla", rf"^Joomla!(?:\s+{_VERSION})?(?![\w])"),
-    ("prestashop", rf"^PrestaShop(?:\s+{_VERSION})?(?![\w])"),
-    ("typo3", rf"^TYPO3(?:\s+{_VERSION})?(?![\w])"),
-    ("contao", rf"^Contao(?:\s+{_VERSION})?(?![\w])"),
-    ("moodle", rf"^Moodle(?:\s+{_VERSION})?(?![\w])"),
-    ("craftcms", rf"^Craft CMS(?:\s+{_VERSION})?(?![\w])"),
-    ("ghost", rf"^Ghost(?:\s+{_VERSION})?(?![\w])"),
-    ("mediawiki", rf"^MediaWiki(?:\s+{_VERSION})?(?![\w])"),
-    ("concretecms", rf"^Concrete CMS(?:\s+{_VERSION})?(?![\w])"),
+    ("joomla", rf"^Joomla!(?:\s+{VERSION}|(?!\w))"),
+    ("prestashop", rf"^PrestaShop(?:\s+{VERSION}|(?!\w))"),
+    ("typo3", rf"^TYPO3(?:\s+{VERSION}|(?!\w))"),
+    ("contao", rf"^Contao(?:\s+{VERSION}|(?!\w))"),
+    ("moodle", rf"^Moodle(?:\s+{VERSION}|(?!\w))"),
+    ("craftcms", rf"^Craft CMS(?:\s+{VERSION}|(?!\w))"),
+    ("ghost", rf"^Ghost(?:\s+{VERSION}|(?!\w))"),
+    ("mediawiki", rf"^MediaWiki(?:\s+{VERSION}|(?!\w))"),
+    ("concretecms", rf"^Concrete CMS(?:\s+{VERSION}|(?!\w))"),
 )
 _HTML_ATTRIBUTE_RULES = (("webflow", "data-wf-site"),)
 _COMPILED_ASSETS = tuple((name, re.compile(pattern, re.I)) for name, pattern in _ASSET_RULES)
@@ -124,71 +157,57 @@ _COOKIE_RULES = (
 )
 
 
+def detect_address(address: Address, found: PageComponents) -> None:
+    """What the address of a script or of a style sheet shows."""
+    for name, pattern in _COMPILED_ASSETS:
+        if not pattern.groups and found.has_unknown_version(name):
+            continue  # these addresses never give a version: one is enough
+        match = pattern.search(address.source)
+        if match is None:
+            continue
+        if name in _SITE_SOFTWARE:
+            if not pattern.search(address.site_path):
+                continue
+        elif address.resolved is None:
+            continue
+        version = match.group(1) if pattern.groups else None
+        found.add(name, version, "html:asset-url", address.source)
+
+
 def detect_extended(
-    observation: ReconObservation, html: ObservationHTMLParser
-) -> tuple[Component, ...]:
+    observation: ReconObservation,
+    html: ObservationHTMLParser,
+    found: PageComponents,
+    assets: PageComponents,
+    limit: TimeLimit,
+) -> None:
+    """Adds what the page shows to ``found``. ``assets`` is what its addresses show."""
     http = observation.http
-    components: list[Component] = []
     for name, header, pattern in _COMPILED_HEADERS:
         for value in http.header_values(header):
-            match = pattern.search(value)
-            if match:
-                components.append(
-                    component(
-                        name, match.group(1), Evidence(http.url, f"header:{header}", match.group(0))
-                    )
-                )
+            for release in pattern.finditer(value):
+                found.add(name, release.group(1), f"header:{header}", release.group(0))
     for name, header in _VERSION_HEADERS:
         for value in http.header_values(header):
             match = re.fullmatch(r"[0-9]+(?:\.[0-9]+){0,3}", value.strip())
             if match:
-                components.append(
-                    component(
-                        name, match.group(0), Evidence(http.url, f"header:{header}", match.group(0))
-                    )
-                )
+                found.add(name, match.group(0), f"header:{header}", match.group(0))
     for name, header in _PRESENT_HEADERS:
         if http.header_values(header):
-            components.append(
-                component(name, None, Evidence(http.url, f"header:{header}", "present"))
-            )
+            found.add(name, None, f"header:{header}", "present")
 
-    asset_urls = (*html.script_sources, *html.link_hrefs)
-    for name, pattern in _COMPILED_ASSETS:
-        for url in asset_urls:
-            match = pattern.search(url)
-            if match and is_readable(http.url, url):
-                version = match.group(1) if match.re.groups else None
-                components.append(
-                    component(name, version, Evidence(http.url, "html:asset-url", url))
-                )
-                break
+    for name, _ in _COMPILED_ASSETS:
+        found.take(name, assets)
+    generators = dict.fromkeys(html.generators)
     for name, pattern in _COMPILED_GENERATORS:
-        for generator in html.generators:
+        for generator in limit.each(generators):
             match = pattern.search(generator.strip())
             if match:
-                version = match.group(1) if match.re.groups else None
-                components.append(
-                    component(
-                        name,
-                        version,
-                        Evidence(http.url, "html:meta-generator", generator.strip()),
-                    )
-                )
-                break
+                version = match.group(1) if pattern.groups else None
+                found.add(name, version, "html:meta-generator", generator.strip())
     for name, attribute in _HTML_ATTRIBUTE_RULES:
         if attribute in html.html_attributes:
-            components.append(
-                component(name, None, Evidence(http.url, "html:html-attribute", attribute))
-            )
+            found.add(name, None, "html:html-attribute", attribute)
     for name, prefix in _COOKIE_RULES:
         if any(cookie.name.lower().startswith(prefix) for cookie in observation.cookies):
-            components.append(
-                component(
-                    name,
-                    None,
-                    Evidence(http.url, "cookie:name", f"{prefix}*"),
-                    Confidence.POSSIBLE,
-                )
-            )
-    return tuple(components)
+            found.add(name, None, "cookie:name", f"{prefix}*", Confidence.POSSIBLE)

@@ -1,3 +1,4 @@
+import re
 from enum import Enum
 
 from packaging.version import Version
@@ -22,11 +23,26 @@ _CPE_NAMES = {
     "drupal": ("drupal", "drupal"),
     "jquery": ("jquery", "jquery"),
 }
+# A release has three numbers, but two are enough for WordPress 5.4, jQuery 1.7 and Drupal 7.57.
+_TWO_NUMBERS = frozenset({"wordpress", "jquery"})
+_OLD_DRUPAL = re.compile(r"[0-7](?![0-9])")
 
 
 def mapped_components() -> frozenset[str]:
     """Noms des technologies disposant d'une table CPE (donc corrélables aux CVE)."""
     return frozenset(_CPE_NAMES)
+
+
+def is_partial(name: str, version: str | None) -> bool:
+    """Whether a version only names a branch, such as "Apache/2.4" or "Drupal 10".
+
+    It can be any release of this branch: nothing says which CVEs concern it, or which remediation.
+    Only the technologies that have a CPE table are concerned.
+    """
+    if version is None or name not in _CPE_NAMES:
+        return False
+    two_numbers = name in _TWO_NUMBERS or (name == "drupal" and _OLD_DRUPAL.match(version))
+    return version.count(".") < (1 if two_numbers else 2)
 
 
 def component_cpe(component: Component, *, version: str | None = None) -> str | None:
@@ -55,7 +71,7 @@ def vulnerability_matches(component: Component, cve: CVE) -> bool:
     conclure. Tout ce qui dépend d'un autre produit, d'une plateforme, d'une négation ou
     d'un champ CPE non géré reste « inconnu » et ne produit jamais de correspondance.
     """
-    if component.version is None:
+    if component.version is None or is_partial(component.name, component.version):
         return False
     expected_cpe = component_cpe(component)
     if expected_cpe is None:

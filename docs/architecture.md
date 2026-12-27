@@ -23,18 +23,19 @@ the steps testable in isolation and replaceable.
   exclusively `TargetClient` and the existing GET connection to produce the HTTP and TLS observations, without any
   additional request. Cookies are limited to their names and security attributes, without keeping their values.
   `BoundedCrawler` applies `robots.txt`, the same origin, and the configured depth and maximum number of pages. It reads
-  each page only once: the links and the technologies come from the same pass, and this work counts in the maximum
-  duration of the scan. An error specific to one page (redirect to another origin or to a non-public address, response
-  too large, too slow or compressed more than once, transport error, redirect loop) only stops that branch: the
-  destination is refused and never followed, the page is reported and the observations already collected are kept. An
-  error that concerns the scan (target unreachable or rate-limiting after three attempts, or asking for a wait of more
-  than 10 seconds, TLS connection refused at the first one, maximum duration exceeded) stops the crawl, keeping its
-  observations and marking it interrupted. A page that is compressed more than once, or links that were ignored, mark it
-  in the same way without stopping it: the result is partial. An error on the root page makes the scan fail, for lack of
-  an observation to keep, except a refused redirect: it is reported, with no page explored. The message of an error is a
-  fixed sentence for its type (`describe_error`), or for the cause of a refused TLS connection (`tls_refusal`): the text
-  of the HTTP library is never shown, because it quotes the response. When the home page or `robots.txt` redirects to
-  another origin, the message only adds the origin to scan; for a linked page, it does not name this origin.
+  each page only once: the links and the technologies come from the same pass. This reading and the detection of the
+  technologies count in the maximum duration of the scan. An error specific to one page (redirect to another origin or
+  to a non-public address, response too large, too slow or compressed more than once, transport error, redirect loop)
+  only stops that branch: the destination is refused and never followed, the page is reported and the observations
+  already collected are kept. An error that concerns the scan (target unreachable or rate-limiting after three attempts,
+  or asking for a wait of more than 10 seconds, TLS connection refused at the first one, maximum duration exceeded)
+  stops the crawl, keeping its observations and marking it interrupted. A page that is compressed more than once, or
+  links that were ignored, mark it in the same way without stopping it: the result is partial. An error on the root page
+  makes the scan fail, for lack of an observation to keep, except a refused redirect: it is reported, with no page
+  explored. The message of an error is a fixed sentence for its type (`describe_error`), or for the cause of a refused
+  TLS connection (`tls_refusal`): the text of the HTTP library is never shown, because it quotes the response. When the
+  home page or `robots.txt` redirects to another origin, the message only adds the origin to scan; for a linked page, it
+  does not name this origin.
 - **safety/ownership** creates the local ownership challenges of the active-safe mode (random token, only the hash on
   disk, one origin = one 24 h challenge) and defines `OwnershipProof`, the capability that only the verification can
   produce; it makes no network request.
@@ -52,10 +53,13 @@ the steps testable in isolation and replaceable.
 - **fingerprint** turns the observations into `Component(name, version, evidence, confidence)`. The engine covers 100
   technologies: servers/proxies, languages, back-end and JS frameworks, CMSs, WordPress plugins, exposed tools and
   infrastructure components. The evidence comes from headers, meta generator tags, script URLs, style sheet and image
-  URLs, attributes of the html tag and cookie names: never from the visible text of the page. An address that cannot be
-  read is ignored. A version of more than 64 characters is unknown: it is never cut, because a cut version would be
-  another one, with other CVEs. For one technology on one page, at most 10 different pieces of evidence with a version
-  are kept, and 10 without one. Each technology has a positive and a negative fixture. Only the technologies with a
+  URLs, attributes of the html tag and cookie names: never from the visible text of the page. The engine ignores an
+  address that cannot be read, a script that a browser does not run (`type="text/plain"`), and what is inside
+  `<template>` or `<textarea>`. The path of a file only reveals WordPress, one of its plugins, Drupal, Magento,
+  OpenCart, Bitrix or Odoo if this file is on the site: the host of the page, with or without `www.`, or one of its
+  subdomains. A JavaScript library counts wherever it comes from. Each version found gives its own component (see
+  "Reading of the versions" in section 6). For one version on one page, at most 10 different pieces of evidence are
+  kept, and 10 without a version. Each technology has a positive and a negative fixture. Only the technologies with a
   reviewed CPE table take part in the CVE correlation; a signature alone is not enough to invent an NVD match.
 - **exposure** produces the only configuration results of today, and only in `active-safe` mode: the exposure of
   `/.git/HEAD`, of `/server-status` and of the directory listing (the three probes of `safety/catalog`). An exposure is
@@ -268,7 +272,7 @@ The engine (`remediation/engine.py`, `RemediationEngine`) applies this order **w
 implemented (the `cwe` field of an entry is only metadata), and **without the AI**: the optional AI adaptation exists,
 but outside the engine, in `adapt.py` (see section 6 quater). The engine looks for the exact CVE entry first, then the
 rule of the component whose range contains the detected version, otherwise « No validated remediation yet » (no
-component or CVE is completed by deduction). It loads the
+component or CVE is completed by deduction). A partial version, such as `3` for jQuery, is in no range. It loads the
 embedded base with `importlib.resources` (or the repository's one in development) and validates it on loading.
 `remediate_config(probe_id)` resolves an exposure observed by an active probe: the `ProbeId` is associated by a fixed
 table with a `config` entry (`EXP-GIT-HEAD`, `EXP-SERVER-STATUS`, `EXP-DIR-LISTING`), with no approximate matching;
@@ -306,6 +310,24 @@ if the CVE is in KEV, plus `EPSS × 1000` rounded, plus `CVSS × 10` rounded. Th
 priority then by identifier. An unknown or non-standard version, or one outside the CPE table, does not produce a
 speculative match. The public responses are kept 24 h in a SQLite cache; the optional NVD key never enters the cache
 key.
+
+**Reading of the versions.**
+
+- A version has one to four numbers and is read whole. What follows them (`-4ubuntu2`, `RC1`) never shortens it, and the
+  evidence keeps it, with the comments in parentheses: `Apache/2.4.38-3+deb10u3 (Debian)`. With more than four numbers
+  or more than 64 characters, the version is unknown: a cut version would be another one, with other CVEs. The letters
+  of OpenSSL and the update number of Java belong to the version (`1.1.1c`, `1.8.0_221`).
+- A version is complete with three numbers for Apache, nginx, PHP, Python, Express and Drupal 8 or later, and with two
+  for WordPress, jQuery and the older branches of Drupal. A shorter one, such as `Apache/2.4`, can be any release of
+  this branch. It is shown as a « partial version », but it is not sent to NVD (`cve_check` is `not_applicable`) and it
+  chooses no remediation. This rule only concerns the technologies of the CPE table.
+- Several versions of one technology give several components, each one with its own evidence, and all of them are
+  compared with the CVEs. Evidence without a version joins the first version found. A scan keeps at most 10 versions of
+  one technology: if there are others, it is partial (code 3).
+- The version of jQuery comes from the name of its file (`jquery-1.7.js`), else from the folder or the package of a CDN
+  if it has three numbers (`/jquery/3.4.1/`, `jquery@3.4.1`), else from the `ver` parameter of the jQuery that WordPress
+  provides (`/wp-includes/js/jquery/jquery.min.js?ver=3.7.1`). A CDN answers `/jquery/1.7/` or `jquery@3` with the last
+  release of the branch: the version is then unknown.
 
 **Configuration evaluation rules.** The NVD configuration tree is kept (`AND`/`OR` operators). A node is evaluated as
 `matches`, `does not match` or `unknown`; only a configuration that entirely `matches` produces a result. Are `unknown`,
@@ -424,9 +446,10 @@ the halted probes. The editorial severity is always accompanied by « it is not 
 content).
 
 Contents: tool and version, scan (target, mode, limits, pages crawled, pages not crawled, interrupted crawl), components
-with evidence, confidence and remediation, CVE correlation (requested or not, complete or not, components not evaluated,
-state of each source: `fresh`, `stale` with its date, `unavailable` or `not_queried`), CVE findings and `generated_at`
-(injectable clock, UTC, `YYYY-MM-DDThh:mm:ssZ`; the review dates are `YYYY-MM-DD`).
+with evidence, confidence and remediation (one for each version: a name can appear several times), CVE correlation
+(requested or not, complete or not, components not evaluated, state of each source: `fresh`, `stale` with its date,
+`unavailable` or `not_queried`), CVE findings and `generated_at` (injectable clock, UTC, `YYYY-MM-DDThh:mm:ssZ`; the
+review dates are `YYYY-MM-DD`).
 
 **Markdown and HTML renderings.** `report/view.py` computes the common view only once, in English (top warnings, source
 states, incomplete priorities, labels for direct, indirect, component or absent remediation, backporting and limits of
@@ -453,9 +476,10 @@ Guarantees:
 - `cvss` (base score and qualitative level) is `null` without a score: no severity is displayed as if it came from one.
   The editorial severity of the remediation knowledge base only appears for the probes, under `editorial_severity`,
   never mixed with a CVSS.
-- The URLs of the evidence, of the scan and of the errors lose credentials, query parameters and fragment; cookie values
-  are never collected; sequences that look like a secret are masked (`[masked]`). The detail of a piece of evidence is
-  then cut to 200 characters.
+- The URLs of the evidence, of the scan and of the errors lose credentials, query parameters and fragment. Only one
+  parameter is kept, because it is the evidence itself: the version of the jQuery that WordPress provides
+  (`?ver=1.12.4-wp`). Cookie values are never collected; sequences that look like a secret are masked (`[masked]`). The
+  detail of a piece of evidence is then cut to 200 characters.
 - `remediation.relation`: `direct` (CVE entry or rule that cites it), `indirect` (component rule that does not cite the
   CVE: to be verified, never presented as a remediation specific to that CVE), `component` or `none` (« No validated
   remediation yet »). `manual_verification_required` is true for a "possible" confidence or an indirect remediation.

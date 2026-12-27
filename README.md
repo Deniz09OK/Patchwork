@@ -115,17 +115,19 @@ patchwork scan http://127.0.0.1:8080 --i-am-authorized --allow-private --max-pag
 A page that fails (redirect to another origin, response too large or too slow, network error) only stops its own branch
 of the crawl: it is reported with a warning and the pages already explored are kept. If the exploration is interrupted
 by a scan error (target unreachable or rate-limiting, certificate refused, maximum duration exceeded), the partial
-results are displayed and the exit code is `3`. The code is `3` too when a page is compressed more than once, or has so
-many links that some were ignored. An error on the home page makes the scan fail (code `3`). If no page can be
-explored because of `robots.txt` or of a redirect to another origin, the code is `3` too, but the reports are still
-written: the message gives the reason and, for a redirect, the origin to scan.
+results are displayed and the exit code is `3`. The code is `3` too when a page is compressed more than once or has so
+many links that some were ignored, and when the site uses more than 10 versions of one technology. An error on the home
+page makes the scan fail (code `3`). If no page can be explored because of `robots.txt` or of a redirect to another
+origin, the code is `3` too, but the reports are still written: the message gives the reason and, for a redirect, the
+origin to scan.
 
 The `--check-cve` option adds the correlation of recognized versions with NVD, CISA KEV and FIRST EPSS. It only contacts
 these public services (never the target) and uses the local cache `~/.patchwork/cache.sqlite3`, valid for 24 h. An
 optional NVD key can be provided with the `NVD_API_KEY` environment variable. A match remains **probable**: it does not
 prove exploitability and must be confirmed on a target that you are authorized to test. Each result shows its
 confidence, taken from that of the detected component and capped at "probable"; a "possible" result is flagged as
-needing manual verification.
+needing manual verification. A partial version, such as `Apache/2.4`, is shown ("partial version") but not compared: it
+does not say which release is installed.
 
 ### Ownership challenge (preparation for active-safe mode)
 

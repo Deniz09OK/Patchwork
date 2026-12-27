@@ -72,6 +72,7 @@ after a dedicated design document and an update of the authorization model.
 | Pages crawled | 25 | 100 |
 | Crawl depth | 2 | 3 |
 | Different links kept per page | 5,000 | 5,000 |
+| Different versions kept per technology | 10 | 10 |
 | Time without receiving data, per request | 10 s | 30 s |
 | Total duration of a request | 30 s | 30 s |
 | Wait accepted when the target asks for one | 10 s | 10 s |
@@ -81,9 +82,10 @@ after a dedicated design document and an update of the authorization model.
 Behavior rules:
 
 - **Overall scan duration.** All the requests, redirects and delays of the same `TargetClient` instance share the same
-  deadline, instead of each receiving a new maximum duration. The analysis of the pages counts in it too. If the time
-  runs out while a page is analyzed, what was already read is kept: the partial report says that this page was only
-  partly analyzed, and the exit code is 3.
+  deadline, instead of each receiving a new maximum duration. The reading of the pages and the detection of the
+  technologies count in it too. If the time runs out while a page is analyzed, what was already found is kept: the
+  partial report says that this page was only partly analyzed, and the exit code is 3. The first 100 files that were
+  read (scripts, style sheets, then images) are analyzed in all cases: what was read of an ordinary page is not lost.
 - **Duration of a request.** A request ends after 10 seconds without receiving data, and after 30 seconds in total.
   After these 30 seconds, the page is reported as not explored and is not requested again.
 - **One compression at most.** A response can be compressed once, with gzip or deflate. The limit of size applies while
@@ -92,6 +94,9 @@ Behavior rules:
 - **Links.** The crawler keeps the first 5,000 different links of a page (`/a#1` and `/a#2` are the same link). If it
   ignores others while pages are left to request, the scan is partial: the report gives the reason, and the exit code
   is 3.
+- **Versions.** A site can use several versions of one technology. Patchwork keeps the first 10 of the scan, because NVD
+  is asked about each one, every 6 seconds without a key. If it ignores others, the scan is partial: the report gives
+  the reason, and the exit code is 3.
 - **Same origin only.** The crawler never follows a link to another host. A redirect to another host stops the scan of
   that branch and is reported.
 - **`robots.txt` is respected** by the crawler (see "`robots.txt` compliance" below). The active-safe probes are not
@@ -171,6 +176,10 @@ sites hide their versions). Each result carries a confidence level:
 | `possible` | Version inferred indirectly or partially matching; requires manual verification. |
 
 The report must never present a `possible` result as certain.
+
+A version that only names a branch, such as `Apache/2.4` or `Drupal 10`, does not say which release is installed. The
+report shows it as a « partial version », without a CVE and without a remediation. What makes a version complete is
+described in [`architecture.md`](architecture.md#6-cve-correlation).
 
 ## 7. Data sources
 

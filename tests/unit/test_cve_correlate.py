@@ -5,9 +5,11 @@ import pytest
 from packaging.version import Version
 
 from patchwork.cve.correlate import (
+    _CPE_NAMES,
     component_cpe,
     correlate,
     finding_confidence,
+    is_partial,
     vulnerability_matches,
 )
 from patchwork.cve.nvd import _parse_cve
@@ -64,6 +66,45 @@ def cve(cve_id: str = "CVE-2026-0001", **match_values) -> CVE:
 )
 def test_version_ranges(version: str, match: dict, expected: bool) -> None:
     assert vulnerability_matches(component(version), cve(**match)) is expected
+
+
+# The shortest version that is complete, and what is still a branch.
+COMPLETE = {
+    "apache": ("2.4.49", ["2", "2.4"]),
+    "nginx": ("1.18.0", ["1", "1.18"]),
+    "php": ("7.4.3", ["7", "7.4"]),
+    "python": ("3.13.0", ["3", "3.13"]),
+    "express": ("4.17.1", ["4", "4.17"]),
+    "drupal": ("8.5.0", ["8", "8.5", "10", "10.2", "70.1"]),
+    "wordpress": ("5.4", ["5"]),
+    "jquery": ("1.7", ["1", "3"]),
+}
+
+
+@pytest.mark.parametrize("name", COMPLETE)
+def test_a_branch_is_not_the_version_of_a_release(name: str) -> None:
+    complete, branches = COMPLETE[name]
+
+    assert set(COMPLETE) == set(_CPE_NAMES)
+    assert not is_partial(name, None)
+    assert not is_partial(name, complete) and not is_partial(name, f"{complete}.1")
+    assert all(is_partial(name, branch) for branch in branches)
+
+
+def test_a_release_of_drupal_7_has_two_numbers() -> None:
+    assert is_partial("drupal", "7")
+    assert not is_partial("drupal", "7.57") and not is_partial("drupal", "6.38")
+
+
+@pytest.mark.parametrize(("name", "version"), [("bootstrap", "4"), ("iis", "10.0"), ("php", None)])
+def test_a_version_that_is_not_compared_is_never_partial(name: str, version: str | None) -> None:
+    assert not is_partial(name, version)
+
+
+def test_a_partial_version_has_no_cve() -> None:
+    assert vulnerability_matches(component("1.18.0"), cve())
+    assert not vulnerability_matches(component("1.18"), cve())
+    assert correlate(component("1.18"), (cve(),), kev=frozenset(), epss={}) == ()
 
 
 def test_exact_cpe_version_must_match() -> None:
