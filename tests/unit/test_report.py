@@ -10,7 +10,7 @@ from jsonschema import Draft202012Validator
 from pydantic import ValidationError
 
 from patchwork.cve.service import CVEAssessment
-from patchwork.models import Confidence, Severity
+from patchwork.models import Component, Confidence, Evidence, Severity
 from patchwork.recon.crawler import CrawlResult
 from patchwork.remediation.engine import RemediationEngine
 from patchwork.report.build import build_report
@@ -163,14 +163,14 @@ def test_output_does_not_depend_on_input_order() -> None:
         assert render_json(report) == reference
 
 
-def test_findings_are_sorted_by_priority_then_identifier() -> None:
+def test_findings_are_sorted_by_priority_then_identifier_and_those_to_verify_are_last() -> None:
     report = build("full")
 
-    assert [finding.id for finding in report.findings] == [
-        "CVE-2026-0001",
-        "CVE-2026-0002",
-        "CVE-2026-0003",
-        "CVE-2099-0001",
+    assert [(finding.id, finding.priority.value) for finding in report.findings] == [
+        ("CVE-2026-0001", 11_098),
+        ("CVE-2026-0002", 575),
+        ("CVE-2099-0001", 0),
+        ("CVE-2026-0003", 40),  # "possible"
     ]
     assert [component.name for component in report.components] == [
         "hugo",
@@ -278,6 +278,29 @@ def test_degraded_scan_exposes_sources_unassessed_components_and_crawl_state() -
     assert data["scan"]["pages_not_explored"][0]["fatal"] is True
     checks = {component["name"]: component["cve_check"] for component in data["components"]}
     assert checks == {"nginx": "assessed", "wordpress": "unassessed"}
+
+
+def test_the_list_of_components_that_were_not_assessed_is_whole() -> None:
+    """Each one has its reason, and only the NVD can make the correlation incomplete."""
+    branch = cases.component("apache", "2.4")
+    components = [cases.NGINX, cases.CUSTOM, cases.PHP, branch, cases.WORDPRESS]
+    answered = CVEAssessment(findings=(), assessed=(cases.NGINX, cases.WORDPRESS))
+    missing = CVEAssessment(findings=(), assessed=(cases.NGINX,), unassessed=(cases.WORDPRESS,))
+    never = [("apache", "2.4"), ("hugo", "0.120.0"), ("php", None)]
+
+    for assessment, complete, expected in (
+        (answered, True, never),
+        (missing, False, [*never, ("wordpress", "5.8")]),
+    ):
+        report = build("full", components=components, assessment=assessment)
+        listed = [
+            (item.name, item.version) for item in report.cve_correlation.unassessed_components
+        ]
+        assert (listed, report.cve_correlation.complete) == (expected, complete)
+        checks = {item.name: item.cve_check for item in report.components}
+        assert [checks[name] for name, _ in never] == ["not_applicable"] * 3
+        assert checks["wordpress"] == ("assessed" if complete else "unassessed")
+        validator().validate(json.loads(render_json(report)))
 
 
 def test_stale_data_is_flagged_with_its_date_and_never_presented_as_fresh() -> None:
@@ -477,6 +500,9 @@ def test_cookie_values_never_enter_the_report() -> None:
 # --- Nettoyage -------------------------------------------------------------------------------
 
 
+LONG_HOST = "\u00e9" * 254
+
+
 @pytest.mark.parametrize(
     ("raw", "clean"),
     [
@@ -487,6 +513,8 @@ def test_cookie_values_never_enter_the_report() -> None:
         ("relative/path?x=1", "relative/path"),
         ("https://example.com", "https://example.com"),
         ("http://[bad/p?x=1", "http://[bad/p"),
+        ("http://user:pw@[bad/p?x=1", "http://[bad/p"),
+        (f"https://user:pw@{LONG_HOST}/p?x=1", f"https://{LONG_HOST}/p"),
     ],
 )
 def test_sanitize_url(raw: str, clean: str) -> None:
@@ -500,6 +528,70 @@ def test_sanitize_text_cleans_urls_and_masks_long_tokens_only_outside_urls() -> 
     assert sanitize_text("clé " + "K" * 40) == f"clé {MASK}"
     assert sanitize_text(long_host) == "https://" + "a" * 40 + ".example/path"
     assert sanitize_text("nginx/1.18.0 (Ubuntu)") == "nginx/1.18.0 (Ubuntu)"
+
+
+def shown(source: str, detail: str) -> str:
+    """What a report shows of a proof."""
+    proof = Evidence("https://a.example/", source, detail)
+    found = Component("nginx", "1.18.0", (proof,), Confidence.PROBABLE)
+    (component,) = build("minimal", components=[found]).components
+    return component.evidence[0].detail
+
+
+JQUERY_FOLDER = "https://a.example/wp-includes/js/jquery"
+
+
+@pytest.mark.parametrize(
+    ("address", "expected"),
+    [
+        ("jquery.js?ver=1.12.4-wp", "jquery.js?ver=1.12.4-wp"),
+        ("jquery.min.js?token=abc&ver=3.7.1&key=x#top", "jquery.min.js?ver=3.7.1"),
+        ("jquery.min.js?ver=3.7.1&ver=3.7.1-secret", "jquery.min.js?ver=3.7.1"),
+        ("jquery.min.js?ver=3.7.1-secret", "jquery.min.js"),
+        ("jquery.min.js?token=ver=3.7.1", "jquery.min.js"),
+        ("jquery-migrate.min.js?ver=3.4.1", "jquery-migrate.min.js"),
+    ],
+)
+def test_the_version_is_the_only_parameter_that_a_report_shows(address, expected) -> None:
+    assert shown("html:script-src", f"{JQUERY_FOLDER}/{address}") == f"{JQUERY_FOLDER}/{expected}"
+
+
+def test_the_version_in_an_address_does_not_bring_its_credentials() -> None:
+    address = "https://user:pw@a.example/wp-includes/js/jquery/jquery.js?ver=1.12.4-wp"
+
+    assert shown("html:script-src", address) == f"{JQUERY_FOLDER}/jquery.js?ver=1.12.4-wp"
+
+
+def test_a_long_piece_of_evidence_is_cut_after_the_secrets_are_masked() -> None:
+    ordinary, words = "nginx/1.18.0 " * 15, "ab " * 1000
+    assert len(ordinary) == 195 and shown("header:server", ordinary) == ordinary
+    assert shown("header:server", words) == words[:199] + "\u2026"
+    # Cut first, this secret would have 20 characters left: too few to be masked.
+    assert shown("header:server", "." * 179 + " " + "K" * 5000) == "." * 179 + f" {MASK}"
+    assert shown("html:asset-url", "/" + "a" * 5000 + "?token=1") == "/" + "a" * 198 + "\u2026"
+
+
+def long_text(end: str, length: int) -> str:
+    """A text whose cleaning leaves few characters before the end, which starts at this length."""
+    beginning = "Joomla! 4.4.2 https://a.example/?"
+    return beginning + "a" * (length - len(beginning) - 1) + " " + end
+
+
+@pytest.mark.parametrize(
+    "secret",
+    ["K" * 32, "K" * 5000, "https://KKKK:KKKK@a.example/"],
+    ids=["shortest secret", "long secret", "password"],
+)
+def test_a_secret_that_is_cut_with_a_long_text_stays_hidden(secret: str) -> None:
+    for place in range(min(len(secret), 64) + 1):
+        text = shown("html:meta-generator", long_text(secret, 8000 - place))
+
+        assert text.startswith("Joomla! 4.4.2 https://a.example/ ") and "K" not in text
+
+
+def test_only_the_beginning_of_a_long_text_is_read() -> None:
+    assert shown("header:server", long_text("end", 7999)).endswith("/ end")
+    assert shown("header:server", long_text("end", 8001)).endswith("/")
 
 
 def test_schema_command_prints_the_published_schema(capsysbinary) -> None:

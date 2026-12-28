@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; style-src &#39;sha256-umFkwXNC+L6CNG0SfOZMtrzM8kejehS8MehnhRiKrvQ=&#39;; img-src &#39;none&#39;; script-src &#39;none&#39;; connect-src &#39;none&#39;; font-src &#39;none&#39;; frame-src &#39;none&#39;; object-src &#39;none&#39;; base-uri &#39;none&#39;; form-action &#39;none&#39;">
+<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; style-src &#39;sha256-LrnGQYSec5MTx5b0PhRJHVi8neXlySyhgoiLnRSenQs=&#39;; img-src &#39;none&#39;; script-src &#39;none&#39;; connect-src &#39;none&#39;; font-src &#39;none&#39;; frame-src &#39;none&#39;; object-src &#39;none&#39;; base-uri &#39;none&#39;; form-action &#39;none&#39;">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Patchwork report: https://lab.example/app</title>
@@ -17,7 +17,7 @@ code, pre { font-family: ui-monospace, monospace; font-size: .9em; overflow-wrap
 pre { padding: .8rem; background: var(--card); border: 1px solid var(--border); border-radius: 6px; overflow-x: auto; white-space: pre-wrap; }
 a { color: inherit; text-decoration: underline; }
 .muted { color: var(--muted); }
-.alerts { padding: .6rem 1rem; background: var(--alert-background); border: 1px solid var(--alert); border-radius: 6px; }
+.alerts { padding: .6rem 1rem .6rem 2.2rem; background: var(--alert-background); border: 1px solid var(--alert); border-radius: 6px; }
 .alerts li { margin: .3rem 0; }
 .card { margin: 1rem 0; padding: .8rem 1rem; background: var(--card); border: 1px solid var(--border); border-radius: 6px; }
 .card h3 { margin-top: 0; }
@@ -45,9 +45,10 @@ dd { margin: 0; overflow-wrap: anywhere; }
 <h2 id="warnings">Data quality warnings</h2>
 <ul class="alerts">
 <li><strong>Warning</strong>: Stale NVD data (fetched on 2026-12-02T12:00:00Z): it was used for lack of an available source and is not up to date.</li>
+<li><strong>Warning</strong>: Components that Patchwork cannot compare with the CVEs: hugo 0.120.0, php (unknown version). The absence of CVEs shown does not apply to them.</li>
 <li><strong>Warning</strong>: 2 result(s) to be verified manually: confidence is possible or remediation is indirect.</li>
 <li><strong>Warning</strong>: 1 result(s) without a validated remediation in the knowledge base: none is inferred.</li>
-<li><strong>Warning</strong>: 1 page(s) not explored: see the dedicated section.</li>
+<li><strong>Warning</strong>: 1 page(s) not explored, or only partly: see the dedicated section.</li>
 </ul>
 </section>
 <section aria-labelledby="summary">
@@ -58,7 +59,7 @@ dd { margin: 0; overflow-wrap: anywhere; }
 <dt>Pages explored</dt><dd>2</dd>
 <dt>Proof of ownership</dt><dd>not requested (passive mode)</dd>
 <dt>Active probes</dt><dd>not requested (passive mode): no conclusion is drawn from their absence</dd>
-<dt>Limits</dt><dd>2 request(s) per second, 2 simultaneous connection(s); 10 page(s) at most, depth 1; timeout per request 10 s, scan duration 300 s, response limited to 2097152 bytes; private addresses allowed (local lab)</dd>
+<dt>Limits</dt><dd>2 request(s) per second, 2 simultaneous connection(s); 10 page(s) at most, depth 1; timeout per request 10 s without receiving data, 30 s in total, scan duration 300 s, response limited to 2097152 bytes; private addresses allowed (local lab)</dd>
 </dl>
 </section>
 <section aria-labelledby="sources">
@@ -75,7 +76,7 @@ dd { margin: 0; overflow-wrap: anywhere; }
 <h3>hugo 0.120.0</h3>
 <dl>
 <dt>Detection confidence</dt><dd>probable</dd>
-<dt>CVE correlation</dt><dd>no CVE correlation possible (version or technology without a CPE table)</dd>
+<dt>CVE correlation</dt><dd>no CVE correlation possible (technology that Patchwork does not compare)</dd>
 </dl>
 <p>Evidence:</p>
 <ul>
@@ -151,7 +152,7 @@ dd { margin: 0; overflow-wrap: anywhere; }
 <h3>php (unknown version)</h3>
 <dl>
 <dt>Detection confidence</dt><dd>possible (to be verified manually)</dd>
-<dt>CVE correlation</dt><dd>no CVE correlation possible (version or technology without a CPE table)</dd>
+<dt>CVE correlation</dt><dd>no CVE correlation possible (unknown version)</dd>
 </dl>
 <p>Evidence:</p>
 <ul>
@@ -184,6 +185,7 @@ dd { margin: 0; overflow-wrap: anywhere; }
 </section>
 <section aria-labelledby="cve">
 <h2 id="cve">Known vulnerabilities (CVE)</h2>
+<p class="muted">NVD can take weeks or months to link a recent CVE to a product: such a CVE can be missing here, even if it is already public.</p>
 <article class="card">
 <h3>CVE-2026-0001 on nginx 1.18.0</h3>
 <dl>
@@ -195,7 +197,7 @@ dd { margin: 0; overflow-wrap: anywhere; }
 <dt>Entry</dt><dd><a href="https://nvd.nist.gov/vuln/detail/CVE-2026-0001" rel="noopener noreferrer">CVE-2026-0001 on the NVD</a></dd>
 <dt>Description</dt><dd>Description fictive de CVE-2026-0001.</dd>
 </dl>
-<p><span class="badge direct">Remediation specific to this CVE</span></p>
+<p><span class="badge direct">Remediation that covers this CVE</span></p>
 <dl>
 <dt>Remediation</dt><dd>Vulnérabilité fictive</dd>
 <dt>Summary</dt><dd>Entrée fictive de CVE.</dd>
@@ -227,7 +229,7 @@ dd { margin: 0; overflow-wrap: anywhere; }
 <dt>Entry</dt><dd><a href="https://nvd.nist.gov/vuln/detail/CVE-2026-0002" rel="noopener noreferrer">CVE-2026-0002 on the NVD</a></dd>
 <dt>Description</dt><dd>Description fictive de CVE-2026-0002.</dd>
 </dl>
-<p><span class="badge direct">Remediation specific to this CVE</span></p>
+<p><span class="badge direct">Remediation that covers this CVE</span></p>
 <dl>
 <dt>Remediation</dt><dd>Vulnérabilité fictive</dd>
 <dt>Summary</dt><dd>Règle fictive jQuery liée à CVE-2026-0002.</dd>
@@ -246,24 +248,6 @@ dd { margin: 0; overflow-wrap: anywhere; }
 <ul>
 <li>The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.</li>
 <li>Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.</li>
-</ul>
-</article>
-<article class="card">
-<h3>CVE-2026-0003 on wordpress 5.8</h3>
-<dl>
-<dt>Confidence</dt><dd>possible (to be verified manually)</dd>
-<dt>CVSS score</dt><dd>4.0 (CVSS level: medium)</dd>
-<dt>Priority</dt><dd>40</dd>
-<dt>Active exploitation (KEV)</dt><dd>not listed</dd>
-<dt>Exploitation probability (EPSS)</dt><dd>0.010</dd>
-<dt>Entry</dt><dd><a href="https://nvd.nist.gov/vuln/detail/CVE-2026-0003" rel="noopener noreferrer">CVE-2026-0003 on the NVD</a></dd>
-<dt>Description</dt><dd>Description fictive de CVE-2026-0003.</dd>
-</dl>
-<p><span class="badge none">No validated remediation yet</span> <span class="badge verify">to be verified manually</span></p>
-<p>No validated remediation yet in the knowledge base for CVE-2026-0003 on wordpress 5.8. No remediation is deduced or invented: consult the advisories of the project or of the vendor.</p>
-<p>Caveats:</p>
-<ul>
-<li>To be verified manually before applying: the detection or the correlation is rated only as possible.</li>
 </ul>
 </article>
 <article class="card">
@@ -299,9 +283,34 @@ dd { margin: 0; overflow-wrap: anywhere; }
 <li>Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.</li>
 </ul>
 </article>
+<article class="card">
+<h3>CVE-2026-0003 on wordpress 5.8</h3>
+<dl>
+<dt>Confidence</dt><dd>possible (to be verified manually)</dd>
+<dt>CVSS score</dt><dd>4.0 (CVSS level: medium)</dd>
+<dt>Priority</dt><dd>40</dd>
+<dt>Active exploitation (KEV)</dt><dd>not listed</dd>
+<dt>Exploitation probability (EPSS)</dt><dd>0.010</dd>
+<dt>Entry</dt><dd><a href="https://nvd.nist.gov/vuln/detail/CVE-2026-0003" rel="noopener noreferrer">CVE-2026-0003 on the NVD</a></dd>
+<dt>Description</dt><dd>Description fictive de CVE-2026-0003.</dd>
+</dl>
+<p><span class="badge none">No validated remediation yet</span> <span class="badge verify">to be verified manually</span></p>
+<p>No validated remediation yet in the knowledge base for CVE-2026-0003 on wordpress 5.8. No remediation is deduced or invented: consult the advisories of the project or of the vendor.</p>
+<p>Caveats:</p>
+<ul>
+<li>To be verified manually before applying: the detection or the correlation is rated only as possible.</li>
+</ul>
+</article>
+</section>
+<section aria-labelledby="unassessed">
+<h2 id="unassessed">Components not assessed</h2>
+<ul>
+<li>hugo 0.120.0: technology that Patchwork does not compare</li>
+<li>php: unknown version</li>
+</ul>
 </section>
 <section aria-labelledby="pages">
-<h2 id="pages">Pages not explored</h2>
+<h2 id="pages">Pages not explored, or only partly</h2>
 <ul>
 <li><code>https://lab.example/redir</code>: La redirection vers une autre origine est interdite.</li>
 </ul>
@@ -309,6 +318,7 @@ dd { margin: 0; overflow-wrap: anywhere; }
 <section aria-labelledby="limits">
 <h2 id="limits">Limits of this report</h2>
 <ul>
+<li>The CVEs come from NVD, which links some of them to a product weeks or months after their publication: the most recent ones can be missing.</li>
 <li>A match by version is &#34;probable&#34;: it does not prove exploitability.</li>
 <li>A fixed version that is shown does not prove that the fix is installed: distributions can backport fixes without changing the version number, and Patchwork does not check the installed fixes.</li>
 <li>A component remediation fixes the advisories it cites; it does not guarantee the absence of other vulnerabilities.</li>

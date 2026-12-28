@@ -153,6 +153,29 @@ def test_custom_validator_messages_lose_the_pydantic_prefix(tmp_path: Path) -> N
     assert not any("Value error" in line for line in found)
 
 
+@pytest.mark.parametrize(
+    ("cves", "message"),
+    [
+        (None, "cves: required field missing"),
+        ([], "cves: not enough items"),
+        (["CVE-2026-0001", "cve-2026-0002"], "cves.1: invalid format"),
+        (["CVE-2026-0001", "CVE-2026-0001"], "cves: CVE-2026-0001 is there twice"),
+        (
+            ["CVE-2026-0001", "CVE-2026-0003", "CVE-2026-0002"],
+            "cves: the list must be sorted: CVE-2026-0002 comes before CVE-2026-0003",
+        ),
+    ],
+    ids=["missing", "empty", "bad number", "twice", "not sorted"],
+)
+def test_a_bad_list_of_cves_says_what_to_correct(
+    tmp_path: Path, cves: list[str] | None, message: str
+) -> None:
+    entry = without(component_entry(), "cves") if cves is None else component_entry(cves=cves)
+    path = write_entry(tmp_path, "components", entry)
+
+    assert messages(path) == [message]
+
+
 def test_unknown_or_missing_kind_is_reported_with_our_own_message(tmp_path: Path) -> None:
     unknown = write_entry(tmp_path, "cves", cve_entry(kind="cwe"), "unknown.yaml")
     missing = write_entry(tmp_path, "cves", without(cve_entry(), "kind"), "missing.yaml")

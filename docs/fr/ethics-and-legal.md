@@ -27,7 +27,7 @@ s'assure que ce trafic est souhaité, et comment il limite les dégâts quand qu
 Avant toute requête, la CLI exige une déclaration explicite de l'utilisateur :
 
 ```
-patchwork scan https://example.com --i-am-authorized
+patchwork scan https://lab.example --i-am-authorized
 ```
 
 Sans `--i-am-authorized`, la commande affiche l'avertissement légal et se termine avec une erreur. Le flag ne peut pas
@@ -40,7 +40,7 @@ Le mode actif exige en plus une **preuve de contrôle** de la cible, par l'une d
 
 | Méthode | Comment |
 |---|---|
-| Fichier | Servir `https://<hôte>/.well-known/patchwork-verify.txt` contenant le jeton affiché par `patchwork verify <hôte>`. |
+| Fichier | Servir `https://<hôte>/.well-known/patchwork-verify.txt` contenant le jeton affiché par `patchwork verify https://<hôte>`. |
 | Balise meta | Ajouter `<meta name="patchwork-verify" content="<jeton>">` à la page d'accueil. |
 | DNS TXT | Non pris en charge (pourra être étudié plus tard). |
 
@@ -56,8 +56,9 @@ Le jeton est aléatoire, lié à l'hôte et valable un temps limité. L'outil re
   `~/.patchwork/challenges.json` ne contient que son SHA-256, l'origine normalisée et les dates ;
 - un seul défi valide par origine (une nouvelle exécution remplace l'ancien) ; il expire au bout de **24 heures** ;
 - le fichier est écrit de façon atomique (fichier temporaire puis remplacement). Les droits restrictifs (`0600` pour le
-  fichier, `0700` pour le dossier) sont appliqués **sous POSIX uniquement** ; sous Windows ils ne sont pas garantis (la
-  commande le signale), ce qui est acceptable puisque le fichier ne contient jamais le jeton ;
+  fichier, `0700` pour le dossier, quelle que soit la commande qui le crée) sont appliqués **sous POSIX uniquement** ;
+  sous Windows ils ne sont pas garantis (la commande le signale), ce qui est acceptable puisque le fichier ne contient
+  jamais le jeton ;
 - un fichier absent est un état vide ; un fichier corrompu est mis de côté (`challenges.json.corrupt`) ; une entrée mal
   formée ou incohérente (expiration prolongée, création dans le futur, hachage ou origine invalides) est ignorée.
 
@@ -73,7 +74,13 @@ soit publié **sur la cible**, ce qu'un fichier local falsifié ne permet pas.
   contenant uniquement le jeton, espaces et fins de ligne tolérés autour), puis, seulement si nécessaire, la page `/`
   (64 Kio au plus) ; le fichier est prioritaire ;
 - la balise `<meta name="patchwork-verify" content="…">` n'est acceptée que dans le `<head>`, une seule fois, avec le
-  contenu exact ; une balise dans un commentaire, un script, un `<noscript>`, le corps de page ou dupliquée est refusée ;
+  contenu exact ; une balise dans un commentaire, un script, un `<noscript>`, un `<template>`, le corps de page ou
+  dupliquée est refusée ;
+- le `<head>` doit être écrit dans la page, avant tout contenu. Il se ferme comme dans un navigateur : à sa balise de
+  fin, au premier élément qui n'y a pas sa place, ou au premier texte. La page doit aussi être une page qu'un navigateur
+  affiche : une réponse d'un autre type que `text/html`, ou envoyée comme un fichier à télécharger
+  (`Content-Disposition`), est refusée. Un `<head>` qui peut se lire de deux façons ne prouve rien. Certaines vraies
+  pages en ont un : le message conseille alors de publier le fichier ;
 - HTTPS est obligatoire pour un hôte public ; HTTP n'est toléré que pour le loopback et les cibles privées autorisées
   avec `--allow-private` ;
 - l'hôte est résolu **une seule fois** ; les adresses validées sont épinglées pour les requêtes et conservées dans la
@@ -85,8 +92,8 @@ soit publié **sur la cible**, ce qu'un fichier local falsifié ne permet pas.
   Une adresse privée non loopback n'est jamais exemptée ;
 - la comparaison se fait sur l'empreinte SHA-256 en temps constant ; le jeton n'est ni journalisé ni inclus dans un
   message d'erreur ;
-- échec fermé : au moindre doute (réponse trop volumineuse, tronquée, redirection, défi absent, expiré ou expiré pendant
-  la vérification), aucune preuve n'est délivrée. DNS TXT n'est pas pris en charge.
+- échec fermé : au moindre doute (réponse trop volumineuse, tronquée ou avec une compression non lue, redirection, défi
+  absent, expiré ou expiré pendant la vérification), aucune preuve n'est délivrée. DNS TXT n'est pas pris en charge.
 
 **Client de sondes (`ActiveProbeClient`).** Il n'existe que pour une preuve valide et ne fait que trois requêtes
 possibles, choisies par identifiant (jamais par URL ou chemin) :
@@ -122,11 +129,14 @@ directement observée ; un code 200, un mot dans le texte visible ou une page de
 |---|---|
 | `git-head` | première ligne `ref: refs/<composants>` (composants valides, sans `..`), ou identifiant d'objet complet (40 ou 64 hexadécimaux) ; tout le fichier doit tenir sur cette ligne |
 | `server-status` | `<title>` « Apache Status » **et** `<h1>` « Apache Server Status for <hôte> [(via <ip>)] » |
-| `directory-listing` | nginx : title et h1 « Index of / » et lien `../` dans un `<pre>` ; Apache : title et h1 « Index of / » et lien de tri `?C=N;O=D` ; Python : title et h1 « Directory listing for / » et un `<ul>` ; IIS : title identique au h1 « hôte - / », liens et lignes `<dir>` ou date/heure dans un `<pre>` |
+| `directory-listing` | nginx : title et h1 « Index of / » et lien `../` dans un `<pre>` ; Apache : title et h1 « Index of / », et l'un de ces signes : le lien de tri `?C=N;O=D` ; un `<ul>` où le texte de chaque lien est sa propre adresse (Apache tel qu'il s'installe) ; un `<pre>`, ou un `<table>` (`HTMLTable`), avec les titres « Name Last modified Size Description », des icônes et des liens (`SuppressColumnSorting`) ; Python : title et h1 « Directory listing for / » et un `<ul>` ; IIS : title identique au h1 « hôte - / », liens et lignes `<dir>` ou date/heure dans un `<pre>` |
 
 - 401/403 et 404/410 : `not_exposed` ; redirection (non suivie), statut inattendu, corps tronqué avant une conclusion
   fiable, contenu binaire, indécodable ou jeu de caractères non pris en charge : `inconclusive` ; 5xx ou sonde non
   aboutie : `error` ;
+- une seule redirection permet de conclure : si `/` redirige vers un autre chemin de la même origine,
+  `directory-listing` donne `not_exposed`, avec la confiance `possible`, car le site répond autre chose qu'un listing à
+  cette adresse. Cette redirection n'est pas suivie non plus ;
 - une page coupée à 4 Kio (`server-status` et `directory-listing`) est `not_exposed`, avec la confiance `possible`,
   seulement si la partie lue exclut toutes les signatures de la sonde, quelle que soit la suite : son premier `<title>`
   est complet et n'est pas un titre exigé par une signature, ou `<body>` est ouvert sans titre complet avant lui. Dans
@@ -136,8 +146,8 @@ directement observée ; un code 200, un mot dans le texte visible ou une page de
   situé après le `<body>`, sont ignorées ;
 - un résultat contient seulement le chemin fixe, le statut, le nom de la signature, un code de raison et l'indicateur de
   troncature : jamais un extrait du corps, un nom de branche, un hôte ou un nom de fichier listé ;
-- limite connue : un listing Apache sans liens de tri, ou d'un autre serveur, n'est pas reconnu (faux négatif accepté
-  plutôt qu'un faux positif).
+- limite connue : un listing d'un autre serveur n'est pas reconnu, ni un listing Apache sans liens de tri s'il lui
+  manque les icônes ou une colonne (faux négatif accepté plutôt qu'un faux positif).
 
 ### 2.3 Cibles de test locales
 
@@ -148,38 +158,47 @@ l'utilisateur contrôle la machine.
 ## 3. Garde-fous techniques
 
 Ils sont implémentés dans un unique module `safety`, par lequel tout appel réseau doit passer. Ils sont couverts par
-des tests et ne peuvent être désactivés ni par des plugins ni par la configuration.
+des tests et ne peuvent pas être désactivés par la configuration.
 
 - Plafonds stricts sur le débit, la concurrence, la profondeur, la durée et la taille des réponses (voir
   [`scope.md`](scope.md#5-limites-strictes-appliquées-dans-le-code-jamais-configurables-au-dessus-du-plafond)).
 - Application de la même origine : les requêtes vers un hôte autre que la cible déclarée sont rejetées.
 - Blocage par défaut des adresses non publiques, sauf si `--allow-private` est activé. Même alors, le lien local, le
-  multicast, l'adresse non spécifiée, la plage réservée `240.0.0.0/4` et Teredo restent toujours refusés. La connexion
-  reste liée à l'adresse IP validée, sans résolution DNS incontrôlée, tout en conservant le nom initial pour `Host`, le
-  SNI et le certificat TLS. Chaque redirection est revalidée et ne peut pas changer d'origine (voir
+  multicast, l'adresse non spécifiée, la plage réservée `240.0.0.0/4`, Teredo, l'IPv4 traduite, le NAT64 à usage local
+  et les adresses de métadonnées des clouds restent toujours refusés. La connexion reste liée aux adresses IP validées,
+  sans résolution DNS incontrôlée, tout en conservant le nom initial pour `Host`, le SNI et le certificat TLS. Chaque
+  redirection est revalidée et ne peut pas changer d'origine (voir
   [`scope.md`](scope.md#5-limites-strictes-appliquées-dans-le-code-jamais-configurables-au-dessus-du-plafond)).
 - Seules les méthodes `GET` et `HEAD` sont autorisées. Aucun corps de requête n'est envoyé à la cible dans le MVP.
 - Liste fixe et documentée de chemins pour les sondes active-safe. Aucune wordlist.
 - `User-Agent` identifiable.
 - Backoff automatique et arrêt sur 429/503 ou erreurs de connexion répétées.
 
-`Ctrl+C` arrête le scan (comportement par défaut de Python : le programme est interrompu et les requêtes en cours sont
-abandonnées) ; il n'y a pas encore de gestion dédiée ni de test.
+`Ctrl+C` arrête le scan : les requêtes en cours sont abandonnées et aucun rapport n'est écrit. Une ligne dit que
+Patchwork a été interrompu, et le code de sortie est 130. Un test envoie un vrai `Ctrl+C` à la commande, sous Linux.
 
 ## 4. Traitement des résultats de scan
 
 - Les rapports sont écrits localement dans un chemin choisi par l'utilisateur. Rien n'est envoyé en ligne.
 - L'outil n'a **aucune télémétrie** et ne contacte aucun serveur de l'auteur.
-- Les clés API (NVD, fournisseurs d'IA optionnels) sont lues uniquement depuis des variables d'environnement et ne
-  sont jamais écrites dans les rapports, les logs ou le cache.
+- La clé API de NVD est lue uniquement depuis une variable d'environnement et n'est jamais écrite dans les rapports,
+  les logs ou le cache. Des fournisseurs d'IA hébergés, avec une clé personnelle, sont prévus : la même règle vaudra
+  pour leurs clés.
 - Les logs évitent les corps de réponse et les valeurs de cookies. Les observations de reconnaissance ne conservent
   jamais les valeurs de cookies, seulement leurs noms et attributs de sécurité. Les preuves dans les rapports montrent
-  les noms d'en-têtes et des valeurs nettoyées ; toute valeur ressemblant à un secret (jetons, ID de session, clés) est
-  masquée.
-- Pendant un scan, les cookies de la cible restent en mémoire et lui sont renvoyés, comme par un navigateur ; leurs
-  valeurs ne sont jamais écrites dans un rapport, un log ou le cache.
-- Si le scan expose par accident un secret de la cible (par exemple une clé API dans un fichier JavaScript public),
-  le rapport signale *qu'un secret existe et où*, et masque la valeur.
+  les noms d'en-têtes et des valeurs nettoyées : une adresse perd ses identifiants, ses paramètres et son fragment,
+  mais **garde son chemin**, nécessaire pour retrouver la page. Hors des adresses, une suite de 32 caractères ou plus
+  (lettres, chiffres, `_`, `-`, `+` et `=`) est masquée.
+- **Relisez un rapport avant de le partager.** Patchwork ne cherche pas les secrets : il ne peut pas masquer un secret
+  court, ni un secret écrit dans le chemin d'une adresse.
+- Le cache des sources CVE (`~/.patchwork/cache.sqlite3`) n'est lisible que par l'utilisateur, sous Linux et macOS :
+  ses droits sont remis à `0600` à chaque utilisation. Un dossier créé par une ancienne version garde ses droits.
+- Pendant un scan, les cookies de la cible restent en mémoire et lui sont renvoyés, comme par un navigateur, sauf un
+  cookie dont le nom ou la valeur n'est pas en ASCII ; leurs valeurs ne sont jamais écrites dans un rapport, un log ou
+  le cache.
+- Si la cible expose un secret, par exemple une clé API dans un fichier JavaScript public, Patchwork ne le dit pas. Un
+  rapport ne cite que ce qui identifie une technologie, comme un en-tête, la balise `generator` ou l'adresse d'un
+  script.
 
 ## 5. Usage prévu et usage interdit
 

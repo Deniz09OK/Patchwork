@@ -3,7 +3,10 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
+
+from patchwork.local_files import create_private_folder, keep_private
 
 
 @dataclass(frozen=True, slots=True)
@@ -21,7 +24,7 @@ class SQLiteCache:
     ) -> None:
         self.path = Path(path)
         self._clock = clock
-        self.path.parent.mkdir(parents=True, exist_ok=True)
+        create_private_folder(self.path.parent)
         with self._connect() as connection:
             connection.execute(
                 """
@@ -36,14 +39,20 @@ class SQLiteCache:
             )
 
     def get(self, source: str, key: str, *, ttl_seconds: int) -> str | None:
-        """Retourne uniquement une donnée fraîche, jamais une donnée périmée."""
+        """Retourne uniquement une donnée fraîche, jamais une donnée périmée.
+
+        A date in the future comes from a clock that was wrong: the age of the entry is unknown.
+        """
         entry = self.get_entry(source, key)
-        if entry is None or self._clock() - entry.fetched_at >= ttl_seconds:
+        if entry is None or not 0 <= self._clock() - entry.fetched_at < ttl_seconds:
             return None
         return entry.payload
 
     def get_entry(self, source: str, key: str) -> CacheEntry | None:
-        """Retourne l'entrée même périmée ; l'appelant doit l'identifier comme telle."""
+        """Retourne l'entrée même périmée ; l'appelant doit l'identifier comme telle.
+
+        Une entrée sans vraie date compte comme absente : son âge est inconnu.
+        """
         with self._connect() as connection:
             row = connection.execute(
                 "SELECT payload, fetched_at FROM responses WHERE source = ? AND key = ?",
@@ -51,7 +60,12 @@ class SQLiteCache:
             ).fetchone()
         if row is None:
             return None
-        return CacheEntry(payload=str(row[0]), fetched_at=float(row[1]))
+        try:
+            fetched_at = float(row[1])
+            datetime.fromtimestamp(fetched_at, UTC)  # the report shows this date
+        except (TypeError, ValueError, OverflowError, OSError):
+            return None
+        return CacheEntry(payload=str(row[0]), fetched_at=fetched_at)
 
     def set(self, source: str, key: str, payload: str) -> None:
         with self._connect() as connection:
@@ -72,6 +86,7 @@ class SQLiteCache:
         # sous Windows le fichier resterait verrouillé et impossible à supprimer.
         connection = sqlite3.connect(self.path)
         try:
+            keep_private(self.path)
             with connection:
                 yield connection
         finally:

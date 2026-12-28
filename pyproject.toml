@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "patchwork-scan"
-version = "0.6.2"
+version = "0.7.0"
 description = "Authorized web stack vulnerability assessment with actionable remediation"
 dynamic = ["readme"]  # README.md avec les liens relatifs réécrits : voir fancy-pypi-readme
 requires-python = ">=3.12"
@@ -21,7 +21,7 @@ keywords = [
     "cli",
 ]
 # Classifiers honnêtes : uniquement ce que le projet affirme (README : « pre-alpha ») et ce que la
-# CI teste (Python 3.12 ; Ubuntu et Windows).
+# CI teste (Python 3.12, 3.13, 3.14 et 3.15 ; Ubuntu et Windows).
 classifiers = [
     "Development Status :: 2 - Pre-Alpha",
     "Environment :: Console",
@@ -32,6 +32,9 @@ classifiers = [
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Topic :: Security",
 ]
 dependencies = [
@@ -117,7 +120,8 @@ asyncio_default_fixture_loop_scope = "function"
 markers = [
     "integration: tests against local HTTP/TLS services or lab targets",
 ]
-addopts = "--strict-markers --cov=patchwork --cov-report=term-missing --cov-fail-under=85"
+# The coverage threshold is in ci.yml: here, it would fail every run of a few tests.
+addopts = "--strict-markers --cov=patchwork --cov-report=term-missing"
 
 [tool.coverage.run]
 branch = true

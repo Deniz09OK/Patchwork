@@ -8,8 +8,8 @@
 - **Warning**: FIRST EPSS unavailable: the exploitation probabilities are unknown.
 - **Warning**: Components not assessed for lack of NVD data: wordpress 5.8. The absence of CVEs shown does not apply to them.
 - **Warning**: 1 result(s) with an incomplete priority: KEV or EPSS was missing, the value is a lower bound.
-- **Warning**: The crawl stopped before the end (scan error): the results are partial.
-- **Warning**: 1 page(s) not explored: see the dedicated section.
+- **Warning**: The results are partial.
+- **Warning**: 1 page(s) not explored, or only partly: see the dedicated section.
 
 ## Scan summary
 
@@ -20,7 +20,7 @@
 - Active probes: not requested (passive mode): no conclusion is drawn from their absence
 - Limit: 2 request(s) per second, 2 simultaneous connection(s)
 - Limit: 25 page(s) at most, depth 2
-- Limit: timeout per request 10 s, scan duration 300 s, response limited to 2097152 bytes
+- Limit: timeout per request 10 s without receiving data, 30 s in total, scan duration 300 s, response limited to 2097152 bytes
 - Limit: private addresses allowed (local lab)
 
 ## Data sources
@@ -68,6 +68,8 @@
 
 ## Known vulnerabilities (CVE)
 
+NVD can take weeks or months to link a recent CVE to a product: such a CVE can be missing here, even if it is already public.
+
 ### CVE-2026-0001 on nginx 1.18.0
 
 - Confidence: probable
@@ -78,7 +80,7 @@
 - Entry: [CVE-2026-0001 on the NVD](https://nvd.nist.gov/vuln/detail/CVE-2026-0001)
 - Description: Description fictive de CVE-2026-0001.
 
-**Remediation specific to this CVE**
+**Remediation that covers this CVE**
 
 - Remediation: Vulnérabilité fictive
 - Summary: Entrée fictive de CVE.
@@ -94,16 +96,17 @@
 
 ## Components not assessed
 
-- wordpress 5.8
+- wordpress 5.8: NVD data missing or incomplete
 
-## Pages not explored
+## Pages not explored, or only partly
 
-The crawl was interrupted: the results are partial.
+The results are partial.
 
-- `http://127.0.0.1:8080/b`: ReadError : `https://x.example/y` réinitialisée (interrupted the crawl)
+- `http://127.0.0.1:8080/b`: ReadError : `https://x.example/y` réinitialisée (partial results)
 
 ## Limits of this report
 
+- The CVEs come from NVD, which links some of them to a product weeks or months after their publication: the most recent ones can be missing.
 - A match by version is "probable": it does not prove exploitability.
 - A fixed version that is shown does not prove that the fix is installed: distributions can backport fixes without changing the version number, and Patchwork does not check the installed fixes.
 - A component remediation fixes the advisories it cites; it does not guarantee the absence of other vulnerabilities.

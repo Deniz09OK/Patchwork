@@ -485,6 +485,7 @@ def json_response(body: bytes) -> FakeTransport:
         json.dumps({**envelope("x"), "message": {"role": "assistant", "content": None}}).encode(),
         json.dumps({**envelope("x"), "message": {"role": "assistant", "content": ["x"]}}).encode(),
         json.dumps({**envelope("x"), "message": {"role": "assistant", "content": 5}}).encode(),
+        json.dumps(envelope("half a character: \ud800")).encode(),
     ],
 )
 async def test_an_invalid_envelope_is_one_fixed_error(body: bytes) -> None:

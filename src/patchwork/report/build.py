@@ -12,8 +12,10 @@ from typing import Literal, cast
 from patchwork import __version__
 from patchwork.ai.service import AdaptationOutcome, Fallback
 from patchwork.config import ScanLimits
+from patchwork.cve.correlate import finding_order
 from patchwork.cve.service import CVEAssessment
 from patchwork.exposure.interpret import ProbeResult, Reason, failed
+from patchwork.fingerprint.common import WORDPRESS_JQUERY
 from patchwork.models import (
     Component,
     Confidence,
@@ -61,6 +63,8 @@ from patchwork.safety.ownership import OwnershipProof
 
 # Preuves dont le détail est une URL de ressource : les paramètres de requête sont retirés.
 _URL_EVIDENCE_SOURCES = frozenset({"html:script-src", "html:asset-url"})
+#: The target chooses this text, which can be as long as a page: a report shows its beginning.
+MAX_EVIDENCE_LENGTH = 200
 
 Rating = Literal["none", "low", "medium", "high", "critical"]
 CveCheck = Literal["assessed", "unassessed", "not_applicable", "not_requested"]
@@ -137,7 +141,7 @@ def build_report(
         raise ValueError("Active mode requires both the proof of ownership and the probes.")
     ordered_components = sorted(components, key=_component_key)
     scan = _scan_info(target, limits, allow_private, crawl, active=ownership is not None)
-    correlation = _correlation_info(assessment, correlation_requested)
+    correlation = _correlation_info(ordered_components, assessment, correlation_requested)
     probes = _probes_info(probe_results, engine, ai)
     components_info = [
         _component_info(component, assessment, engine, correlation_requested, ai)
@@ -192,12 +196,24 @@ def _scan_info(
     )
 
 
+def _resource(address: str) -> str:
+    """The address of a file without its parameters, which can hold a token.
+
+    One of them is kept: the version that WordPress gives to its jQuery, which is the proof.
+    """
+    jquery = WORDPRESS_JQUERY.match(address)
+    return sanitize_url(address) + (f"?{jquery[1]}" if jquery else "")
+
+
 def _evidence_info(evidence: Evidence) -> EvidenceInfo:
     detail = (
-        sanitize_url(evidence.detail)
+        _resource(evidence.detail)
         if evidence.source in _URL_EVIDENCE_SOURCES
         else sanitize_text(evidence.detail)
     )
+    # Cut after the cleaning: a secret that is cut before it can be too short to be masked.
+    if len(detail) > MAX_EVIDENCE_LENGTH:
+        detail = detail[: MAX_EVIDENCE_LENGTH - 1] + "\u2026"
     return EvidenceInfo(url=sanitize_url(evidence.url), source=evidence.source, detail=detail)
 
 
@@ -247,14 +263,26 @@ def _ref(component: Component) -> ComponentRef:
 
 
 def _correlation_info(
-    assessment: CVEAssessment | None, correlation_requested: bool
+    components: Sequence[Component], assessment: CVEAssessment | None, correlation_requested: bool
 ) -> CveCorrelation:
+    """What was compared with the CVEs, and what was not.
+
+    ``unassessed_components`` gives every component that was not compared, whatever the reason: the
+    ``cve_check`` of each one tells whether the NVD gave no data. ``complete`` only depends on the
+    answers of the NVD.
+    """
+    not_assessed = [
+        _ref(component)
+        for component in components
+        if _cve_check(component, assessment, correlation_requested)
+        in {"unassessed", "not_applicable"}
+    ]
     if assessment is None:
         not_queried = SourceStatus(status="not_queried", stale_since=None)
         return CveCorrelation(
             requested=correlation_requested,
             complete=True if correlation_requested else None,
-            unassessed_components=[],
+            unassessed_components=not_assessed,
             sources=DataSources(nvd=not_queried, kev=not_queried, epss=not_queried),
         )
     stale = assessment.stale_sources
@@ -273,10 +301,7 @@ def _correlation_info(
     return CveCorrelation(
         requested=True,
         complete=assessment.complete,
-        unassessed_components=sorted(
-            (_ref(component) for component in assessment.unassessed),
-            key=lambda ref: (ref.name, ref.version or ""),
-        ),
+        unassessed_components=not_assessed,
         sources=DataSources(
             nvd=source("nvd", available=nvd_available, queried=nvd_queried),
             kev=source("kev", available=assessment.kev_available),
@@ -299,8 +324,7 @@ def _findings(
     ordered = sorted(
         assessment.findings,
         key=lambda finding: (
-            -finding.priority,
-            finding.cve_id,
+            *finding_order(finding),
             finding.component.name,
             finding.component.version or "",
         ),

@@ -36,7 +36,7 @@ SCRIPT = textwrap.dedent(
     from patchwork.report.html import render_html
     from patchwork.report.markdown import render_markdown
 
-    engine = RemediationEngine.from_knowledge_base(clock=lambda: date(2026, 12, 22))
+    engine = RemediationEngine.from_knowledge_base(clock=lambda: date(2026, 12, 28))
     report = build_report(
         target="https://lab.example/", limits=ScanLimits(), allow_private=False,
         crawl=CrawlResult(()), components=[Component("nginx", "1.18.0", (), Confidence.PROBABLE)],
@@ -47,7 +47,8 @@ SCRIPT = textwrap.dedent(
     html = render_html(report)
     cve = engine.remediate(finding("CVE-2021-41773", "apache", "2.4.49"))
     rule = engine.remediate(finding("CVE-2099-0001", "jquery", "3.4.1"))
-    none = engine.remediate(finding("CVE-2099-0001", "nginx", "1.30.0"))
+    listed = engine.remediate(finding("CVE-2022-41741", "nginx", "1.18.0"))
+    none = engine.remediate(finding("CVE-2099-0001", "nginx", "1.30.9"))
     from patchwork.safety.catalog import ProbeId
     config = {
         probe.value: [
@@ -63,7 +64,7 @@ SCRIPT = textwrap.dedent(
     )
     schemas = importlib.resources.files("patchwork.report") / "schemas"
     from patchwork.remediation.validate import validate_knowledge_base
-    validation = validate_knowledge_base(default_knowledge_root(), today=date(2026, 12, 22))
+    validation = validate_knowledge_base(default_knowledge_root(), today=date(2026, 12, 28))
     print(json.dumps({
         "schemas": [(schemas / f"report-v{n}.schema.json").is_file() for n in (1, 2)],
         "entries": [len(validation.entries), len(validation.errors)],
@@ -71,7 +72,8 @@ SCRIPT = textwrap.dedent(
         "html": [html.splitlines()[0], "Content-Security-Policy" in html, "<script" in html],
         "root": str(default_knowledge_root()),
         "cve": [cve.match.value, cve.entry_id, list(cve.fixed_in)],
-        "rule": [rule.match.value, rule.entry_id, list(rule.fixed_in)],
+        "rule": [rule.match.value, rule.entry_id, list(rule.fixed_in), rule.indirect],
+        "listed": [listed.match.value, listed.entry_id, list(listed.fixed_in), listed.indirect],
         "none": [none.match.value, none.summary[:30]],
         "config": config,
         "config_files": config_files,
@@ -103,11 +105,12 @@ def test_engine_uses_the_knowledge_base_shipped_in_the_installed_wheel(
     assert root.parts[-2:] == ("patchwork", "knowledge")
     assert REPOSITORY.resolve() not in root.parents
     assert data["schemas"] == [True, True]  # les deux schémas publiés sont dans la wheel
-    assert data["entries"] == [10, 0]  # les dix entrées de la base, sans erreur
+    assert data["entries"] == [13, 0]  # les treize entrées de la base, sans erreur
     assert data["markdown"] == "# Patchwork report"
     assert data["html"] == ["<!DOCTYPE html>", True, False]  # gabarits embarqués dans la wheel
     assert data["cve"] == ["cve", "CVE-2021-41773", ["2.4.51"]]
-    assert data["rule"] == ["component", "jquery-lt-3-5-0", ["3.5.0"]]
+    assert data["rule"] == ["component", "jquery-lt-3-5-0", ["3.5.0"], True]
+    assert data["listed"] == ["component", "nginx-stable", ["1.30.9"], False]
     assert data["config_files"] == [
         "exp-dir-listing.yaml",
         "exp-git-head.yaml",

@@ -9,23 +9,32 @@ de la cible n'y figure.
 """
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 
 from patchwork.config import ScanLimits
 from patchwork.exposure.interpret import Outcome, ProbeResult, Reason, failed, interpret
-from patchwork.safety.catalog import ProbeId
+from patchwork.models import Confidence
+from patchwork.safety.catalog import ProbeId, ProbeResponse
+from patchwork.safety.client import REDIRECT_STATUSES
 from patchwork.safety.errors import (
     ExpiredProofError,
+    LongWaitError,
     ProbesHaltedError,
     RepeatedConnectionError,
     RepeatedThrottleError,
     RequestBudgetError,
+    ResponseTooSlowError,
     TargetSafetyError,
     TLSRefusedError,
+    UnreadCompressionError,
 )
-from patchwork.safety.ownership import OwnershipProof
+from patchwork.safety.ownership import Origin, OwnershipProof
 from patchwork.safety.probes import PROBE_FAILURES, ActiveProbeClient
+from patchwork.safety.verification import home_leads_to_another_page
+
+# Their message is a fixed sentence, which names the cause: at most a duration is added to it.
+_EXPLICIT_ERRORS = (LongWaitError, ResponseTooSlowError, TLSRefusedError, UnreadCompressionError)
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,17 +61,36 @@ def _problem(error: BaseException) -> str:
         return "request budget exhausted"
     if isinstance(error, ExpiredProofError):
         return "ownership proof expired"
+    if isinstance(error, _EXPLICIT_ERRORS):
+        return str(error).removesuffix(".")
     if isinstance(error, RepeatedThrottleError):
         return "rate limiting by the target (429 or 503)"
     if isinstance(error, RepeatedConnectionError):
         return "target unreachable (repeated errors)"
-    if isinstance(error, TLSRefusedError):
-        return str(error).removesuffix(".")  # a fixed sentence, which names the cause
     if isinstance(error, TimeoutError):
         return "maximum scan duration exceeded"
     if isinstance(error, TargetSafetyError):
         return "request refused by the safety rules"
     return "network error"
+
+
+def _interpret(response: ProbeResponse, origin: Origin) -> ProbeResult:
+    """The result of a response. A redirect has a conclusion in one case: ``/`` leads to another
+    page of the site, for example to a login page. This address then gives no listing.
+    """
+    result = interpret(response)
+    if (
+        response.probe_id is ProbeId.DIRECTORY_LISTING
+        and response.status_code in REDIRECT_STATUSES
+        and home_leads_to_another_page(origin, response.headers.get("location"))
+    ):
+        return replace(
+            result,
+            outcome=Outcome.NOT_EXPOSED,
+            confidence=Confidence.POSSIBLE,
+            reason=Reason.SIGNATURE_ABSENT,
+        )
+    return result
 
 
 async def run_probes(
@@ -90,7 +118,7 @@ async def run_probes(
                 results.append(failed(probe, Reason.PROBES_HALTED))
                 continue
             try:
-                results.append(interpret(await client.probe(probe)))
+                results.append(_interpret(await client.probe(probe), proof.origin))
             except (ProbesHaltedError, ExpiredProofError, RequestBudgetError) as error:
                 reason = (
                     Reason.BUDGET_EXHAUSTED

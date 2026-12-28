@@ -109,9 +109,11 @@
 
 {{ "No component detected." if r.pages_explored else "Not analyzed: no page was explored." }}
 {% endfor %}
-{% if r.findings %}
+{% if r.correlation_requested %}
 
 ## Known vulnerabilities (CVE)
+
+{{ r.nvd_delay }}
 {% for finding in r.findings %}
 
 ### {{ finding.id }} on {{ finding.component }}
@@ -131,12 +133,10 @@
 {% with remediation = finding.remediation %}
 {% include "remediation.md.j2" %}
 {% endwith %}
+{% else %}
+
+{{ r.nothing_found }}
 {% endfor %}
-{% elif r.correlation_requested %}
-
-## Known vulnerabilities (CVE)
-
-{{ "No applicable CVE was found for the assessed components." if r.pages_explored else "Not analyzed: no page was explored." }}
 {% endif %}
 {% if r.unassessed %}
 
@@ -148,15 +148,15 @@
 {% endif %}
 {% if r.page_issues or r.crawl_interrupted %}
 
-## Pages not explored
+## Pages not explored, or only partly
 {% if r.crawl_interrupted %}
 
-The crawl was interrupted: the results are partial.
+The results are partial.
 {% endif %}
 {% if r.page_issues %}
 
 {% for issue in r.page_issues %}
-- {{ issue.url|code }}: {{ issue.message }}{% if issue.fatal %} (interrupted the crawl){% endif %}
+- {{ issue.url|code }}: {{ issue.message }}{% if issue.fatal %} (partial results){% endif %}
 
 {% endfor %}
 {% endif %}

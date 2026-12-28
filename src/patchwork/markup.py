@@ -1,6 +1,10 @@
 """HTML parser shared by every module that reads a page of the target."""
 
+import re
 from html.parser import HTMLParser
+
+#: A decimal character reference with more digits than the last character of Unicode, U+10FFFF.
+_LONG_REFERENCE = re.compile(r"&#([0-9]{8,});?")
 
 
 class TolerantHTMLParser(HTMLParser):
@@ -12,7 +16,16 @@ class TolerantHTMLParser(HTMLParser):
       later ``]>`` after ``<![endif]-->``;
     - at the end of a page, they read an unfinished tag or comment again as text and tags. This
       takes a quadratic time, and brings back the tags that an unclosed comment hides.
+
+    And in every release, a character reference of thousands of digits raises ``ValueError``.
     """
+
+    def feed(self, data: str) -> None:
+        """Reads a whole page: a reference that is cut between two calls would not be found.
+
+        A reference to a character that does not exist gives U+FFFD, whatever its length.
+        """
+        super().feed(_LONG_REFERENCE.sub(_short_reference, data))
 
     def parse_html_declaration(self, i: int) -> int:
         """A ``<![`` section ends at the next ``>``. CDATA is left to the standard parser."""
@@ -25,3 +38,8 @@ class TolerantHTMLParser(HTMLParser):
         if self.cdata_elem is None and self.rawdata.startswith("<"):
             self.rawdata = ""
         super().close()
+
+
+def _short_reference(reference: re.Match[str]) -> str:
+    digits = reference[1].lstrip("0")  # zeros do not change the character: "&#00000065;" is "A"
+    return "\ufffd" if len(digits) > 7 else f"&#{digits or '0'};"

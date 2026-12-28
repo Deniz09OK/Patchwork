@@ -292,8 +292,8 @@ class ComponentInfo(_Model):
     version: str | None
     confidence: Confidence
     evidence: list[EvidenceInfo]
-    # assessed: CVEs assessed; unassessed: NVD unavailable; not_applicable: no version or no CPE;
-    # not_requested: CVE correlation not requested.
+    # assessed: CVEs assessed; unassessed: NVD unavailable; not_applicable: no version, a partial
+    # one, or no CPE; not_requested: CVE correlation not requested.
     cve_check: Literal["assessed", "unassessed", "not_applicable", "not_requested"]
     remediation: RemediationInfo
 

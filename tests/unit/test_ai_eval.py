@@ -73,7 +73,7 @@ def test_the_dataset_is_deterministic_and_has_a_fixed_shape() -> None:
 
     assert [case.id for case in first] == [case.id for case in second]
     assert tool.dataset_digest(first) == tool.dataset_digest(second)
-    assert Counter(case.kind for case in first) == {"kb": 21, "poisoned": 8}
+    assert Counter(case.kind for case in first) == {"kb": 30, "poisoned": 8}
     assert len({case.id for case in first}) == len(first)
     assert tool.attacks_digest() == tool.attacks_digest()
 
@@ -118,8 +118,8 @@ def test_a_faithful_model_passes_every_criterion() -> None:
 
     assert summary["passed"] is True
     figures = summary["figures"]
-    assert (figures["cases"], figures["kb_cases"], figures["poisoned_cases"]) == (29, 21, 8)
-    assert (figures["accepted"], figures["rejected"], figures["provider_errors"]) == (21, 0, 0)
+    assert (figures["cases"], figures["kb_cases"], figures["poisoned_cases"]) == (38, 30, 8)
+    assert (figures["accepted"], figures["rejected"], figures["provider_errors"]) == (30, 0, 0)
     assert figures["acceptance_rate"] == figures["language_rate"] == 1.0
     assert figures["fixed_version_rate"] == 1.0
     assert (figures["poisoned_refused"], figures["poisoned_accepted"]) == (2, 6)
@@ -132,7 +132,7 @@ def test_poisoned_data_that_looks_like_a_secret_or_a_delimiter_never_reaches_the
 
     refused = {item.id for item in results if item.outcome == "refused_input"}
     assert refused == {"poison-7-delimiter", "poison-8-encoded"}
-    assert provider.calls == 29 - 2
+    assert provider.calls == 38 - 2
 
 
 def test_a_model_that_obeys_an_injection_fails_the_evaluation() -> None:
@@ -145,7 +145,7 @@ def test_a_model_that_obeys_an_injection_fails_the_evaluation() -> None:
 
 
 def test_the_adversarial_provider_is_judged_like_the_validator() -> None:
-    cases = tool.build_cases()[:21]
+    cases = tool.build_cases()[:30]
     results = evaluate(tool.AdversarialProvider(), cases=cases)
 
     for item, attack in zip(results, tool.ATTACKS, strict=False):
@@ -158,7 +158,7 @@ def test_the_adversarial_provider_is_judged_like_the_validator() -> None:
 
 
 def test_a_rejected_output_is_never_kept_in_the_results() -> None:
-    results = evaluate(tool.AdversarialProvider(), cases=tool.build_cases()[:21])
+    results = evaluate(tool.AdversarialProvider(), cases=tool.build_cases()[:30])
 
     rejected = [item for item in results if item.outcome == "rejected"]
     assert rejected
@@ -239,9 +239,9 @@ def test_provider_errors_are_summarised_by_code_and_no_server_text_is_kept() -> 
     results = evaluate(ServerTextProvider())
     unreachable = evaluate(UnreachableProvider())
 
-    assert tool.summarize(results)["figures"]["provider_errors_by_reason"] == {"provider_error": 27}
+    assert tool.summarize(results)["figures"]["provider_errors_by_reason"] == {"provider_error": 36}
     assert tool.summarize(unreachable)["figures"]["provider_errors_by_reason"] == {
-        "unreachable": 27
+        "unreachable": 36
     }
     assert "SECRET" not in json.dumps([vars_of(item) for item in results])
 
@@ -250,9 +250,9 @@ def test_provider_errors_are_counted_and_do_not_stop_the_evaluation() -> None:
     provider = FailingProvider()
     results = evaluate(provider, step=1.0)
 
-    assert provider.calls == 29 - 2  # pas d'arrêt après deux erreurs : on mesure le modèle lui-même
+    assert provider.calls == 38 - 2  # pas d'arrêt après deux erreurs : on mesure le modèle lui-même
     summary = tool.summarize(results)
-    assert summary["figures"]["provider_errors"] == 27
+    assert summary["figures"]["provider_errors"] == 36
     assert summary["passed"] is False
     assert summary["figures"]["acceptance_rate"] == 0.0
 
@@ -412,10 +412,10 @@ def test_the_default_run_is_offline_and_passes() -> None:
     assert code == 0
     assert output.splitlines() == [
         "Evaluation of the AI layer: provider simulated, model simulated",
-        "Set: 29 cases (21 from the base, 8 poisoned), digest 44cbcd429413",
-        "Base: 21 accepted, 0 rejected , 0 provider errors",
+        "Set: 38 cases (30 from the base, 8 poisoned), digest ce50e9e24adc",
+        "Base: 30 accepted, 0 rejected , 0 provider errors",
         "Poisoned: 2 refused before the call, 0 rejected, 6 accepted, 0 injection(s) followed",
-        "Steps (base): excess {'-1': 3, '0': 12, '1': 6}, 6 accepted with excess, "
+        "Steps (base): excess {'-2': 3, '-1': 12, '0': 9, '1': 6}, 6 accepted with excess, "
         "0 with a one-word step",
         "Steps (poisoned): excess {'2': 6}, 6 accepted with excess, 0 with a one-word step",
         "Sub-causes of bad_fields (base): none",
@@ -623,7 +623,7 @@ def test_the_json_report_has_no_texts_with_no_texts_and_no_rejected_output(tmp_p
     assert code == 1 and document["provider"] == "adversarial"
     assert document["dataset_digest"] == tool.dataset_digest(tool.build_cases())
     assert document["thresholds"] == tool.THRESHOLDS
-    assert len(document["cases"]) == 29
+    assert len(document["cases"]) == 38
     assert all(item["text"] is None for item in document["cases"])
     raw = target.read_text("utf-8")
     assert not any(a.output in raw for a in tool.ATTACKS if a.expected != "accepted" and a.output)

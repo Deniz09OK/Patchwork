@@ -22,22 +22,29 @@ the steps testable in isolation and replaceable.
 - **recon** collects the raw observations (responses, headers, certificates, bounded crawl). `ReconCollector` uses
   exclusively `TargetClient` and the existing GET connection to produce the HTTP and TLS observations, without any
   additional request. Cookies are limited to their names and security attributes, without keeping their values.
-  `BoundedCrawler` applies `robots.txt`, the same origin, and the configured depth and maximum number of pages. An error
-  specific to one page (redirect to another origin or to a non-public address, response too large, transport error,
+  `BoundedCrawler` applies `robots.txt`, the same origin, and the configured depth and maximum number of pages. It reads
+  each page only once: the links and the technologies come from the same pass. This reading and the detection of the
+  technologies count in the maximum duration of the scan. An error specific to one page (redirect to another origin or
+  to a non-public address, response too large, too slow or with a compression that is not read, transport error,
   redirect loop) only stops that branch: the destination is refused and never followed, the page is reported and the
   observations already collected are kept. An error that concerns the scan (target unreachable or rate-limiting after
-  three attempts, TLS connection refused at the first one, maximum duration exceeded) stops the crawl, keeping its
-  observations and marking it interrupted. An error on the root page makes the scan fail, for lack of an observation to
-  keep, except a refused redirect: it is reported, with no page explored. The message of an error is a fixed sentence
-  for its type (`describe_error`), or for the cause of a refused TLS connection (`tls_refusal`): the text of the HTTP
-  library is never shown, because it quotes the response. When the home page or `robots.txt` redirects to another
-  origin, the message only adds the origin to scan; for a linked page, it does not name this origin.
+  three attempts, or asking for a wait of more than 10 seconds, TLS connection refused at the first one, maximum
+  duration exceeded) stops the crawl and keeps its observations: the result is partial. It is partial too, without
+  stopping the crawl, when the start page answers with an error (HTTP 400 or more, except 429 and 503: it is analyzed
+  like the others), when a page has a compression that is not read, when its compressed data stops before the end (what
+  was read is analyzed), and when links or versions were ignored. A start page that cannot be read makes the scan fail,
+  for lack of an observation to keep, except a refused redirect: it is reported, with no page explored. The message of
+  an error is a fixed sentence for its type (`describe_error`), or for the cause of a refused TLS connection
+  (`tls_refusal`): the text of the HTTP library is never shown, because it quotes the response. When the home page or
+  `robots.txt` redirects to another origin, the message only adds the origin to scan; for a linked page, it does not
+  name this origin.
 - **safety/ownership** creates the local ownership challenges of the active-safe mode (random token, only the hash on
   disk, one origin = one 24 h challenge) and defines `OwnershipProof`, the capability that only the verification can
   produce; it makes no network request.
 - **safety/verification** (`verify_ownership`) verifies the publication of the token (`.well-known` file then meta tag,
   at most two requests through `TargetClient`, with no redirect or retry), pins the validated addresses and issues the
-  `OwnershipProof`. It is called by `cli.py` for `patchwork verify` and for `scan --mode active-safe`.
+  `OwnershipProof`. It reads the `<head>` as a browser does, and refuses the tag at the slightest doubt. It is called by
+  `cli.py` for `patchwork verify` and for `scan --mode active-safe`.
 - **safety/probes** (`ActiveProbeClient`) is the client of the active probes: it can only be built from a valid
   `OwnershipProof` and is only used by `ProbeId` (a closed catalog of three probes). It sends the probes and returns raw
   `ProbeResponse` objects, without interpreting them: that is the role of **exposure/interpret** (see below). Only
@@ -49,9 +56,15 @@ the steps testable in isolation and replaceable.
 - **fingerprint** turns the observations into `Component(name, version, evidence, confidence)`. The engine covers 100
   technologies: servers/proxies, languages, back-end and JS frameworks, CMSs, WordPress plugins, exposed tools and
   infrastructure components. The evidence comes from headers, meta generator tags, script URLs, style sheet and image
-  URLs, attributes of the html tag and cookie names: never from the visible text of the page. Each technology has a
-  positive and a negative fixture. Only the technologies with a reviewed CPE table take part in the CVE correlation; a
-  signature alone is not enough to invent an NVD match.
+  URLs, attributes of the html tag and cookie names: never from the visible text of the page. The engine ignores an
+  address that cannot be read or that has more than 8,000 characters, a script that a browser does not run
+  (`type="text/plain"`), and what is inside `<template>` or `<textarea>`. The path of a file only reveals WordPress, one
+  of its plugins, Drupal, Magento, OpenCart, Bitrix or Odoo if this file is on the site: the host of the page, with or
+  without `www.`, or one of its subdomains. A JavaScript library counts wherever it comes from. Each version found gives
+  its own component (see "Reading of the versions" in section 6). For one version on one page, at most 10 different
+  pieces of evidence are kept, and 10 without a version. Each technology has a positive and a negative fixture. Only the
+  technologies with a reviewed CPE table take part in the CVE correlation; a signature alone is not enough to invent an
+  NVD match. These 8 technologies have one: nginx, Apache, PHP, Python, Express, WordPress, Drupal and jQuery.
 - **exposure** produces the only configuration results of today, and only in `active-safe` mode: the exposure of
   `/.git/HEAD`, of `/server-status` and of the directory listing (the three probes of `safety/catalog`). An exposure is
   only declared on an observed structural signature, never on a mere 200 status, and no excerpt of the body is kept. The
@@ -68,8 +81,8 @@ the steps testable in isolation and replaceable.
 | Language | Python 3.12+ | Fast iteration; rich ecosystem; accessible to contributors |
 | Packages / environment | `uv` + `pyproject.toml` | A single fast tool for dependencies, the venv and the lockfile |
 | CLI | `typer` | Typed, self-documenting CLI |
-| HTTP | `httpx` (async) | Timeouts, HTTP/2, easy to simulate |
-| Models / validation | `pydantic` v2 | Typed results, validation of the knowledge base schema |
+| HTTP | `httpx` (async) | Timeouts, easy to simulate; HTTP/1.1 only |
+| Models / validation | standard dataclasses, `pydantic` v2 | Dataclasses between the steps; `pydantic` for the report and the knowledge base, whose content is validated |
 | HTML parsing | `html.parser.HTMLParser` (standard library, adapted in `markup.py`) | Parsing with no extra dependency for detection |
 | Version handling | `packaging` (+ in-house range logic) | Version comparison for CVE ranges |
 | Templates | `jinja2` | HTML/Markdown reports |
@@ -77,11 +90,10 @@ the steps testable in isolation and replaceable.
 | Tests | `pytest`, `pytest-asyncio`, `trustme` | Fake `httpx` transports, a fake DNS resolver and local HTTP servers; ephemeral TLS certificates for the local tests |
 | Lint / format | `ruff` | A single tool |
 | Types | `mypy --strict` on `src/` | Catch interface errors early |
-| Hooks | `pre-commit` | Same checks locally and in CI |
-| CI | GitHub Actions | Lint, types, tests on Linux + Windows |
+| Hooks | `pre-commit` | Lint, format and types before each commit; the tests are left to the CI |
+| CI | GitHub Actions | Lint, types, tests on Linux + Windows with Python 3.12; tests on Linux with Python 3.13, 3.14 and 3.15 |
 
-Everything above is free and open source. The exact versions are pinned in `uv.lock`; the dependency choices must be
-rechecked against up-to-date documentation when the skeleton is built (M1).
+Everything above is free, and open source except GitHub Actions. The exact versions are pinned in `uv.lock`.
 
 ## 3. Repository layout
 
@@ -92,6 +104,8 @@ Patchwork/
 ├── LICENSE
 ├── CONTRIBUTING.md
 ├── CONTRIBUTING.fr.md
+├── CODE_OF_CONDUCT.md
+├── CODE_OF_CONDUCT.fr.md
 ├── SECURITY.md
 ├── SECURITY.fr.md
 ├── CHANGELOG.md               # changelog, maintained by the Changelog develop workflow
@@ -102,7 +116,7 @@ Patchwork/
 ├── .pre-commit-config.yaml
 ├── .github/
 │   ├── workflows/             # GitHub Actions workflows
-│   │   ├── ci.yml             # lint, types, tests (Linux + Windows) on every PR and every push
+│   │   ├── ci.yml             # lint, types, tests on every PR and every push to develop or main
 │   │   ├── changelog.yml      # changelog entry added after every merge into develop
 │   │   ├── publish.yml        # build and checks of the PyPI package; publication on a GitHub release
 │   │   ├── release.yml        # preparation of a version: release branch and PR (manual trigger)
@@ -111,7 +125,9 @@ Patchwork/
 │   ├── CODEOWNERS             # code owner of the repository
 │   ├── ISSUE_TEMPLATE/        # issue forms (bug, feature) and disabling of blank issues
 │   └── pull_request_template.md  # PR description template
+├── demo/                      # local lab that is vulnerable on purpose, and recording of the demo
 ├── docs/                      # design documents, in English (this folder)
+│   ├── demo/                  # recorded demo and its sample report
 │   └── fr/                    # French versions of the design documents
 ├── tools/                     # tooling scripts, outside the installed package
 │   ├── changelog.py           # automatic changelog entry
@@ -120,13 +136,17 @@ Patchwork/
 │   └── ai_eval.py             # offline evaluation of the AI layer
 ├── src/patchwork/
 │   ├── __init__.py
-│   ├── __main__.py            # entry point of the command: unexpected errors give code 3
+│   ├── __main__.py            # entry point of the command: terminal, Ctrl+C, unexpected errors (code 3)
 │   ├── active.py              # execution of the active-safe mode probes
+│   ├── addresses.py           # limits of the addresses of the target, for recon/, fingerprint/ and report/
 │   ├── adapt.py               # local AI adaptation of the remediations, before the report is built
 │   ├── cli.py                 # typer application: commands, options, exit codes
 │   ├── config.py              # settings, default values, strict ceilings
+│   ├── local_files.py         # temporary files and private folder, for safety/, cve/ and report/
 │   ├── markup.py              # HTML parser class shared by recon/, exposure/ and safety/
-│   ├── models.py              # Component, Finding, Evidence, Report (pydantic)
+│   ├── models.py              # types shared by the steps: Component, Evidence, CVEFinding... (dataclasses)
+│   ├── response_body.py       # body of a response, decompressed within a limit, for safety/ and cve/
+│   ├── retry_after.py         # Retry-After header, read the same way by safety/ and cve/
 │   ├── safety/                # authorization, IP validation, rate limiter, HTTP gateway
 │   ├── recon/                 # HTTP/TLS collection, crawler
 │   ├── fingerprint/           # technology detection rules + engine
@@ -134,7 +154,7 @@ Patchwork/
 │   ├── cve/                   # NVD / KEV / EPSS clients, cache, CPE matching
 │   ├── remediation/           # knowledge base loader, schema, matcher, validation
 │   ├── ai/                    # provider abstraction (disabled, local Ollama; remote not implemented)
-│   └── report/                # renderers + templates
+│   └── report/                # model of the report (pydantic), renderers + templates
 ├── knowledge/                 # remediation knowledge base (YAML), reviewed through PRs
 │   ├── cves/
 │   ├── config/
@@ -145,61 +165,27 @@ Patchwork/
     └── fixtures/              # recorded NVD responses, sample HTTP responses
 ```
 
-Basic rules: one responsibility per module; the steps communicate only through the types of `models.py`; all the traffic
-destined for the target goes through `safety/`.
+Basic rules: one responsibility per module; the steps exchange typed data (see section 4); all the traffic destined for
+the target goes through `safety/`.
 
 The `cve/` clients only contact the fixed, declared HTTPS origins of NVD, CISA KEV and FIRST EPSS. The `ai/` providers
 are disabled by default and limited to the chosen provider; Ollama is limited to loopback. A URL discovered in a
 response from the target can never become the origin of an external request.
 
-## 4. Main data models (sketch)
+## 4. Main data models
 
-```python
-class Confidence(StrEnum):
-    CONFIRMED
-    PROBABLE
-    POSSIBLE
+The code is the reference for the fields. The data that the steps exchange is in three places:
 
-
-class Severity(StrEnum):
-    INFO
-    LOW
-    MEDIUM
-    HIGH
-    CRITICAL
-
-
-class Component:
-    name: str  # "nginx"
-    version: str | None  # "1.18.0"
-    cpe: str | None  # "cpe:2.3:a:f5:nginx:1.18.0:*:*:*:*:*:*:*"
-    evidence: list[Evidence]  # where it was seen (header, file, regex)
-    confidence: Confidence
-
-
-class Finding:
-    id: str  # "CVE-2021-23017" or "HDR-CSP-MISSING"
-    kind: Literal["cve", "config"]
-    title: str
-    severity: Severity
-    priority: int  # priority computed from KEV, EPSS and CVSS
-    cvss: float | None
-    kev: bool  # actively exploited
-    epss: float | None  # 0..1
-    component: Component | None
-    evidence: list[Evidence]
-    confidence: Confidence
-    remediation: Remediation | None
-
-
-class Remediation:
-    summary: str
-    steps: list[str]
-    snippets: list[Snippet]  # e.g. nginx / apache / express configuration
-    fixed_in: str | None  # "nginx >= 1.20.1"
-    references: list[str]
-    source: Literal["kb", "kb+ai"]
-```
+- [`models.py`](../src/patchwork/models.py) has the shared types, all frozen dataclasses: the observations of the
+  reconnaissance (`ReconObservation`), a detected technology (`Component`, with its `Evidence` and its `Confidence`), a
+  CVE that applies to it (`CVEFinding`, with its `Severity`) and a fix (`Remediation`).
+- Four results are defined by the step that gives them: `CrawlResult`
+  ([`recon/crawler.py`](../src/patchwork/recon/crawler.py)), `CVEAssessment`
+  ([`cve/service.py`](../src/patchwork/cve/service.py)), `ProbeResult`
+  ([`exposure/interpret.py`](../src/patchwork/exposure/interpret.py)) and `AdaptationOutcome`
+  ([`ai/service.py`](../src/patchwork/ai/service.py)).
+- [`report/model.py`](../src/patchwork/report/model.py) has `Report`, the content of the three report formats, in
+  `pydantic` models: see section 6 bis.
 
 ## 5. Remediation knowledge base
 
@@ -244,24 +230,24 @@ An entry can also carry an optional `owasp` field (for example `A05:2021`); no e
 
 Each file declares its type with `kind` (`cve`, `component` or `config`) and is located in the matching folder
 (`knowledge/cves/`, `knowledge/components/`, `knowledge/config/`), under the name `<lowercase identifier>.yaml`. A
-component rule adds `component`, `affected` (`version_start_*` / `version_end_*` bounds), `fixed_in` and `backport_risk`
-(an explicit choice: the version number announced by software packaged by a distribution does not prove the state of the
-fixes). The loader is deliberately strict: hardened `yaml.safe_load` (duplicate keys, anchors and aliases refused, 64 KiB
-per file, UTF-8), unknown fields refused, `https://` references only, control characters forbidden, component names
-limited to those that have a CPE table. The command `python -m patchwork.remediation.validate [folder]` validates the
-whole base (exit code 1 if an entry is invalid); it is run by the CI on Linux and Windows. An entry not reviewed for more
-than 365 days produces a non-blocking warning. The `knowledge/` folder is embedded in the installed package
-(`patchwork/knowledge`).
+component rule adds `component`, `affected` (`version_start_*` / `version_end_*` bounds), `fixed_in`, `cves` (the CVEs
+that this version fixes: a sorted list, each one once) and `backport_risk` (an explicit choice: the version number
+announced by software packaged by a distribution does not prove the state of the fixes). The loader is deliberately
+strict: hardened `yaml.safe_load` (duplicate keys, anchors and aliases refused, 64 KiB per file, UTF-8), unknown fields
+refused, `https://` references only, control characters forbidden, component names limited to those that have a CPE
+table. The command `python -m patchwork.remediation.validate [folder]` validates the whole base (exit code 1 if an entry
+is invalid); it is run by the CI on Linux and Windows. An entry not reviewed for more than 365 days produces a
+non-blocking warning. The `knowledge/` folder is embedded in the installed package (`patchwork/knowledge`).
 
-Lookup order for a result: exact identifier (`CVE-...`, `HDR-...`) -> component rule (name + version range -> "upgrade to
-X") -> generic advice at the CWE level (not implemented) -> « No validated remediation yet » (explicit, never
-invented).
+Lookup order for a result: exact identifier (`CVE-...`) -> component rule (name + version range -> "upgrade to X") ->
+generic advice at the CWE level (not implemented) -> « No validated remediation yet » (explicit, never invented).
+Identifiers in `HDR-...` are planned, with the checks of the security headers.
 
 The engine (`remediation/engine.py`, `RemediationEngine`) applies this order **without the CWE fallback**, which is not
 implemented (the `cwe` field of an entry is only metadata), and **without the AI**: the optional AI adaptation exists,
 but outside the engine, in `adapt.py` (see section 6 quater). The engine looks for the exact CVE entry first, then the
 rule of the component whose range contains the detected version, otherwise « No validated remediation yet » (no
-component or CVE is completed by deduction). It loads the
+component or CVE is completed by deduction). A partial version, such as `3` for jQuery, is in no range. It loads the
 embedded base with `importlib.resources` (or the repository's one in development) and validates it on loading.
 `remediate_config(probe_id)` resolves an exposure observed by an active probe: the `ProbeId` is associated by a fixed
 table with a `config` entry (`EXP-GIT-HEAD`, `EXP-SERVER-STATUS`, `EXP-DIR-LISTING`), with no approximate matching;
@@ -275,8 +261,8 @@ without a validated entry, the result is « No validated remediation yet ». Gua
 - **Caveats** (`Remediation.caveats`): review date and entry not reviewed for more than 365 days; « Patchwork does not
   check the installed fixes » as soon as a fixed version is proposed;
   possible backporting when `backport_risk` is true; for a component rule, the version fixes the cited advisories and
-  does not guarantee the absence of other vulnerabilities, and the rule states that it does not cite the CVE of the
-  result when that is the case.
+  does not guarantee the absence of other vulnerabilities. If the `cves` of the rule do not have the CVE of the result,
+  a caveat says so, with the CVEs of the rule, or only their number if there are more than 5.
 - The `config` entries are not used by the lookup for a CVE or a component: the engine loads them (a duplicate
   identifier is refused) and only `remediate_config(probe_id)` resolves them, for the exposures observed by the active
   probes. The knowledge base has three of them (`EXP-GIT-HEAD`, `EXP-SERVER-STATUS`, `EXP-DIR-LISTING`). Maintenance
@@ -286,27 +272,64 @@ Each entry requires `references` and `last_reviewed`. A CI job flags the entries
 
 ## 6. CVE correlation
 
-1. Normalize the component name into a CPE vendor/product pair (mapping table `_CPE_NAMES` in
-   `src/patchwork/cve/correlate.py`).
+1. Normalize the component name into CPE vendor/product pairs (mapping table `_CPE_NAMES` in
+   `src/patchwork/cve/correlate.py`). NVD files the CVEs of nginx under two products, `f5:nginx` and
+   `f5:nginx_open_source`: both are requested, and a CVE that is in both answers counts once. If one of the answers is
+   missing, nginx is not assessed.
 2. Query the local cache; refresh from NVD if it is stale (respect the rate limits, use the API key if provided).
 3. Evaluate the NVD configurations against the detected version (see "Evaluation rules" below).
-4. Assign the confidence: that of the detected component, capped at `probable`. It is never increased by the
-   correlation; a `possible` result stays flagged as to be verified manually.
+4. Assign the confidence: that of the detected component, capped at `probable`, or `possible` if the CVE is to be
+   verified manually (see the same rules). It is never increased by the correlation.
 5. Enrich with KEV and EPSS and compute a **priority**: KEV first, then EPSS, then CVSS.
 
 `severity` represents the technical severity and `priority` the recommended order of handling. The priority is `10000`
 if the CVE is in KEV, plus `EPSS × 1000` rounded, plus `CVSS × 10` rounded. The results are sorted by decreasing
-priority then by identifier. An unknown or non-standard version, or one outside the CPE table, does not produce a
-speculative match. The public responses are kept 24 h in a SQLite cache; the optional NVD key never enters the cache
-key.
+priority then by identifier, but the `possible` ones come after all the others, whatever their priority, and never count
+in `--fail-on`. An unknown or non-standard version, or one outside the CPE table, does not produce a speculative match.
+The public responses are kept 24 h in a SQLite cache; the optional NVD key never enters the cache key.
 
-**Configuration evaluation rules.** The NVD configuration tree is kept (`AND`/`OR` operators). A node is evaluated as
-`matches`, `does not match` or `unknown`; only a configuration that entirely `matches` produces a result. Are `unknown`,
-hence never kept: another product or a platform ("running on"), a negation, an unhandled operator, a CPE edition,
-language or platform field (except the `open_source` software edition, used by NVD for nginx). The CPE version `-` means
-"not applicable" and never "all versions". A detected stable version does not match a pre-release or an update
-(`8.1.0:rc1`, `beta`, `sp1`). Accepted consequence: a CVE that only applies under a specific platform is ignored rather
-than assumed applicable.
+**Score.** The base score is the one of CVSS v3.1, else v3.0, v4.0 or v2. If NVD gives several scores for this version
+of CVSS, the one that it marks as primary is kept, else the highest.
+
+**Reading of the versions.**
+
+- A version has one to four numbers and is read whole. What follows them (`-4ubuntu2`, `RC1`) never shortens it, and the
+  evidence keeps it, with the comments in parentheses: `Apache/2.4.38-3+deb10u3 (Debian)`. With more than four numbers
+  or more than 64 characters, the version is unknown: a cut version would be another one, with other CVEs. The letters
+  of OpenSSL and the update number of Java belong to the version (`1.1.1c`, `1.8.0_221`).
+- A version is complete with three numbers for Apache, nginx, PHP, Python, Express and Drupal 8 or later, and with two
+  for WordPress, jQuery and the older branches of Drupal. A shorter one, such as `Apache/2.4`, can be any release of
+  this branch. It is shown as a « partial version », but it is not sent to NVD (`cve_check` is `not_applicable`) and it
+  chooses no remediation. This rule only concerns the technologies of the CPE table.
+- Several versions of one technology give several components, each one with its own evidence, and all of them are
+  compared with the CVEs. Evidence without a version joins the first version found. A scan keeps at most 10 versions of
+  one technology: if there are others, it is partial (code 3).
+- The version of jQuery comes from the name of its file (`jquery-1.7.js`), else from the folder or the package of a CDN
+  if it has three numbers (`/jquery/3.4.1/`, `jquery@3.4.1`), else from the `ver` parameter of the jQuery that WordPress
+  provides (`/wp-includes/js/jquery/jquery.min.js?ver=3.7.1`). A CDN answers `/jquery/1.7/` or `jquery@3` with the last
+  release of the branch: the version is then unknown.
+
+**Components that are not compared.** The terminal and the reports name each one, with its reason:
+
+- a technology outside the CPE table, an unknown version or a partial version. These three reasons do not change the
+  exit code: otherwise, any site with Bootstrap would give the code 3;
+- NVD data missing or incomplete: the scan is partial (code 3).
+
+« No applicable CVE was found for the assessed components » is only shown if at least one component was compared.
+Otherwise, the sentence says why nothing was.
+
+**Configuration evaluation rules.** The NVD configuration tree is kept (`AND`/`OR` operators). A CVE is sure
+(`probable`) if one of its configurations entirely matches. Otherwise, it is to be verified (`possible`) in two cases:
+
+- the version matches, but NVD also requires an operating system, and nothing else. Patchwork does not detect the
+  operating system, and does not deduce it from `(Debian)` or `(Win64)`;
+- NVD does not say which versions of the product are affected.
+
+The terminal and the first caveat of the remediation (`remediation.caveats`) give the reason. Are unknown, hence never
+kept: another product or a module ("running on"), a negation, an unhandled operator, a CPE edition, language or platform
+field, except two values: the `open_source` software edition, used by NVD for nginx, and the `node.js` platform, used
+for Express. The CPE version `-` means "not applicable" and never "all versions". A detected stable version does not
+match a pre-release or an update (`8.1.0:rc1`, `beta`, `sp1`).
 
 **Robustness of the public sources (NVD, KEV, EPSS).**
 
@@ -314,7 +337,7 @@ than assumed applicable.
   above the cap abandons the source), no retry for client errors other than 429. A source that has exhausted its
   attempts is no longer queried during the scan.
 - Rate: NVD is spaced by 6 s without an API key and by 0.6 s with a key (5 and 50 requests per 30 s); EPSS by 1 s between
-  two batches of 100 CVEs.
+  two batches of 100 CVEs. Because of its two products, each version of nginx takes about 6 s more without a key.
 - Response size: each response is read as a stream and refused as soon as it exceeds the ceiling of its source
   (`max_response_bytes`, in decoded bytes: a compressed response does not bypass it). Ceilings: NVD 16 MiB, KEV 8 MiB,
   EPSS 1 MiB, i.e. 4 to 100 times the sizes measured on 2026-12-17 (heaviest NVD response 2.06 MB for 225 CVEs, KEV feed
@@ -335,12 +358,22 @@ than assumed applicable.
   marker on each result).
 - Degradation: an outage of KEV or EPSS keeps the NVD correlations with the enrichment marked « UNAVAILABLE »;
   an NVD outage (or an incomplete NVD result) on a component leaves it « not assessed » without preventing
-  the others. With no NVD data at all, the CVE scan fails (code 3) rather than announcing the absence of CVEs.
+  the others. With no NVD data at all, the code is 3, and neither the terminal nor the reports announce the absence of
+  CVEs.
 - Isolation: the public clients have a fixed HTTPS origin, follow no redirect and import neither `safety` nor `recon`.
   Only the detected product and version leave the machine, never the URL of the target.
 
-Known limitation: backported fixes (distribution packages) make the version-based matching produce false positives. The
-report states it for the components concerned instead of hiding it.
+**Known limits.** The reports state them instead of hiding them.
+
+- *Delay of NVD.* NVD can take weeks or months to link a recent CVE to a product. The part of the reports on the CVEs
+  begins with this sentence, whether there are CVEs or not.
+- *Packages of a distribution.* A distribution often fixes a CVE without changing the version number: the version-based
+  matching then gives false positives. `patchwork/distributions.py` recognizes a closed list in the headers: Debian,
+  Ubuntu, Red Hat, CentOS, Rocky Linux, AlmaLinux, Oracle Linux, Amazon Linux and SUSE. The warning gives the component
+  and the name of this list, never the text of the header. It is in the `remediation.caveats` of the component and, if a
+  CVE concerns this component, on the terminal and before the first CVE of the reports. Only the evidence of the
+  component counts: `Apache/2.4.38 (Debian)` says nothing about the PHP that runs next to it, which is often compiled
+  separately. These CVEs stay `probable` and count in `--fail-on`.
 
 ## 6 bis. Report model and JSON export
 
@@ -417,9 +450,20 @@ the halted probes. The editorial severity is always accompanied by « it is not 
 content).
 
 Contents: tool and version, scan (target, mode, limits, pages crawled, pages not crawled, interrupted crawl), components
-with evidence, confidence and remediation, CVE correlation (requested or not, complete or not, components not evaluated,
-state of each source: `fresh`, `stale` with its date, `unavailable` or `not_queried`), CVE findings and `generated_at`
-(injectable clock, UTC, `YYYY-MM-DDThh:mm:ssZ`; the review dates are `YYYY-MM-DD`).
+with evidence, confidence and remediation (one for each version: a name can appear several times), CVE correlation
+(requested or not, complete or not, components not compared, state of each source: `fresh`, `stale` with its date,
+`unavailable` or `not_queried`), CVE findings and `generated_at` (injectable clock, UTC, `YYYY-MM-DDThh:mm:ssZ`; the
+review dates are `YYYY-MM-DD`).
+
+Meaning of the fields that say what is missing:
+
+- `cve_correlation.unassessed_components` names every component that was not compared with the CVEs, whatever the reason.
+  `components[].cve_check` gives the kind of reason: `not_applicable` (technology outside the CPE table, unknown or
+  partial version) or `unassessed` (NVD data missing or incomplete).
+- `cve_correlation.complete` only speaks of the answers of NVD: it stays `true` when all the components of this list are
+  `not_applicable`.
+- `scan.crawl_interrupted` means that the results of the crawl are partial, even if it went on until the end.
+  `scan.pages_not_explored` also names a start page in error and the pages that were only read in part.
 
 **Markdown and HTML renderings.** `report/view.py` computes the common view only once, in English (top warnings, source
 states, incomplete priorities, labels for direct, indirect, component or absent remediation, backporting and limits of
@@ -433,9 +477,12 @@ external data and is escaped.
   credentials) and the NVD links built from a valid `CVE-YYYY-NNNN` identifier, with `rel="noopener noreferrer"`. URLs
   coming from the target are never links.
 - Markdown: any text is escaped by default (Jinja's `finalize`); it is reduced to one line (no heading, list, table or
-  separator injected), URLs and addresses are displayed as code (no automatic link), control and direction characters are
-  removed, and the code fences are longer than any run of backticks in the content. A text that begins with a list marker
-  (`-`, `+`, `1.`, `1)`) or a separator (`---`) is escaped: it creates neither a nested list nor a horizontal rule.
+  separator injected), URLs and addresses are displayed as code (no automatic link), and the code fences are longer than
+  any run of backticks in the content. A text that begins with a list marker (`-`, `+`, `1.`, `1)`) or a separator
+  (`---`) is escaped: it creates neither a nested list nor a horizontal rule.
+- The three formats share one cleaning, applied to every text when the report is rendered
+  (`report.sanitize.remove_controls`): a control, direction or invisible character becomes a space. The ends of lines
+  and the tabulations stay in the JSON, in the HTML and in the code blocks of the Markdown.
 - Text adapted by AI: displayed under the base text (unchanged), labeled as generated and to be verified; put on a single
   line and without invisible or direction characters before escaping; a fallback only displays a closed label.
 
@@ -446,12 +493,17 @@ Guarantees:
 - `cvss` (base score and qualitative level) is `null` without a score: no severity is displayed as if it came from one.
   The editorial severity of the remediation knowledge base only appears for the probes, under `editorial_severity`,
   never mixed with a CVSS.
-- The URLs of the evidence, of the scan and of the errors lose credentials, query parameters and fragment; cookie values
-  are never collected; sequences that look like a secret are masked (`[masked]`).
-- `remediation.relation`: `direct` (CVE entry or rule that cites it), `indirect` (component rule that does not cite the
-  CVE: to be verified, never presented as a remediation specific to that CVE), `component` or `none` (« No validated
-  remediation yet »). `manual_verification_required` is true for a "possible" confidence or an indirect remediation.
-  The caveats (backporting, scope of the advisories, old entry) are carried over into `caveats`.
+- The URLs of the evidence, of the scan and of the errors lose credentials, query parameters and fragment, and keep
+  their path: without it, the page could not be found again. Only one parameter is kept, because it is the evidence
+  itself: the version of the jQuery that WordPress provides (`?ver=1.12.4-wp`). Cookie values are never collected.
+  Outside the URLs, a run of 32 characters or more (letters, digits, `_`, `-`, `+` and `=`) is masked (`[masked]`). The
+  detail of a piece of evidence is then cut to 200 characters. Only its first 8,000 characters are read: a run that this
+  limit splits is masked too.
+- `remediation.relation`: `direct` (CVE entry, or rule that has it in its `cves`), `indirect` (component rule that does
+  not have the CVE: to be verified, never presented as a remediation that covers it), `component` or `none`
+  (« No validated remediation yet »). `manual_verification_required` is true for a "possible" confidence or an indirect
+  remediation. The caveats (reason why a CVE is to be verified, backporting, scope of the advisories, old entry) are
+  carried over into `caveats`.
 - **Schema version**: any change of the structure (addition, removal, renaming, change of type or of semantics)
   increments `schema_version` and publishes a new `report-vN.schema.json` file; the old schemas stay published and a
   report of version N stays valid against schema N. A reader refuses an unknown version.
@@ -470,6 +522,10 @@ mode filled).
   `probe_failed` then `probes_halted` for the following probes; budget -> `budget_exhausted`; expired proof or refused
   address -> `not_run` / `probes_halted`. No error text from the target is kept.
 - A probe without a conclusion (`inconclusive`, `error`) makes the scan partial: code `3`, report still written.
+- If `/` redirects to another path of the same origin, the listing probe is `not_exposed`, with the reason
+  `signature_absent` and the confidence `possible`: the site answers something else than a listing at this address. The
+  redirect is not followed. Every other redirect is `inconclusive`: for `/.git/HEAD` or `/server-status`, to another
+  origin, from `/` to itself, or to an address that cannot be read.
 
 ## 6 quater. Local AI adaptation in the CLI
 
@@ -487,25 +543,31 @@ is invalid). Details, degradation and limits: [`docs/ai.md`](ai.md), section 13.
   configure `logging`; the only use of the module is in `ai/redact.py`, where a filter masks the secrets in the records
   of the `patchwork.ai` logger (no code emits records on it yet).
 - Exit codes, usable in CI pipelines. In order of priority: `2` usage or authorization error, detected **before any
-  request** (incompatible options, reports destination refused, existing file without `--force`, `--fail-on` without
-  `--check-cve`); `3` runtime error or incomplete result (reconnaissance impossible, no page explored, exploration
-  interrupted, incomplete CVE correlation or without NVD data, unreadable cache, invalid remediation knowledge base,
-  report could not be written, unexpected error); `1` `--fail-on` threshold reached or, with `--fail-on-exposure`,
-  exposure confirmed by a probe, only if the scan is complete; `0` otherwise. A partial scan (code `3`) therefore always
-  takes precedence over the threshold, because an incomplete result does not prove the absence of a more serious
-  vulnerability.
+  request** (incompatible options, mistyped address, private address without `--allow-private`, reports destination
+  refused or protected, existing file without `--force`, `--fail-on` without `--check-cve`); `3` runtime error or
+  incomplete result (reconnaissance impossible, start page in error, no page explored, exploration interrupted or
+  partial, incomplete CVE correlation or without NVD data, unreadable cache, invalid remediation knowledge base, report
+  could not be written, unexpected error); `1` `--fail-on` threshold reached or, with `--fail-on-exposure`, exposure
+  confirmed by a probe, only if the scan is complete; `0` otherwise. A partial scan (code `3`) therefore always takes
+  precedence over the threshold, because an incomplete result does not prove the absence of a more serious
+  vulnerability. `Ctrl+C` gives `130` and one line.
+- Terminal: the lines that Patchwork writes are in ASCII, because a console of Windows often does not use UTF-8. A
+  character that the encoding does not have, for example in an address, is replaced instead of stopping the command.
+  Under 72 columns, the help has no tables, because they would cut the names of the options.
 - Reports (`--format`, `--output`, `--force`): without `--format`, no file is written. The files have fixed names
   (`patchwork-report.json`, `.md`, `.html`), independent of the target. Each file is written to a temporary file in the
   same folder then replaced atomically; if a write fails, the files created by the call are removed and no temporary file
-  remains. Nothing is overwritten without `--force`, even with several formats (the check is done before the scan). The
-  reports are also written for a partial scan or a reached threshold, since they document the degraded state; they are
-  not written if the reconnaissance failed or if the CVE step crashed (unreadable cache, unhandled network error), for
-  lack of a reliable result. The code and remediation knowledge base folders are refused as a destination.
+  remains. Nothing is overwritten without `--force`, even with several formats (the check is done before the scan). In a
+  folder that exists, a temporary file is also created then removed before the scan: this is the only sure way to know
+  that it accepts the reports. The reports are also written for a partial scan or a reached threshold, since they
+  document the degraded state; they are not written if the reconnaissance failed or if the CVE step crashed (unreadable
+  cache, unhandled network error), for lack of a reliable result. The code and remediation knowledge base folders are
+  refused as a destination.
 
 ## 8. Extensibility (post-MVP)
 
-The checks are small classes registered through an entry point, which makes it possible to add some without touching the
-core. Plugins always go through `safety/`; they cannot open their own connections.
+Planned, not yet implemented: the checks would be small classes registered through an entry point, to add some without
+touching the core. The plugins would always go through `safety/`, without opening their own connections.
 
 ## 9. Decision log
 

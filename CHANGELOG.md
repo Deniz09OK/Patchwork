@@ -9,6 +9,184 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-28
+
+### Added
+
+- **The knowledge base now has a remediation for nginx and for Apache HTTP Server 2.4**, from their official security
+  advisories: nginx 1.30.9 (stable) or 1.31.11 (mainline), and Apache 2.4.72. It covers 29 of the 31 CVEs of nginx
+  1.18.0, and the 87 CVEs of Apache 2.4.49: before, one CVE of each had a remediation. The steps also say what to do
+  with the package of a distribution, and why a reload is not enough after the update (#142)
+
+### Changed
+
+- **A mistyped address now gives the exit code 2 instead of 3**, before any request, with the reason and an example. A
+  port that does not exist, such as 99999, is a mistyped address. **A private address without `--allow-private` also
+  gives the code 2 instead of 3**, and the message names the option. A script that expects the code 3 in these cases
+  must change. An address that stays forbidden with the option, such as `169.254.169.254`, keeps the code 3 (#138)
+- **The lines of the terminal now have "-" between two values, and no longer a long dash**, such as
+  `nginx - 1.18.0 - confidence: probable`: a console of Windows that does not use UTF-8 showed other characters. A
+  script that reads these lines must change, or read the JSON report, whose format does not change (#138)
+- If the folder of `--output` exists, Patchwork now checks before the scan that it can write there. If it cannot, the
+  exit code is 2 and nothing is sent; it was 3, after the whole scan. A folder that does not exist is still created with
+  the reports. `--output ~/reports` now goes to the home folder (#138)
+- "Authorization confirmed for" no longer shows the parameters and the fragment of the address: they can hold a token.
+  The scan still uses them (#138)
+- `Ctrl+C` now shows one line, "Interrupted: Patchwork stopped before the end." The exit code stays 130 (#138)
+- On Linux and macOS, only the user can now read the cache, whichever version of Patchwork created it. The folder
+  `~/.patchwork` is created for the user alone; one that exists keeps its rights (#138)
+- The `Crawl-delay` and `Request-rate` lines of `robots.txt`, which Patchwork does not use, no longer end a group of
+  rules, as RFC 9309 asks. When such a line is alone between two `User-agent` lines, the two agents now share the rules
+  that follow: Patchwork can then explore fewer pages than before (#130)
+- When the site asks for a wait of more than 10 seconds (`Retry-After`), Patchwork no longer tries again after 10
+  seconds. It stops at once, as after three refusals: the report has the pages already explored, and the exit code
+  is 3. The message gives the wait that the site asks for (#131)
+- A request now lasts 30 seconds at most, in addition to the 10 seconds without receiving data: the reports give both
+  limits. A page that is not complete after 30 seconds is reported as not explored, and is not requested again (#131)
+- Patchwork keeps the first 5,000 different links of a page. If it ignores others while pages are left to request, the
+  scan is partial: the report gives the reason and the exit code is 3 (#131)
+- A response that is compressed more than once is refused, with a clear message and the exit code 3. One compression,
+  gzip or deflate, is read as before (#131)
+- A version that only names a branch, such as `Apache/2.4`, `Drupal 10` or `jquery-3.js`, is no longer taken for an
+  exact version. It is shown as a "partial version", without a CVE and without a remediation, because it does not say
+  which release is installed. A version needs three numbers for Apache, nginx, PHP, Python, Express and Drupal 8 or
+  later, and two for WordPress, jQuery and Drupal 7 (#132)
+- When a site uses several versions of one technology, each version is a component with its own evidence, and each one is
+  compared with the CVEs. The same name can now appear several times in the `components` of a report; the format of the
+  reports does not change (#132)
+- Patchwork keeps the first 10 versions of one technology. If it ignores others, the scan is partial: the report gives
+  the reason and the exit code is 3 (#132)
+- For one version of a technology on one page, the reports keep at most 10 different pieces of evidence, and 10 without
+  a version (#131, #132)
+- **The `<meta name="patchwork-verify">` tag is now read more strictly**: it must be in the `<head>` as a browser reads
+  it, and `/` must be an HTML page that a browser shows. A site whose `<head>` is badly written can now be refused: the
+  message then advises to publish the file `/.well-known/patchwork-verify.txt`, which has no such limit (#136)
+- `--allow-private` no longer unlocks the metadata addresses `fd00:ec2::254` (AWS), `fd20:ce::254` (Google Cloud),
+  `100.100.100.200` (Alibaba Cloud), `192.0.0.192` and `fd00:c1::a9fe:a9fe` (Oracle Cloud), and `fd00:42::42`
+  (Scaleway), nor translated IPv4 (`::ffff:0:0:0/96`) and local-use NAT64 (`64:ff9b:1::/48`) (#136, #137)
+- **A CVE that a scan cannot check is now "possible (to be verified manually)"**, and the terminal and the reports give
+  the reason. There are two cases. NVD limits the CVE to an operating system: it was left out, such as CVE-2024-4577 for
+  PHP on Windows. NVD does not say which versions are affected: it was presented as sure, such as CVE-2007-3205 for
+  every version of PHP. These CVEs come after all the others and never count in `--fail-on` (#134)
+- The score of a CVE is now the one that NVD marks as primary, else the highest, instead of the first one of the list. A
+  CVE that only has a score of CVSS v4.0 now has a severity (the order is v3.1, v3.0, v4.0, then v2). **`--fail-on` can
+  give another exit code for the same site**: on the 468 records of the reference set, the severity of 27 CVEs goes up
+  and that of 5 goes down (#134)
+- The terminal shows "no CVSS score" instead of "info" for a CVE without a score (#134)
+- **A start page that answers with an error (HTTP 400 or more) now gives the exit code 3**, because it is not the page
+  that was asked for. The code was 0. The page is still analyzed, the exploration goes on and the reports are written:
+  the terminal and the reports give the HTTP number and what to do. A broken link to another page changes nothing. HTTP
+  429 and 503 are an exception and keep their behavior: after three attempts, or a single one if the site asks to wait
+  more than 10 seconds, the scan stops with the exit code 3 and without a report. The message now says to scan the site
+  again later (#135, #137)
+- **A page compressed with br, zstd or compress now gives the exit code 3**, like a page compressed more than once. It
+  is reported as not read: it was analyzed as if it was not compressed, without a warning. If the compressed data of a
+  page stops before its end, what was read is still analyzed, but the page is now reported as partly read, with the exit
+  code 3. In both cases, a `robots.txt` forbids everything and a proof of ownership is refused. `x-gzip` is now read
+  like gzip (#135)
+- In the JSON report, `cve_correlation.unassessed_components` now names every component that was not compared with the
+  CVEs, and no longer only those without NVD data. `components[].cve_check` gives the kind of reason: `not_applicable`
+  or `unassessed`. `complete` still only speaks of the answers of NVD. The format does not change (#135)
+- **The terminal and the reports now warn about the packages of a distribution**, such as `nginx/1.18.0 (Ubuntu)`,
+  because a distribution often fixes a CVE without changing the version number. These CVEs stay "probable" and still
+  count in `--fail-on`. The reports also say that NVD can take weeks or months to link a recent CVE to a product (#135)
+- The messages say that the results are partial, and no longer that the crawl stopped: it often went on. The message of
+  a `robots.txt` in 401 or 403 says that the site asks for a password or refuses access (#135)
+- The README now follows a first use: installation, update and removal, then a first scan to try on your own computer,
+  then every option. Each command of the documentation is on one line and can be copied into any terminal (#140)
+- The documentation describes what Patchwork does today. What does not exist yet is marked "planned", such as the checks
+  of security headers, cookie flags and TLS, plugins and hosted AI providers (#140)
+- Python 3.13, 3.14 and 3.15 are now tested, on Linux (#140)
+- The project has a [code of conduct](CODE_OF_CONDUCT.md), in English and in French (#140)
+- In the Markdown and HTML reports, "Remediation specific to this CVE" is now "Remediation that covers this CVE",
+  because one remediation can cover many of them (#142)
+- The remediations of CVE-2021-23017 (nginx) and CVE-2021-41773 (Apache) now say that more recent advisories also
+  affect the versions that they give (#142)
+- In the knowledge base, a component rule must now list the CVEs that its version fixes, in the field `cves` (#142)
+
+### Fixed
+
+- **The limits of memory and time now cover the whole work, not only the network.** The size of a response is limited
+  while it is decompressed. Each page is analyzed once, instead of three times, and this analysis counts in the maximum
+  duration of the scan: if the time runs out, the partial report is written, with the reason and the exit code 3. The
+  time needed to find the technologies now grows only as fast as the size of the page (#131)
+- **A value that Patchwork cannot read no longer stops the scan.** It is ignored, the rest of the site is still analyzed
+  and the report is written, with the exit code 0. This holds for the addresses, the characters and the versions of a
+  page, for the lines of `robots.txt` and for the `Retry-After` header. `verify --check` reads a page in the same way
+  (#130)
+- A redirect to a malformed international host name is now a refused redirect, like the other malformed ones: the page is
+  reported and the exit code is 3. A target whose host name is too long gives "Cannot resolve the host" (#130)
+- **Most CVEs of nginx were missing.** NVD files them under two names, and Patchwork only asked for one of them: nginx
+  1.18.0 now has 31 CVEs instead of 6. If NVD does not answer for one of the two names, nginx is reported as not
+  assessed. Without an NVD key, each version of nginx takes about 6 seconds more (#134)
+- **The CVEs of Express were never found**, because Patchwork did not use the name that NVD gives to Express (#134)
+- **The directory listing of an Apache as it is installed was reported as `not_exposed`**, because it has no sort links.
+  The probe now recognizes it, and the one of `IndexOptions SuppressColumnSorting` too, with or without `HTMLTable`
+  (#136, #137)
+- `http://localhost` was "unreachable" when the server only listens on `127.0.0.1`: Patchwork only tried the first
+  address, which is often `::1`. If the connection fails, it now tries the first address of the other family. All the
+  addresses are still checked before the first connection, and the one that answers is kept for the rest of the
+  scan (#136)
+- The correction for nginx of the directory listing now says to add `autoindex off;` to the existing block: nginx
+  refuses a second `location /` block (#136)
+- **The suffix of a package no longer changes the version.** `PHP/7.4.3-4ubuntu2` is read as PHP 7.4.3, with the same
+  CVEs as `PHP/7.4.3`. The evidence keeps the whole text, such as `Apache/2.4.38-3+deb10u3 (Debian)` (#132)
+- The version of jQuery is now read in the addresses of cdnjs, Google, jsDelivr, unpkg and BootCDN, in the name of a
+  `slim` file, and in the `ver` parameter of the jQuery that WordPress provides. The reports show this parameter, and no
+  other one. `/jquery/1.7/` and `jquery@3` lead to the last release of a branch: the version is then unknown (#132)
+- `CPython/3.8.10` and `PHP/7.4.3` in the `Server` header are now read as Python 3.8.10 and PHP 7.4.3, and
+  `Apache Tomcat/9.0.50` as Tomcat 9.0.50 instead of Apache (#132)
+- The image or the script of another site no longer reveals WordPress, one of its plugins, Drupal, Magento, OpenCart,
+  Bitrix or Odoo. A script inside `<template>` or `<textarea>`, or of a type that a browser does not run, such as
+  `text/plain`, no longer counts (#132)
+- A version of more than 64 characters is now unknown. It is never cut: a cut version would be another one, with CVEs
+  that do not concern the site. The detail of a piece of evidence is cut to 200 characters in the reports (#130)
+- An address of more than 8,000 characters is now ignored, like one that cannot be read: a link is not followed, a
+  script, a style sheet or an image is not analyzed, and a rule of `robots.txt` is not applied. The same holds for an
+  international host name of more than 253 characters, the limit of the DNS. The reports only read the first 8,000
+  characters of a piece of evidence, before they mask its secrets and cut it to 200 (#133)
+- The user name and the password of an address that cannot be read no longer appear in the evidence of a report (#133)
+- A cookie whose name or value is not in ASCII is no longer sent back to the site. The other cookies still are (#130)
+- A damaged answer of the NVD, of CISA KEV, of FIRST EPSS or of Ollama no longer stops the command, and neither does a
+  damaged cache or a damaged file of ownership challenges. With a damaged answer of the NVD, the component is "not
+  assessed"; a damaged entry of the cache is requested again; a damaged file of challenges is set aside and replaced. A
+  CVSS score that is not between 0 and 10 is ignored (#130)
+- **"No applicable CVE was found" was shown even when nothing had been compared**: with `Apache/2.4`, jQuery without a
+  version or Bootstrap alone, and in the Markdown and HTML reports when NVD did not answer. This sentence now needs at
+  least one component that was compared. Otherwise, the terminal and the reports say why nothing was. They name each
+  component that was not compared, with the reason: technology that Patchwork does not compare, unknown version, partial
+  version, or missing NVD data (#135)
+- In `active-safe` mode, a home page that redirects to another page of the site no longer makes the scan partial (exit
+  code 3): this address does not show a listing, so the probe gives `not_exposed`. The redirect is not followed (#135)
+- **On Windows with Python 3.12, a folder that refuses writing blocked Patchwork, without a message**, at the end of the
+  scan or in `verify`. It is now a clean error (#138)
+- A forbidden folder, a name that is too long or a link that cannot be read in `--output` is now a refused destination,
+  with the exit code 2, the reason and the path. It was an unexpected error (#138)
+- The JSON and HTML reports now replace control, direction and invisible characters by a space, as the Markdown report
+  did. The ends of lines and the tabulations stay (#138)
+- A character that the encoding of the terminal does not have no longer stops the command: it is replaced (#138)
+- When another program uses the cache, the message now says to try again later, instead of advising to delete the file.
+  The message about the folder of the cache no longer shows a number of error (#138)
+- An `https://` address on a port that answers in HTTP is now explained after one attempt with the versions 3.2 to 3.6 of
+  OpenSSL published before April 2026 too, such as the one of Ubuntu 26.04. Before, the scan said "The target is still
+  unreachable after three attempts." The message is now "The target did not answer with valid TLS on this port: its
+  address may start with http://." With OpenSSL 4, such as the one of Fedora 45, a target that refuses the TLS
+  connection is explained after one attempt too (#141)
+- A cached response dated in the future, for example after the clock of the computer was wrong, is now stale (#138)
+- `verify --check` and the `active-safe` mode no longer ask for `--allow-private` when the option does not unlock the
+  address: they say so, like a passive scan. For `0.0.0.0`, the message now gives the address to use, such as
+  `http://127.0.0.1:8000` (#138)
+- The completion works again in PowerShell, which needs the help of each option on one line. In a terminal of less than
+  72 columns, the help no longer cuts the names of the options (#138)
+- A text adapted by the local AI is no longer refused because it says "make", as in "Make sure that...". The terminal
+  now gives the same number of adapted remediations as the reports (#138)
+- The documentation said that any value that looks like a secret is masked. It now says what the reports do: an address
+  keeps its path, and elsewhere a run of 32 characters or more is masked. Read a report again before you share it (#138)
+- In the HTML report, the bullets of the "Data quality warnings" are now inside the box, and no longer on its
+  border (#139)
+- The remediation for Express before 4.20.0 now gives the list of security advisories and the release notes of Express,
+  which report the later fixes. The page that it gave before only leads to that list today (#139)
+
 ## [0.6.2] - 2026-12-25
 
 ### Fixed

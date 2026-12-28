@@ -2,14 +2,14 @@
 
 English | [Français](README.fr.md)
 
-One real scan by Patchwork **0.6.0**, recorded on **2026-12-23**. All the files come from the same recording, and none
+One real scan by Patchwork **0.7.0**, recorded on **2026-12-28**. All the files come from the same recording, and none
 of them has been edited.
 
 ![Patchwork scans the local demo lab and writes its reports](demo.gif)
 
 | File | What it shows |
 |---|---|
-| [`demo.gif`](demo.gif) | The whole recording, about 22 seconds |
+| [`demo.gif`](demo.gif) | The whole recording, about 21 seconds |
 | [`demo.png`](demo.png) | The last screen |
 | [`report/patchwork-report.html`](report/patchwork-report.html) | The HTML report (download it to open it in a browser) |
 | [`report/patchwork-report.md`](report/patchwork-report.md) | The Markdown report |
@@ -18,8 +18,7 @@ of them has been edited.
 The exact command:
 
 ```
-patchwork scan http://127.0.0.1:8082 --i-am-authorized --allow-private \
-  --mode active-safe --check-cve --format html --format markdown --format json --output report
+patchwork scan http://127.0.0.1:8082 --i-am-authorized --allow-private --mode active-safe --check-cve --format html --format markdown --format json --output report
 ```
 
 ## Before you read it

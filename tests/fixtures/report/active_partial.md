@@ -17,7 +17,7 @@
 - Active probes: partial: at least one probe has no conclusion
 - Limit: 2 request(s) per second, 2 simultaneous connection(s)
 - Limit: 25 page(s) at most, depth 2
-- Limit: timeout per request 10 s, scan duration 300 s, response limited to 2097152 bytes
+- Limit: timeout per request 10 s without receiving data, 30 s in total, scan duration 300 s, response limited to 2097152 bytes
 - Limit: non-public addresses refused
 
 ## Proof of ownership
@@ -97,6 +97,7 @@
 
 ## Limits of this report
 
+- The CVEs come from NVD, which links some of them to a product weeks or months after their publication: the most recent ones can be missing.
 - A match by version is "probable": it does not prove exploitability.
 - A fixed version that is shown does not prove that the fix is installed: distributions can backport fixes without changing the version number, and Patchwork does not check the installed fixes.
 - A component remediation fixes the advisories it cites; it does not guarantee the absence of other vulnerabilities.

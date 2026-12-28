@@ -273,6 +273,10 @@ class OllamaProvider:
         if envelope.get("done_reason") == "length":
             raise ProviderError("The Ollama response was truncated (length limit).")
         text: str = message["content"]
-        if len(text.encode("utf-8")) > max_output_bytes:
+        try:
+            size = len(text.encode("utf-8"))
+        except UnicodeEncodeError:  # one half of a character, escaped in the JSON
+            raise invalid from None
+        if size > max_output_bytes:
             raise ProviderError("The Ollama response exceeds the allowed size.")
         return text  # message.thinking et tout autre champ sont ignorés

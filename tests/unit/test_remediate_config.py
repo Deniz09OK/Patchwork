@@ -19,8 +19,10 @@ from patchwork.safety.catalog import ProbeId
 from tests.unit.kb_helpers import config_entry, cve_entry
 
 TODAY = date(2026, 12, 5)
+# The day on which the sources of the directory listing entry were read again.
+LISTING_REVIEWED = date(2026, 12, 27)
 # The real base holds reviews up to this day: an earlier clock would refuse them as future dates.
-LOADED_ON = date(2026, 12, 22)
+LOADED_ON = date(2026, 12, 28)
 ROOT = default_knowledge_root()
 EXPECTED = {
     ProbeId.GIT_HEAD: "EXP-GIT-HEAD",
@@ -78,7 +80,8 @@ def test_each_probe_gets_its_own_reviewed_remediation(probe) -> None:
     assert [(item.platform, item.code) for item in result.snippets] == [
         (item.platform, item.code) for item in entry.snippets
     ]
-    assert result.references == tuple(entry.references) and result.reviewed_on == TODAY
+    assert result.references == tuple(entry.references)
+    assert result.reviewed_on == entry.last_reviewed
     assert result.fixed_in == () and result.confidence is Confidence.CONFIRMED
     assert CONFIG_CAVEAT in result.caveats and result.source == "kb" and not result.indirect
 
@@ -194,7 +197,7 @@ def test_entries_cite_official_documentation_and_a_real_review_date(name) -> Non
 
     assert {urlsplit(url).hostname for url in entry.references} == OFFICIAL[name]
     assert all(url.startswith("https://") for url in entry.references)
-    assert entry.last_reviewed == date(2026, 12, 5)
+    assert entry.last_reviewed == (LISTING_REVIEWED if name == "EXP-DIR-LISTING" else TODAY)
     assert entry.severity.value == "info" and "not a CVSS score" in entry.summary
     assert "does not prove" in entry.summary  # une exposition n'est pas une exploitation
 
@@ -251,6 +254,15 @@ def test_the_configuration_snippets_are_the_documented_directives_only() -> None
         ("EXP-DIR-LISTING", "apache"),
         ("EXP-DIR-LISTING", "iis"),
     }
+
+
+def test_the_nginx_snippet_of_the_listing_goes_into_the_existing_block() -> None:
+    # nginx refuses a configuration with two "location /" blocks, and a directive given twice.
+    snippets = {item.platform: item.code for item in real_entries()["EXP-DIR-LISTING"].snippets}
+    lines = snippets["nginx"].splitlines()
+
+    assert [line for line in lines if not line.startswith("#")] == ["autoindex off;"]
+    assert 'In the existing "location /" block: replace "autoindex on;"' in lines[0]
 
 
 def test_no_snippet_claims_to_be_universal() -> None:

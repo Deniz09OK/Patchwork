@@ -93,6 +93,12 @@ INVALID_ENTRIES = {
     "component fixed_in inside range": component_entry(fixed_in="1.19.0"),
     "component fixed_in not a version": component_entry(fixed_in="latest"),
     "component without affected": without(component_entry(), "affected"),
+    "component without cves": without(component_entry(), "cves"),
+    "component with an empty list of cves": component_entry(cves=[]),
+    "component with a bad CVE number": component_entry(cves=["CVE-26-1"]),
+    "component with a CVE twice": component_entry(cves=["CVE-2026-0001"] * 2),
+    "component with unsorted cves": component_entry(cves=["CVE-2026-0002", "CVE-2026-0001"]),
+    "cves outside a component rule": cve_entry(cves=["CVE-2026-0001"]),
     "range without bound": component_entry(affected={}),
     "range with two starts": component_entry(
         affected={"version_start_including": "1.0", "version_start_excluding": "1.1"}
@@ -119,6 +125,7 @@ def test_valid_edge_cases_are_accepted() -> None:
     parse(cve_entry(summary="ligne 1\nligne 2\twith tab"))
     parse(cve_entry(title="t" * 200))
     parse(config_entry(id="TLS-WEAK-PROTOCOL"))
+    parse(component_entry(cves=["CVE-2025-9999", "CVE-2026-0001", "CVE-2026-10000"]))
     parse(
         component_entry(
             affected={"version_start_including": "1.0.0", "version_end_including": "1.0.0"},

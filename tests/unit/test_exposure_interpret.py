@@ -3,6 +3,9 @@
 import dataclasses
 import logging
 import random
+import re
+from pathlib import Path
+from urllib.parse import unquote
 
 import pytest
 
@@ -13,6 +16,7 @@ from patchwork.exposure.interpret import (
     ProbeResult,
     Reason,
     Signature,
+    _decoded,
     failed,
     interpret,
 )
@@ -162,6 +166,194 @@ def test_a_bom_and_a_latin1_page_are_decoded() -> None:
     assert result.outcome is Outcome.EXPOSED
 
 
+# --- Real listings of Apache without sort links ---
+
+#: Pages of the "httpd:2.4" image (2.4.72), saved without a change. The folder has 19 names: spaces,
+#: accents, a colon, "&", "%", "#", "?", quotes, a tag, a long name, and one that is not in UTF-8.
+APACHE_PAGES = Path(__file__).parents[1] / "fixtures" / "listings"
+APACHE_HTML = {"content-type": "text/html;charset=ISO-8859-1"}
+#: As installed, then with "IndexOptions FancyIndexing SuppressColumnSorting", then with "HTMLTable"
+#: in addition, as in the packages of Debian, Ubuntu and Red Hat.
+RECOGNIZED = ["apache-list", "apache-without-sorting", "apache-table-without-sorting"]
+#: With "IndexOptions FancyIndexing SuppressColumnSorting SuppressIcon".
+NOT_RECOGNIZED = ["apache-without-icons"]
+LIST = '<li><a href="report.txt"> report.txt</a></li>'
+COLUMNS = "Name                    Last modified      Size  Description"
+TITLES = "<th>Name</th><th>Last modified</th><th>Size</th><th>Description</th>"
+ICON = '<img src="/a.gif">'
+FILE = f'<tr><td>{ICON}</td><td><a href="a">a</a></td></tr>'
+
+
+def real(name: str) -> str:
+    return (APACHE_PAGES / f"{name}.html").read_bytes().decode("latin-1")
+
+
+def apache(page: str, *, truncated: bool = False, headers: dict | None = None) -> ProbeResult:
+    body = page.encode("latin-1")
+    return interpret(response(LISTING, body, headers=headers or APACHE_HTML, truncated=truncated))
+
+
+@pytest.mark.parametrize("name", RECOGNIZED)
+def test_a_real_listing_of_apache_without_sort_links_is_exposed(name) -> None:
+    result = apache(real(name))
+
+    assert "?C=" not in real(name)
+    assert result.outcome is Outcome.EXPOSED and result.confidence is Confidence.CONFIRMED
+    assert result.signature is Signature.LISTING_APACHE
+    assert result.reason is Reason.SIGNATURE_OBSERVED
+
+
+@pytest.mark.parametrize("name", NOT_RECOGNIZED)
+def test_the_other_listings_of_apache_without_sort_links_are_a_known_limit(name) -> None:
+    result = apache(real(name))
+
+    assert result.outcome is Outcome.NOT_EXPOSED and result.confidence is Confidence.POSSIBLE
+
+
+@pytest.mark.parametrize("name", RECOGNIZED)
+def test_a_real_listing_that_is_cut_is_never_said_not_exposed(name) -> None:
+    page = real(name)
+    first_link = page.index("</a>") + len("</a>")
+    # In the list, a link counts once it is whole. In the other forms, its beginning is enough.
+    enough = first_link if name == "apache-list" else page.index(">", page.index("<a ")) + 1
+
+    outcomes = [apache(page[:size], truncated=True).outcome for size in range(len(page))]
+
+    assert set(outcomes[:enough]) == {Outcome.INCONCLUSIVE}
+    assert set(outcomes[enough:]) == {Outcome.EXPOSED}
+
+
+@pytest.mark.parametrize("charset", ["utf-8", "iso-8859-1", "windows-1252"])
+def test_the_names_of_a_list_are_read_in_the_charset_of_the_page(charset) -> None:
+    # Apache writes the bytes of a name as they are, whatever the charset that it announces.
+    entry = '<li><a href="%c3%a9t%c3%a9%20%26%20No%c3%abl.txt"> été &amp; Noël.txt</a></li>'
+    page = f"<title>Index of /</title><h1>Index of /</h1><ul>{entry}</ul>".encode()
+
+    result = interpret(
+        response(LISTING, page, headers={"content-type": f"text/html; charset={charset}"})
+    )
+
+    assert result.signature is Signature.LISTING_APACHE
+
+
+@pytest.mark.parametrize("codec", ["utf-8", "ascii", "latin-1", "cp1252", "iso8859-15"])
+def test_an_address_is_decoded_as_the_standard_library_does(codec) -> None:
+    generator = random.Random(20261227)
+    pieces = ["a", "é", "%", "%2", "%20", "%25", "%c3%a9", "%C3", "%A9", "%e2%82", "%zz", "+", "/"]
+    for _ in range(3000):
+        text = "".join(generator.choices(pieces, k=generator.randint(1, 8)))
+        assert _decoded(text, codec) == unquote(text, encoding=codec), text
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        real("apache-list").replace("</body>", '<ul><li><a href="/a">Home</a></li></ul></body>'),
+        real("apache-list").replace("<ul>", '<ul><li><a href="/a">Home</a></li></ul><ul>'),
+        real("apache-list").replace("</body>", '<p><a href="/a">Home</a></p></body>'),
+        real("apache-without-sorting").replace("<hr>", "\n"),  # IndexOptions SuppressRules
+        real("apache-without-sorting").replace("</body>", "<pre>text</pre></body>"),
+        real("apache-without-sorting").replace("<pre>", "<pre>text</pre><pre>"),
+        re.sub("<tr><th.*<hr>.*\n", "", real("apache-table-without-sorting")),  # SuppressRules
+        real("apache-table-without-sorting").replace("<h1>", "<table><tr><td>a</table><h1>"),
+        real("apache-table-without-sorting").replace("</body>", "<table></table></body>"),
+        real("apache-table-without-sorting").replace('[ICO]">', '[ICO]" />'),  # XHTML
+    ],
+)
+def test_a_real_listing_with_a_small_change_is_still_exposed(page) -> None:
+    # Apache can add a README of the site before and after its own list.
+    assert apache(page).signature is Signature.LISTING_APACHE
+
+
+def list_of(*entries: str) -> str:
+    items = "".join(entries)
+    return f"<title>Index of /</title><h1>Index of /</h1><ul>{items}</ul>"
+
+
+def columns(content: str) -> str:
+    return f"<title>Index of /</title><h1>Index of /</h1><pre>{content}</pre>"
+
+
+def table(titles: str = TITLES, files: str = FILE) -> str:
+    rows = f"<tr><th></th>{titles}</tr>{files}"
+    return f"<title>Index of /</title><h1>Index of /</h1><table>{rows}</table>"
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        list_of(),
+        list_of("<li>report.txt</li>"),
+        list_of('<li><a href="report.txt"> The report</a></li>'),
+        list_of(LIST, '<li><a href="contact"> Contact us</a></li>'),
+        list_of('<li><a href="contact"> Contact us</a></li>', LIST),
+        list_of(LIST, '<li><a href="report.txt"> report.txt and the end of the page'),
+        list_of('<li><a href="/report.txt"> /report.txt</a></li>'),
+        list_of('<li><a href="docs/report.txt"> docs/report.txt</a></li>'),
+        list_of('<li><a href="https://example.com/"> https://example.com/</a></li>'),
+        list_of('<li><a href="?page=2"> ?page=2</a></li>'),
+        list_of('<li><a href="#part"> #part</a></li>'),
+        list_of('<li><a href=""></a></li>'),
+        list_of('<li><a href="/"></a></li>'),
+        list_of('<li><a href="./"></a></li>'),
+        list_of('<li><a href="a%20b.txt"> a%20b.txt</a></li>'),
+        list_of(LIST).replace("ul>", "ol>"),
+        list_of(LIST).replace("<h1>Index of /</h1>", "<h1>Files</h1>"),
+        list_of(LIST).replace("<title>Index of /</title>", "<title>Index of /docs</title>"),
+        list_of(LIST).replace("<ul>", "<template><ul>").replace("</ul>", "</ul></template>"),
+        columns(f'<img src="/a.gif"> {COLUMNS}<hr>'),
+        columns(f'{COLUMNS}<hr><a href="a">a</a>'),
+        columns(f'<img src="/a.gif"> {COLUMNS} Owner<hr><a href="a">a</a>'),
+        columns('<img src="/a.gif"> Name  Size  Last modified  Description<hr><a href="a">a</a>'),
+        columns(f'<a href="a">a</a> <img src="/a.gif"> {COLUMNS}'),
+        columns(f'<img src="/a.gif"><hr>{COLUMNS} <a href="a">a</a>'),
+        f'{columns(COLUMNS)}<pre><img src="/a.gif"> <a href="a">a</a></pre>',
+        f'{columns(f"<img src=/a.gif> {COLUMNS}")}<a href="a">a</a>',
+        columns(f'<img src="/a.gif"> {COLUMNS}<hr><a href="a">a</a>').replace("pre>", "div>"),
+        columns(f'<img src="/a.gif"> {COLUMNS}<hr><a href="a">a</a>').replace("h1>", "h2>"),
+        table(files=""),
+        table(files=f"<tr><td>{ICON}</td><td>a</td></tr>"),
+        table(files='<tr><td></td><td><a href="a">a</a></td></tr>'),
+        table(TITLES + "<th>Owner</th>"),
+        table(TITLES.removesuffix("<th>Description</th>")),
+        table(TITLES.replace("Last modified", "Last Modified")),
+        table("<th>Name</th><th>Size</th><th>Last modified</th><th>Description</th>"),
+        table(TITLES.replace("th>", "td>")),
+        table(TITLES.replace("<th>Size", "</tr><tr><th>Size")),
+        table(TITLES.replace("<th>Size", "</tr></table><table><tr><th>Size")),
+        table("", f"<tr>{TITLES}</tr>{FILE}"),
+        table(TITLES.replace("Name", '<a href="?name">Name</a>')),
+        table(files="") + FILE,
+        table(files="") + f"<table>{FILE}</table>",
+        table(files=f"<tr><td><table>{FILE}</table></td></tr>"),
+        table().replace("table>", "div>"),
+        table().replace("h1>", "h2>"),
+        table().replace("<title>Index of /</title>", "<title>Index of /docs</title>"),
+        table().replace("<table>", "<template><table>").replace("</table>", "</table></template>"),
+    ],
+)
+def test_a_page_that_only_looks_like_a_listing_of_apache_is_not_one(page) -> None:
+    result = html(LISTING, page)
+
+    assert result.outcome is Outcome.NOT_EXPOSED and result.reason is Reason.SIGNATURE_ABSENT
+
+
+def test_the_pages_that_look_like_a_listing_only_miss_one_thing() -> None:
+    assert html(LISTING, list_of(LIST)).outcome is Outcome.EXPOSED
+    whole = columns(f'<img src="/a.gif"> {COLUMNS}<hr><a href="a">a</a>')
+    assert html(LISTING, whole).outcome is Outcome.EXPOSED
+    assert html(LISTING, table()).outcome is Outcome.EXPOSED
+
+
+def test_only_the_last_link_of_a_page_that_is_cut_can_be_unfinished() -> None:
+    cut = list_of(LIST).removesuffix("</ul>") + '<li><a href="summary.txt"> summ'
+    other = list_of('<li><a href="contact"> Contact us</a></li>', LIST).removesuffix("</ul>")
+
+    assert html(LISTING, cut, truncated=True).outcome is Outcome.EXPOSED
+    assert html(LISTING, cut).outcome is Outcome.NOT_EXPOSED
+    assert html(LISTING, other, truncated=True).outcome is Outcome.INCONCLUSIVE
+
+
 # --- Statuts ---
 
 
@@ -242,7 +434,6 @@ DOC_STATUS_REAL_TAGS_TEXT_ONLY = (
         (LISTING, NGINX.replace("<h1>Index of /</h1>", "<p>Index of /</p>")),
         (LISTING, NGINX.replace('href="../"', 'href="/"')),
         (LISTING, NGINX.replace("<pre>", "<div>").replace("</pre>", "</div>")),
-        (LISTING, APACHE_24.replace("?C=N;O=D", "?sort=name").replace("?C=M;O=A", "?x")),
         (LISTING, PYTHON.replace("<ul>", "<ol>").replace("</ul>", "</ol>")),
         (LISTING, PYTHON.replace("for /</title>", "for /app</title>")),
         (LISTING, IIS.replace("&lt;dir&gt;", "dossier").replace("AM", "")),

@@ -1,6 +1,7 @@
 """Vérification de propriété contre de vrais serveurs HTTP locaux (aucune cible tierce)."""
 
 import asyncio
+import functools
 import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -49,9 +50,13 @@ class Handler(BaseHTTPRequestHandler):
         route(self)
 
 
-def text(body: bytes, status: int = 200) -> Callable[[BaseHTTPRequestHandler], None]:
+def text(
+    body: bytes, status: int = 200, headers: dict[str, str] | None = None
+) -> Callable[[BaseHTTPRequestHandler], None]:
     def reply(handler: BaseHTTPRequestHandler) -> None:
         handler.send_response(status)
+        for name, value in (headers or {}).items():
+            handler.send_header(name, value)
         handler.send_header("Content-Length", str(len(body)))
         handler.end_headers()
         handler.wfile.write(body)
@@ -170,6 +175,34 @@ def test_the_cli_exempts_loopback_without_any_request(tmp_path) -> None:
     assert result.exit_code == 0
     assert "loopback_exempt" in result.output
     assert site.hits == []
+
+
+@pytest.mark.parametrize(
+    ("before", "headers", "reason"),
+    [
+        ("<p>text</p>", {}, "tag found outside the <head> element"),
+        ("", {"Content-Type": "text/plain"}, "response not shown as an HTML page"),
+        ("", {"Content-Disposition": "attachment"}, "response not shown as an HTML page"),
+    ],
+)
+def test_the_cli_advises_the_file_when_the_tag_proves_nothing(
+    monkeypatch, before, headers, reason
+) -> None:
+    remote = functools.partial(verify_ownership, exempt_loopback=False)
+    monkeypatch.setattr(cli, "verify_ownership", remote)
+    tag = f'<meta name="patchwork-verify" content="{TOKEN}">'
+    with serve({"/": text(page(before + tag), headers=headers)}) as site:
+        store = ChallengeStore(cli.CHALLENGE_PATH, token_factory=lambda: TOKEN)
+        store.issue(Origin.parse(site.origin))
+        result = runner.invoke(
+            app, ["verify", site.origin, "--check", "--i-am-authorized", "--allow-private"]
+        )
+
+    assert result.exit_code == 2, result.output
+    assert reason in result.output
+    assert f"Publish the file {FILE_PATH} instead of the tag." in result.output
+    assert (TOKEN in result.output) is False
+    assert site.hits == [FILE_PATH, "/"]
 
 
 def test_the_cli_without_authorization_sends_nothing(tmp_path) -> None:

@@ -56,6 +56,8 @@ class CVEFinding:
     kev: bool | None  # None : catalogue KEV indisponible, exploitation non vérifiée
     epss: float | None
     confidence: Confidence
+    #: Why the CVE is only possible: what the NVD requires and a scan cannot check. Empty if sure.
+    to_verify: tuple[str, ...] = ()
 
 
 class RemediationMatch(StrEnum):
@@ -95,8 +97,8 @@ class Remediation:
     source: str = "kb"
     # Sévérité éditoriale de l'entrée de la base (jamais un score CVSS) ; None sans entrée.
     severity: Severity | None = None
-    # Vrai si la règle de composant appliquée ne cite pas la CVE du résultat : la remédiation
-    # est alors indirecte et ne doit pas passer pour propre à cette CVE.
+    # True if the component rule does not have the CVE of the result in its list: the remediation
+    # is then indirect, and must not be presented as one that covers this CVE.
     indirect: bool = False
 
     @property
@@ -140,6 +142,8 @@ class HttpObservation:
     content: bytes
     redirect_urls: tuple[str, ...]
     tls: TLSMetadata | None
+    #: True if the compressed data of the page stops before its end: ``content`` is its beginning.
+    unfinished: bool = False
 
     def header_values(self, name: str) -> tuple[str, ...]:
         normalized_name = name.lower()
@@ -176,3 +180,5 @@ class ReconObservation:
     http: HttpObservation
     cookies: tuple[CookieObservation, ...]
     unreadable_cookies: tuple[UnreadableCookie, ...] = ()
+    #: What the page shows, found while the crawler reads it. None: the page is still to analyze.
+    components: tuple[Component, ...] | None = None

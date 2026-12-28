@@ -1,8 +1,11 @@
 """Intégration CLI des rapports : options, codes de sortie, écriture sûre."""
 
+import errno
 import json
 import os
+import re
 import sqlite3
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -21,6 +24,7 @@ from patchwork.models import (
 from patchwork.recon.crawler import CrawlError, CrawlResult
 from patchwork.remediation.engine import KnowledgeBaseError, RemediationEngine
 from patchwork.remediation.loader import default_knowledge_root
+from patchwork.report.files import ReportFormat, ReportOutputError, prepare
 
 runner = CliRunner()
 BASE = ["scan", "https://lab.example", "--i-am-authorized"]
@@ -110,7 +114,7 @@ def test_without_format_no_file_is_created_and_console_is_unchanged(scan, tmp_pa
 
     assert plain.exit_code == 0
     assert listing(tmp_path) == []
-    assert "nginx — 1.18.0 — confidence: probable" in plain.stdout
+    assert "nginx - 1.18.0 - confidence: probable" in plain.stdout
     assert "CVE-2021-23017" in plain.stdout
 
 
@@ -293,6 +297,120 @@ def test_the_code_and_the_knowledge_base_are_never_report_destinations(scan, dir
     assert sorted(path.name for path in directory.iterdir()) == before
 
 
+def test_a_folder_that_refuses_writing_is_refused_before_scanning(scan, protected_folder) -> None:
+    result = run("--format", "json", "--output", str(protected_folder))
+
+    assert result.exit_code == 2
+    assert f"Cannot write the reports to {protected_folder}: " in result.output
+    assert "Errno" not in result.output and "WinError" not in result.output
+    assert scan.collect_calls == 0
+    assert listing(protected_folder) == []
+
+
+def test_the_check_of_the_folder_leaves_nothing(tmp_path) -> None:
+    prepare([ReportFormat.JSON], tmp_path, force=False)
+    prepare([ReportFormat.JSON], tmp_path / "later", force=False)
+
+    assert listing(tmp_path) == []  # no temporary file, and no folder before the reports
+
+
+SYSTEM_ERRORS = {
+    "forbidden folder": PermissionError(errno.EACCES, "Permission denied"),
+    "too long name": OSError(errno.ENAMETOOLONG, "File name too long"),
+    "link of another account": PermissionError(errno.EPERM, "Operation not permitted"),
+}
+
+
+@pytest.mark.parametrize("place", ["folder", "report"])
+@pytest.mark.parametrize("name", SYSTEM_ERRORS)
+def test_an_answer_of_the_system_that_is_not_an_absence_refuses_the_destination(
+    scan, tmp_path, monkeypatch, name, place
+) -> None:
+    out = tmp_path / "out"
+    out.mkdir()
+    refused = out if place == "folder" else out / NAMES[0]
+    real = Path.stat
+
+    def stat(path, *arguments, **options):
+        if path == refused:
+            raise SYSTEM_ERRORS[name]
+        return real(path, *arguments, **options)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(Path, "stat", stat)
+        result = run("--format", "json", "--force", "--output", str(out))
+
+    assert result.exit_code == 2 and scan.collect_calls == 0
+    reason = SYSTEM_ERRORS[name].strerror
+    assert f"Cannot write the reports to {refused}: {reason}." in result.output
+
+
+@pytest.mark.parametrize("error", [OSError(errno.EIO, "Input/output error"), RuntimeError("Loop.")])
+def test_a_path_that_cannot_be_resolved_refuses_the_destination(
+    scan, tmp_path, monkeypatch, error
+) -> None:
+    real = Path.resolve
+
+    def resolve(path, *arguments, **options):
+        if path == tmp_path / "out":
+            raise error
+        return real(path, *arguments, **options)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(Path, "resolve", resolve)
+        result = run("--format", "json", "--output", str(tmp_path / "out"))
+
+    assert result.exit_code == 2 and scan.collect_calls == 0
+    assert re.search(
+        r"Cannot write the reports to .*: (Input/output error|Loop)\.\n", result.output
+    )
+
+
+def test_links_in_a_loop_refuse_the_destination(scan, tmp_path) -> None:
+    loop = tmp_path / "loop"
+    try:
+        loop.symlink_to(loop)
+    except OSError:
+        pytest.skip("this account cannot create a link")
+
+    result = run("--format", "json", "--output", str(loop))
+
+    assert result.exit_code == 2 and scan.collect_calls == 0
+    assert f"Cannot write the reports to {loop}: " in result.output
+
+
+def test_a_name_that_the_system_finds_too_long_is_a_clean_error(scan, tmp_path) -> None:
+    result = run("--format", "json", "--output", str(tmp_path / ("n" * 300)))
+
+    # Before the scan on Linux. Windows only says it when the folder is created.
+    assert (result.exit_code, scan.collect_calls) in {(2, 0), (3, 1)}
+    assert "Cannot write" in result.output or "Could not write" in result.output
+    assert isinstance(result.exception, SystemExit)
+    assert listing(tmp_path) == []
+
+
+def test_the_home_folder_can_be_written_with_a_tilde(scan, tmp_path, monkeypatch) -> None:
+    home = tmp_path / "home"
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+
+    result = run("--format", "json", "--output", "~/reports")
+
+    assert result.exit_code == 0
+    assert listing(home / "reports") == [NAMES[0]]
+    assert listing(tmp_path) == ["home"]  # no folder named "~"
+
+
+def test_an_unknown_home_folder_refuses_the_destination(monkeypatch) -> None:
+    def unknown(path):
+        raise RuntimeError("Could not determine home directory.")
+
+    monkeypatch.setattr(Path, "expanduser", unknown)
+
+    with pytest.raises(ReportOutputError, match="Could not determine home directory\\.$"):
+        prepare([ReportFormat.JSON], Path("~nobody/reports"), force=False)
+
+
 # --- Erreurs d'écriture (code 3) ------------------------------------------
 
 
@@ -451,6 +569,51 @@ def test_fail_on_threshold_order(scan, ratings, threshold, code) -> None:
     assert run("--check-cve", "--fail-on", threshold).exit_code == code
 
 
+def test_fail_on_never_counts_a_cve_to_be_verified(scan) -> None:
+    scan.ratings = THREE
+    counted: set[str] = set()
+
+    def assessment(components):
+        base = scan.default_assessment(components)
+        findings = tuple(
+            item
+            if item.cve_id in counted
+            else replace(item, confidence=Confidence.POSSIBLE, to_verify=("A reason",))
+            for item in base.findings
+        )
+        return replace(base, findings=findings)
+
+    scan.assessment_factory = assessment
+
+    assert run("--check-cve", "--fail-on", "low").exit_code == 0
+    counted.add("CVE-2020-11023")  # high
+    assert run("--check-cve", "--fail-on", "high").exit_code == 1
+    assert run("--check-cve", "--fail-on", "critical").exit_code == 0
+
+
+def test_the_terminal_gives_the_reason_to_verify_and_no_invented_severity(scan) -> None:
+    scan.ratings = (
+        ("CVE-2021-23017", 9.8, Severity.CRITICAL),
+        ("CVE-2099-0001", None, Severity.INFO),
+    )
+
+    def assessment(components):
+        first, second = scan.default_assessment(components).findings
+        first = replace(first, confidence=Confidence.POSSIBLE, to_verify=("A reason", "Another"))
+        return CVEAssessment(findings=(second, first), assessed=tuple(components))
+
+    scan.assessment_factory = assessment
+
+    lines = [line for line in run("--check-cve").stdout.splitlines() if line.startswith("CVE-")]
+
+    assert " - no CVSS score - priority 0 - " in lines[0] and "info" not in lines[0]
+    assert lines[0].endswith(" - confidence: probable")
+    assert " - critical - priority 98 - " in lines[1]
+    assert lines[1].endswith(
+        " - confidence: possible (to be verified manually) - A reason - Another"
+    )
+
+
 def test_fail_on_without_any_finding_or_component_succeeds(scan, monkeypatch) -> None:
     scan.crawl = CrawlResult(
         (ReconObservation(HttpObservation("https://lab.example/", 200, (), b"", (), None), ()),)
@@ -594,11 +757,11 @@ def test_console_summary_matches_the_three_files(scan, tmp_path) -> None:
     headings = Headings()
     headings.feed(html)
     console_components = [
-        line.split(" — ")[0:2] for line in result.stdout.splitlines() if " — confidence:" in line
+        line.split(" - ")[0:2] for line in result.stdout.splitlines() if " - confidence:" in line
         and not line.startswith("CVE-")
     ]  # fmt: skip
     console_cves = [
-        line.split(" — ")[0] for line in result.stdout.splitlines() if line.startswith("CVE-")
+        line.split(" - ")[0] for line in result.stdout.splitlines() if line.startswith("CVE-")
     ]
 
     assert [[c["name"], c["version"]] for c in data["components"]] == sorted(console_components)

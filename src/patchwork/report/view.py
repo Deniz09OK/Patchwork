@@ -9,6 +9,9 @@ import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from patchwork.config import REQUEST_DURATION_SECONDS
+from patchwork.cve.correlate import is_partial, not_compared
+from patchwork.distributions import is_package_caveat
 from patchwork.report.links import nvd_url, safe_https_url
 from patchwork.report.model import (
     AdaptationInfo,
@@ -37,7 +40,7 @@ RATING_LABELS = {
     "critical": "critical",
 }
 RELATION_LABELS = {
-    "direct": "Remediation specific to this CVE",
+    "direct": "Remediation that covers this CVE",
     "indirect": "Indirect remediation: component rule that does not cite this CVE, to be verified",
     "component": "Component remediation (no CVE)",
     "none": "No validated remediation yet",
@@ -89,6 +92,8 @@ REASON_LABELS = {
     "probes_halted": "probes halted before this probe (rate limiting, errors or duration)",
     "not_run": "no result recorded for this probe",
 }
+#: Replaces the label of ``signature_absent`` when the address answers with a redirect.
+REDIRECT_ABSENT_LABEL = "redirect to another page of the site: no listing at this address"
 #: Replaces the label of ``signature_absent`` when the body was cut: the response is not complete.
 TRUNCATED_ABSENT_LABEL = "body cut, but the part that was read rules the expected signature out"
 SIGNATURE_LABELS = {
@@ -165,10 +170,16 @@ SOURCE_NAMES = {"nvd": "NVD", "kev": "CISA KEV", "epss": "FIRST EPSS"}
 CVE_CHECK_LABELS = {
     "assessed": "CVEs assessed",
     "unassessed": "CVEs not assessed (NVD unavailable)",
-    "not_applicable": "no CVE correlation possible (version or technology without a CPE table)",
+    "not_applicable": "no CVE correlation possible",  # the reason is added
     "not_requested": "CVE correlation not requested",
 }
+NVD_DELAY = (
+    "NVD can take weeks or months to link a recent CVE to a product: such a CVE can be missing "
+    "here, even if it is already public."
+)
 GENERAL_LIMITS = (
+    "The CVEs come from NVD, which links some of them to a product weeks or months after their "
+    "publication: the most recent ones can be missing.",
     'A match by version is "probable": it does not prove exploitability.',
     "A fixed version that is shown does not prove that the fix is installed: distributions "
     "can backport fixes without changing the version number, and Patchwork does not check the "
@@ -337,6 +348,8 @@ class ReportView:
     limits: tuple[str, ...]
     warnings: tuple[str, ...]
     correlation_requested: bool
+    nvd_delay: str
+    nothing_found: str
     sources: tuple[SourceView, ...]
     unassessed: tuple[str, ...]
     page_issues: tuple[PageIssueView, ...]
@@ -362,10 +375,10 @@ def build_view(report: Report) -> ReportView:
         limits=_limits(report),
         warnings=_warnings(report),
         correlation_requested=report.cve_correlation.requested,
+        nvd_delay=NVD_DELAY,
+        nothing_found=_nothing_found(report),
         sources=_sources(report),
-        unassessed=tuple(
-            _label(ref.name, ref.version) for ref in report.cve_correlation.unassessed_components
-        ),
+        unassessed=_unassessed(report),
         page_issues=tuple(
             PageIssueView(item.url, item.message, item.fatal)
             for item in report.scan.pages_not_explored
@@ -451,7 +464,45 @@ def _adaptation(info: AdaptationInfo) -> AdaptationView | None:
 
 
 def _label(name: str, version: str | None) -> str:
-    return f"{name} {version}" if version else f"{name} (unknown version)"
+    if not version:
+        return f"{name} (unknown version)"
+    return f"{name} {version}" + (" (partial version)" if is_partial(name, version) else "")
+
+
+def _unassessed(report: Report) -> tuple[str, ...]:
+    """The components that were not compared with the CVEs, each one with the reason."""
+    reasons = {
+        (item.name, item.version): "NVD data missing or incomplete"
+        if item.cve_check == "unassessed"
+        else _not_compared(item)
+        for item in report.components
+        if item.cve_check in {"unassessed", "not_applicable"}
+    }
+    return tuple(
+        f"{name}: {reason}" if version is None else f"{name} {version}: {reason}"
+        for (name, version), reason in reasons.items()
+    )
+
+
+def _not_compared(component: ComponentInfo) -> str:
+    """Why Patchwork does not compare this component, whatever the NVD answers."""
+    return not_compared(component.name, component.version) or "not compared"
+
+
+def _nothing_found(report: Report) -> str:
+    """The sentence of the CVE part without any result: nothing found, or nothing compared."""
+    if not report.scan.pages_explored:
+        return "Not analyzed: no page was explored."
+    checks = {component.cve_check for component in report.components}
+    if "assessed" in checks:
+        return "No applicable CVE was found for the assessed components."
+    if not checks:
+        reason = "no component was detected."
+    elif "unassessed" in checks:
+        reason = "NVD gave no usable data. The next section names each component."
+    else:
+        reason = "Patchwork cannot compare these components. The next section says why."
+    return f"Nothing was compared with the CVEs: {reason}"
 
 
 def _limits(report: Report) -> tuple[str, ...]:
@@ -460,7 +511,8 @@ def _limits(report: Report) -> tuple[str, ...]:
         f"{limits.requests_per_second:g} request(s) per second, "
         f"{limits.max_concurrent_requests} simultaneous connection(s)",
         f"{limits.max_pages} page(s) at most, depth {limits.max_depth}",
-        f"timeout per request {limits.request_timeout_seconds:g} s, "
+        f"timeout per request {limits.request_timeout_seconds:g} s without receiving data, "
+        f"{REQUEST_DURATION_SECONDS} s in total, "
         f"scan duration {limits.scan_duration_seconds} s, "
         f"response limited to {limits.max_response_bytes} bytes",
         "private addresses allowed (local lab)"
@@ -523,14 +575,26 @@ def _warnings(report: Report) -> tuple[str, ...]:
                 "epss": "the exploitation probabilities are unknown.",
             }[name]
             warnings.append(f"{display} unavailable: {consequence}")
-    if correlation.unassessed_components:
-        names = ", ".join(
-            _label(ref.name, ref.version) for ref in correlation.unassessed_components
-        )
-        warnings.append(
-            f"Components not assessed for lack of NVD data: {names}. The absence of CVEs shown "
-            "does not apply to them."
-        )
+    for kind, check in (
+        ("not assessed for lack of NVD data", "unassessed"),
+        ("that Patchwork cannot compare with the CVEs", "not_applicable"),
+    ):
+        labels = [
+            _label(item.name, item.version) for item in report.components if item.cve_check == check
+        ]
+        if labels:
+            warnings.append(
+                f"Components {kind}: {', '.join(labels)}. The absence of CVEs shown does not "
+                "apply to them."
+            )
+    with_cves = {(item.component.name, item.component.version) for item in report.findings}
+    warnings.extend(
+        caveat
+        for item in report.components
+        if (item.name, item.version) in with_cves
+        for caveat in item.remediation.caveats
+        if is_package_caveat(caveat)
+    )
     incomplete = sum(1 for finding in report.findings if not finding.priority.complete)
     if incomplete:
         warnings.append(
@@ -553,10 +617,10 @@ def _warnings(report: Report) -> tuple[str, ...]:
         )
     warnings.extend(_probe_warnings(report))
     if report.scan.crawl_interrupted:
-        warnings.append("The crawl stopped before the end (scan error): the results are partial.")
+        warnings.append("The results are partial.")
     if report.scan.pages_not_explored:
         warnings.append(
-            f"{len(report.scan.pages_not_explored)} page(s) not explored: "
+            f"{len(report.scan.pages_not_explored)} page(s) not explored, or only partly: "
             "see the dedicated section."
         )
     return tuple(warnings)
@@ -583,10 +647,13 @@ def _remediation(
 
 
 def _component(component: ComponentInfo) -> ComponentView:
+    cve_check = CVE_CHECK_LABELS[component.cve_check]
+    if component.cve_check == "not_applicable":
+        cve_check += f" ({_not_compared(component)})"
     return ComponentView(
         heading=_label(component.name, component.version),
         confidence_label=CONFIDENCE_LABELS[component.confidence.value],
-        cve_check_label=CVE_CHECK_LABELS[component.cve_check],
+        cve_check_label=cve_check,
         evidence=tuple(EvidenceView(e.url, e.source, e.detail) for e in component.evidence),
         remediation=_remediation(component.remediation),
     )
@@ -651,8 +718,11 @@ def _outcome_label(probe: ProbeInfo) -> str:
 
 
 def _reason_label(probe: ProbeInfo) -> str:
-    if probe.truncated and probe.reason == "signature_absent":
-        return TRUNCATED_ABSENT_LABEL
+    if probe.reason == "signature_absent":
+        if probe.status_code != 200:
+            return REDIRECT_ABSENT_LABEL
+        if probe.truncated:
+            return TRUNCATED_ABSENT_LABEL
     return REASON_LABELS[probe.reason]
 
 
@@ -681,7 +751,7 @@ def _probe(probe: ProbeInfo) -> ProbeView:
         else "no conclusion",
         signature_label=SIGNATURE_LABELS[probe.signature] if probe.signature else "none",
         reason_label=_reason_label(probe),
-        truncated_label="yes (body cut at the limit)" if probe.truncated else "no",
+        truncated_label="yes (body cut before its end)" if probe.truncated else "no",
         severity_label=severity_label,
         remediation=_remediation(probe.remediation, PROBE_RELATION_LABELS)
         if probe.remediation

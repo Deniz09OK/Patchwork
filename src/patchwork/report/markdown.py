@@ -7,18 +7,21 @@ HTML, ni modifier la structure du rapport (titres, listes, blocs de code).
 """
 
 import re
-import unicodedata
 from pathlib import Path
 from typing import Any
 
 from jinja2 import Environment, PackageLoader, StrictUndefined
 
 from patchwork.report.model import Report
+from patchwork.report.sanitize import remove_controls
 from patchwork.report.view import build_view
 
 _SPECIAL = re.compile(r"([\\`*_\[\]<>#|~!&$])")
 # Liens et adresses que certains moteurs Markdown rendent cliquables sans syntaxe de lien.
-_AUTOLINK = re.compile(r"(?i)(?:https?://|www\.)\S+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+# An address is only tried from its first character: the time follows the length of the text.
+_AUTOLINK = re.compile(
+    r"(?i)(?:https?://|www\.)\S+|(?<![\w.+-])(?:[\w.+-]++@[\w-]++(?:\.[\w-]++)++)++"
+)
 # Début de texte qui deviendrait une liste imbriquée ou un trait horizontal une fois placé derrière
 # « - » ou « 1. » : un tiret ou un plus de tête, ou un nombre suivi de « . » ou « ) ».
 _LEADING_MARKER = re.compile(r"^(?:[-+]|(\d{1,9})([.)])(?=\s|$))")
@@ -30,22 +33,9 @@ class Fragment(str):
     """Texte Markdown construit par ce module : exempté de l'échappement automatique."""
 
 
-def _clean(text: str, *, keep_newlines: bool = False) -> str:
-    kept = []
-    for character in text:
-        category = unicodedata.category(character)
-        if character in ("\n", "\t") and keep_newlines:
-            kept.append(character)
-        elif category in ("Cc", "Cf", "Cs", "Co") or character in (" ", " "):
-            kept.append(" ")  # contrôles, formats (bidi) et séparateurs de ligne
-        else:
-            kept.append(character)
-    return "".join(kept)
-
-
 def inline_code(text: str) -> Fragment:
     """Code en ligne dont les délimiteurs sont plus longs que toute suite d'accents graves."""
-    text = " ".join(_clean(text).split())
+    text = " ".join(remove_controls(text).split())
     if not text:
         return Fragment("")
     longest = max((len(run) for run in _BACKTICKS.findall(text)), default=0)
@@ -57,7 +47,7 @@ def inline_code(text: str) -> Fragment:
 
 def escape_inline(text: str) -> str:
     """Échappe un texte externe pour une ligne Markdown, en une seule ligne."""
-    text = " ".join(_clean(text).split())
+    text = " ".join(remove_controls(text).split())
     pieces: list[str] = []
     marker = _LEADING_MARKER.match(text)
     if marker is not None:
@@ -76,7 +66,7 @@ def escape_inline(text: str) -> str:
 
 def code_block(code: str, language: str | None = None) -> Fragment:
     """Bloc de code dont la clôture est plus longue que toute suite d'accents graves du contenu."""
-    body = _clean(code.replace("\r\n", "\n").replace("\r", "\n"), keep_newlines=True).rstrip("\n")
+    body = remove_controls(code, keep_newlines=True).rstrip("\n")
     longest = max((len(run) for run in _BACKTICKS.findall(body)), default=0)
     fence = "`" * max(3, longest + 1)
     info = language if language and _INFO_STRING.fullmatch(language) else ""
@@ -87,7 +77,7 @@ def link(label: str, url: str | None) -> Fragment:
     """Lien Markdown pour une URL déjà validée par ``safe_https_url`` ; sinon du code en ligne."""
     if url is None:
         return inline_code(label)
-    text = _SPECIAL.sub(r"\\\1", " ".join(_clean(label).split()))
+    text = _SPECIAL.sub(r"\\\1", " ".join(remove_controls(label).split()))
     return Fragment(f"[{text}]({url})")
 
 

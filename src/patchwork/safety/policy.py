@@ -6,6 +6,7 @@ from collections.abc import Iterable
 import httpx
 
 from patchwork.safety.errors import (
+    AlwaysBlockedAddressError,
     InvalidTargetError,
     NonPublicAddressError,
     OtherOriginError,
@@ -44,6 +45,7 @@ FORBIDDEN_IPV6_NETWORKS = tuple(
         "::/128",  # non spécifiée (RFC 4291)
         "::1/128",  # bouclage (RFC 4291)
         "::/96",  # IPv4-compatible, obsolète (RFC 4291 §2.5.5.1)
+        "::ffff:0:0:0/96",  # IPv4 traduite, obsolète (RFC 2765) : refusée en bloc
         "64:ff9b:1::/48",  # NAT64 à usage local (RFC 8215)
         "100::/64",  # préfixe de rejet (RFC 6666)
         "2001:db8::/32",  # documentation (RFC 3849)
@@ -77,6 +79,16 @@ ALWAYS_BLOCKED: tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...] = tupl
         "fe80::/10",  # lien local (RFC 4291)
         "ff00::/8",  # multicast (RFC 4291)
         "2001::/32",  # Teredo (RFC 4380) : tunnel obsolète, refusé en bloc
+        "::ffff:0:0:0/96",  # IPv4 traduite (RFC 2765) : obsolète, refusée en bloc
+        "64:ff9b:1::/48",  # NAT64 à usage local (RFC 8215) : refusé en bloc
+        # Métadonnées cloud hors du lien local. L'adresse seule : le reste de ces plages sert à des
+        # réseaux privés (Tailscale dans 100.64.0.0/10, réseaux locaux dans fd00::/8).
+        "fd00:ec2::254/128",  # AWS
+        "fd20:ce::254/128",  # Google Cloud (its documentation)
+        "100.100.100.200/32",  # Alibaba Cloud
+        "192.0.0.192/32",  # Oracle Cloud
+        "fd00:c1::a9fe:a9fe/128",  # Oracle Cloud (code of cloud-init)
+        "fd00:42::42/128",  # Scaleway (code of cloud-init)
     )
 )
 
@@ -153,7 +165,7 @@ class HostResolver:
         loop = asyncio.get_running_loop()
         try:
             results = await loop.getaddrinfo(host, port, type=socket.SOCK_STREAM)
-        except socket.gaierror as error:
+        except (socket.gaierror, UnicodeError) as error:  # unknown, or not a host name for the DNS
             raise InvalidTargetError(f"Cannot resolve the host {host!r}.") from error
 
         # typeshed type l'hôte d'une sockaddr en ``str | int`` : pour TCP c'est toujours un ``str``.
@@ -186,14 +198,15 @@ class TargetPolicy:
             raise InvalidTargetError("The target URL must contain a host name.")
         if username or password:
             raise InvalidTargetError("Credentials in the target URL are forbidden.")
+        if url.port is not None and not 1 <= url.port <= 65535:
+            raise InvalidTargetError("The port of the target URL must be between 1 and 65535.")
         return url
 
-    async def resolve_public_address(self, url: httpx.URL) -> str:
-        host = url.host
-        port = effective_port(url)
-        addresses = await self.resolver.resolve(host, port)
-        self.validate_addresses(host, addresses)
-        return addresses[0]
+    async def resolve_addresses(self, url: httpx.URL) -> tuple[str, ...]:
+        """Every address of the host, validated: a single forbidden one refuses them all."""
+        addresses = await self.resolver.resolve(url.host, effective_port(url))
+        self.validate_addresses(url.host, addresses)
+        return addresses
 
     def validate_addresses(self, host: str, addresses: Iterable[str]) -> None:
         checked = tuple(addresses)
@@ -207,7 +220,7 @@ class TargetPolicy:
                 raise InvalidTargetError(f"Invalid IP address for the host {host!r}.") from error
             blocked = always_blocked_network(parsed)
             if blocked is not None:
-                raise NonPublicAddressError(
+                raise AlwaysBlockedAddressError(
                     f"The host {host!r} resolves to the non-public address {address!r} "
                     f"(range {blocked}, always forbidden): "
                     "--allow-private does not lift this block."

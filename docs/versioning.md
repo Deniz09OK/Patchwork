@@ -99,7 +99,11 @@ Limits to know:
 
 ## Release procedure
 
-1. Check that `develop` is up to date, that its CI is green and that `CHANGELOG.md` describes the changes.
+1. Check that `develop` is up to date, that its CI is green and that `CHANGELOG.md` describes the changes. Read again
+   the two official pages that the rules of nginx and Apache follow:
+   <https://nginx.org/en/security_advisories.html> and <https://httpd.apache.org/security/vulnerabilities_24.html>. If
+   a more recent version fixes an advisory, first update these rules in a separate PR into `develop` (see
+   [`knowledge/README.md`](../knowledge/README.md)).
 2. GitHub, **Actions** tab, **Release PR** workflow, **Run workflow**: choose the **develop** branch, the level (`auto`,
    `patch`, `minor` or `major`: see "The `auto` level") and leave **dry_run** checked. The dry run computes the
    version, checks that it does not exist and shows the result in the summary; it creates nothing.
@@ -113,7 +117,7 @@ Limits to know:
    checks do not trigger (GitHub limitation): **close then reopen the PR** to start the CI. Review the PR, then merge it
    with **squash** into `develop`.
 5. **Minor version only** (`X.Y.0`): update the supported-versions line of `SECURITY.md` and `SECURITY.fr.md` (today
-   « 0.6.x ») to the new minor series, in a separate documentation PR into `develop` (the release PR may only change
+   « 0.7.x ») to the new minor series, in a separate documentation PR into `develop` (the release PR may only change
    `CHANGELOG.md`, `pyproject.toml` and `uv.lock`), so that it reaches `main` with the same promotion.
 6. `main` receives the version at the next `develop` -> `main` promotion (merge commit). Never merge it there any other
    way. The `vX.Y.Z` tag, then the draft of the GitHub release, are created **automatically** by the `Tag release`
@@ -360,10 +364,11 @@ setting stays disabled, open the PR by hand from the conforming branch.
 
 ## Testing without publishing
 
-The computation is in `tools/release.py` (standard library only, no network). Everything can be checked locally:
+The computation is in `tools/release.py` (standard library only, no network). Everything can be checked locally. The
+first command prints the next version, the second one runs the tests:
 
 ```
-uv run python tools/release.py next --bump minor          # prints the next version
+uv run python tools/release.py next --bump minor
 uv run pytest tests/unit/test_release.py tests/unit/test_release_workflow.py tests/unit/test_version_consistency.py
 ```
 

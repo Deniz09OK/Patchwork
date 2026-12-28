@@ -4,28 +4,60 @@ The CLI is imported in ``main``, so that an error during this import also gives 
 that a threshold is reached.
 """
 
+import io
 import os
+import shutil
 import sys
 import traceback
 from collections.abc import Iterator
+from typing import NoReturn
 
 EXECUTION_ERROR = 3  # ExitCode.EXECUTION_ERROR of the CLI, which may be what cannot be imported
+INTERRUPTED = 130  # what Typer gives after Ctrl+C, without a message
+_INTERRUPTION = "\nInterrupted: Patchwork stopped before the end.\n"  # after the ^C of the terminal
 DEBUG_VARIABLE = "PATCHWORK_DEBUG"
+COMPLETION_VARIABLE = "_PATCHWORK_COMPLETE"  # set by the shell when it asks for the choices
+#: Under this width, the tables of Rich cut the names of the options in the help of ``scan``.
+NARROWEST_TABLE = 72
 
 
 def main() -> None:
     """Runs the command. The codes that the CLI chooses itself go through unchanged."""
     try:
+        _prepare_terminal()
         from patchwork.cli import app
 
         app()
+    except KeyboardInterrupt:  # before Typer runs the command
+        _stop(INTERRUPTED)
+    except SystemExit as stop:
+        if stop.code == INTERRUPTED:
+            _stop(INTERRUPTED)
+        raise
     except Exception as error:
-        try:
-            sys.stderr.write(_escaped(_report(error)))
-            sys.stderr.flush()
-        except Exception:
-            sys.stderr = None  # Python flushes it again on exit: a second failure gives code 120
-        sys.exit(EXECUTION_ERROR)
+        _stop(EXECUTION_ERROR, error)
+
+
+def _prepare_terminal() -> None:
+    """Settings of the output. Typer and Rich read the variables when they are imported."""
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        # A character that the encoding does not have must not stop the command. For stderr,
+        # Python already chooses "backslashreplace".
+        sys.stdout.reconfigure(errors="replace")
+    if os.environ.get(COMPLETION_VARIABLE):
+        os.environ["COLUMNS"] = "10000"  # PowerShell wants the help of an option on one line
+    elif shutil.get_terminal_size().columns < NARROWEST_TABLE:
+        os.environ.setdefault("TYPER_USE_RICH", "0")
+
+
+def _stop(code: int, error: Exception | None = None) -> NoReturn:
+    """Says why the command stops. The code is the same if nothing can be written."""
+    try:
+        sys.stderr.write(_INTERRUPTION if error is None else _escaped(_report(error)))
+        sys.stderr.flush()
+    except Exception:
+        sys.stderr = None  # Python flushes it again on exit: a second failure gives code 120
+    sys.exit(code)
 
 
 def _report(error: Exception) -> str:

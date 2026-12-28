@@ -3,7 +3,9 @@
 Le jeton ne doit jamais apparaître dans une sortie de test : les assertions sont booléennes.
 """
 
+import gzip
 import logging
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -23,6 +25,7 @@ from patchwork.safety.verification import (
     Outcome,
     RefusalReason,
     VerificationRefused,
+    home_leads_to_another_page,
     verify_ownership,
 )
 from tests.fakes import FakeResolver, RecordingTransport, give_up_on_sections
@@ -353,6 +356,195 @@ async def test_a_second_head_after_the_body_does_not_reopen_the_header(tmp_path)
     assert error.attempts[1][1] is Outcome.NOT_IN_HEAD
 
 
+# --- The head is read as a browser reads it ---
+
+BEFORE_THE_TAG = {
+    "a doctype and spaces": "<!DOCTYPE html>\n<html lang='en'>\n\t<head>\n  ",
+    "the mark of UTF-8": "\ufeff<!DOCTYPE html><html><head>",
+    "an XML declaration": '<?xml version="1.0"?><html><head>',
+    "a comment before the head": "<!-- a > b --><html><!-- c --><head>",
+    "the usual elements": (
+        "<head><meta charset=utf-8><title>A &amp; B < C</title><base href='/'>"
+        '<link rel="stylesheet" href="/a.css"><style>a > b { color: red }</style>'
+    ),
+    "a script": "<head><script>if (a < b) { document.write('<p>text</p>'); }</script>",
+    "a script for old browsers": "<head><script><!--\nvar a = 1;\n//--></script>",
+    "a condition for one browser": (
+        '<head><!--[if lt IE 9]><script src="/old.js"></script><p>text</p><![endif]-->'
+    ),
+    "an image without scripts": '<head><noscript><img src="/a.png" alt=""><p>text</p></noscript>',
+    "a part for browsers without frames": "<head><noframes><p>text</p></noframes>",
+    "slashes at the end": "<head><meta charset=utf-8 /><link rel='icon' href='/a.ico' />",
+    "a second head": "<head><head>",
+    "end tags without a beginning": "<head></p></title></link></svg></noscript></template>",
+}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("beginning", BEFORE_THE_TAG.values(), ids=BEFORE_THE_TAG)
+async def test_a_tag_after_what_a_head_can_hold_is_accepted(tmp_path, beginning: str) -> None:
+    html = f"{beginning}{meta()}</head><body><p>text</p></body></html>"
+
+    proof = await verify(setup_store(tmp_path), served({"/": html}))
+
+    assert proof.method is OwnershipMethod.META
+
+
+NOT_IN_THE_HEAD = {
+    "a text": "<html><head>text",
+    "a space that HTML does not ignore": "<html><head>&nbsp;",
+    "a paragraph": "<html><head><p>text",
+    "an image": "<html><head><img src='/a.png'>",
+    "an unknown element": "<html><head><my-element>",
+    "an element that is closed": "<html><head><div></div>",
+    "a zone that a head cannot hold": "<html><head><svg></svg>",
+    "a field": "<html><head><textarea></textarea>",
+    "a list of choices": "<html><head><select></select>",
+    "a template": "<html><head><template></template>",
+    "the end of the body": "<html><head></body>",
+    "the end of the page": "<html><head></html>",
+    "the end of a line": "<html><head></br>",
+    "a text before the head": "text<html><head>",
+    "an element before the head": "<html><title>a</title><head>",
+    "an element without a text before the head": "<html><p><head>",
+    "an element of the head before the head": "<html><link rel='icon' href='/a.ico'><head>",
+    "the end of the head before its beginning": "<html></head><head>",
+    "a head in the text of the page": "<html><p>text<head>",
+    "no head": "<html>",
+}
+IN_A_ZONE = {
+    "a title": "<head><title></svg>",
+    "a style": "<head><style></title>",
+    "a part without scripts": "<head><noscript></svg></template>",
+    "a part without frames": "<head><noframes></noscript>",
+    "a title with a slash": "<head><title/>",
+    "a title with a space in its end tag": "<head><title>a</ title>",
+    "a script with a slash": "<head><script src='/a.js'/>",
+    # A browser ends these zones or these comments earlier, and the head at the text that follows.
+    "a comment in a title": "<head><title><!--</title>text--></title>",
+    "an attribute in a title": '<head><title><a href="</title>text"></title>',
+    "a comment without scripts": "<head><noscript><!--</noscript>text--></noscript>",
+    "a script without scripts": ('<head><noscript><script>"</noscript>text"</script></noscript>'),
+    "an empty comment": "<head><!-->text-->",
+    "an empty comment with a hyphen": "<head><!--->text-->",
+    "a comment with another end": "<head><!--a--!>text-->",
+    "a section": "<head><![CDATA[>text]]>",
+}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "beginning",
+    [*NOT_IN_THE_HEAD.values(), *IN_A_ZONE.values()],
+    ids=[*NOT_IN_THE_HEAD, *IN_A_ZONE],
+)
+async def test_a_tag_that_a_browser_does_not_put_in_the_head_proves_nothing(
+    tmp_path, beginning: str
+) -> None:
+    transport = served({"/": f"{beginning}{meta()}</head><body></body></html>"})
+
+    error = await refused(setup_store(tmp_path), transport)
+
+    # Versions of Python do not all see the tag as one inside a title: this changes the message.
+    expected = (
+        {Outcome.NOT_IN_HEAD, Outcome.ABSENT} if "<head>" in beginning else {Outcome.NOT_IN_HEAD}
+    )
+    assert error.attempts[1][1] in expected
+    assert error.reason is RefusalReason.NOT_PROVEN and len(transport.requests) == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("beginning", NOT_IN_THE_HEAD.values(), ids=NOT_IN_THE_HEAD)
+async def test_a_tag_that_is_not_in_the_head_leads_to_the_file(tmp_path, beginning: str) -> None:
+    html = f"{beginning}{meta()}</head><body></body></html>"
+
+    error = await refused(setup_store(tmp_path), served({"/": html}))
+
+    assert error.attempts[1][1] is Outcome.NOT_IN_HEAD
+    assert str(error).endswith(f". Publish the file {FILE_PATH} instead of the tag")
+    assert contains(str(error)) is False
+
+
+# --- The page is one that a browser shows ---
+
+
+def page_with(**headers: str) -> httpx.Response:
+    fields = {name.replace("_", "-"): value for name, value in headers.items()}
+    return httpx.Response(200, headers=fields, content=page(meta()).encode())
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {},
+        {"content_type": "text/html"},
+        {"content_type": "Text/HTML ; charset=utf-8"},
+        {"content_type": "text/html", "content_disposition": "inline"},
+        {"content_disposition": 'Inline; filename="a.html"'},
+    ],
+)
+async def test_a_tag_in_a_page_that_a_browser_shows_is_accepted(tmp_path, headers) -> None:
+    proof = await verify(setup_store(tmp_path), served({"/": page_with(**headers)}))
+
+    assert proof.method is OwnershipMethod.META
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"content_type": "text/plain"},
+        {"content_type": "text/plain; charset=text/html"},
+        {"content_type": "application/json"},
+        {"content_type": "application/xhtml+xml"},
+        {"content_type": "text/html, text/plain"},
+        {"content_type": ""},
+        {"content_type": "text/html", "content_disposition": "attachment"},
+        {"content_type": "text/html", "content_disposition": 'Attachment; filename="a.html"'},
+        {"content_type": "text/html", "content_disposition": 'filename="a.html"'},
+        {"content_disposition": "attachment"},
+    ],
+)
+async def test_a_tag_in_a_text_or_a_file_proves_nothing(tmp_path, headers) -> None:
+    transport = served({"/": page_with(**headers)})
+
+    error = await refused(setup_store(tmp_path), transport)
+
+    assert error.attempts[1][1] is Outcome.NOT_A_PAGE
+    assert error.reason is RefusalReason.NOT_PROVEN and len(transport.requests) == 2
+    assert "response not shown as an HTML page: refused" in str(error)
+    assert str(error).endswith(f". Publish the file {FILE_PATH} instead of the tag")
+    assert contains(str(error)) is False
+
+
+@pytest.mark.asyncio
+async def test_a_page_in_error_is_not_judged_on_its_type(tmp_path) -> None:
+    failed = httpx.Response(500, headers={"content-type": "application/json"}, content=b"{}")
+
+    error = await refused(setup_store(tmp_path), served({"/": failed}))
+
+    assert error.attempts[1][1] is Outcome.ERROR and "instead of the tag" not in str(error)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind", ["text/plain", "application/octet-stream", "text/html"])
+async def test_the_file_is_accepted_whatever_its_type(tmp_path, kind: str) -> None:
+    headers = {"Content-Type": kind, "Content-Disposition": "attachment"}
+    file = httpx.Response(200, headers=headers, content=TOKEN.encode())
+
+    proof = await verify(setup_store(tmp_path), served({FILE_PATH: file}))
+
+    assert proof.method is OwnershipMethod.WELL_KNOWN
+
+
+@pytest.mark.asyncio
+async def test_a_wrong_token_does_not_lead_to_the_file(tmp_path) -> None:
+    error = await refused(setup_store(tmp_path), served({"/": page(meta("another"))}))
+
+    assert error.attempts[1][1] is Outcome.MISMATCH and "instead of the tag" not in str(error)
+
+
 # --- Réponses anormales ---
 
 
@@ -365,6 +557,64 @@ async def test_oversized_file_and_page_are_refused(tmp_path) -> None:
     error = await refused(setup_store(tmp_path), transport)
 
     assert [outcome for _, outcome in error.attempts] == [Outcome.TOO_LARGE, Outcome.TOO_LARGE]
+
+
+def encoded(encoding: str, data: bytes) -> httpx.Response:
+    async def body() -> AsyncIterator[bytes]:
+        yield data
+
+    return httpx.Response(200, headers={"Content-Encoding": encoding}, content=body())
+
+
+def compressed_twice(content: str) -> httpx.Response:
+    return encoded("gzip, gzip", gzip.compress(gzip.compress(content.encode())))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("encoding", "encode", "outcome", "text"),
+    [
+        ("br", bytes, Outcome.UNREAD_COMPRESSION, "a way that Patchwork does not read"),
+        # The text is whole, only the checksum is missing.
+        ("gzip", lambda data: gzip.compress(data)[:-8], Outcome.UNFINISHED, "cut before the end"),
+    ],
+    ids=["br", "cut"],
+)
+async def test_a_proof_that_cannot_be_read_whole_is_refused_with_its_reason(
+    tmp_path, encoding, encode, outcome, text
+) -> None:
+    answers = {
+        FILE_PATH: encoded(encoding, encode(TOKEN.encode())),
+        "/": encoded(encoding, encode(page(meta()).encode())),
+    }
+
+    error = await refused(setup_store(tmp_path), served(answers))
+
+    assert [found for _, found in error.attempts] == [outcome] * 2
+    assert error.reason is RefusalReason.UNAVAILABLE and error.infrastructure
+    assert str(error).count(text) == 2 and not contains(error)
+
+
+@pytest.mark.asyncio
+async def test_a_proof_that_is_compressed_twice_is_refused_with_its_reason(tmp_path) -> None:
+    answers = {FILE_PATH: compressed_twice(TOKEN), "/": compressed_twice(page(meta()))}
+
+    error = await refused(setup_store(tmp_path), served(answers))
+
+    assert [outcome for _, outcome in error.attempts] == [Outcome.NESTED_COMPRESSION] * 2
+    assert error.reason is RefusalReason.UNAVAILABLE and error.infrastructure
+    assert str(error).count("response compressed more than once: not read") == 2
+
+
+@pytest.mark.asyncio
+async def test_a_missing_file_and_a_page_compressed_twice_prove_nothing(tmp_path) -> None:
+    error = await refused(setup_store(tmp_path), served({"/": compressed_twice(page(meta()))}))
+
+    assert [outcome for _, outcome in error.attempts] == [
+        Outcome.ABSENT,
+        Outcome.NESTED_COMPRESSION,
+    ]
+    assert error.reason is RefusalReason.NOT_PROVEN
 
 
 @pytest.mark.asyncio
@@ -483,6 +733,65 @@ async def test_redirects_to_variants_of_the_origin_are_cross_origin(tmp_path, lo
     error = await refused(setup_store(tmp_path), served({FILE_PATH: redirect, "/": redirect}))
 
     assert error.attempts[0][1] is Outcome.REDIRECT_CROSS_ORIGIN
+
+
+LAB = Origin.parse("http://lab.example:8080")
+
+
+@pytest.mark.parametrize(
+    "location",
+    [
+        "/login.php",
+        "login",
+        "/x?a=b/../c#d",
+        "/fr/",
+        "/a;b",
+        "/.well-known/",
+        "/...",
+        "/%2e%2e%2fx",
+        "http://lab.example:8080/x",
+        "HTTP://LAB.example:8080/x",
+        "//lab.example:8080/x",
+    ],
+)
+def test_a_redirect_of_the_home_page_leads_to_another_page(location: str) -> None:
+    assert home_leads_to_another_page(LAB, location)
+
+
+@pytest.mark.parametrize(
+    "location",
+    [
+        None,
+        "",
+        "/",
+        "?a=b",
+        "#a",
+        "//",
+        "///",
+        ".",
+        "./",
+        "/./",
+        "/../",
+        "/a/..",
+        "/%2e/",
+        "/a/%2E%2e",
+        "/%2f",
+        "/;a=b",
+        "\\",
+        "/\\",
+        "http://lab.example:8080",
+        "http://lab.example:8080//?a#b",
+        "http://lab.example/x",
+        "https://lab.example:8080/x",
+        "http://www.lab.example:8080/x",
+        "//other.example/x",
+        "http://[x]/",
+        "http://lab.example:99999/x",
+        "javascript:x",
+    ],
+)
+def test_a_redirect_to_the_home_page_or_to_another_origin_does_not(location: str | None) -> None:
+    assert not home_leads_to_another_page(LAB, location)
 
 
 @pytest.mark.asyncio
@@ -857,3 +1166,32 @@ async def test_allow_private_never_unlocks_always_blocked_ranges_for_verify(
         )
 
     assert transport.requests == []
+
+
+# --- A character reference with thousands of digits ---
+
+LONG_REFERENCE = "&#" + "9" * 5000 + ";"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "text",
+    ["<title>{}</title>", '<meta name="description" content="{}">'],
+    ids=["title", "attribute"],
+)
+async def test_a_long_character_reference_does_not_hide_the_tag(tmp_path, text: str) -> None:
+    transport = served({"/": page(text.format(LONG_REFERENCE) + meta())})
+
+    proof = await verify(setup_store(tmp_path), transport)
+
+    assert proof.method is OwnershipMethod.META
+
+
+@pytest.mark.asyncio
+async def test_a_long_character_reference_is_not_a_token(tmp_path) -> None:
+    transport = served({"/": page(meta(LONG_REFERENCE))})
+
+    error = await refused(setup_store(tmp_path), transport)
+
+    assert error.reason is RefusalReason.NOT_PROVEN
+    assert error.attempts[-1] == ("meta tag", Outcome.MISMATCH)

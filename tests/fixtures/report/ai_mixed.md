@@ -5,9 +5,10 @@
 ## Data quality warnings
 
 - **Warning**: Stale NVD data (fetched on 2026-12-02T12:00:00Z): it was used for lack of an available source and is not up to date.
+- **Warning**: Components that Patchwork cannot compare with the CVEs: hugo 0.120.0, php (unknown version). The absence of CVEs shown does not apply to them.
 - **Warning**: 2 result(s) to be verified manually: confidence is possible or remediation is indirect.
 - **Warning**: 1 result(s) without a validated remediation in the knowledge base: none is inferred.
-- **Warning**: 1 page(s) not explored: see the dedicated section.
+- **Warning**: 1 page(s) not explored, or only partly: see the dedicated section.
 
 ## Scan summary
 
@@ -18,7 +19,7 @@
 - Active probes: not requested (passive mode): no conclusion is drawn from their absence
 - Limit: 2 request(s) per second, 2 simultaneous connection(s)
 - Limit: 10 page(s) at most, depth 1
-- Limit: timeout per request 10 s, scan duration 300 s, response limited to 2097152 bytes
+- Limit: timeout per request 10 s without receiving data, 30 s in total, scan duration 300 s, response limited to 2097152 bytes
 - Limit: private addresses allowed (local lab)
 
 ## Data sources
@@ -42,7 +43,7 @@
 ### hugo 0.120.0
 
 - Detection confidence: probable
-- CVE correlation: no CVE correlation possible (version or technology without a CPE table)
+- CVE correlation: no CVE correlation possible (technology that Patchwork does not compare)
 - Evidence:
   - header:x-generator on `https://lab.example/`: `[masked] [masked]`
 
@@ -100,7 +101,7 @@
 ### php (unknown version)
 
 - Detection confidence: possible (to be verified manually)
-- CVE correlation: no CVE correlation possible (version or technology without a CPE table)
+- CVE correlation: no CVE correlation possible (unknown version)
 - Evidence:
   - cookie:name on `https://lab.example/`: `PHPSESSID`
 
@@ -125,6 +126,8 @@
 
 ## Known vulnerabilities (CVE)
 
+NVD can take weeks or months to link a recent CVE to a product: such a CVE can be missing here, even if it is already public.
+
 ### CVE-2026-0001 on nginx 1.18.0
 
 - Confidence: probable
@@ -135,7 +138,7 @@
 - Entry: [CVE-2026-0001 on the NVD](https://nvd.nist.gov/vuln/detail/CVE-2026-0001)
 - Description: Description fictive de CVE-2026-0001.
 
-**Remediation specific to this CVE**
+**Remediation that covers this CVE**
 
 - Remediation: Vulnérabilité fictive
 - Summary: Entrée fictive de CVE.
@@ -170,7 +173,7 @@
 - Entry: [CVE-2026-0002 on the NVD](https://nvd.nist.gov/vuln/detail/CVE-2026-0002)
 - Description: Description fictive de CVE-2026-0002.
 
-**Remediation specific to this CVE**
+**Remediation that covers this CVE**
 
 - Remediation: Vulnérabilité fictive
 - Summary: Règle fictive jQuery liée à CVE-2026-0002.
@@ -185,22 +188,6 @@
   - Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.
 
 **Knowledge base text kept: AI adaptation not applied** (AI provider unavailable or invalid response).
-
-### CVE-2026-0003 on wordpress 5.8
-
-- Confidence: possible (to be verified manually)
-- CVSS score: 4.0 (CVSS level: medium)
-- Priority: 40
-- Active exploitation (KEV): not listed
-- Exploitation probability (EPSS): 0.010
-- Entry: [CVE-2026-0003 on the NVD](https://nvd.nist.gov/vuln/detail/CVE-2026-0003)
-- Description: Description fictive de CVE-2026-0003.
-
-**No validated remediation yet** (to be verified manually)
-
-- No validated remediation yet in the knowledge base for CVE-2026-0003 on wordpress 5.8. No remediation is deduced or invented: consult the advisories of the project or of the vendor.
-- Caveats:
-  - To be verified manually before applying: the detection or the correlation is rated only as possible.
 
 ### CVE-2099-0001 on jquery 3.4.1
 
@@ -229,12 +216,34 @@
 
 **Knowledge base text kept: AI adaptation not applied** (AI provider unavailable or invalid response).
 
-## Pages not explored
+### CVE-2026-0003 on wordpress 5.8
+
+- Confidence: possible (to be verified manually)
+- CVSS score: 4.0 (CVSS level: medium)
+- Priority: 40
+- Active exploitation (KEV): not listed
+- Exploitation probability (EPSS): 0.010
+- Entry: [CVE-2026-0003 on the NVD](https://nvd.nist.gov/vuln/detail/CVE-2026-0003)
+- Description: Description fictive de CVE-2026-0003.
+
+**No validated remediation yet** (to be verified manually)
+
+- No validated remediation yet in the knowledge base for CVE-2026-0003 on wordpress 5.8. No remediation is deduced or invented: consult the advisories of the project or of the vendor.
+- Caveats:
+  - To be verified manually before applying: the detection or the correlation is rated only as possible.
+
+## Components not assessed
+
+- hugo 0.120.0: technology that Patchwork does not compare
+- php: unknown version
+
+## Pages not explored, or only partly
 
 - `https://lab.example/redir`: La redirection vers une autre origine est interdite.
 
 ## Limits of this report
 
+- The CVEs come from NVD, which links some of them to a product weeks or months after their publication: the most recent ones can be missing.
 - A match by version is "probable": it does not prove exploitability.
 - A fixed version that is shown does not prove that the fix is installed: distributions can backport fixes without changing the version number, and Patchwork does not check the installed fixes.
 - A component remediation fixes the advisories it cites; it does not guarantee the absence of other vulnerabilities.

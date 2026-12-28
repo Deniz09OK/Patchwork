@@ -177,7 +177,7 @@ def test_an_expected_stop_keeps_its_code(run, kind, expected) -> None:
         (("--help",), 0),
         (("scan", "--help"), 0),
         (("scan", "http://127.0.0.1:9"), 2),
-        (("scan", "http://127.0.0.1:9", "--i-am-authorized"), 3),
+        (("scan", "http://127.0.0.1:9", "--i-am-authorized"), 2),
     ],
 )
 def test_the_output_and_the_code_are_those_of_the_application(run, arguments, expected) -> None:

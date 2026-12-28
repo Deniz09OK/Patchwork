@@ -14,7 +14,7 @@ from patchwork.report.export import load_report
 
 ROOT = Path(__file__).parent.parent.parent
 ASSETS = ROOT / "docs" / "demo"
-SAMPLE_VERSION = "0.6.0"  # of the recording, on purpose: do not replace it by the current version
+SAMPLE_VERSION = "0.7.0"  # of the recording, on purpose: do not replace it by the current version
 MAX_GIF_BYTES = 2_000_000
 REPORTS = ("patchwork-report.html", "patchwork-report.json", "patchwork-report.md")
 COMMAND = "patchwork scan http://127.0.0.1:8082 --i-am-authorized --allow-private"

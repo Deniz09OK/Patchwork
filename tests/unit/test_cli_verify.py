@@ -153,6 +153,16 @@ def test_unwritable_state_is_a_clean_failure_without_traceback(monkeypatch, tmp_
     assert isinstance(result.exception, SystemExit)
 
 
+def test_a_protected_state_folder_is_a_clean_failure(monkeypatch, protected_folder) -> None:
+    monkeypatch.setattr(cli, "CHALLENGE_PATH", protected_folder / "challenges.json")
+
+    result = runner.invoke(app, ["verify", "https://example.com"])
+
+    assert result.exit_code == 3 and isinstance(result.exception, SystemExit)
+    assert contains(result.output, "Could not write the state file")
+    assert list(protected_folder.iterdir()) == []
+
+
 def test_permissions_warning_is_shown_only_when_they_are_not_guaranteed() -> None:
     result = runner.invoke(app, ["verify", "https://example.com"])
     warned = contains(result.stderr, "restrictive permissions of the state file are not guaranteed")

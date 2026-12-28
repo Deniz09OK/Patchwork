@@ -1,0 +1,989 @@
+# Reference set for CVE correlation: (component, version) -> expected CVEs.
+# Source: NVD answers of 2026-12-25 (nvd.json, reduced). Expected lists computed without Patchwork's code, then compared with the vendor lists.
+#
+# affected         must be reported, no other CVE may be reported as sure
+# windows_only     NVD also requires Windows: may only be shown as "to verify"
+# without_version  NVD gives no version: may only be shown apart, and never counts for --fail-on
+# accepted         neither required nor wrong
+# Any other CVE of nvd.json is about a module or another product: it must not be reported for this component.
+
+# Vendor list: 33, of which 29 below. Not possible: CVE-2009-4487 (NVD only names 0.7.64) and 3 CVEs that NVD has not linked to a product yet.
+- component: nginx
+  version: "1.18.0"
+  affected:
+    - CVE-2021-23017
+    - CVE-2021-3618
+    - CVE-2022-41741
+    - CVE-2022-41742
+    - CVE-2023-44487
+    - CVE-2024-7347
+    - CVE-2025-23419
+    - CVE-2025-53859
+    - CVE-2026-113425
+    - CVE-2026-118899
+    - CVE-2026-123007
+    - CVE-2026-123634
+    - CVE-2026-123640
+    - CVE-2026-125283
+    - CVE-2026-15176
+    - CVE-2026-1642
+    - CVE-2026-27651
+    - CVE-2026-27654
+    - CVE-2026-27784
+    - CVE-2026-28753
+    - CVE-2026-32647
+    - CVE-2026-42055
+    - CVE-2026-42533
+    - CVE-2026-42934
+    - CVE-2026-42945
+    - CVE-2026-42946
+    - CVE-2026-48142
+    - CVE-2026-56434
+    - CVE-2026-60005
+    - CVE-2026-9256
+    - CVE-2026-97205
+
+# Vendor list: 35, of which 31 below. CVE-2021-23017 is here.
+- component: nginx
+  version: "1.20.0"
+  affected:
+    - CVE-2021-23017
+    - CVE-2021-3618
+    - CVE-2022-41741
+    - CVE-2022-41742
+    - CVE-2023-44487
+    - CVE-2024-7347
+    - CVE-2025-23419
+    - CVE-2025-53859
+    - CVE-2026-113425
+    - CVE-2026-118899
+    - CVE-2026-123007
+    - CVE-2026-123633
+    - CVE-2026-123634
+    - CVE-2026-123640
+    - CVE-2026-125283
+    - CVE-2026-15176
+    - CVE-2026-1642
+    - CVE-2026-27651
+    - CVE-2026-27654
+    - CVE-2026-27784
+    - CVE-2026-28753
+    - CVE-2026-32647
+    - CVE-2026-40701
+    - CVE-2026-42055
+    - CVE-2026-42533
+    - CVE-2026-42934
+    - CVE-2026-42945
+    - CVE-2026-42946
+    - CVE-2026-48142
+    - CVE-2026-56434
+    - CVE-2026-60005
+    - CVE-2026-9256
+    - CVE-2026-97205
+
+# Vendor list: 34, of which 30 below. CVE-2021-23017 is fixed.
+- component: nginx
+  version: "1.20.1"
+  affected:
+    - CVE-2021-3618
+    - CVE-2022-41741
+    - CVE-2022-41742
+    - CVE-2023-44487
+    - CVE-2024-7347
+    - CVE-2025-23419
+    - CVE-2025-53859
+    - CVE-2026-113425
+    - CVE-2026-118899
+    - CVE-2026-123007
+    - CVE-2026-123633
+    - CVE-2026-123634
+    - CVE-2026-123640
+    - CVE-2026-125283
+    - CVE-2026-15176
+    - CVE-2026-1642
+    - CVE-2026-27651
+    - CVE-2026-27654
+    - CVE-2026-27784
+    - CVE-2026-28753
+    - CVE-2026-32647
+    - CVE-2026-40701
+    - CVE-2026-42055
+    - CVE-2026-42533
+    - CVE-2026-42934
+    - CVE-2026-42945
+    - CVE-2026-42946
+    - CVE-2026-48142
+    - CVE-2026-56434
+    - CVE-2026-60005
+    - CVE-2026-9256
+    - CVE-2026-97205
+
+# Vendor list: 34, of which 30 below. CVE-2021-23017 is fixed.
+- component: nginx
+  version: "1.21.0"
+  affected:
+    - CVE-2022-41741
+    - CVE-2022-41742
+    - CVE-2023-44487
+    - CVE-2024-7347
+    - CVE-2025-23419
+    - CVE-2025-53859
+    - CVE-2026-113425
+    - CVE-2026-118899
+    - CVE-2026-123007
+    - CVE-2026-123633
+    - CVE-2026-123634
+    - CVE-2026-123640
+    - CVE-2026-125283
+    - CVE-2026-15176
+    - CVE-2026-1642
+    - CVE-2026-27651
+    - CVE-2026-27654
+    - CVE-2026-27784
+    - CVE-2026-28753
+    - CVE-2026-32647
+    - CVE-2026-40701
+    - CVE-2026-42055
+    - CVE-2026-42533
+    - CVE-2026-42934
+    - CVE-2026-42945
+    - CVE-2026-42946
+    - CVE-2026-48142
+    - CVE-2026-56434
+    - CVE-2026-60005
+    - CVE-2026-9256
+    - CVE-2026-97205
+
+# Vendor list: 98, of which 83 below. CVE-2021-41773 (KEV) is here and CVE-2021-42013 too.
+- component: apache
+  version: "2.4.49"
+  affected:
+    - CVE-2006-20001
+    - CVE-2021-41524
+    - CVE-2021-41773
+    - CVE-2021-42013
+    - CVE-2021-44224
+    - CVE-2021-44790
+    - CVE-2022-22719
+    - CVE-2022-22720
+    - CVE-2022-22721
+    - CVE-2022-23943
+    - CVE-2022-26377
+    - CVE-2022-28614
+    - CVE-2022-28615
+    - CVE-2022-29404
+    - CVE-2022-30556
+    - CVE-2022-31813
+    - CVE-2022-36760
+    - CVE-2022-37436
+    - CVE-2023-25690
+    - CVE-2023-27522
+    - CVE-2023-31122
+    - CVE-2023-38709
+    - CVE-2023-45802
+    - CVE-2024-24795
+    - CVE-2024-27316
+    - CVE-2024-38472
+    - CVE-2024-38473
+    - CVE-2024-38474
+    - CVE-2024-38475
+    - CVE-2024-38476
+    - CVE-2024-38477
+    - CVE-2024-39573
+    - CVE-2024-42516
+    - CVE-2024-43204
+    - CVE-2024-47252
+    - CVE-2025-23048
+    - CVE-2025-49630
+    - CVE-2025-49812
+    - CVE-2025-53020
+    - CVE-2025-55753
+    - CVE-2025-58098
+    - CVE-2025-59775
+    - CVE-2025-65082
+    - CVE-2025-66200
+    - CVE-2026-24072
+    - CVE-2026-28780
+    - CVE-2026-29167
+    - CVE-2026-29168
+    - CVE-2026-29169
+    - CVE-2026-29170
+    - CVE-2026-33006
+    - CVE-2026-33007
+    - CVE-2026-33523
+    - CVE-2026-33857
+    - CVE-2026-34032
+    - CVE-2026-34059
+    - CVE-2026-34355
+    - CVE-2026-34356
+    - CVE-2026-42356
+    - CVE-2026-42528
+    - CVE-2026-42535
+    - CVE-2026-42536
+    - CVE-2026-43951
+    - CVE-2026-44119
+    - CVE-2026-44185
+    - CVE-2026-44186
+    - CVE-2026-44631
+    - CVE-2026-46729
+    - CVE-2026-48005
+    - CVE-2026-49975
+    - CVE-2026-56153
+    - CVE-2026-56154
+    - CVE-2026-57941
+    - CVE-2026-58415
+    - CVE-2026-59685
+    - CVE-2026-59797
+    - CVE-2026-63045
+    - CVE-2026-63292
+    - CVE-2026-63686
+    - CVE-2026-63718
+    - CVE-2026-73636
+    - CVE-2026-73637
+    - CVE-2026-79768
+    - CVE-2026-93546
+  windows_only:
+    - CVE-2022-28330
+    - CVE-2024-40898
+    - CVE-2024-43394
+
+# Vendor list: 96, of which 81 below. CVE-2021-41773 is fixed, CVE-2021-42013 is not.
+- component: apache
+  version: "2.4.50"
+  affected:
+    - CVE-2006-20001
+    - CVE-2021-42013
+    - CVE-2021-44224
+    - CVE-2021-44790
+    - CVE-2022-22719
+    - CVE-2022-22720
+    - CVE-2022-22721
+    - CVE-2022-23943
+    - CVE-2022-26377
+    - CVE-2022-28614
+    - CVE-2022-28615
+    - CVE-2022-29404
+    - CVE-2022-30556
+    - CVE-2022-31813
+    - CVE-2022-36760
+    - CVE-2022-37436
+    - CVE-2023-25690
+    - CVE-2023-27522
+    - CVE-2023-31122
+    - CVE-2023-38709
+    - CVE-2023-45802
+    - CVE-2024-24795
+    - CVE-2024-27316
+    - CVE-2024-38472
+    - CVE-2024-38473
+    - CVE-2024-38474
+    - CVE-2024-38475
+    - CVE-2024-38476
+    - CVE-2024-38477
+    - CVE-2024-39573
+    - CVE-2024-42516
+    - CVE-2024-43204
+    - CVE-2024-47252
+    - CVE-2025-23048
+    - CVE-2025-49630
+    - CVE-2025-49812
+    - CVE-2025-53020
+    - CVE-2025-55753
+    - CVE-2025-58098
+    - CVE-2025-59775
+    - CVE-2025-65082
+    - CVE-2025-66200
+    - CVE-2026-24072
+    - CVE-2026-28780
+    - CVE-2026-29167
+    - CVE-2026-29168
+    - CVE-2026-29169
+    - CVE-2026-29170
+    - CVE-2026-33006
+    - CVE-2026-33007
+    - CVE-2026-33523
+    - CVE-2026-33857
+    - CVE-2026-34032
+    - CVE-2026-34059
+    - CVE-2026-34355
+    - CVE-2026-34356
+    - CVE-2026-42356
+    - CVE-2026-42528
+    - CVE-2026-42535
+    - CVE-2026-42536
+    - CVE-2026-43951
+    - CVE-2026-44119
+    - CVE-2026-44185
+    - CVE-2026-44186
+    - CVE-2026-44631
+    - CVE-2026-46729
+    - CVE-2026-48005
+    - CVE-2026-49975
+    - CVE-2026-56153
+    - CVE-2026-56154
+    - CVE-2026-57941
+    - CVE-2026-58415
+    - CVE-2026-59685
+    - CVE-2026-59797
+    - CVE-2026-63045
+    - CVE-2026-63292
+    - CVE-2026-63686
+    - CVE-2026-63718
+    - CVE-2026-73636
+    - CVE-2026-73637
+    - CVE-2026-79768
+    - CVE-2026-93546
+  windows_only:
+    - CVE-2022-28330
+    - CVE-2024-40898
+    - CVE-2024-43394
+
+# Vendor list: 95, of which 80 below. Both are fixed.
+- component: apache
+  version: "2.4.51"
+  affected:
+    - CVE-2006-20001
+    - CVE-2021-44224
+    - CVE-2021-44790
+    - CVE-2022-22719
+    - CVE-2022-22720
+    - CVE-2022-22721
+    - CVE-2022-23943
+    - CVE-2022-26377
+    - CVE-2022-28614
+    - CVE-2022-28615
+    - CVE-2022-29404
+    - CVE-2022-30556
+    - CVE-2022-31813
+    - CVE-2022-36760
+    - CVE-2022-37436
+    - CVE-2023-25690
+    - CVE-2023-27522
+    - CVE-2023-31122
+    - CVE-2023-38709
+    - CVE-2023-45802
+    - CVE-2024-24795
+    - CVE-2024-27316
+    - CVE-2024-38472
+    - CVE-2024-38473
+    - CVE-2024-38474
+    - CVE-2024-38475
+    - CVE-2024-38476
+    - CVE-2024-38477
+    - CVE-2024-39573
+    - CVE-2024-42516
+    - CVE-2024-43204
+    - CVE-2024-47252
+    - CVE-2025-23048
+    - CVE-2025-49630
+    - CVE-2025-49812
+    - CVE-2025-53020
+    - CVE-2025-55753
+    - CVE-2025-58098
+    - CVE-2025-59775
+    - CVE-2025-65082
+    - CVE-2025-66200
+    - CVE-2026-24072
+    - CVE-2026-28780
+    - CVE-2026-29167
+    - CVE-2026-29168
+    - CVE-2026-29169
+    - CVE-2026-29170
+    - CVE-2026-33006
+    - CVE-2026-33007
+    - CVE-2026-33523
+    - CVE-2026-33857
+    - CVE-2026-34032
+    - CVE-2026-34059
+    - CVE-2026-34355
+    - CVE-2026-34356
+    - CVE-2026-42356
+    - CVE-2026-42528
+    - CVE-2026-42535
+    - CVE-2026-42536
+    - CVE-2026-43951
+    - CVE-2026-44119
+    - CVE-2026-44185
+    - CVE-2026-44186
+    - CVE-2026-44631
+    - CVE-2026-46729
+    - CVE-2026-48005
+    - CVE-2026-49975
+    - CVE-2026-56153
+    - CVE-2026-56154
+    - CVE-2026-57941
+    - CVE-2026-58415
+    - CVE-2026-59685
+    - CVE-2026-59797
+    - CVE-2026-63045
+    - CVE-2026-63292
+    - CVE-2026-63686
+    - CVE-2026-63718
+    - CVE-2026-73636
+    - CVE-2026-73637
+    - CVE-2026-79768
+    - CVE-2026-93546
+  windows_only:
+    - CVE-2022-28330
+    - CVE-2024-40898
+    - CVE-2024-43394
+
+# Vendor list: 0, of which 0 below. Up to date.
+- component: apache
+  version: "2.4.72"
+  affected: []
+
+# Vendor list: 22, of which 21 below.
+- component: php
+  version: "7.4.3"
+  affected:
+    - CVE-2017-8923
+    - CVE-2017-9118
+    - CVE-2017-9120
+    - CVE-2019-11048
+    - CVE-2020-7064
+    - CVE-2020-7065
+    - CVE-2020-7066
+    - CVE-2020-7067
+    - CVE-2020-7068
+    - CVE-2020-7069
+    - CVE-2020-7070
+    - CVE-2020-7071
+    - CVE-2021-21702
+    - CVE-2021-21703
+    - CVE-2021-21704
+    - CVE-2021-21705
+    - CVE-2021-21707
+    - CVE-2021-21708
+    - CVE-2022-31625
+    - CVE-2022-31626
+    - CVE-2022-31628
+    - CVE-2022-31629
+    - CVE-2022-31630
+    - CVE-2022-37454
+    - CVE-2022-4900
+    - CVE-2026-109618
+    - CVE-2026-109619
+  windows_only:
+    - CVE-2021-21706
+    - CVE-2024-3566
+  without_version:
+    - CVE-2007-3205
+
+# Vendor list: 25, of which 22 below. CVE-2024-4577 (KEV) needs Windows: to be shown as 'to verify'.
+- component: php
+  version: "8.1.28"
+  affected:
+    - CVE-2024-11233
+    - CVE-2024-11234
+    - CVE-2024-11236
+    - CVE-2024-2408
+    - CVE-2024-5458
+    - CVE-2024-5585
+    - CVE-2024-8925
+    - CVE-2024-8926
+    - CVE-2024-8927
+    - CVE-2024-8929
+    - CVE-2024-8932
+    - CVE-2024-9026
+    - CVE-2025-1217
+    - CVE-2025-1219
+    - CVE-2025-1220
+    - CVE-2025-14177
+    - CVE-2025-14178
+    - CVE-2025-14180
+    - CVE-2025-1734
+    - CVE-2025-1735
+    - CVE-2025-1736
+    - CVE-2025-1861
+    - CVE-2025-6491
+    - CVE-2026-109618
+    - CVE-2026-109619
+  windows_only:
+    - CVE-2024-4577
+  without_version:
+    - CVE-2007-3205
+
+# Vendor list: 21, of which 20 below. CVE-2024-4577 is fixed.
+- component: php
+  version: "8.1.29"
+  affected:
+    - CVE-2024-11233
+    - CVE-2024-11234
+    - CVE-2024-11236
+    - CVE-2024-8925
+    - CVE-2024-8926
+    - CVE-2024-8927
+    - CVE-2024-8929
+    - CVE-2024-8932
+    - CVE-2024-9026
+    - CVE-2025-1217
+    - CVE-2025-1219
+    - CVE-2025-1220
+    - CVE-2025-14177
+    - CVE-2025-14178
+    - CVE-2025-14180
+    - CVE-2025-1734
+    - CVE-2025-1735
+    - CVE-2025-1736
+    - CVE-2025-1861
+    - CVE-2025-6491
+    - CVE-2026-109618
+    - CVE-2026-109619
+  without_version:
+    - CVE-2007-3205
+
+# Vendor list: 78, of which 43 below. CVE-2024-4577 (KEV) needs Windows.
+- component: php
+  version: "8.3.7"
+  affected:
+    - CVE-2024-11233
+    - CVE-2024-11234
+    - CVE-2024-11235
+    - CVE-2024-11236
+    - CVE-2024-2408
+    - CVE-2024-5458
+    - CVE-2024-5585
+    - CVE-2024-8925
+    - CVE-2024-8926
+    - CVE-2024-8927
+    - CVE-2024-8929
+    - CVE-2024-8932
+    - CVE-2024-9026
+    - CVE-2025-1217
+    - CVE-2025-1219
+    - CVE-2025-1220
+    - CVE-2025-14177
+    - CVE-2025-14178
+    - CVE-2025-14179
+    - CVE-2025-14180
+    - CVE-2025-14181
+    - CVE-2025-1734
+    - CVE-2025-1735
+    - CVE-2025-1736
+    - CVE-2025-1861
+    - CVE-2025-6491
+    - CVE-2026-109618
+    - CVE-2026-109619
+    - CVE-2026-14355
+    - CVE-2026-17543
+    - CVE-2026-6103
+    - CVE-2026-6722
+    - CVE-2026-6735
+    - CVE-2026-7258
+    - CVE-2026-7259
+    - CVE-2026-7260
+    - CVE-2026-7261
+    - CVE-2026-7262
+    - CVE-2026-7568
+    - CVE-2026-91765
+    - CVE-2026-91766
+    - CVE-2026-91767
+    - CVE-2026-91768
+    - CVE-2026-91769
+    - CVE-2026-92842
+    - CVE-2026-93682
+  windows_only:
+    - CVE-2024-4577
+    - CVE-2025-1218
+    - CVE-2026-17545
+  without_version:
+    - CVE-2007-3205
+
+# Vendor list: 74, of which 41 below. CVE-2024-4577 is fixed.
+- component: php
+  version: "8.3.8"
+  affected:
+    - CVE-2024-11233
+    - CVE-2024-11234
+    - CVE-2024-11235
+    - CVE-2024-11236
+    - CVE-2024-8925
+    - CVE-2024-8926
+    - CVE-2024-8927
+    - CVE-2024-8929
+    - CVE-2024-8932
+    - CVE-2024-9026
+    - CVE-2025-1217
+    - CVE-2025-1219
+    - CVE-2025-1220
+    - CVE-2025-14177
+    - CVE-2025-14178
+    - CVE-2025-14179
+    - CVE-2025-14180
+    - CVE-2025-14181
+    - CVE-2025-1734
+    - CVE-2025-1735
+    - CVE-2025-1736
+    - CVE-2025-1861
+    - CVE-2025-6491
+    - CVE-2026-109618
+    - CVE-2026-109619
+    - CVE-2026-14355
+    - CVE-2026-17543
+    - CVE-2026-6103
+    - CVE-2026-6722
+    - CVE-2026-6735
+    - CVE-2026-7258
+    - CVE-2026-7259
+    - CVE-2026-7260
+    - CVE-2026-7261
+    - CVE-2026-7262
+    - CVE-2026-7568
+    - CVE-2026-91765
+    - CVE-2026-91766
+    - CVE-2026-91767
+    - CVE-2026-91768
+    - CVE-2026-91769
+    - CVE-2026-92842
+    - CVE-2026-93682
+  windows_only:
+    - CVE-2025-1218
+    - CVE-2026-17545
+  without_version:
+    - CVE-2007-3205
+
+# Vendor list: 0, of which 0 below. Up to date.
+- component: php
+  version: "8.3.38"
+  affected: []
+  without_version:
+    - CVE-2007-3205
+
+# Vendor list: 14, of which 8 below.
+- component: python
+  version: "3.8.10"
+  affected:
+    - CVE-2007-4559
+    - CVE-2013-0340
+    - CVE-2015-20107
+    - CVE-2016-3189
+    - CVE-2019-12900
+    - CVE-2020-10735
+    - CVE-2021-28861
+    - CVE-2021-29921
+    - CVE-2021-3737
+    - CVE-2022-0391
+    - CVE-2022-37454
+    - CVE-2022-42919
+    - CVE-2022-45061
+    - CVE-2023-24329
+    - CVE-2023-27043
+    - CVE-2023-36632
+    - CVE-2023-40217
+    - CVE-2024-6232
+    - CVE-2024-7592
+    - CVE-2024-9287
+    - CVE-2025-12084
+    - CVE-2025-12781
+    - CVE-2025-13462
+    - CVE-2025-13836
+    - CVE-2025-13837
+    - CVE-2025-6075
+    - CVE-2026-0864
+    - CVE-2026-15308
+    - CVE-2026-2297
+    - CVE-2026-3644
+    - CVE-2026-4224
+    - CVE-2026-4519
+    - CVE-2026-4786
+    - CVE-2026-6019
+    - CVE-2026-6100
+    - CVE-2026-7210
+  windows_only:
+    - CVE-2018-25032
+    - CVE-2022-26488
+    - CVE-2026-3087
+
+# Vendor list: 2, of which 2 below. NVD name: openjsf:express, with the node.js field.
+- component: express
+  version: "4.17.1"
+  affected:
+    - CVE-2022-24999
+    - CVE-2024-29041
+    - CVE-2024-43796
+
+# Vendor list: 1, of which 1 below.
+- component: express
+  version: "4.19.2"
+  affected:
+    - CVE-2024-43796
+
+# Vendor list: 0, of which 0 below.
+- component: express
+  version: "4.20.0"
+  affected: []
+
+# Vendor list: 22, of which 20 below. A complete version, although it has two numbers.
+- component: wordpress
+  version: "5.4"
+  affected:
+    - CVE-2018-19296
+    - CVE-2020-11025
+    - CVE-2020-11026
+    - CVE-2020-11027
+    - CVE-2020-11028
+    - CVE-2020-11029
+    - CVE-2020-11030
+    - CVE-2020-25286
+    - CVE-2020-28032
+    - CVE-2020-28033
+    - CVE-2020-28034
+    - CVE-2020-28035
+    - CVE-2020-28036
+    - CVE-2020-28037
+    - CVE-2020-28038
+    - CVE-2020-28039
+    - CVE-2020-28040
+    - CVE-2020-36326
+    - CVE-2020-4046
+    - CVE-2020-4047
+    - CVE-2020-4048
+    - CVE-2020-4049
+    - CVE-2020-4050
+    - CVE-2021-29450
+    - CVE-2021-39200
+    - CVE-2021-39201
+    - CVE-2021-44223
+    - CVE-2022-21661
+    - CVE-2022-21662
+    - CVE-2022-21663
+    - CVE-2022-21664
+    - CVE-2022-3590
+    - CVE-2022-43497
+    - CVE-2022-43500
+    - CVE-2022-43504
+    - CVE-2022-4973
+    - CVE-2023-22622
+    - CVE-2023-2745
+    - CVE-2023-39999
+    - CVE-2023-5561
+    - CVE-2024-31210
+    - CVE-2026-119977
+    - CVE-2026-87902
+  without_version:
+    - CVE-2007-2627
+
+# Vendor list: 0, of which 0 below. Up to date.
+- component: wordpress
+  version: "7.2"
+  affected: []
+  without_version:
+    - CVE-2007-2627
+
+# Vendor list: 31, of which 26 below. CVE-2018-7600 (KEV) is here.
+- component: drupal
+  version: "7.57"
+  affected:
+    - CVE-2010-5312
+    - CVE-2018-7600
+    - CVE-2018-7602
+    - CVE-2019-11358
+    - CVE-2019-11831
+    - CVE-2019-6338
+    - CVE-2019-6339
+    - CVE-2019-6341
+    - CVE-2020-11022
+    - CVE-2020-11023
+    - CVE-2020-13662
+    - CVE-2020-13663
+    - CVE-2020-13666
+    - CVE-2020-13671
+    - CVE-2020-13672
+    - CVE-2020-28948
+    - CVE-2020-28949
+    - CVE-2020-36193
+    - CVE-2021-41182
+    - CVE-2021-41183
+    - CVE-2021-41184
+    - CVE-2022-25271
+    - CVE-2022-25275
+    - CVE-2023-31250
+    - CVE-2024-55635
+    - CVE-2024-55638
+    - CVE-2026-132165
+    - CVE-2026-136716
+    - CVE-2026-154269
+    - CVE-2026-55803
+    - CVE-2026-55804
+    - CVE-2026-55806
+    - CVE-2026-55807
+    - CVE-2026-55808
+  without_version:
+    - CVE-2008-0462
+
+# Vendor list: 30, of which 25 below. CVE-2018-7600 is fixed.
+- component: drupal
+  version: "7.58"
+  affected:
+    - CVE-2010-5312
+    - CVE-2018-7602
+    - CVE-2019-11358
+    - CVE-2019-11831
+    - CVE-2019-6338
+    - CVE-2019-6339
+    - CVE-2019-6341
+    - CVE-2020-11022
+    - CVE-2020-11023
+    - CVE-2020-13662
+    - CVE-2020-13663
+    - CVE-2020-13666
+    - CVE-2020-13671
+    - CVE-2020-13672
+    - CVE-2020-28948
+    - CVE-2020-28949
+    - CVE-2020-36193
+    - CVE-2021-41182
+    - CVE-2021-41183
+    - CVE-2021-41184
+    - CVE-2022-25271
+    - CVE-2022-25275
+    - CVE-2023-31250
+    - CVE-2024-55635
+    - CVE-2024-55638
+    - CVE-2026-132165
+    - CVE-2026-136716
+    - CVE-2026-154269
+    - CVE-2026-55803
+    - CVE-2026-55804
+    - CVE-2026-55806
+    - CVE-2026-55807
+    - CVE-2026-55808
+  without_version:
+    - CVE-2008-0462
+
+# Vendor list: 69, of which 43 below. CVE-2018-7600 (KEV) is here.
+- component: drupal
+  version: "8.5.0"
+  affected:
+    - CVE-2018-14773
+    - CVE-2018-7600
+    - CVE-2018-7602
+    - CVE-2018-9861
+    - CVE-2019-10909
+    - CVE-2019-10910
+    - CVE-2019-10911
+    - CVE-2019-11358
+    - CVE-2019-6338
+    - CVE-2019-6339
+    - CVE-2019-6340
+    - CVE-2019-6341
+    - CVE-2020-13675
+    - CVE-2020-13677
+    - CVE-2020-28948
+    - CVE-2020-28949
+    - CVE-2022-24728
+    - CVE-2022-24729
+    - CVE-2022-24775
+    - CVE-2022-25273
+    - CVE-2022-25275
+    - CVE-2022-25277
+    - CVE-2022-25278
+    - CVE-2022-39261
+    - CVE-2024-11941
+    - CVE-2024-55634
+    - CVE-2024-55636
+    - CVE-2024-55637
+    - CVE-2024-55638
+    - CVE-2025-13080
+    - CVE-2025-13081
+    - CVE-2025-13082
+    - CVE-2025-13083
+    - CVE-2025-3057
+    - CVE-2025-31673
+    - CVE-2025-31674
+    - CVE-2025-31675
+    - CVE-2026-132165
+    - CVE-2026-136716
+    - CVE-2026-154269
+    - CVE-2026-55803
+    - CVE-2026-55804
+    - CVE-2026-55806
+    - CVE-2026-55807
+    - CVE-2026-55808
+    - CVE-2026-6365
+    - CVE-2026-6366
+  without_version:
+    - CVE-2008-0462
+
+# Vendor list: 67, of which 42 below. CVE-2018-7600 is fixed.
+- component: drupal
+  version: "8.5.1"
+  affected:
+    - CVE-2018-14773
+    - CVE-2018-7602
+    - CVE-2018-9861
+    - CVE-2019-10909
+    - CVE-2019-10910
+    - CVE-2019-10911
+    - CVE-2019-11358
+    - CVE-2019-6338
+    - CVE-2019-6339
+    - CVE-2019-6340
+    - CVE-2019-6341
+    - CVE-2020-13675
+    - CVE-2020-13677
+    - CVE-2020-28948
+    - CVE-2020-28949
+    - CVE-2022-24728
+    - CVE-2022-24729
+    - CVE-2022-24775
+    - CVE-2022-25273
+    - CVE-2022-25275
+    - CVE-2022-25277
+    - CVE-2022-25278
+    - CVE-2022-39261
+    - CVE-2024-11941
+    - CVE-2024-55634
+    - CVE-2024-55636
+    - CVE-2024-55637
+    - CVE-2024-55638
+    - CVE-2025-13080
+    - CVE-2025-13081
+    - CVE-2025-13082
+    - CVE-2025-13083
+    - CVE-2025-3057
+    - CVE-2025-31673
+    - CVE-2025-31674
+    - CVE-2025-31675
+    - CVE-2026-132165
+    - CVE-2026-136716
+    - CVE-2026-154269
+    - CVE-2026-55803
+    - CVE-2026-55804
+    - CVE-2026-55806
+    - CVE-2026-55807
+    - CVE-2026-55808
+    - CVE-2026-6365
+    - CVE-2026-6366
+  without_version:
+    - CVE-2008-0462
+
+# Vendor list: 2, of which 2 below.
+- component: jquery
+  version: "1.7.1"
+  affected:
+    - CVE-2012-6708
+    - CVE-2015-9251
+    - CVE-2019-11358
+    - CVE-2020-11022
+    - CVE-2020-11023
+  accepted:
+    - CVE-2020-7656
+
+# Vendor list: 2, of which 2 below. CVE-2020-11022 and CVE-2020-11023 (KEV).
+- component: jquery
+  version: "3.4.1"
+  affected:
+    - CVE-2020-11022
+    - CVE-2020-11023
+
+# Vendor list: 0, of which 0 below. Both are fixed.
+- component: jquery
+  version: "3.5.0"
+  affected: []
+
+# Vendor list: 0, of which 0 below.
+- component: jquery
+  version: "3.7.1"
+  affected: []

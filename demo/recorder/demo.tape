@@ -8,7 +8,8 @@ Set Shell bash
 Set FontFamily "JetBrains Mono"
 Set FontSize 20
 Set Columns 122
-Set Rows 31
+# The whole recording must fit on one screen: the checks read the version on the last one.
+Set Rows 53
 Set Padding 16
 Set Framerate 10
 Set PlaybackSpeed 1.0

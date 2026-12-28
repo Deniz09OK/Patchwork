@@ -34,4 +34,5 @@ def _observe_http(response: TargetResponse) -> HttpObservation:
         content=response.content,
         redirect_urls=tuple(str(item.url) for item in response.history),
         tls=response.tls,
+        unfinished=response.unfinished,
     )

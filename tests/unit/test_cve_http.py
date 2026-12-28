@@ -1,4 +1,7 @@
 import gzip
+import json
+import tracemalloc
+import zlib
 from datetime import UTC, datetime
 
 import httpx
@@ -578,6 +581,96 @@ async def test_the_cap_applies_to_the_decompressed_size(tmp_path, monkeypatch) -
 
 
 @pytest.mark.asyncio
+async def test_a_large_body_is_decompressed_within_the_cap(tmp_path) -> None:
+    body = gzip.compress(b" " * 64 * 1024 * 1024)
+
+    async def stream():
+        yield body
+
+    response = httpx.Response(200, headers={"Content-Encoding": "gzip"}, content=stream())
+    client = kev_client(tmp_path, scripted(response), RecordingSleeper())
+
+    tracemalloc.start()
+    try:
+        with pytest.raises(PublicDataError, match="returned a response that is too large"):
+            await client.known_exploited()
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    await client.aclose()
+
+    assert peak < 4 * KEVClient.max_response_bytes  # 32 MiB
+
+
+@pytest.mark.asyncio
+async def test_a_body_that_is_compressed_twice_is_refused_without_another_attempt(tmp_path) -> None:
+    body = gzip.compress(gzip.compress(json.dumps(KEV_BODY).encode()))
+
+    async def stream():
+        yield body
+
+    transport = RecordingTransport(
+        lambda request: httpx.Response(
+            200, headers={"Content-Encoding": "gzip, gzip"}, content=stream()
+        )
+    )
+    cache = SQLiteCache(tmp_path / "cache.sqlite3")
+    client = KEVClient(cache, transport=transport, sleeper=RecordingSleeper())
+
+    with pytest.raises(PublicDataError, match="kev returned a body that is compressed more than"):
+        await client.known_exploited()
+    await client.aclose()
+
+    assert len(transport.requests) == 1
+    assert transport.requests[0].headers["Accept-Encoding"] == "gzip, deflate"
+    assert cache.get_entry("kev", KEV_KEY) is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("encoding", "encode", "message"),
+    [
+        ("br", bytes, "compressed with br, which Patchwork does not read"),
+        # The JSON is whole, only the checksum is missing: it may be damaged.
+        ("gzip", lambda data: gzip.compress(data)[:-8], r"an unreadable body \(DecodingError\)"),
+    ],
+    ids=["br", "cut"],
+)
+async def test_a_body_that_cannot_be_read_whole_is_refused_without_another_attempt(
+    tmp_path, encoding, encode, message
+) -> None:
+    async def stream():
+        yield encode(json.dumps(KEV_BODY).encode())
+
+    transport = RecordingTransport(
+        lambda request: httpx.Response(
+            200, headers={"Content-Encoding": encoding}, content=stream()
+        )
+    )
+    cache = SQLiteCache(tmp_path / "cache.sqlite3")
+    client = KEVClient(cache, transport=transport, sleeper=RecordingSleeper())
+
+    with pytest.raises(PublicDataError, match=message) as error:
+        await client.known_exploited()
+    await client.aclose()
+
+    assert error.value.source == "kev" and len(transport.requests) == 1
+    assert cache.get_entry("kev", KEV_KEY) is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("encoding", ["gzip", "deflate"])
+async def test_a_compressed_body_is_read(tmp_path, encoding: str) -> None:
+    body = json.dumps(KEV_BODY).encode()
+    compressed = gzip.compress(body) if encoding == "gzip" else zlib.compress(body)
+    response = httpx.Response(200, headers={"Content-Encoding": encoding}, content=compressed)
+    client = kev_client(tmp_path, scripted(response), RecordingSleeper())
+
+    assert await client.known_exploited() == frozenset({"CVE-2026-0001"})
+    await client.aclose()
+
+
+@pytest.mark.asyncio
 async def test_an_oversized_response_falls_back_to_stale_data_like_a_network_error(
     tmp_path, monkeypatch
 ) -> None:
@@ -749,4 +842,69 @@ async def test_an_unreadable_compressed_body_is_an_error_when_stale_data_is_not_
     with pytest.raises(PublicDataError, match="returned an unreadable body"):
         await client.known_exploited()
     assert client.stale_since is None
+    await client.aclose()
+
+
+# --- A damaged answer is an unavailable source, never a crash --------------------------------
+
+KEV_KEY = "/sites/default/files/feeds/known_exploited_vulnerabilities.json"
+NESTED = {"lists": b"[" * 50_000, "objects": b'{"a":' * 50_000}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("body", NESTED.values(), ids=NESTED)
+async def test_json_nested_without_end_is_an_error_and_is_not_cached(tmp_path, body: bytes) -> None:
+    client = kev_client(tmp_path, scripted(httpx.Response(200, content=body)), RecordingSleeper())
+
+    with pytest.raises(PublicDataError, match="kev returned an invalid JSON response"):
+        await client.known_exploited()
+
+    assert client.cache.get_entry("kev", KEV_KEY) is None
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("body", NESTED.values(), ids=NESTED)
+async def test_a_cached_answer_nested_without_end_is_asked_again(tmp_path, body: bytes) -> None:
+    transport = scripted(ok())
+    client = kev_client(tmp_path, transport, RecordingSleeper())
+    client.cache.set("kev", KEV_KEY, body.decode())
+
+    assert await client.known_exploited() == frozenset({"CVE-2026-0001"})
+    assert len(transport.requests) == 1
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "headers",
+    [
+        pytest.param({"Content-Length": "9" * 5000}, id="length of thousands of digits"),
+        {"Content-Type": "application/json; charset=hex"},
+        {"Content-Type": "application/json; charset=idna"},
+        {"Content-Type": "application/json; charset=undefined"},
+    ],
+    ids=str,
+)
+async def test_an_unexpected_header_does_not_prevent_the_reading(
+    tmp_path, headers: dict[str, str]
+) -> None:
+    async def body():
+        yield json.dumps(KEV_BODY).encode()
+
+    transport = scripted(httpx.Response(200, headers=headers, content=body()))
+    client = kev_client(tmp_path, transport, RecordingSleeper())
+
+    assert await client.known_exploited() == frozenset({"CVE-2026-0001"})
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_a_retry_after_with_an_impossible_time_zone_is_ignored(tmp_path) -> None:
+    impossible = {"Retry-After": "Sat, 05 Dec 2026 12:00:00 +99999999999999999"}
+    sleeper = RecordingSleeper()
+    client = kev_client(tmp_path, scripted(httpx.Response(503, headers=impossible), ok()), sleeper)
+
+    assert await client.known_exploited() == frozenset({"CVE-2026-0001"})
+    assert sleeper.delays == [1.0]
     await client.aclose()

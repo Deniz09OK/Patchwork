@@ -12,7 +12,8 @@ sécurité **connus** dans la stack du site, chacun accompagné d'une remédiati
 
 Critère de réussite du MVP : le scan d'une cible de test légale, volontairement obsolète (voir
 [`testing.md`](testing.md)), produit un rapport où chaque CVE signalée est réelle, correctement associée à la
-version détectée, et accompagnée d'un correctif qu'un développeur peut appliquer sans recherche supplémentaire.
+version détectée, et accompagnée d'un correctif qu'un développeur peut appliquer sans recherche supplémentaire. Ce
+n'est pas encore le cas : voir la [feuille de route](#9-feuille-de-route).
 
 ## 2. Modes de scan
 
@@ -71,14 +72,51 @@ post-MVP, mais seulement après un document de conception dédié et une mise à
 | Connexions simultanées | 2 | 5 |
 | Pages explorées | 25 | 100 |
 | Profondeur du crawl | 2 | 3 |
-| Timeout par requête | 10 s | 30 s |
+| Liens différents gardés par page | 5 000 | 5 000 |
+| Longueur d'une adresse suivie ou analysée | 8 000 caractères | 8 000 caractères |
+| Versions différentes gardées par technologie | 10 | 10 |
+| Temps sans recevoir de données, par requête | 10 s | 30 s |
+| Durée totale d'une requête | 30 s | 30 s |
+| Attente acceptée quand la cible en demande une | 10 s | 10 s |
 | Durée du scan | 5 min | 15 min |
-| Corps de réponse lu | 2 Mio par réponse | 5 Mio |
+| Corps de réponse lu, une fois décompressé | 2 Mio par réponse | 5 Mio |
+
+Seules deux de ces limites se règlent : les pages explorées avec `--max-pages`, et la profondeur du crawl avec
+`--max-depth`. Les autres gardent toujours leur valeur par défaut : leur plafond est la plus grande valeur que le code
+accepte.
 
 Règles de comportement :
 
 - **Durée globale du scan.** Toutes les requêtes, redirections et temporisations d'une même instance `TargetClient`
-  partagent la même échéance, au lieu de recevoir chacune une nouvelle durée maximale.
+  partagent la même échéance, au lieu de recevoir chacune une nouvelle durée maximale. La lecture des pages et la
+  détection des technologies y comptent aussi. Si le temps s'épuise pendant l'analyse d'une page, ce qui a déjà été
+  trouvé est conservé : le rapport partiel dit que cette page n'a été analysée qu'en partie, et le code de sortie est 3.
+  Les 100 premiers fichiers lus (scripts, feuilles de style, puis images) sont analysés dans tous les cas : ce qui a été
+  lu d'une page ordinaire n'est pas perdu.
+- **Durée d'une requête.** Une requête s'arrête après 10 secondes sans recevoir de données, et après 30 secondes au
+  total. Après ces 30 secondes, la page est signalée comme non explorée et n'est pas redemandée.
+- **Une seule compression.** Une réponse peut être compressée une fois, en gzip (ou `x-gzip`, son ancien nom :
+  RFC 9110, §8.4.1.3) ou en deflate. La limite de taille s'applique pendant la décompression. Une réponse compressée
+  plus d'une fois, ou en br, zstd ou compress, n'est pas lue : le message le dit, et le code de sortie est 3. Si les
+  données compressées s'arrêtent avant la fin, ce qui a été lu est analysé, la page est signalée comme lue en partie et
+  le code de sortie est 3. Un autre mot dans `Content-Encoding`, comme `utf-8`, est sans effet : des serveurs l'envoient
+  avec une page qui n'est pas compressée.
+- **Page de départ en erreur.** Si la page de départ répond HTTP 400 ou plus, après ses redirections, elle est analysée
+  comme une autre page et l'exploration continue, mais le scan est partiel, car ce n'est pas la page demandée : le code
+  de sortie est 3. Le message donne le numéro HTTP et dit quoi faire. Une page liée en erreur ne change rien : les liens
+  cassés sont courants. Seuls 429 et 503 font exception, car le site demande de ralentir : après trois essais, ou un
+  seul s'il demande plus de 10 secondes d'attente, le scan s'arrête avec le code de sortie 3 et sans rapport. Le message
+  dit de relancer le scan plus tard.
+- **Liens.** Le crawler garde les 5 000 premiers liens différents d'une page (`/a#1` et `/a#2` sont le même lien). S'il
+  en ignore d'autres alors qu'il reste des pages à demander, le scan est partiel : le rapport en donne la raison, et le
+  code de sortie est 3.
+- **Adresses.** Une adresse de plus de 8 000 caractères est ignorée sans message, comme une adresse illisible : le lien
+  n'est pas suivi, et le script, la feuille de style ou l'image n'est pas analysé. La RFC 9110 (§4.1) recommande
+  d'accepter au moins cette longueur, et les serveurs refusent en général les adresses plus longues. Un nom d'hôte
+  international de plus de 253 caractères, la limite du DNS, est ignoré de la même façon.
+- **Versions.** Un site peut utiliser plusieurs versions d'une même technologie. Patchwork garde les 10 premières du
+  scan, car NVD est interrogé pour chacune, toutes les 6 secondes sans clé. S'il en ignore d'autres, le scan est
+  partiel : le rapport en donne la raison, et le code de sortie est 3.
 - **Même origine uniquement.** Le crawler ne suit jamais de lien vers un autre hôte. Une redirection vers un autre
   hôte arrête le scan de cette branche et est signalée.
 - **`robots.txt` est respecté** par le crawler (voir « Respect de `robots.txt` » ci-dessous). Les sondes active-safe
@@ -94,34 +132,42 @@ Règles de comportement :
   `169.254.0.0/16` (lien local, métadonnées cloud `169.254.169.254`), `172.16.0.0/12`, `192.0.0.0/24`, `192.0.2.0/24`,
   `192.88.99.0/24`, `192.168.0.0/16`, `198.18.0.0/15`, `198.51.100.0/24`, `203.0.113.0/24`, `224.0.0.0/4` (multicast) et
   `240.0.0.0/4` (dont `255.255.255.255`). Plages IPv6 : `::/128`, `::1/128`, `::/96` (IPv4-compatible, obsolète),
-  `64:ff9b:1::/48` (NAT64 à usage local), `100::/64`, `2001:db8::/32`, `fc00::/7`, `fe80::/10`, `fec0::/10` (site-local),
-  `ff00::/8`, `2001:2::/48` (tests de performance), `2001:10::/28` (ORCHID), `3fff::/20` (documentation) et `5f00::/16`
-  (SRv6). **6to4** (`2002::/16`, retiré par la RFC 7526) et **Teredo** (`2001::/32`) sont refusés en bloc, quelle que
-  soit l'IPv4 embarquée : ce sont des tunnels obsolètes dont l'IPv4 désigne un relais ou un client, pas la cible (Teredo
-  l'est même avec `--allow-private`, voir plus bas). Une
+  `::ffff:0:0:0/96` (IPv4 traduite, obsolète), `64:ff9b:1::/48` (NAT64 à usage local), `100::/64`, `2001:db8::/32`,
+  `fc00::/7`, `fe80::/10`, `fec0::/10` (site-local), `ff00::/8`, `2001:2::/48` (tests de performance), `2001:10::/28`
+  (ORCHID), `3fff::/20` (documentation) et `5f00::/16` (SRv6). **6to4** (`2002::/16`, retiré par la RFC 7526) et
+  **Teredo** (`2001::/32`) sont refusés en bloc, quelle que soit l'IPv4 embarquée : ce sont des tunnels obsolètes dont
+  l'IPv4 désigne un relais ou un client, pas la cible (Teredo l'est même avec `--allow-private`, voir plus bas). Une
   adresse IPv6 avec identifiant de zone (`fe80::1%eth0`) est refusée. Une adresse NAT64 qui embarque une IPv4 publique
-  reste acceptée (réseaux IPv6 seuls avec NAT64 légitime). Le scan est refusé si l'une des adresses
-  retournées par le DNS n'est pas publique. La connexion utilise ensuite l'adresse validée,
-  sans nouvelle résolution DNS incontrôlée, tout en conservant le nom d'hôte initial pour l'en-tête `Host`, le SNI et la
-  validation du certificat TLS. Les redirections ne sont pas suivies automatiquement : chaque redirection est revalidée
-  et doit conserver la même origine. Scanner une cible de test locale (ex. Juice Shop dans Docker) nécessite le flag
-  explicite `--allow-private`, qui lève les plages d'un labo local (bouclage, `10.0.0.0/8`, `172.16.0.0/12`,
+  reste acceptée (réseaux IPv6 seuls avec NAT64 légitime). Le scan est refusé si l'une des adresses retournées par le
+  DNS n'est pas publique. La connexion utilise ensuite une adresse validée, sans nouvelle résolution DNS incontrôlée,
+  tout en conservant le nom d'hôte initial pour l'en-tête `Host`, le SNI et la validation du certificat TLS. Si la
+  connexion à la première adresse échoue, la première de l'autre famille est essayée : une IPv6 et une IPv4 au plus,
+  dans l'ordre donné par le système. Celle qui répond est gardée pour la suite du scan. Un refus TLS est une réponse :
+  aucune autre adresse n'est essayée. Les redirections ne sont pas suivies automatiquement : chaque redirection est
+  revalidée et doit conserver la même origine. Scanner une cible de test locale (ex. Juice Shop dans Docker) nécessite
+  le flag explicite `--allow-private`, qui lève les plages d'un labo local (bouclage, `10.0.0.0/8`, `172.16.0.0/12`,
   `192.168.0.0/16`, etc.) mais jamais les plages ci-dessous.
 - **Plages jamais débloquées par `--allow-private`.** La constante `ALWAYS_BLOCKED` (`safety/policy.py`) liste les
   plages sans usage légitime pour un scan web, cibles classiques de SSRF : lien local `169.254.0.0/16` (métadonnées
   cloud) et `fe80::/10`, non spécifié ou « ce réseau » `0.0.0.0/8` et `::`, multicast `224.0.0.0/4` et `ff00::/8`,
-  réservé `240.0.0.0/4` (dont la diffusion limitée `255.255.255.255`) et Teredo `2001::/32`. Les plages IPv4 restent
+  réservé `240.0.0.0/4` (dont la diffusion limitée `255.255.255.255`), Teredo `2001::/32`, IPv4 traduite
+  `::ffff:0:0:0/96` et NAT64 à usage local `64:ff9b:1::/48`. Elle liste aussi six adresses de métadonnées cloud hors
+  du lien local : `fd00:ec2::254` (AWS), `fd20:ce::254` (Google Cloud), `100.100.100.200` (Alibaba Cloud), `192.0.0.192`
+  et `fd00:c1::a9fe:a9fe` (Oracle Cloud), et `fd00:42::42` (Scaleway). Seules ces adresses sont bloquées, pas leurs
+  plages, qui servent à des réseaux privés : `100.64.0.0/10` pour Tailscale, par exemple. Les plages IPv4 restent
   refusées quand elles sont encapsulées dans une IPv6 : IPv4 mappée (`::ffff:0:0/96`), NAT64 (`64:ff9b::/96`), 6to4
-  (`2002::/16`) et IPv4-compatible (`::/96`, hors `::1`). Teredo n'est pas revalidé : il est refusé en bloc, quelle que
-  soit l'IPv4 embarquée, avec ou sans `--allow-private`. Une seule règle les applique
-  (`TargetPolicy.validate_addresses`) au scan, à `patchwork verify` et aux sondes active-safe, avec ou sans
-  `--allow-private` ; aucune option, même cachée, ne la contourne. Le message d'erreur précise que `--allow-private` ne
-  lève pas ce blocage.
+  (`2002::/16`) et IPv4-compatible (`::/96`, hors `::1`). Teredo, l'IPv4 traduite et le NAT64 à usage local ne sont pas
+  revalidés : ils sont refusés en bloc, quelle que soit l'IPv4 embarquée, avec ou sans `--allow-private`. Une seule
+  règle les applique (`TargetPolicy.validate_addresses`) au scan, à `patchwork verify` et aux sondes active-safe, avec
+  ou sans `--allow-private` ; aucune option, même cachée, ne la contourne. Le message d'erreur précise que
+  `--allow-private` ne lève pas ce blocage.
 - **Backoff** : sur HTTP 429 ou 503, ainsi que sur les erreurs de connexion, le scanner applique une temporisation
-  exponentielle bornée à 10 secondes et respecte l'en-tête `Retry-After` lorsqu'il est valide. Après trois échecs
-  consécutifs, il s'arrête au lieu de réessayer de façon agressive. Il ne réessaie pas après un refus TLS qu'un autre
-  essai ne changerait pas (certificat refusé, aucune version commune, port qui ne parle pas TLS) : le scan et la
-  vérification de propriété en donnent la cause. La vérification du certificat n'est jamais désactivée.
+  exponentielle bornée à 10 secondes et respecte l'en-tête `Retry-After` lorsqu'il est valide. Si la cible demande une
+  attente de plus de 10 secondes, le scanner ne réessaie pas : il s'arrête tout de suite, et le message donne cette
+  attente. Après trois échecs consécutifs, il s'arrête au lieu de réessayer de façon agressive. Il ne réessaie pas après
+  un refus TLS qu'un autre essai ne changerait pas (certificat refusé, aucune version commune, réponse qui n'est pas
+  du TLS valide) : le scan et la vérification de propriété en donnent la cause. La vérification du certificat n'est
+  jamais désactivée.
 - **Pas de conservation du contenu de la cible** au-delà de ce que le rapport nécessite (voir [`ai.md`](ai.md) pour
   ce qui peut quitter la machine).
 
@@ -133,12 +179,15 @@ consultent pas `robots.txt`.
 
 | Réponse pour `/robots.txt` | Comportement |
 |---|---|
-| 2xx | Les règles du fichier s'appliquent. |
-| 401, 403 | Tout est interdit. Choix prudent, plus strict que la RFC (qui permet d'explorer). |
+| 2xx | Les règles du fichier s'appliquent. Une règle illisible est ignorée, elle seule (RFC 9309, §2.3.1.1). Une règle de plus de 8 000 caractères une fois décodée l'est aussi : elle ne peut correspondre à aucun lien suivi par le crawler. |
+| 401, 403 | Tout est interdit. Choix prudent, plus strict que la RFC (qui permet d'explorer). Le message dit que le site demande un mot de passe (401) ou refuse l'accès (403). |
 | Autre 4xx (404, 410, etc.) | Fichier indisponible : tout est autorisé (RFC 9309, §2.3.1.3). |
 | 5xx | Tout est interdit (RFC 9309, §2.3.1.4). |
-| Injoignable : erreur de transport, fichier trop gros, redirection hors origine ou refusée, débit limité (429/503 répétés) | Tout est interdit. |
+| Injoignable : erreur de transport, fichier trop gros ou trop lent, avec une compression non lue ou coupé avant la fin de ses données compressées, redirection hors origine ou refusée, débit limité (429/503 répétés, ou attente de plus de 10 s) | Tout est interdit. |
 | Cible injoignable, connexion TLS refusée, hôte non résolu ou adresse non publique, durée maximale dépassée | Erreur de scan, comme pour toute requête. |
+
+Les lignes `Crawl-delay` et `Request-rate` ne sont pas dans la RFC et ne sont pas utilisées : le débit des requêtes a sa
+propre limite, et ces lignes ne terminent jamais un groupe de règles (§2.2.4).
 
 Les redirections de `robots.txt` sont suivies dans la limite du client (5 au plus, même origine) ; le fichier final est
 évalué avec les mêmes règles. Quand `robots.txt` conduit à tout interdire, ou refuse la page racine, le scan l'indique
@@ -152,11 +201,20 @@ numéro de version ; beaucoup de sites masquent leurs versions). Chaque résulta
 
 | Niveau | Signification |
 |---|---|
-| `confirmed` | Observé directement (ex. un en-tête manquant, un `/.git/HEAD` exposé). |
+| `confirmed` | Observé directement (ex. un `/.git/HEAD` exposé). |
 | `probable` | Version détectée via une source fiable et comprise dans la plage affectée par la CVE. |
-| `possible` | Version déduite indirectement ou partiellement correspondante ; nécessite une vérification manuelle. |
+| `possible` | Technologie détectée par un indice faible, ou CVE que NVD limite à un système d'exploitation ou donne sans version ; nécessite une vérification manuelle. |
 
-Le rapport ne doit jamais présenter un résultat `possible` comme certain.
+Le rapport ne doit jamais présenter un résultat `possible` comme certain. Une CVE `possible` passe après toutes les
+autres, avec la raison, et ne compte jamais dans `--fail-on`.
+
+Une version qui ne nomme qu'une branche, comme `Apache/2.4` ou `Drupal 10`, ne dit pas quelle version est installée. Le
+rapport l'affiche comme « partial version », sans CVE et sans remédiation. Ce qui rend une version complète est décrit
+dans [`architecture.md`](architecture.md#6-corrélation-cve).
+
+Le terminal et les rapports n'annoncent jamais plus que ce qui a été comparé : ils citent chaque composant non comparé
+aux CVE, avec la raison. Ils indiquent aussi deux limites de la comparaison : NVD met parfois des semaines ou des mois à
+relier une CVE récente à un produit, et le paquet d'une distribution peut déjà contenir le correctif d'une CVE.
 
 ## 7. Sources de données
 
@@ -171,16 +229,20 @@ Tout doit fonctionner avec des sources gratuites et **aucun service payant** (co
 
 ## 8. Contraintes non fonctionnelles
 
-- Python 3.12+, fonctionne sous Windows, Linux et macOS.
-- Fonctionne hors ligne après un premier rafraîchissement du cache, pour les étapes de corrélation et de remédiation.
+- Python 3.12+, fonctionne sous Windows et Linux, où la CI joue les tests. macOS n'est pas testé.
+- La corrélation et la remédiation fonctionnent hors ligne pendant 24 h après un scan avec `--check-cve`, avec les
+  données de son cache. Ensuite, ces données ne servent qu'avec `--allow-stale-cache`, et un avertissement donne leur
+  date.
 - Aucune télémétrie. L'outil ne contacte rien d'autre que la cible et les sources de données ci-dessus (plus un
   fournisseur d'IA uniquement si l'utilisateur l'active explicitement).
 - Aucun secret n'est jamais stocké dans le dépôt ; les clés API viennent de variables d'environnement.
 
 ## 9. Feuille de route
 
-Le MVP complet correspond aux jalons M1 à M6. M4 constitue une première version utilisable avec reconnaissance passive,
-corrélation CVE et remédiation. M5 ajoute les contrôles active-safe et M6 ajoute l'IA optionnelle. L'interface web, les
+Les jalons M1 à M6 sont finis, mais le MVP n'est pas complet : les contrôles des en-têtes de sécurité, des flags de
+cookies, de TLS, des fuites d'information et de CORS sont encore prévus (voir la section 3), et la base de connaissances
+ne couvre qu'une petite partie des CVE. M4 a été la première version utilisable, avec reconnaissance passive,
+corrélation CVE et remédiation. M5 a ajouté les contrôles active-safe et M6 l'IA optionnelle. L'interface web, les
 plugins et les scans authentifiés restent post-MVP.
 
 | Jalon | Contenu |

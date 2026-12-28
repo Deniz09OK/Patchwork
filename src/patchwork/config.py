@@ -1,5 +1,9 @@
 from pydantic import BaseModel, ConfigDict, Field
 
+#: Longest duration of one request, from its sending to the last byte of the response.
+#: ``request_timeout_seconds`` only counts the time without receiving data.
+REQUEST_DURATION_SECONDS = 30
+
 
 class ScanLimits(BaseModel):
     model_config = ConfigDict(frozen=True)

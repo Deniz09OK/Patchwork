@@ -381,6 +381,8 @@ def test_a_well_formed_entry_is_accepted(tmp_path) -> None:
         b'{"version": 2, "challenges": []}',
         b'{"version": 1, "challenges": {}}',
         b"{" * 1000,
+        pytest.param(b"[" * 50_000, id="lists nested without end"),
+        pytest.param(b'{"a":' * 10_000, id="objects nested without end"),
     ],
 )
 def test_corrupted_state_is_ignored_set_aside_and_replaced(tmp_path, content: bytes) -> None:
@@ -448,6 +450,10 @@ def test_a_failure_to_set_the_corrupted_file_aside_is_reported(tmp_path, monkeyp
         ("origine invalide", valid_entry(origin="pas une origine")),
         ("date illisible", valid_entry(created_at="hier")),
         ("date sans Z", valid_entry(created_at="2026-12-05T09:00:00")),
+        (
+            "date at the end of the calendar",
+            valid_entry(created_at="9999-12-31T12:00:00Z", expires_at="9999-12-31T13:00:00Z"),
+        ),
         ("champ en trop", valid_entry(jeton="en clair")),
         ("type incorrect", valid_entry(token_sha256=12)),
         ("entrée non objet", "texte"),

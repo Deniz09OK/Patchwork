@@ -251,14 +251,13 @@ def test_the_parameters_of_a_linked_page_are_not_shown(tmp_path, mode: str) -> N
 
 
 @pytest.mark.parametrize("typed", ["/?token=zq7Marker", "/#zq7Marker", "/?a=zq7Marker#zq7Marker"])
-def test_only_the_address_that_was_typed_is_repeated_in_full(tmp_path, typed: str) -> None:
+def test_the_parameters_of_the_typed_address_are_not_shown(tmp_path, typed: str) -> None:
     refused = answer_with("200 OK", b"User-agent: *\nDisallow: /")
     with serve({"/robots.txt": refused}) as site:
         _, stderr, everything, _ = scan(site, tmp_path / "out", "passive", typed)
-    first_line, _, rest = everything.partition("\n")
 
-    assert first_line == f"Authorization confirmed for {site.origin}{typed}."
-    assert MARKER not in rest
+    assert everything.startswith(f"Authorization confirmed for {site.origin}/.\n")
+    assert MARKER not in everything
     assert f"\nWarning: page not explored {site.origin}/: crawling forbidden: " in stderr
 
 

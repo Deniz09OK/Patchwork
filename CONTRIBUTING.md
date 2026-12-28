@@ -10,8 +10,9 @@ proposing changes to what the tool does.
 
 | Where | Language |
 |---|---|
-| Code, identifiers, docstrings, file names | English |
-| Documentation (`README`, `SECURITY`, `CONTRIBUTING`) | English and French (`*.md` in English, `*.fr.md` in French) |
+| Code, identifiers, file names | English |
+| Docstrings and comments | English for new ones; many older ones are still in French |
+| Documentation (`README`, `SECURITY`, `CONTRIBUTING`, `CODE_OF_CONDUCT`) | English and French (`*.md` in English, `*.fr.md` in French) |
 | Design documentation (`docs/`) | English and French (`docs/*.md` in English, `docs/fr/*.md` in French) |
 | Changelog (`CHANGELOG.md`) | English |
 | **Commit messages** | **English** |
@@ -33,7 +34,7 @@ Two branches are permanent:
 4. Merge the working branch into `develop` with **squash**: the PR title becomes the commit, so it must follow the
    commit format below.
 5. To publish to `main`, open a PR from `develop` to `main` and merge it with a **merge commit** to keep a shared
-   history between the two permanent branches.
+   history between the two permanent branches. Do this as soon as a milestone is complete in `develop`.
 6. Delete the working branch after it is merged.
 7. Add a line to `CHANGELOG.md` under Unreleased for any change visible to users. Versions are never
    edited by hand: they go through the release workflow ([`docs/versioning.md`](docs/versioning.md)).
@@ -80,7 +81,7 @@ test(safety): cover redirects to an internal IP
 feat(kb): add the remediation for the missing CSP header
 ```
 
-The history before December 2026 contains commits in French: this is expected, and it is not rewritten.
+Some commits from 4 to 17 December 2026 are in French: this is expected, and the history is not rewritten.
 
 ### Pull requests
 
@@ -98,7 +99,8 @@ The history before December 2026 contains commits in French: this is expected, a
 
 ## Development environment
 
-Prerequisites: Python 3.12+, [`uv`](https://docs.astral.sh/uv/), Git, Docker (integration tests only).
+Prerequisites: Python 3.12+, [`uv`](https://docs.astral.sh/uv/) and Git. Docker is only needed for the local labs: no
+test uses it.
 
 ```
 uv sync
@@ -106,6 +108,19 @@ uv run pre-commit install
 uv run pytest
 uv run coverage report --include="src/patchwork/safety/*" --fail-under=100
 ```
+
+After `uv sync`, the command is `uv run patchwork`.
+
+The pre-commit hooks run `ruff` and `mypy`, not the tests: the whole suite takes about 20 minutes on a laptop. Run the
+tests of what you change, for example `uv run pytest tests/unit/test_cli.py`. The CI runs the whole suite on each pull
+request, usually in 6 to 13 minutes.
+
+### Test targets
+
+- Run any target that is vulnerable or outdated on purpose in an isolated Docker container, published on `127.0.0.1`
+  only and stopped after the test. Docker is for these targets, not to package the CLI, which runs natively with `uv`.
+- Never use a lab image as a production target, and never commit the real results of a scan. The only exception is the
+  published demonstration of the local lab, in [`docs/demo/`](docs/demo/).
 
 ## Quality bar
 
@@ -121,7 +136,9 @@ A PR is mergeable when:
   fixture and a negative fixture (a look-alike string that must not match) in `tests/fixtures/http/`
   (`<technology>-positive.json` and `-negative.json` for the core, one entry of `extended-signatures.json` for the
   others), replayed by `tests/unit/test_fingerprint.py`.
-- Documentation is updated, in both languages where both exist, when behavior, scope or limits change.
+- Documentation is updated, in both languages where both exist, when behavior, scope or limits change. It describes what
+  the code does today: a function that does not exist is marked "planned", or is not mentioned.
+- A change of the scope starts with a dedicated PR on [`docs/scope.md`](docs/scope.md).
 
 ## Adding a remediation or a detection signature
 
@@ -146,5 +163,5 @@ secrets, real scan results of third-party systems or customer data in issues, PR
 
 ## Code of conduct
 
-Be respectful and constructive. Harassment and abuse are not tolerated. The maintainer may remove content and exclude
-contributors who do not follow this rule.
+Everyone who takes part in the project follows [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md). It also says how to report a
+problem.

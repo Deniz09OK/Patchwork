@@ -39,6 +39,7 @@ SECRET = "S3CR3T-BRANCH"
 LISTED = "S3CR3T-FILE"
 PROBE_PATHS = {"/.git/HEAD", "/server-status"}
 NAMES = ("patchwork-report.json", "patchwork-report.md", "patchwork-report.html")
+LISTINGS = Path(__file__).parents[1] / "fixtures" / "listings"
 
 GIT_HEAD = f"ref: refs/heads/{SECRET}\n".encode()
 STATUS_PAGE = (
@@ -395,7 +396,7 @@ def test_an_exposed_lab_reports_three_confirmed_exposures_without_changing_the_e
         assert item["editorial_severity"]["level"] == "info"
     assert data["data_quality"]["probes"]["complete"] is True
     Draft202012Validator(json.loads(schema_path().read_bytes())).validate(data)
-    assert "Probe git-head — exposed" in result.stdout
+    assert "Probe git-head - exposed" in result.stdout
 
 
 def test_fail_on_exposure_returns_1_only_when_asked_and_an_exposure_is_confirmed(tmp_path) -> None:
@@ -407,6 +408,25 @@ def test_fail_on_exposure_returns_1_only_when_asked_and_an_exposure_is_confirmed
 
     assert flagged.exit_code == 1 and (tmp_path / NAMES[0]).exists()  # rapport écrit malgré le 1
     assert unflagged.exit_code == 0 and plain.exit_code == 0
+
+
+@pytest.mark.parametrize(
+    "name", ["apache-list", "apache-without-sorting", "apache-table-without-sorting"]
+)
+def test_a_real_listing_of_apache_without_sort_links_is_reported(tmp_path, name) -> None:
+    page = (LISTINGS / f"{name}.html").read_bytes()
+    listed = reply(200, page, Content_Type="text/html;charset=ISO-8859-1")
+    with serve(clean_routes(**{"/": listed})) as lab:
+        result = scan(lab, "--fail-on-exposure", output=tmp_path)
+
+    assert result.exit_code == 1, result.output
+    assert "Probe directory-listing - exposed" in result.stdout
+    probes = {item["id"]: item for item in report(tmp_path)["probes"]["results"]}
+    assert probes["directory-listing"]["signature"] == "directory-listing-apache"
+    assert probes["directory-listing"]["remediation"]["match"] == "config"
+    assert not any(
+        "two words" in text or "it's.txt" in text for text in artefacts(result, tmp_path)
+    )
 
 
 def test_a_clean_lab_reports_not_exposed_with_the_right_reasons(tmp_path) -> None:

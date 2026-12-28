@@ -99,7 +99,11 @@ Limites à connaître :
 
 ## Procédure de release
 
-1. Vérifier que `develop` est à jour, que sa CI est verte et que `CHANGELOG.md` décrit les changements.
+1. Vérifier que `develop` est à jour, que sa CI est verte et que `CHANGELOG.md` décrit les changements. Relire les deux
+   pages officielles que suivent les règles de nginx et d'Apache :
+   <https://nginx.org/en/security_advisories.html> et <https://httpd.apache.org/security/vulnerabilities_24.html>. Si
+   une version plus récente corrige un avis, mettre d'abord ces règles à jour, dans une PR distincte vers `develop`
+   (voir [`knowledge/README.md`](../../knowledge/README.md), en anglais).
 2. GitHub, onglet **Actions**, workflow **Release PR**, **Run workflow** : choisir la branche **develop**, le niveau
    (`auto`, `patch`, `minor` ou `major` : voir « Niveau « auto » ») et laisser **dry_run** coché. La simulation calcule la version, vérifie qu'elle n'existe
    pas et affiche le résultat dans le résumé ; elle ne crée rien.
@@ -114,7 +118,7 @@ Limites à connaître :
    vérifications automatiques ne se déclenchent pas (limite de GitHub) : **fermer puis rouvrir la PR** pour lancer la
    CI. Relire la PR, puis la fusionner en **squash** dans `develop`.
 5. **Version mineure seulement** (`X.Y.0`) : mettre à jour la ligne des versions prises en charge de `SECURITY.md` et de
-   `SECURITY.fr.md` (aujourd'hui « 0.6.x ») avec la nouvelle série mineure, dans une PR de documentation distincte vers
+   `SECURITY.fr.md` (aujourd'hui « 0.7.x ») avec la nouvelle série mineure, dans une PR de documentation distincte vers
    `develop` (la PR de release ne peut modifier que `CHANGELOG.md`, `pyproject.toml` et `uv.lock`), pour qu'elle arrive
    sur `main` avec la même promotion.
 6. `main` reçoit la version lors de la prochaine promotion `develop` -> `main` (merge commit). Ne jamais l'y fusionner
@@ -366,10 +370,11 @@ Si le réglage reste désactivé, ouvrir la PR à la main depuis la branche conf
 
 ## Tester sans publier
 
-Le calcul est dans `tools/release.py` (bibliothèque standard seule, sans réseau). Tout se vérifie en local :
+Le calcul est dans `tools/release.py` (bibliothèque standard seule, sans réseau). Tout se vérifie en local. La première
+commande affiche la version suivante, la seconde lance les tests :
 
 ```
-uv run python tools/release.py next --bump minor          # affiche la version suivante
+uv run python tools/release.py next --bump minor
 uv run pytest tests/unit/test_release.py tests/unit/test_release_workflow.py tests/unit/test_version_consistency.py
 ```
 

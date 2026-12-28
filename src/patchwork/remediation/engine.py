@@ -7,16 +7,17 @@ n'est déduit au-delà du contenu de la base : pas de repli CWE, pas d'IA. Le r�
 jamais de l'ordre de chargement des fichiers.
 """
 
-import re
-from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass, replace
 from datetime import date
 from itertools import combinations
 from pathlib import Path
 from types import MappingProxyType
 
-from packaging.version import InvalidVersion, Version
+from packaging.version import Version
 
+from patchwork.cve.correlate import is_partial
+from patchwork.distributions import package_caveat
 from patchwork.models import (
     Component,
     Confidence,
@@ -36,7 +37,8 @@ from patchwork.remediation.schema import (
 from patchwork.remediation.validate import STALE_AFTER_DAYS, Issue, validate_knowledge_base
 from patchwork.safety.catalog import ProbeId
 
-_CVE_ID = re.compile(r"CVE-\d{4}-\d{4,}")
+# A caveat names the CVEs of a rule up to this number. Beyond, it only says how many there are.
+MAX_LISTED_CVES = 5
 
 MANUAL_VERIFICATION_CAVEAT = (
     "To be verified manually before applying: "
@@ -125,6 +127,10 @@ def ranges_overlap(first: VersionRange, second: VersionRange) -> bool:
     return low.version == high.version and low.inclusive and high.inclusive
 
 
+def _cited(cves: Sequence[str]) -> str:
+    return ", ".join(cves) if len(cves) <= MAX_LISTED_CVES else f"{len(cves)} CVEs"
+
+
 class RemediationEngine:
     def __init__(
         self,
@@ -175,7 +181,15 @@ class RemediationEngine:
         return cls((item.entry for item in result.entries), clock=clock)
 
     def remediate(self, finding: CVEFinding) -> Remediation:
-        """Remédiation d'une CVE : entrée exacte d'abord, puis règle du composant."""
+        """Remédiation d'une CVE : entrée exacte d'abord, puis règle du composant.
+
+        If the CVE is to be verified, the caveats begin with the reason.
+        """
+        remediation = self._remediate(finding)
+        reasons = tuple(f"{reason}." for reason in finding.to_verify)
+        return replace(remediation, caveats=reasons + remediation.caveats)
+
+    def _remediate(self, finding: CVEFinding) -> Remediation:
         component = finding.component
         entry = self._cve_entries.get(finding.cve_id)
         if entry is not None:
@@ -186,11 +200,20 @@ class RemediationEngine:
         return self._none(component, finding.confidence, finding.cve_id)
 
     def remediate_component(self, component: Component) -> Remediation:
-        """Remédiation d'un composant détecté, sans CVE : règle de composant uniquement."""
+        """Remédiation d'un composant détecté, sans CVE : règle de composant uniquement.
+
+        If its version comes from the package of a distribution, the caveats begin with it.
+        """
         rule = self._applicable_rule(component)
-        if rule is not None:
-            return self._from_rule(rule, component, component.confidence, None)
-        return self._none(component, component.confidence, None)
+        remediation = (
+            self._none(component, component.confidence, None)
+            if rule is None
+            else self._from_rule(rule, component, component.confidence, None)
+        )
+        package = package_caveat(component)
+        if package is None:
+            return remediation
+        return replace(remediation, caveats=(package, *remediation.caveats))
 
     def remediate_config(
         self, probe_id: ProbeId, confidence: Confidence = Confidence.CONFIRMED
@@ -210,11 +233,11 @@ class RemediationEngine:
         return self._build(RemediationMatch.CONFIG, entry, (), confidence, caveats)
 
     def _applicable_rule(self, component: Component) -> ComponentEntry | None:
-        if component.version is None:
+        if component.version is None or is_partial(component.name, component.version):
             return None
         try:
             Version(component.version)
-        except InvalidVersion:
+        except ValueError:  # InvalidVersion, or more than 4300 digits
             return None
         matching = [
             rule
@@ -248,17 +271,16 @@ class RemediationEngine:
         cve_id: str | None,
     ) -> Remediation:
         caveats = self._caveats(rule, confidence)
-        cited = set(_CVE_ID.findall(rule.summary))
-        if cve_id is not None and cve_id not in cited:
-            listed = ", ".join(sorted(cited))
+        indirect = cve_id is not None and cve_id not in rule.cves
+        if indirect:
+            cited = _cited(rule.cves)
             caveats.append(
                 f"This component rule does not cite {cve_id}: the indicated version fixes "
-                + f"the cited advisories ({listed}) and does not guarantee that {cve_id} is fixed."
+                + f"the cited advisories ({cited}) and does not guarantee that {cve_id} is fixed."
             )
         caveats.extend((SCOPE_CAVEAT, VERSION_CAVEAT))
         if rule.backport_risk:
             caveats.append(BACKPORT_CAVEAT)
-        indirect = cve_id is not None and cve_id not in cited
         return self._build(
             RemediationMatch.COMPONENT, rule, (rule.fixed_in,), confidence, caveats, indirect
         )
@@ -306,6 +328,8 @@ class RemediationEngine:
     @staticmethod
     def _none(component: Component, confidence: Confidence, cve_id: str | None) -> Remediation:
         subject = f"{component.name} {component.version}" if component.version else component.name
+        if is_partial(component.name, component.version):
+            subject += " (partial version)"
         target = f"{cve_id} on {subject}" if cve_id else subject
         caveats = [MANUAL_VERIFICATION_CAVEAT] if confidence is Confidence.POSSIBLE else []
         return Remediation(

@@ -24,7 +24,7 @@ this traffic is wanted, and how it limits the damage when something goes wrong.
 Before any request, the CLI requires an explicit declaration from the user:
 
 ```
-patchwork scan https://example.com --i-am-authorized
+patchwork scan https://lab.example --i-am-authorized
 ```
 
 Without `--i-am-authorized`, the command prints the legal warning and ends with an error. The flag cannot be set from a
@@ -36,7 +36,7 @@ Active mode additionally requires a **proof of control** of the target, by one o
 
 | Method | How |
 |---|---|
-| File | Serve `https://<host>/.well-known/patchwork-verify.txt` containing the token shown by `patchwork verify <host>`. |
+| File | Serve `https://<host>/.well-known/patchwork-verify.txt` containing the token shown by `patchwork verify https://<host>`. |
 | Meta tag | Add `<meta name="patchwork-verify" content="<token>">` to the home page. |
 | DNS TXT | Not supported (may be considered later). |
 
@@ -53,8 +53,8 @@ resolution:
   `~/.patchwork/challenges.json` only contains its SHA-256, the normalized origin and the dates;
 - a single valid challenge per origin (a new run replaces the old one); it expires after **24 hours**;
 - the file is written atomically (temporary file then replacement). Restrictive permissions (`0600` for the file, `0700`
-  for the folder) are applied **on POSIX only**; on Windows they are not guaranteed (the command says so), which is
-  acceptable since the file never contains the token;
+  for the folder, whichever command creates it) are applied **on POSIX only**; on Windows they are not guaranteed (the
+  command says so), which is acceptable since the file never contains the token;
 - a missing file is an empty state; a corrupted file is set aside (`challenges.json.corrupt`); a malformed or
   inconsistent entry (extended expiry, creation in the future, invalid hash or origin) is ignored.
 
@@ -70,7 +70,11 @@ the target**, which a forged local file cannot do.
   the token, with spaces and line endings tolerated around it), then, only if needed, the page `/` (64 KiB at most); the
   file takes priority;
 - the tag `<meta name="patchwork-verify" content="…">` is only accepted in the `<head>`, once, with the exact content; a
-  tag in a comment, a script, a `<noscript>`, the page body or duplicated is refused;
+  tag in a comment, a script, a `<noscript>`, a `<template>`, the page body or duplicated is refused;
+- the `<head>` must be written in the page, before any content. It ends as in a browser: at its end tag, at the first
+  element that it cannot hold, or at the first text. The page must also be one that a browser shows: a response of
+  another type than `text/html`, or sent as a file to download (`Content-Disposition`), is refused. A `<head>` that can
+  be read in two ways proves nothing. Some real pages have one: the message then advises to publish the file;
 - HTTPS is mandatory for a public host; HTTP is only tolerated for loopback and for the private targets allowed with
   `--allow-private`;
 - the host is resolved **only once**; the validated addresses are pinned for the requests and kept in the proof, so that
@@ -80,8 +84,8 @@ the target**, which a forged local file cannot do.
   no request. A private address that is not loopback is never exempt;
 - the comparison is made on the SHA-256 hash in constant time; the token is neither logged nor included in an error
   message;
-- fail closed: at the slightest doubt (response too large, truncated, redirect, challenge missing, expired or expired
-  during the verification), no proof is issued. DNS TXT is not supported.
+- fail closed: at the slightest doubt (response too large, truncated or with a compression that is not read, redirect,
+  challenge missing, expired or expired during the verification), no proof is issued. DNS TXT is not supported.
 
 **Probe client (`ActiveProbeClient`).** It exists only for a valid proof and only makes three possible requests, chosen
 by identifier (never by URL or path):
@@ -117,11 +121,14 @@ word in the visible text or a documentation page is never enough.
 |---|---|
 | `git-head` | first line `ref: refs/<components>` (valid components, without `..`), or a full object identifier (40 or 64 hexadecimal characters); the whole file must fit on this line |
 | `server-status` | `<title>` "Apache Status" **and** `<h1>` "Apache Server Status for <host> [(via <ip>)]" |
-| `directory-listing` | nginx: title and h1 "Index of /" and a `../` link in a `<pre>`; Apache: title and h1 "Index of /" and the sort link `?C=N;O=D`; Python: title and h1 "Directory listing for /" and a `<ul>`; IIS: title identical to the h1 "host - /", links and `<dir>` or date/time lines in a `<pre>` |
+| `directory-listing` | nginx: title and h1 "Index of /" and a `../` link in a `<pre>`; Apache: title and h1 "Index of /", and one of these: the sort link `?C=N;O=D`; a `<ul>` where the text of each link is its own address (Apache as installed); a `<pre>`, or a `<table>` (`HTMLTable`), with the titles "Name Last modified Size Description", icons and links (`SuppressColumnSorting`); Python: title and h1 "Directory listing for /" and a `<ul>`; IIS: title identical to the h1 "host - /", links and `<dir>` or date/time lines in a `<pre>` |
 
 - 401/403 and 404/410: `not_exposed`; redirect (not followed), unexpected status, body truncated before a reliable
   conclusion, binary content, undecodable content or unsupported character set: `inconclusive`; 5xx or probe not
   completed: `error`;
+- one redirect has a conclusion: if `/` redirects to another path of the same origin, `directory-listing` is
+  `not_exposed`, with the confidence `possible`, because the site answers something else than a listing at this address.
+  This redirect is not followed either;
 - a page cut at 4 KiB (`server-status` and `directory-listing`) is `not_exposed`, with the confidence `possible`, only if
   the part that was read rules every signature of the probe out, whatever follows: its first `<title>` is complete and is
   not one that a signature requires, or `<body>` is open with no complete title before it. In any other case (title
@@ -131,8 +138,8 @@ word in the visible text or a documentation page is never enough.
   the `<body>`, are ignored;
 - a result only contains the fixed path, the status, the name of the signature, a reason code and the truncation
   indicator: never an excerpt of the body, a branch name, a host or a listed file name;
-- known limitation: an Apache listing without sort links, or a listing from another server, is not recognized (a false
-  negative is accepted rather than a false positive).
+- known limitation: a listing from another server is not recognized, nor an Apache listing without sort links if its
+  icons or one of its columns are missing (a false negative is accepted rather than a false positive).
 
 ### 2.3 Local test targets
 
@@ -142,37 +149,43 @@ Loopback and private addresses are blocked by default. Scanning a local lab targ
 ## 3. Technical safeguards
 
 They are implemented in a single `safety` module, through which every network call must go. They are covered by tests
-and cannot be disabled by plugins or by configuration.
+and cannot be disabled by configuration.
 
 - Strict ceilings on rate, concurrency, depth, duration and response size (see
   [`scope.md`](scope.md#5-strict-limits-enforced-in-the-code-never-configurable-above-the-ceiling)).
 - Same-origin enforcement: requests to a host other than the declared target are rejected.
 - Non-public addresses blocked by default, unless `--allow-private` is enabled. Even then, link-local, multicast, the
-  unspecified address, the reserved range `240.0.0.0/4` and Teredo remain always refused. The connection stays bound to
-  the validated IP address, with no uncontrolled DNS resolution, while keeping the original name for `Host`, the SNI and
-  the TLS certificate. Each redirect is revalidated and cannot change origin (see
+  unspecified address, the reserved range `240.0.0.0/4`, Teredo, translated IPv4, local-use NAT64 and the metadata
+  addresses of the clouds remain always refused. The connection stays bound to the validated IP addresses, with no
+  uncontrolled DNS resolution, while keeping the original name for `Host`, the SNI and the TLS certificate. Each
+  redirect is revalidated and cannot change origin (see
   [`scope.md`](scope.md#5-strict-limits-enforced-in-the-code-never-configurable-above-the-ceiling)).
 - Only the `GET` and `HEAD` methods are allowed. No request body is sent to the target in the MVP.
 - Fixed, documented list of paths for the active-safe probes. No wordlist.
 - Identifiable `User-Agent`.
 - Automatic backoff and stop on 429/503 or repeated connection errors.
 
-`Ctrl+C` stops the scan (default Python behavior: the program is interrupted and the requests in progress are
-abandoned); there is no dedicated handling and no test for it yet.
+`Ctrl+C` stops the scan: the requests in progress are abandoned and no report is written. One line says that Patchwork
+was interrupted, and the exit code is 130. A test sends a real `Ctrl+C` to the command, on Linux.
 
 ## 4. Handling of scan results
 
 - Reports are written locally to a path chosen by the user. Nothing is sent online.
 - The tool has **no telemetry** and contacts no server of the author.
-- API keys (NVD, optional AI providers) are read only from environment variables and are never written to reports, logs
-  or the cache.
+- The NVD API key is read only from an environment variable and is never written to reports, logs or the cache. Hosted
+  AI providers, with a personal key, are planned: the same rule will apply to their keys.
 - Logs avoid response bodies and cookie values. Reconnaissance observations never keep cookie values, only their names
-  and security attributes. The evidence in reports shows header names and sanitized values; any value that looks like a
-  secret (tokens, session IDs, keys) is masked.
-- During a scan, the cookies of the target stay in memory and are sent back to it, as a browser does; their values are
-  never written to a report, a log or the cache.
-- If the scan accidentally exposes a secret of the target (for example an API key in a public JavaScript file), the
-  report states *that a secret exists and where*, and masks the value.
+  and security attributes. The evidence in reports shows header names and sanitized values: an address loses its
+  credentials, its parameters and its fragment, but **keeps its path**, which is needed to find the page again. Outside
+  the addresses, a run of 32 characters or more (letters, digits, `_`, `-`, `+` and `=`) is masked.
+- **Read a report again before you share it.** Patchwork does not search for secrets: it cannot mask a short one, nor
+  one written in the path of an address.
+- The cache of the CVE sources (`~/.patchwork/cache.sqlite3`) can only be read by the user, on Linux and macOS: its
+  rights are set to `0600` at each use. A folder that an older version created keeps its own rights.
+- During a scan, the cookies of the target stay in memory and are sent back to it, as a browser does, except a cookie
+  whose name or value is not in ASCII; their values are never written to a report, a log or the cache.
+- If the target exposes a secret, for example an API key in a public JavaScript file, Patchwork does not say so. A
+  report only quotes what identifies a technology, such as a header, the `generator` tag or the address of a script.
 
 ## 5. Intended and prohibited use
 

@@ -17,7 +17,7 @@ code, pre { font-family: ui-monospace, monospace; font-size: .9em; overflow-wrap
 pre { padding: .8rem; background: var(--card); border: 1px solid var(--border); border-radius: 6px; overflow-x: auto; white-space: pre-wrap; }
 a { color: inherit; text-decoration: underline; }
 .muted { color: var(--muted); }
-.alerts { padding: .6rem 1rem; background: var(--alert-background); border: 1px solid var(--alert); border-radius: 6px; }
+.alerts { padding: .6rem 1rem .6rem 2.2rem; background: var(--alert-background); border: 1px solid var(--alert); border-radius: 6px; }
 .alerts li { margin: .3rem 0; }
 .card { margin: 1rem 0; padding: .8rem 1rem; background: var(--card); border: 1px solid var(--border); border-radius: 6px; }
 .card h3 { margin-top: 0; }
@@ -167,6 +167,9 @@ dd { margin: 0; overflow-wrap: anywhere; }
 </section>
 <section aria-labelledby="cve">
 <h2 id="cve">Known vulnerabilities (CVE)</h2>
+{% if r.correlation_requested %}
+<p class="muted">{{ r.nvd_delay }}</p>
+{% endif %}
 {% for finding in r.findings %}
 <article class="card">
 <h3>{{ finding.id }} on {{ finding.component }}</h3>
@@ -187,7 +190,7 @@ dd { margin: 0; overflow-wrap: anywhere; }
 </article>
 {% else %}
 {% if r.correlation_requested %}
-<p>{{ "No applicable CVE was found for the assessed components." if r.pages_explored else "Not analyzed: no page was explored." }}</p>
+<p>{{ r.nothing_found }}</p>
 {% else %}
 <p>CVE correlation was not requested.</p>
 {% endif %}
@@ -205,13 +208,13 @@ dd { margin: 0; overflow-wrap: anywhere; }
 {% endif %}
 {% if r.page_issues or r.crawl_interrupted %}
 <section aria-labelledby="pages">
-<h2 id="pages">Pages not explored</h2>
+<h2 id="pages">Pages not explored, or only partly</h2>
 {% if r.crawl_interrupted %}
-<p><span class="badge incomplete">crawl interrupted</span> The results are partial.</p>
+<p><span class="badge incomplete">The results are partial.</span></p>
 {% endif %}
 <ul>
 {% for issue in r.page_issues %}
-<li><code>{{ issue.url }}</code>: {{ issue.message }}{% if issue.fatal %} (interrupted the crawl){% endif %}</li>
+<li><code>{{ issue.url }}</code>: {{ issue.message }}{% if issue.fatal %} (partial results){% endif %}</li>
 {% endfor %}
 </ul>
 </section>

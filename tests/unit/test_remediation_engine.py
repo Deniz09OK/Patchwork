@@ -1,13 +1,16 @@
+from dataclasses import replace
 from datetime import date, timedelta
 from itertools import permutations
 from pathlib import Path
 
 import pytest
 
+from patchwork.distributions import package_caveat
 from patchwork.models import (
     Component,
     Confidence,
     CVEFinding,
+    Evidence,
     Remediation,
     RemediationMatch,
     Severity,
@@ -15,6 +18,7 @@ from patchwork.models import (
 from patchwork.remediation.engine import (
     BACKPORT_CAVEAT,
     MANUAL_VERIFICATION_CAVEAT,
+    MAX_LISTED_CVES,
     SCOPE_CAVEAT,
     VERSION_CAVEAT,
     AmbiguousRulesError,
@@ -66,8 +70,9 @@ def rule(
         component=name,
         affected=affected,
         fixed_in=fixed,
+        cves=["CVE-2026-0001", "CVE-2026-0002"],
         backport_risk=False,
-        summary="Règle fictive liée à CVE-2026-0001 et CVE-2026-0002.",
+        summary="Règle fictive.",
     )
 
 
@@ -121,6 +126,33 @@ def test_a_rule_that_does_not_cite_the_cve_says_so() -> None:
     assert "CVE-2026-0001, CVE-2026-0002" in message
 
 
+def test_a_cve_that_only_the_texts_of_a_rule_name_is_not_presented_as_fixed() -> None:
+    ranged = rule("nginx-lt-2", version_end_excluding="2.0")
+    for field in ("title", "summary"):
+        ranged[field] = "A later version fixes CVE-2026-0003."
+    ranged["steps"] = ["Read the advisory of CVE-2026-0003."]
+
+    result = engine(ranged).remediate(finding(cve_id="CVE-2026-0003"))
+
+    assert result.indirect is True
+    message = next(caveat for caveat in result.caveats if "does not cite" in caveat)
+    assert "(CVE-2026-0001, CVE-2026-0002)" in message
+
+
+@pytest.mark.parametrize("count", [1, MAX_LISTED_CVES, MAX_LISTED_CVES + 1, 200])
+def test_the_caveat_names_the_cves_of_a_rule_or_gives_their_number(count: int) -> None:
+    cves = [f"CVE-2026-{number}" for number in range(1_000, 1_000 + count)]
+    ranged = {**rule("nginx-lt-2", version_end_excluding="2.0"), "cves": cves}
+
+    result = engine(ranged).remediate(finding(cve_id="CVE-2099-9999"))
+
+    cited = ", ".join(cves) if count <= 5 else f"{count} CVEs"
+    assert result.caveats[0] == (
+        "This component rule does not cite CVE-2099-9999: the indicated version fixes the cited "
+        f"advisories ({cited}) and does not guarantee that CVE-2099-9999 is fixed."
+    )
+
+
 def test_component_without_cve_uses_rules_only() -> None:
     cve = cve_entry()
     ranged = rule("nginx-lt-2", version_end_excluding="2.0")
@@ -130,6 +162,15 @@ def test_component_without_cve_uses_rules_only() -> None:
     assert remediation.match is RemediationMatch.COMPONENT
     assert remediation.indirect is False
     assert not any("does not cite" in caveat for caveat in remediation.caveats)
+
+
+@pytest.mark.parametrize("version", ["not a version", "9" * 5000], ids=["text", "digits"])
+def test_a_version_that_cannot_be_read_has_no_rule(version: str) -> None:
+    result = engine(rule("nginx-rule", version_end_excluding="2.0")).remediate_component(
+        component(version=version)
+    )
+
+    assert result.match is RemediationMatch.NONE
 
 
 def test_config_entries_are_ignored() -> None:
@@ -145,15 +186,15 @@ def test_config_entries_are_ignored() -> None:
     ("bounds", "version", "expected"),
     [
         ({"version_end_excluding": "2.0"}, "1.9.9", True),
-        ({"version_end_excluding": "2.0"}, "2.0", False),
+        ({"version_end_excluding": "2.0"}, "2.0.0", False),
         ({"version_end_excluding": "2.0"}, "2.0.1", False),
-        ({"version_end_including": "2.0"}, "2.0", True),
+        ({"version_end_including": "2.0"}, "2.0.0", True),
         ({"version_end_including": "2.0"}, "2.0.1", False),
-        ({"version_start_including": "1.0", "version_end_excluding": "2.0"}, "1.0", True),
+        ({"version_start_including": "1.0", "version_end_excluding": "2.0"}, "1.0.0", True),
         ({"version_start_including": "1.0", "version_end_excluding": "2.0"}, "0.9.9", False),
-        ({"version_start_excluding": "1.0", "version_end_excluding": "2.0"}, "1.0", False),
+        ({"version_start_excluding": "1.0", "version_end_excluding": "2.0"}, "1.0.0", False),
         ({"version_start_excluding": "1.0", "version_end_excluding": "2.0"}, "1.0.1", True),
-        ({"version_end_excluding": "2.0"}, "2.0rc1", True),
+        ({"version_end_excluding": "2.0"}, "2.0.0rc1", True),
     ],
 )
 def test_version_bounds(bounds: dict, version: str, expected: bool) -> None:
@@ -178,6 +219,17 @@ def test_no_match_for_other_component_missing_or_unparsable_version(target: Comp
     result = engine(rule("nginx-rule", version_end_excluding="2.0")).remediate_component(target)
 
     assert result.match is RemediationMatch.NONE
+
+
+def test_a_partial_version_chooses_no_remediation() -> None:
+    base = engine(rule("nginx-rule", version_end_excluding="2.0"))
+    branch, unknown = component(version="1.18"), component(version=None)
+
+    assert base.remediate_component(component(version="1.18.0")).available
+    for result in (base.remediate_component(branch), base.remediate(finding(version="1.18"))):
+        assert result.match is RemediationMatch.NONE and not result.available
+        assert "nginx 1.18 (partial version)" in result.summary
+    assert "partial" not in base.remediate_component(unknown).summary
 
 
 # --- Chevauchements --------------------------------------------------------------------------
@@ -361,6 +413,40 @@ def test_a_possible_result_is_to_be_verified_manually(kind: str) -> None:
     assert result.caveats[0] == MANUAL_VERIFICATION_CAVEAT
 
 
+@pytest.mark.parametrize(
+    "entries",
+    [[rule("nginx-lt-2", version_end_excluding="2.0")], []],
+    ids=["component rule", "no remediation"],
+)
+def test_the_caveats_of_a_component_begin_with_its_distribution(entries: list[dict]) -> None:
+    evidence = (Evidence("https://lab.example/", "header:server", "nginx/1.18.0 (Ubuntu)"),)
+    packaged = replace(component(), evidence=evidence)
+    base = engine(*entries)
+
+    before, after = (base.remediate_component(item) for item in (component(), packaged))
+
+    assert after == replace(before, caveats=(package_caveat(packaged), *before.caveats))
+    assert "Ubuntu" in after.caveats[0]
+    # Said once for the component, and not again for each of its CVEs.
+    for_the_cve = base.remediate(replace(finding(), component=packaged))
+    assert for_the_cve == base.remediate(finding())
+
+
+@pytest.mark.parametrize(
+    "entries",
+    [[cve_entry()], [rule("nginx-lt-2", version_end_excluding="2.0")], []],
+    ids=["CVE entry", "component rule", "no remediation"],
+)
+def test_the_caveats_begin_with_the_reason_to_verify(entries: list[dict]) -> None:
+    possible = finding(confidence=Confidence.POSSIBLE)
+    to_verify = replace(possible, to_verify=("First reason", "Second reason"))
+
+    before, after = (engine(*entries).remediate(item) for item in (possible, to_verify))
+
+    assert before.caveats[0] == MANUAL_VERIFICATION_CAVEAT
+    assert after == replace(before, caveats=("First reason.", "Second reason.", *before.caveats))
+
+
 def test_a_probable_result_carries_no_manual_verification_notice() -> None:
     result = engine(cve_entry()).remediate(finding())
 
@@ -387,8 +473,8 @@ def test_backport_caveat_follows_the_rule_declaration() -> None:
     )
     base = engine(risky, safe)
 
-    assert BACKPORT_CAVEAT in base.remediate_component(component("nginx", "1.0")).caveats
-    assert BACKPORT_CAVEAT not in base.remediate_component(component("apache", "1.0")).caveats
+    assert BACKPORT_CAVEAT in base.remediate_component(component("nginx", "1.0.0")).caveats
+    assert BACKPORT_CAVEAT not in base.remediate_component(component("apache", "1.0.0")).caveats
     assert "Patchwork does not check the installed fixes" in VERSION_CAVEAT
     assert "backport" in BACKPORT_CAVEAT
 
@@ -471,7 +557,7 @@ def test_snippets_are_carried_over() -> None:
 
 
 def test_engine_loads_the_packaged_or_repository_base_by_default() -> None:
-    base = RemediationEngine.from_knowledge_base(clock=lambda: date(2026, 12, 22))
+    base = RemediationEngine.from_knowledge_base(clock=lambda: date(2026, 12, 28))
 
     assert base.remediate(finding(cve_id="CVE-2021-23017")).match is RemediationMatch.CVE
 

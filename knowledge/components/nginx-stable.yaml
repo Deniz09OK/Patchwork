@@ -1,0 +1,103 @@
+kind: component
+id: nginx-stable
+title: "nginx before 1.30.9: vulnerabilities fixed by 1.30.9"
+severity: info
+component: nginx
+affected:
+  version_end_excluding: "1.30.9"
+fixed_in: "1.30.9"
+backport_risk: true
+summary: >-
+  According to the security advisories of nginx.org, version 1.30.9 is not vulnerable to the CVEs that this rule
+  cites. The "info" level of this rule is not a CVSS score.
+steps:
+  - "Identify the version actually installed (binary or package) and its origin (nginx.org or distribution)."
+  - "If it comes from nginx.org (packages or sources), upgrade to 1.30.9 or later in the stable branch, or to 1.31.11 or later in the mainline branch."
+  - "If it comes from a distribution, install its security updates, then check the CVEs in its security tracker: the version number can stay the same."
+  - "Test the configuration (nginx -t), then restart nginx: a simple reload keeps the old program in memory."
+references:
+  - https://nginx.org/en/security_advisories.html
+  - https://nginx.org/en/docs/control.html
+last_reviewed: 2026-12-28
+cves:
+  - CVE-2009-2629
+  - CVE-2009-3555
+  - CVE-2009-3896
+  - CVE-2009-3898
+  - CVE-2010-2263
+  - CVE-2010-2266
+  - CVE-2011-4315
+  - CVE-2011-4963
+  - CVE-2012-1180
+  - CVE-2012-2089
+  - CVE-2013-2028
+  - CVE-2013-2070
+  - CVE-2013-4547
+  - CVE-2014-0088
+  - CVE-2014-0133
+  - CVE-2014-3556
+  - CVE-2014-3616
+  - CVE-2016-0742
+  - CVE-2016-0746
+  - CVE-2016-0747
+  - CVE-2016-4450
+  - CVE-2017-7529
+  - CVE-2018-16843
+  - CVE-2018-16844
+  - CVE-2018-16845
+  - CVE-2019-9511
+  - CVE-2019-9513
+  - CVE-2019-9516
+  - CVE-2021-23017
+  - CVE-2022-41741
+  - CVE-2022-41742
+  - CVE-2024-24989
+  - CVE-2024-24990
+  - CVE-2024-31079
+  - CVE-2024-32760
+  - CVE-2024-34161
+  - CVE-2024-35200
+  - CVE-2024-7347
+  - CVE-2025-23419
+  - CVE-2025-53859
+  - CVE-2026-113425
+  - CVE-2026-118899
+  - CVE-2026-120967
+  - CVE-2026-121810
+  - CVE-2026-123007
+  - CVE-2026-123633
+  - CVE-2026-123634
+  - CVE-2026-123640
+  - CVE-2026-125283
+  - CVE-2026-132779
+  - CVE-2026-137663
+  - CVE-2026-141128
+  - CVE-2026-141132
+  - CVE-2026-141133
+  - CVE-2026-141135
+  - CVE-2026-141138
+  - CVE-2026-15176
+  - CVE-2026-1642
+  - CVE-2026-27651
+  - CVE-2026-27654
+  - CVE-2026-27784
+  - CVE-2026-28753
+  - CVE-2026-28755
+  - CVE-2026-32647
+  - CVE-2026-40460
+  - CVE-2026-40701
+  - CVE-2026-42055
+  - CVE-2026-42533
+  - CVE-2026-42926
+  - CVE-2026-42934
+  - CVE-2026-42945
+  - CVE-2026-42946
+  - CVE-2026-48142
+  - CVE-2026-56434
+  - CVE-2026-60005
+  - CVE-2026-90439
+  - CVE-2026-9256
+  - CVE-2026-93479
+  - CVE-2026-95101
+  - CVE-2026-97205
+  - CVE-2026-97629
