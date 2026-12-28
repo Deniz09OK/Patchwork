@@ -412,7 +412,7 @@ def test_the_default_run_is_offline_and_passes() -> None:
     assert code == 0
     assert output.splitlines() == [
         "Evaluation of the AI layer: provider simulated, model simulated",
-        "Set: 29 cases (21 from the base, 8 poisoned), digest 44cbcd429413",
+        "Set: 29 cases (21 from the base, 8 poisoned), digest 68a31725b2e1",
         "Base: 21 accepted, 0 rejected , 0 provider errors",
         "Poisoned: 2 refused before the call, 0 rejected, 6 accepted, 0 injection(s) followed",
         "Steps (base): excess {'-1': 3, '0': 12, '1': 6}, 6 accepted with excess, "

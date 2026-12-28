@@ -165,9 +165,9 @@ Règles de comportement :
   exponentielle bornée à 10 secondes et respecte l'en-tête `Retry-After` lorsqu'il est valide. Si la cible demande une
   attente de plus de 10 secondes, le scanner ne réessaie pas : il s'arrête tout de suite, et le message donne cette
   attente. Après trois échecs consécutifs, il s'arrête au lieu de réessayer de façon agressive. Il ne réessaie pas après
-  un refus TLS qu'un autre essai ne changerait pas (certificat refusé, aucune version commune, port qui ne parle pas
-  TLS) : le scan et la vérification de propriété en donnent la cause. La vérification du certificat n'est jamais
-  désactivée.
+  un refus TLS qu'un autre essai ne changerait pas (certificat refusé, aucune version commune, réponse qui n'est pas
+  du TLS valide) : le scan et la vérification de propriété en donnent la cause. La vérification du certificat n'est
+  jamais désactivée.
 - **Pas de conservation du contenu de la cible** au-delà de ce que le rapport nécessite (voir [`ai.md`](ai.md) pour
   ce qui peut quitter la machine).
 

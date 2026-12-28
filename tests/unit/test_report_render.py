@@ -192,6 +192,18 @@ def test_html_page_is_self_contained_with_a_strict_csp(name: str) -> None:
     )
 
 
+def test_the_bullets_of_a_highlighted_list_stay_inside_its_border() -> None:
+    # A padding set on a list replaces the left margin that a browser keeps for its bullets.
+    inspector = inspect(render_html(build("degraded")))
+    padding = re.search(r"\.alerts \{ padding: ([^;]+);", inspector.style)
+
+    assert ("ul", "class", "alerts") in inspector.attributes
+    assert padding is not None
+    values = padding.group(1).split()
+    left = values[3] if len(values) == 4 else values[min(1, len(values) - 1)]
+    assert float(left.removesuffix("rem")) >= 2
+
+
 @pytest.mark.parametrize("name", [*RENDERED, *HOSTILE])
 def test_html_links_are_validated_https_with_noopener_noreferrer(name: str) -> None:
     inspector = inspect(render_html(build(name)))

@@ -26,12 +26,13 @@ from patchwork.recon.crawler import BoundedCrawler
 from patchwork.safety.client import TargetClient
 from patchwork.safety.errors import (
     RedirectPolicyError,
+    RepeatedConnectionError,
     TargetSafetyError,
     TLSRefusedError,
     describe_error,
     tls_refusal,
 )
-from tests.fakes import FakeResolver, RecordingTransport
+from tests.fakes import FakeResolver, RecordingTransport, no_sleep
 
 runner = CliRunner()
 PUBLIC = FakeResolver(("93.184.216.34",))
@@ -81,7 +82,7 @@ def test_a_message_of_the_safety_rules_is_kept() -> None:
     assert describe_error(RedirectPolicyError(text)) == text
 
 
-# --- A refused TLS connection: the sentence comes from a number or a name, never from a text ---
+# --- A refused TLS connection: the sentence is fixed, and no text of the error is shown ----------
 
 
 def certificate_error(number: int) -> ssl.SSLCertVerificationError:
@@ -90,8 +91,8 @@ def certificate_error(number: int) -> ssl.SSLCertVerificationError:
     return error
 
 
-def tls_error(name: str | None) -> ssl.SSLError:
-    error = ssl.SSLError(1, MARKER)
+def tls_error(name: str | None, text: str = MARKER) -> ssl.SSLError:
+    error = ssl.SSLError(1, text)
     error.reason = name
     return error
 
@@ -121,6 +122,68 @@ def test_a_refused_certificate_has_a_fixed_sentence(number: int, end: str, link:
 
     assert type(refusal) is TLSRefusedError
     assert str(refusal) == f"The certificate of the target {end}"
+
+
+NOT_TLS = (
+    "The target did not answer with valid TLS on this port: its address may start with http://."
+)
+REFUSED = (
+    "The target refused the TLS connection: no common cipher suite, or a client certificate is "
+    "required."
+)
+UNNAMED_RECORD_FAILURE = "[SSL] record layer failure (_ssl.c:1010)"  # of Python 3.12
+
+
+@pytest.mark.parametrize(
+    ("name", "text", "sentence"),
+    [
+        ("WRONG_VERSION_NUMBER", MARKER, NOT_TLS),
+        ("RECORD_LAYER_FAILURE", MARKER, NOT_TLS),
+        (None, UNNAMED_RECORD_FAILURE, NOT_TLS),
+        ("SSLV3_ALERT_HANDSHAKE_FAILURE", MARKER, REFUSED),
+        ("TLS_ALERT_HANDSHAKE_FAILURE", MARKER, REFUSED),
+    ],
+    ids=["not TLS", "not TLS, other name", "not TLS, no name", "refusal", "refusal, OpenSSL 4"],
+)
+def test_a_failure_has_the_same_sentence_whatever_its_name(
+    name: str | None, text: str, sentence: str
+) -> None:
+    """The name depends on the versions of Python and OpenSSL, and a computer has one of each."""
+    error = httpx.ConnectError(MARKER)
+    error.__context__ = tls_error(name, text)
+
+    refusal = tls_refusal(error)
+
+    assert type(refusal) is TLSRefusedError
+    assert str(refusal) == sentence
+
+
+@pytest.mark.parametrize(
+    ("text", "attempts", "kind"),
+    [
+        (UNNAMED_RECORD_FAILURE, 1, TLSRefusedError),
+        ("[SSL] unexpected eof while reading (_ssl.c:1010)", 3, RepeatedConnectionError),
+        (MARKER, 3, RepeatedConnectionError),
+    ],
+    ids=["not TLS", "cut", "another text"],
+)
+@pytest.mark.asyncio
+async def test_a_failure_without_a_name_keeps_its_three_attempts_unless_it_is_not_tls(
+    text: str, attempts: int, kind: type[Exception]
+) -> None:
+    def fail(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError(MARKER) from tls_error(None, text)
+
+    transport = RecordingTransport(fail)
+    limits = ScanLimits(requests_per_second=10)
+
+    async with TargetClient(
+        limits=limits, resolver=PUBLIC, transport=transport, sleeper=no_sleep
+    ) as client:
+        with pytest.raises(kind):
+            await client.get("https://example.com")
+
+    assert len(transport.requests) == attempts
 
 
 @pytest.mark.parametrize(
