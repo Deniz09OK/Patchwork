@@ -157,7 +157,7 @@ Behavior rules:
   10 seconds and honors the `Retry-After` header when it is valid. If the target asks for a wait of more than
   10 seconds, the scanner does not try again: it stops at once, and the message gives the wait. After three consecutive
   failures, it stops instead of retrying aggressively. It does not try again after a TLS refusal that another attempt
-  would not change (certificate refused, no common version, port that does not speak TLS): the scan and the ownership
+  would not change (certificate refused, no common version, answer that is not valid TLS): the scan and the ownership
   verification give the cause. The verification of the certificate is never disabled.
 - **No retention of the target's content** beyond what the report needs (see [`ai.md`](ai.md) for what can leave the
   machine).

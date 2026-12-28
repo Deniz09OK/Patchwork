@@ -123,6 +123,20 @@ def test_a_refused_certificate_has_a_fixed_sentence(number: int, end: str, link:
     assert str(refusal) == f"The certificate of the target {end}"
 
 
+@pytest.mark.parametrize("name", ["WRONG_VERSION_NUMBER", "RECORD_LAYER_FAILURE"])
+def test_a_port_without_tls_has_the_same_sentence_with_every_openssl(name: str) -> None:
+    """The name of the failure depends on the version of OpenSSL, and a computer has only one."""
+    error = httpx.ConnectError(MARKER)
+    error.__context__ = tls_error(name)
+
+    refusal = tls_refusal(error)
+
+    assert type(refusal) is TLSRefusedError
+    assert str(refusal) == (
+        "The target did not answer with valid TLS on this port: its address may start with http://."
+    )
+
+
 @pytest.mark.parametrize(
     "error",
     [

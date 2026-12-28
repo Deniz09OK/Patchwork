@@ -113,11 +113,16 @@ _OTHER_REFUSAL = "The certificate of the target was refused."
 _NO_COMMON_VERSION = (
     "The target and Patchwork have no TLS version in common: TLS 1.2 or later is needed."
 )
+_NOT_TLS = (
+    "The target did not answer with valid TLS on this port: its address may start with http://."
+)
 _HANDSHAKE_REFUSALS = {
     "TLSV1_ALERT_PROTOCOL_VERSION": _NO_COMMON_VERSION,  # said by the target
     "UNSUPPORTED_PROTOCOL": _NO_COMMON_VERSION,  # said by Python
-    "WRONG_VERSION_NUMBER": "The target does not speak TLS on this port: its address may start "
-    "with http://.",
+    "WRONG_VERSION_NUMBER": _NOT_TLS,
+    # The name of an HTTP answer with the OpenSSL 3.5.5 of Ubuntu 26.04, which reads the length of a
+    # record before its version. It is a general name: a damaged TLS answer has it too.
+    "RECORD_LAYER_FAILURE": _NOT_TLS,
     "SSLV3_ALERT_HANDSHAKE_FAILURE": "The target refused the TLS connection: no common cipher "
     "suite, or a client certificate is required.",
     "TLSV13_ALERT_CERTIFICATE_REQUIRED": "The target requires a client certificate.",
