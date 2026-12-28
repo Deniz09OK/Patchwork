@@ -325,7 +325,9 @@ def test_a_refusal_during_the_probes_is_named() -> None:
 NO_COMMON_VERSION = (
     "The target and Patchwork have no TLS version in common: TLS 1.2 or later is needed."
 )
-NOT_TLS = "The target does not speak TLS on this port: its address may start with http://."
+NOT_TLS = (
+    "The target did not answer with valid TLS on this port: its address may start with http://."
+)
 SERVER_HELLO = b"\x03\x01" + bytes(33) + b"\0\x2f\0"  # TLS 1.0, a cipher suite, no compression
 OLD_SERVER = b"\x16\x03\x01\0\x2a\x02\0\0\x26" + SERVER_HELLO
 
