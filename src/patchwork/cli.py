@@ -30,6 +30,7 @@ from patchwork.cve.service import CVEAssessment, CVEService
 from patchwork.distributions import package_caveat
 from patchwork.exposure.interpret import ProbeResult
 from patchwork.fingerprint.engine import FingerprintEngine
+from patchwork.local_files import describe_os_error
 from patchwork.models import Component, Confidence, CVEFinding, Severity
 from patchwork.recon.crawler import BoundedCrawler, CrawlResult
 from patchwork.remediation.engine import KnowledgeBaseError, RemediationEngine
@@ -45,7 +46,13 @@ from patchwork.report.files import (
 from patchwork.report.sanitize import sanitize_url
 from patchwork.safety.authorization import AuthorizationError, require_authorization
 from patchwork.safety.client import TargetClient
-from patchwork.safety.errors import NonPublicAddressError, TargetSafetyError, describe_error
+from patchwork.safety.errors import (
+    AlwaysBlockedAddressError,
+    InvalidTargetError,
+    NonPublicAddressError,
+    TargetSafetyError,
+    describe_error,
+)
 from patchwork.safety.ownership import (
     ChallengeStore,
     InvalidOriginError,
@@ -53,7 +60,7 @@ from patchwork.safety.ownership import (
     Origin,
     OwnershipProof,
 )
-from patchwork.safety.policy import HostResolver
+from patchwork.safety.policy import HostResolver, TargetPolicy
 from patchwork.safety.verification import PinnedResolver, VerificationRefused, verify_ownership
 
 CACHE_PATH = Path.home() / ".patchwork" / "cache.sqlite3"
@@ -216,10 +223,9 @@ def _obtain_proof(origin: Origin, allow_private: bool) -> OwnershipProof:
     store = ChallengeStore(CHALLENGE_PATH)
     try:
         proof = asyncio.run(verify_ownership(store, origin, allow_private=allow_private))
-    except NonPublicAddressError:
-        raise _usage_error(
-            f"{origin} resolves to a non-public address: --allow-private is required for "
-            "a lab target."
+    except NonPublicAddressError as error:
+        raise _address_refused(
+            error, str(origin), action="Could not verify", always=ExitCode.USAGE_ERROR
         ) from None
     except VerificationRefused as error:
         typer.secho(f"{error}.", err=True, fg=typer.colors.RED)
@@ -231,6 +237,30 @@ def _obtain_proof(origin: Origin, allow_private: bool) -> OwnershipProof:
     for warning in store.warnings:
         typer.secho(f"Warning: {warning}.", err=True, fg=typer.colors.YELLOW)
     return proof
+
+
+def _address_refused(
+    error: NonPublicAddressError, address: str, *, action: str, always: ExitCode
+) -> typer.Exit:
+    """Names the option that is missing (code 2), unless it would not help.
+
+    An address that is always forbidden keeps the message of the policy, with the code ``always``.
+    """
+    if not isinstance(error, AlwaysBlockedAddressError):
+        return _usage_error(
+            f"{address} resolves to a non-public address: --allow-private is required for "
+            "a lab target."
+        )
+    message = f"{action}: {error}"
+    url = httpx.URL(address)
+    if url.host in {"0.0.0.0", "::"}:  # what a server shows when it listens on every address
+        port = "" if url.port is None else f":{url.port}"
+        message += (
+            f" For a server on this computer, use {url.scheme}://127.0.0.1{port} "
+            "with --allow-private."
+        )
+    typer.secho(message, err=True, fg=typer.colors.RED)
+    return typer.Exit(code=always)
 
 
 def _challenge_instructions(issued: IssuedChallenge) -> str:
@@ -451,10 +481,11 @@ def scan(
             "--ai only makes sense with --format: the adapted text only appears in the reports."
         )
     ai_plan = _prepare_ai(ai, ai_model, no_ai_cache)
+    target = _checked_target(target)
     origin = _origin_of(target) if mode is ScanMode.ACTIVE_SAFE else None
     plan, engine = _prepare_reports(report_formats, output, force)
 
-    typer.echo(f"Authorization confirmed for {target}.", err=True)
+    typer.echo(f"Authorization confirmed for {sanitize_url(target)}.", err=True)
     # Mode actif : la preuve de propriété précède la reconnaissance et toute sonde. Sans preuve
     # valide, la commande s'arrête ici (code 2) : aucune reconnaissance, aucune sonde.
     proof: OwnershipProof | None = None
@@ -474,6 +505,13 @@ def scan(
                 **pinned,
             )
         )
+    except NonPublicAddressError as error:
+        raise _address_refused(
+            error,
+            sanitize_url(target),
+            action="Reconnaissance failed",
+            always=ExitCode.EXECUTION_ERROR,
+        ) from None
     except (TargetSafetyError, httpx.HTTPError, TimeoutError) as error:
         message = f"Reconnaissance failed: {describe_error(error)}"
         typer.secho(message, err=True, fg=typer.colors.RED)
@@ -530,20 +568,17 @@ def scan(
             version = component.version or "unknown version"
             if is_partial(component.name, component.version):
                 version += " (partial version)"
-            typer.echo(f"{component.name} — {version} — confidence: {component.confidence.value}")
+            typer.echo(f"{component.name} - {version} - confidence: {component.confidence.value}")
         if check_cve:
             try:
                 assessment = asyncio.run(_assess(components, allow_stale=allow_stale_cache))
             except sqlite3.Error as error:
-                typer.secho(
-                    f"CVE correlation failed: the local cache {CACHE_PATH} is "
-                    f"unusable ({error}). Delete this file to recreate it.",
-                    err=True,
-                    fg=typer.colors.RED,
-                )
+                message = f"CVE correlation failed: {_describe_cache_error(error)}"
+                typer.secho(message, err=True, fg=typer.colors.RED)
                 raise typer.Exit(code=ExitCode.EXECUTION_ERROR) from None
             except OSError as error:  # the folder of the cache: only a local path is named
-                typer.secho(f"CVE correlation failed: {error}", err=True, fg=typer.colors.RED)
+                message = f"CVE correlation failed: {describe_os_error(error)}."
+                typer.secho(message, err=True, fg=typer.colors.RED)
                 raise typer.Exit(code=ExitCode.EXECUTION_ERROR) from None
             except (httpx.HTTPError, ValueError) as error:
                 message = f"CVE correlation failed: {describe_error(error)}"
@@ -588,6 +623,31 @@ def scan(
         exit_code = ExitCode.FINDINGS
     if exit_code is not ExitCode.SUCCESS:
         raise typer.Exit(code=exit_code)
+
+
+def _checked_target(typed: str) -> str:
+    """The address to scan, or code 2 before any request.
+
+    The message does not repeat what was typed: it can hold a password.
+    """
+    target = typed.strip()
+    try:
+        TargetPolicy().validate_url(target)
+    except InvalidTargetError as error:
+        raise _usage_error(f"{error} Example: http://127.0.0.1:8080/.") from None
+    return target
+
+
+def _describe_cache_error(error: sqlite3.Error) -> str:
+    """Only advises to delete the cache if it is damaged, or if SQLite gives no code."""
+    code = getattr(error, "sqlite_errorcode", None)
+    kind = None if code is None else code & 0xFF  # the rest of the number is a detail
+    if kind in {sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED}:
+        return f"another program is using the local cache {CACHE_PATH} ({error}). Try again later."
+    advice = ""
+    if kind in {None, sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB}:
+        advice = " Delete this file to recreate it."
+    return f"the local cache {CACHE_PATH} is unusable ({error}).{advice}"
 
 
 def _prepare_reports(
@@ -723,7 +783,7 @@ def _report_probes(run: ProbeRun) -> None:
         if result.signature is not None:
             details.append(f"signature {result.signature.value}")
         details.append(result.reason.value)
-        typer.echo(f"Probe {result.probe_id.value} — " + " — ".join(details))
+        typer.echo(f"Probe {result.probe_id.value} - " + " - ".join(details))
     if run.exposed:
         typer.secho(
             f"Warning: {len(run.exposed)} configuration exposure(s) confirmed; "
@@ -822,15 +882,15 @@ def _format_finding(finding: CVEFinding, assessment: CVEAssessment) -> str:
     incomplete = not assessment.kev_available or not assessment.epss_available
     priority = f"priority {finding.priority}" + (" (incomplete)" if incomplete else "")
     line = (
-        f"{finding.cve_id} — {finding.component.name} {finding.component.version} — "
-        f"{severity} — {priority} — {enrichment} — EPSS {epss} — "
+        f"{finding.cve_id} - {finding.component.name} {finding.component.version} - "
+        f"{severity} - {priority} - {enrichment} - EPSS {epss} - "
         f"confidence: {finding.confidence.value}"
     )
     if finding.confidence is Confidence.POSSIBLE:
         line += " (to be verified manually)"
-    line += "".join(f" — {reason}" for reason in finding.to_verify)
+    line += "".join(f" - {reason}" for reason in finding.to_verify)
     if assessment.stale_sources:
-        line += f" — stale data: {', '.join(sorted(assessment.stale_sources))}"
+        line += f" - stale data: {', '.join(sorted(assessment.stale_sources))}"
     return line
 
 

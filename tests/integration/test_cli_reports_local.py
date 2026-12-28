@@ -254,7 +254,7 @@ def test_nominal_scan_writes_three_consistent_reports(target, apis, monkeypatch,
     assert data["scan"]["pages_explored"] == 1 and data["scan"]["allow_private"] is True
     for line in stdout.splitlines():
         if line.startswith("CVE-"):
-            assert line.split(" — ")[0] in {"CVE-2026-1001", "CVE-2026-1002"}
+            assert line.split(" - ")[0] in {"CVE-2026-1001", "CVE-2026-1002"}
     markdown = (tmp_path / "out" / NAMES[1]).read_text(encoding="utf-8")
     html = (tmp_path / "out" / NAMES[2]).read_text(encoding="utf-8")
     for finding in data["findings"]:
@@ -264,6 +264,26 @@ def test_nominal_scan_writes_three_consistent_reports(target, apis, monkeypatch,
     asked = [product for source, product in FakeApis.requests if source == "nvd"]
     assert sorted(asked) == ["jquery", "nginx", "nginx_open_source"]
     assert len(FakeApis.requests) == 5
+
+
+def test_every_line_of_a_complete_scan_is_in_ascii(php_target, apis, monkeypatch, tmp_path) -> None:
+    point_clients_at(monkeypatch, apis.server_port)
+    monkeypatch.chdir(tmp_path)  # the name of this folder is not a text of Patchwork
+
+    code, stdout, stderr, _ = scan(php_target, Path("out"), "--mode", "active-safe")
+
+    assert code == 0, stderr
+    lines = stdout + stderr
+    for expected in (
+        "nginx - 1.18.0 - confidence: probable",
+        "CVE-2026-1001 - nginx 1.18.0 - critical - priority ",
+        " - KEV - EPSS 0.500 - confidence: probable\n",
+        " - confidence: possible (to be verified manually) - NVD ",
+        "Probe git-head - not_exposed - ",
+        "Report written: ",
+    ):
+        assert expected in lines
+    assert [line for line in lines.splitlines() if not line.isascii()] == []
 
 
 def test_a_cve_to_be_verified_is_told_everywhere_and_never_counts(
@@ -288,7 +308,7 @@ def test_a_cve_to_be_verified_is_told_everywhere_and_never_counts(
     assert [item["id"] for item in data["findings"]] == order
     assert data["findings"][2]["priority"]["value"] > data["findings"][0]["priority"]["value"]
     for line, item, reason in zip(lines[2:], data["findings"][2:], reasons, strict=True):
-        assert line.endswith(f" — {reason}")
+        assert line.endswith(f" - {reason}")
         assert item["confidence"] == "possible"
         assert item["remediation"]["caveats"][0] == f"{reason}."
     for name in NAMES[1:]:
@@ -316,7 +336,7 @@ def test_a_partial_version_and_the_limit_of_versions_are_told_everywhere(
     ]
     assert [item["component"]["version"] for item in data["findings"]] == kept
     assert [product for source, product in FakeApis.requests if source == "nvd"] == ["jquery"] * 10
-    assert "nginx — 1.18 (partial version) — confidence: probable" in stdout
+    assert "nginx - 1.18 (partial version) - confidence: probable" in stdout
     assert stderr.count(reason) == 1
     assert data["scan"]["crawl_interrupted"] is True
     assert [item["message"] for item in data["scan"]["pages_not_explored"]] == [reason]

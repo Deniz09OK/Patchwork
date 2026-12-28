@@ -133,12 +133,13 @@ Patchwork/
 │   └── ai_eval.py             # offline evaluation of the AI layer
 ├── src/patchwork/
 │   ├── __init__.py
-│   ├── __main__.py            # entry point of the command: unexpected errors give code 3
+│   ├── __main__.py            # entry point of the command: terminal, Ctrl+C, unexpected errors (code 3)
 │   ├── active.py              # execution of the active-safe mode probes
 │   ├── addresses.py           # limits of the addresses of the target, for recon/, fingerprint/ and report/
 │   ├── adapt.py               # local AI adaptation of the remediations, before the report is built
 │   ├── cli.py                 # typer application: commands, options, exit codes
 │   ├── config.py              # settings, default values, strict ceilings
+│   ├── local_files.py         # temporary files and private folder, for safety/, cve/ and report/
 │   ├── markup.py              # HTML parser class shared by recon/, exposure/ and safety/
 │   ├── models.py              # Component, Finding, Evidence, Report (pydantic)
 │   ├── response_body.py       # body of a response, decompressed within a limit, for safety/ and cve/
@@ -507,9 +508,12 @@ external data and is escaped.
   credentials) and the NVD links built from a valid `CVE-YYYY-NNNN` identifier, with `rel="noopener noreferrer"`. URLs
   coming from the target are never links.
 - Markdown: any text is escaped by default (Jinja's `finalize`); it is reduced to one line (no heading, list, table or
-  separator injected), URLs and addresses are displayed as code (no automatic link), control and direction characters are
-  removed, and the code fences are longer than any run of backticks in the content. A text that begins with a list marker
-  (`-`, `+`, `1.`, `1)`) or a separator (`---`) is escaped: it creates neither a nested list nor a horizontal rule.
+  separator injected), URLs and addresses are displayed as code (no automatic link), and the code fences are longer than
+  any run of backticks in the content. A text that begins with a list marker (`-`, `+`, `1.`, `1)`) or a separator
+  (`---`) is escaped: it creates neither a nested list nor a horizontal rule.
+- The three formats share one cleaning, applied to every text when the report is rendered
+  (`report.sanitize.remove_controls`): a control, direction or invisible character becomes a space. The ends of lines
+  and the tabulations stay in the JSON, in the HTML and in the code blocks of the Markdown.
 - Text adapted by AI: displayed under the base text (unchanged), labeled as generated and to be verified; put on a single
   line and without invisible or direction characters before escaping; a fallback only displays a closed label.
 
@@ -520,11 +524,12 @@ Guarantees:
 - `cvss` (base score and qualitative level) is `null` without a score: no severity is displayed as if it came from one.
   The editorial severity of the remediation knowledge base only appears for the probes, under `editorial_severity`,
   never mixed with a CVSS.
-- The URLs of the evidence, of the scan and of the errors lose credentials, query parameters and fragment. Only one
-  parameter is kept, because it is the evidence itself: the version of the jQuery that WordPress provides
-  (`?ver=1.12.4-wp`). Cookie values are never collected; sequences that look like a secret are masked (`[masked]`). The
-  detail of a piece of evidence is then cut to 200 characters. Only its first 8,000 characters are read: a secret that
-  this limit splits is masked too.
+- The URLs of the evidence, of the scan and of the errors lose credentials, query parameters and fragment, and keep
+  their path: without it, the page could not be found again. Only one parameter is kept, because it is the evidence
+  itself: the version of the jQuery that WordPress provides (`?ver=1.12.4-wp`). Cookie values are never collected.
+  Outside the URLs, a run of 32 characters or more (letters, digits, `_`, `-`, `+` and `=`) is masked (`[masked]`). The
+  detail of a piece of evidence is then cut to 200 characters. Only its first 8,000 characters are read: a run that this
+  limit splits is masked too.
 - `remediation.relation`: `direct` (CVE entry or rule that cites it), `indirect` (component rule that does not cite the
   CVE: to be verified, never presented as a remediation specific to that CVE), `component` or `none` (« No validated
   remediation yet »). `manual_verification_required` is true for a "possible" confidence or an indirect remediation.
@@ -569,20 +574,26 @@ is invalid). Details, degradation and limits: [`docs/ai.md`](ai.md), section 13.
   configure `logging`; the only use of the module is in `ai/redact.py`, where a filter masks the secrets in the records
   of the `patchwork.ai` logger (no code emits records on it yet).
 - Exit codes, usable in CI pipelines. In order of priority: `2` usage or authorization error, detected **before any
-  request** (incompatible options, reports destination refused, existing file without `--force`, `--fail-on` without
-  `--check-cve`); `3` runtime error or incomplete result (reconnaissance impossible, start page in error, no page
-  explored, exploration interrupted or partial, incomplete CVE correlation or without NVD data, unreadable cache,
-  invalid remediation knowledge base, report could not be written, unexpected error); `1` `--fail-on` threshold reached
-  or, with `--fail-on-exposure`, exposure confirmed by a probe, only if the scan is complete; `0` otherwise. A partial
-  scan (code `3`) therefore always takes precedence over the threshold, because an incomplete result does not prove the
-  absence of a more serious vulnerability.
+  request** (incompatible options, mistyped address, private address without `--allow-private`, reports destination
+  refused or protected, existing file without `--force`, `--fail-on` without `--check-cve`); `3` runtime error or
+  incomplete result (reconnaissance impossible, start page in error, no page explored, exploration interrupted or
+  partial, incomplete CVE correlation or without NVD data, unreadable cache, invalid remediation knowledge base, report
+  could not be written, unexpected error); `1` `--fail-on` threshold reached or, with `--fail-on-exposure`, exposure
+  confirmed by a probe, only if the scan is complete; `0` otherwise. A partial scan (code `3`) therefore always takes
+  precedence over the threshold, because an incomplete result does not prove the absence of a more serious
+  vulnerability. `Ctrl+C` gives `130` and one line.
+- Terminal: the lines that Patchwork writes are in ASCII, because a console of Windows often does not use UTF-8. A
+  character that the encoding does not have, for example in an address, is replaced instead of stopping the command.
+  Under 72 columns, the help has no tables, because they would cut the names of the options.
 - Reports (`--format`, `--output`, `--force`): without `--format`, no file is written. The files have fixed names
   (`patchwork-report.json`, `.md`, `.html`), independent of the target. Each file is written to a temporary file in the
   same folder then replaced atomically; if a write fails, the files created by the call are removed and no temporary file
-  remains. Nothing is overwritten without `--force`, even with several formats (the check is done before the scan). The
-  reports are also written for a partial scan or a reached threshold, since they document the degraded state; they are
-  not written if the reconnaissance failed or if the CVE step crashed (unreadable cache, unhandled network error), for
-  lack of a reliable result. The code and remediation knowledge base folders are refused as a destination.
+  remains. Nothing is overwritten without `--force`, even with several formats (the check is done before the scan). In a
+  folder that exists, a temporary file is also created then removed before the scan: this is the only sure way to know
+  that it accepts the reports. The reports are also written for a partial scan or a reached threshold, since they
+  document the degraded state; they are not written if the reconnaissance failed or if the CVE step crashed (unreadable
+  cache, unhandled network error), for lack of a reliable result. The code and remediation knowledge base folders are
+  refused as a destination.
 
 ## 8. Extensibility (post-MVP)
 

@@ -62,6 +62,15 @@ def test_typographic_french_prose_and_present_tokens_are_accepted(text: str) -> 
     assert validate_output(with_step(text), REQUEST).steps == (text,)
 
 
+@pytest.mark.parametrize(
+    "text",
+    ["Make sure that the service restarts.", "First make a copy, then make the change."],
+)
+def test_the_verb_make_is_ordinary_english(text: str) -> None:
+    assert validate_output(with_step(text), REQUEST).steps == (text,)
+    assert validate_output(with_summary(text), REQUEST).summary == text
+
+
 def test_whitespace_around_the_json_document_is_valid_json() -> None:
     assert validate_output("\n  " + raw(VALID) + "\n", REQUEST).summary == VALID["summary"]
 

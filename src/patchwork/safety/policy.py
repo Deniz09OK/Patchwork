@@ -6,6 +6,7 @@ from collections.abc import Iterable
 import httpx
 
 from patchwork.safety.errors import (
+    AlwaysBlockedAddressError,
     InvalidTargetError,
     NonPublicAddressError,
     OtherOriginError,
@@ -197,6 +198,8 @@ class TargetPolicy:
             raise InvalidTargetError("The target URL must contain a host name.")
         if username or password:
             raise InvalidTargetError("Credentials in the target URL are forbidden.")
+        if url.port is not None and not 1 <= url.port <= 65535:
+            raise InvalidTargetError("The port of the target URL must be between 1 and 65535.")
         return url
 
     async def resolve_addresses(self, url: httpx.URL) -> tuple[str, ...]:
@@ -217,7 +220,7 @@ class TargetPolicy:
                 raise InvalidTargetError(f"Invalid IP address for the host {host!r}.") from error
             blocked = always_blocked_network(parsed)
             if blocked is not None:
-                raise NonPublicAddressError(
+                raise AlwaysBlockedAddressError(
                     f"The host {host!r} resolves to the non-public address {address!r} "
                     f"(range {blocked}, always forbidden): "
                     "--allow-private does not lift this block."

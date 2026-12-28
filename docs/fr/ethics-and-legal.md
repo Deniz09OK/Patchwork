@@ -56,8 +56,9 @@ Le jeton est aléatoire, lié à l'hôte et valable un temps limité. L'outil re
   `~/.patchwork/challenges.json` ne contient que son SHA-256, l'origine normalisée et les dates ;
 - un seul défi valide par origine (une nouvelle exécution remplace l'ancien) ; il expire au bout de **24 heures** ;
 - le fichier est écrit de façon atomique (fichier temporaire puis remplacement). Les droits restrictifs (`0600` pour le
-  fichier, `0700` pour le dossier) sont appliqués **sous POSIX uniquement** ; sous Windows ils ne sont pas garantis (la
-  commande le signale), ce qui est acceptable puisque le fichier ne contient jamais le jeton ;
+  fichier, `0700` pour le dossier, quelle que soit la commande qui le crée) sont appliqués **sous POSIX uniquement** ;
+  sous Windows ils ne sont pas garantis (la commande le signale), ce qui est acceptable puisque le fichier ne contient
+  jamais le jeton ;
 - un fichier absent est un état vide ; un fichier corrompu est mis de côté (`challenges.json.corrupt`) ; une entrée mal
   formée ou incohérente (expiration prolongée, création dans le futur, hachage ou origine invalides) est ignorée.
 
@@ -173,8 +174,9 @@ des tests et ne peuvent être désactivés ni par des plugins ni par la configur
 - `User-Agent` identifiable.
 - Backoff automatique et arrêt sur 429/503 ou erreurs de connexion répétées.
 
-`Ctrl+C` arrête le scan (comportement par défaut de Python : le programme est interrompu et les requêtes en cours sont
-abandonnées) ; il n'y a pas encore de gestion dédiée ni de test.
+`Ctrl+C` arrête le scan : les requêtes en cours sont abandonnées et aucun rapport n'est écrit. Une ligne dit que
+Patchwork a été interrompu, et le code de sortie est 130. Un test envoie un vrai `Ctrl+C` à la commande (Linux et
+macOS).
 
 ## 4. Traitement des résultats de scan
 
@@ -184,13 +186,19 @@ abandonnées) ; il n'y a pas encore de gestion dédiée ni de test.
   sont jamais écrites dans les rapports, les logs ou le cache.
 - Les logs évitent les corps de réponse et les valeurs de cookies. Les observations de reconnaissance ne conservent
   jamais les valeurs de cookies, seulement leurs noms et attributs de sécurité. Les preuves dans les rapports montrent
-  les noms d'en-têtes et des valeurs nettoyées ; toute valeur ressemblant à un secret (jetons, ID de session, clés) est
-  masquée.
+  les noms d'en-têtes et des valeurs nettoyées : une adresse perd ses identifiants, ses paramètres et son fragment,
+  mais **garde son chemin**, nécessaire pour retrouver la page. Hors des adresses, une suite de 32 caractères ou plus
+  (lettres, chiffres, `_`, `-`, `+` et `=`) est masquée.
+- **Relisez un rapport avant de le partager.** Patchwork ne cherche pas les secrets : il ne peut pas masquer un secret
+  court, ni un secret écrit dans le chemin d'une adresse.
+- Le cache des sources CVE (`~/.patchwork/cache.sqlite3`) n'est lisible que par l'utilisateur, sous Linux et macOS :
+  ses droits sont remis à `0600` à chaque utilisation. Un dossier créé par une ancienne version garde ses droits.
 - Pendant un scan, les cookies de la cible restent en mémoire et lui sont renvoyés, comme par un navigateur, sauf un
   cookie dont le nom ou la valeur n'est pas en ASCII ; leurs valeurs ne sont jamais écrites dans un rapport, un log ou
   le cache.
-- Si le scan expose par accident un secret de la cible (par exemple une clé API dans un fichier JavaScript public),
-  le rapport signale *qu'un secret existe et où*, et masque la valeur.
+- Si la cible expose un secret, par exemple une clé API dans un fichier JavaScript public, Patchwork ne le dit pas. Un
+  rapport ne cite que ce qui identifie une technologie, comme un en-tête, la balise `generator` ou l'adresse d'un
+  script.
 
 ## 5. Usage prévu et usage interdit
 

@@ -116,6 +116,10 @@ composants détectés avec leur version et niveau de confiance. Les cibles local
 patchwork scan http://127.0.0.1:8080 --i-am-authorized --allow-private --max-pages 25 --max-depth 2
 ```
 
+L'adresse doit être complète, avec `http://` ou `https://`. Une adresse mal tapée donne le code de sortie `2`, avant
+toute requête, avec la raison et un exemple. Une adresse privée, ou un nom qui y mène comme `localhost`, donne aussi le
+code `2` sans `--allow-private` : le message cite l'option.
+
 Une page qui échoue (redirection vers une autre origine, réponse trop volumineuse ou trop lente, erreur réseau)
 n'arrête que sa branche du crawl : elle est signalée par un avertissement et les pages déjà explorées sont conservées.
 Si l'exploration est interrompue par une erreur de scan (cible injoignable ou qui limite le débit, certificat refusé,
@@ -213,7 +217,9 @@ Les fichiers ont des noms fixes, sans lien avec la cible : `patchwork-report.jso
 une page autonome sans script ni ressource externe. Aucun fichier n'est écrasé sans `--force` (la vérification se fait
 avant le scan, pour l'ensemble des formats demandés). Chaque fichier est écrit de façon atomique : un rapport n'est
 jamais à moitié écrit et aucun fichier temporaire ne subsiste après un échec. `--output` refuse un dossier situé dans le
-code de Patchwork ou dans sa base de remédiation (`knowledge/`).
+code de Patchwork ou dans sa base de remédiation (`knowledge/`). Il accepte `~` pour votre dossier personnel. Si le
+dossier existe, Patchwork vérifie avant le scan qu'il peut y écrire : sinon, le code de sortie est `2` et rien n'est
+envoyé. Un dossier qui n'existe pas est créé avec les rapports : en cas d'échec, le code de sortie est `3`.
 
 `--fail-on low|medium|high|critical` (avec `--check-cve`) fait sortir avec le code `1` si un résultat a un score CVSS
 de base dont le niveau atteint le seuil (ordre : `low` < `medium` < `high` < `critical`). Un résultat sans score CVSS
@@ -224,8 +230,9 @@ jamais compté non plus. Le score est celui de CVSS v3.1, sinon v3.0, v4.0 ou v2
 |---|---|
 | `0` | scan complet, aucun seuil `--fail-on` atteint, aucune exposition avec `--fail-on-exposure` |
 | `1` | scan complet, seuil `--fail-on` atteint ou exposition confirmée avec `--fail-on-exposure` |
-| `2` | usage ou autorisation : options incompatibles, destination refusée, fichier existant sans `--force`, `--fail-on` sans `--check-cve`, `--fail-on-exposure` sans `--mode active-safe`, **preuve de propriété absente, expirée ou refusée** (détecté avant toute reconnaissance et toute sonde) |
+| `2` | usage ou autorisation : options incompatibles, **adresse mal tapée, adresse privée sans `--allow-private`**, destination refusée ou protégée, fichier existant sans `--force`, `--fail-on` sans `--check-cve`, `--fail-on-exposure` sans `--mode active-safe`, **preuve de propriété absente, expirée ou refusée** (détecté avant toute reconnaissance et toute sonde) |
 | `3` | erreur d'exécution, **prévue ou non**, **ou résultat partiel** : reconnaissance impossible, **page de départ en erreur (HTTP 400 ou plus)**, aucune page explorée, exploration interrompue ou partielle, corrélation CVE incomplète ou sans donnée NVD, cache illisible, écriture d'un rapport impossible, **cible injoignable pendant la vérification, sonde interrompue, non lancée, en erreur ou non concluante** |
+| `130` | arrêt par `Ctrl+C` : une ligne le dit |
 
 Les codes se résolvent dans cet ordre : `2` avant le scan, puis `3` l'emporte sur `1`, puis `1`, puis `0`. Un scan partiel
 sort donc en `3` même si un seuil est atteint. Les rapports sont tout de même écrits dans ce cas (ils documentent
@@ -253,7 +260,9 @@ Robustesse de `--check-cve` :
 - Hors ligne, un cache encore frais suffit. Un cache périmé n'est utilisé que si vous le demandez avec
   `--allow-stale-cache` ; il est alors signalé par un avertissement et par un marqueur sur chaque résultat.
 - Un fichier de cache corrompu produit un message clair et le code de sortie `3` ; supprimez `~/.patchwork/cache.sqlite3`
-  pour le recréer.
+  pour le recréer. Si un autre programme utilise le cache, le message dit de réessayer plus tard : ne le supprimez pas.
+- Une réponse du cache datée du futur, par exemple parce que l'horloge de l'ordinateur était fausse, compte comme
+  périmée.
 
 ### Adaptation par IA locale (optionnelle)
 

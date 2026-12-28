@@ -2,6 +2,7 @@
 
 import asyncio
 import sqlite3
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -194,6 +195,21 @@ def test_every_eligible_remediation_is_adapted_once_and_counted() -> None:
     assert run.provider == "scripted" and run.model == DEFAULT_MODEL
     assert run.adapted == 3 and run.fallback == 0 and run.warnings == () and not run.cache_failed
     assert len(provider.calls) == 3  # nginx, jquery et la CVE : un appel chacun
+
+
+@pytest.mark.parametrize("works", [True, False])
+def test_a_remediation_published_twice_is_adapted_once_and_counted_twice(works: bool) -> None:
+    provider = ScriptedProvider(GOOD if works else ProviderError("x"))
+    assessment, components = assessment_and_components()
+    twice = replace(assessment, findings=assessment.findings * 2)  # as two CVEs of one entry
+    plan = AIPlan(provider=provider, model=DEFAULT_MODEL, use_cache=False)
+
+    run = asyncio.run(
+        adapt_remediations(cases.engine(), components, twice, plan=plan, open_cache=DictCache)
+    )
+
+    assert (run.adapted, run.fallback) == ((4, 0) if works else (0, 4))
+    assert len(provider.calls) == (3 if works else 2)  # given up after two errors
 
 
 def test_a_failing_provider_gives_sorted_distinct_fixed_warnings() -> None:

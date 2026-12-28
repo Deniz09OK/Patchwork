@@ -136,12 +136,13 @@ Patchwork/
 │   └── ai_eval.py             # évaluation hors ligne de la couche IA
 ├── src/patchwork/
 │   ├── __init__.py
-│   ├── __main__.py            # point d'entrée de la commande : une erreur inattendue donne le code 3
+│   ├── __main__.py            # point d'entrée de la commande : terminal, Ctrl+C, erreurs inattendues (code 3)
 │   ├── active.py              # exécution des sondes du mode active-safe
 │   ├── addresses.py           # limites des adresses de la cible, pour recon/, fingerprint/ et report/
 │   ├── adapt.py               # adaptation IA locale des remédiations, avant la construction du rapport
 │   ├── cli.py                 # application typer : commandes, options, codes de sortie
 │   ├── config.py              # réglages, valeurs par défaut, plafonds stricts
+│   ├── local_files.py         # fichiers temporaires et dossier privé, pour safety/, cve/ et report/
 │   ├── markup.py              # classe d'analyse HTML commune à recon/, exposure/ et safety/
 │   ├── models.py              # Component, Finding, Evidence, Report (pydantic)
 │   ├── response_body.py       # corps d'une réponse, décompressé dans une limite, pour safety/ et cve/
@@ -515,10 +516,12 @@ sécurité : toute donnée issue de la cible, des CVE ou de la base est une donn
   parenthèse, guillemet, espace ni identifiants) et les liens NVD construits depuis un identifiant `CVE-AAAA-NNNN`
   valide, avec `rel="noopener noreferrer"`. Les URL issues de la cible ne sont jamais des liens.
 - Markdown : tout texte est échappé par défaut (`finalize` de Jinja) ; il est ramené à une ligne (aucun titre, liste,
-  tableau ou séparateur injecté), les URL et adresses sont affichées en code (pas de lien automatique), les
-  caractères de contrôle et de direction sont retirés, et les clôtures de code sont plus longues que toute suite
-  d'accents graves du contenu. Un texte qui commence par un marqueur de liste (`-`, `+`, `1.`, `1)`) ou de séparateur
-  (`---`) est échappé : il ne crée ni liste imbriquée ni trait horizontal.
+  tableau ou séparateur injecté), les URL et adresses sont affichées en code (pas de lien automatique), et les clôtures
+  de code sont plus longues que toute suite d'accents graves du contenu. Un texte qui commence par un marqueur de liste
+  (`-`, `+`, `1.`, `1)`) ou de séparateur (`---`) est échappé : il ne crée ni liste imbriquée ni trait horizontal.
+- Les trois formats partagent un seul nettoyage, appliqué à chaque texte au moment du rendu
+  (`report.sanitize.remove_controls`) : un caractère de contrôle, de direction ou invisible devient une espace. Les
+  fins de ligne et les tabulations restent dans le JSON, dans le HTML et dans les blocs de code du Markdown.
 - Texte adapté par IA : affiché sous le texte de la base (inchangé), étiqueté comme généré et à vérifier ; mis sur une
   seule ligne et sans caractère invisible ou de direction avant l'échappement ; un repli n'affiche qu'un libellé fermé.
 
@@ -528,11 +531,12 @@ Garanties :
   par défaut ; `priority.complete` est faux, avec `missing_inputs`, quand KEV ou EPSS manquait.
 - `cvss` (score de base et niveau qualitatif) est `null` sans score : aucune sévérité n'est affichée comme si elle en
   venait d'un. La sévérité éditoriale de la base de remédiation n'apparaît que pour les sondes, sous `editorial_severity`, jamais mélangée à un CVSS.
-- Les URL des preuves, du scan et des erreurs perdent identifiants, paramètres de requête et fragment. Un seul
-  paramètre est gardé, car il est la preuve elle-même : la version du jQuery fourni par WordPress (`?ver=1.12.4-wp`).
-  Les valeurs de cookies ne sont jamais collectées ; les suites ressemblant à un secret sont masquées (`[masked]`). Le
-  détail d'une preuve est ensuite coupé à 200 caractères. Seuls ses 8 000 premiers caractères sont lus : un secret que
-  cette limite coupe en deux est masqué aussi.
+- Les URL des preuves, du scan et des erreurs perdent identifiants, paramètres de requête et fragment, et gardent leur
+  chemin : sans lui, on ne retrouverait pas la page. Un seul paramètre est gardé, car il est la preuve elle-même : la
+  version du jQuery fourni par WordPress (`?ver=1.12.4-wp`). Les valeurs de cookies ne sont jamais collectées. Hors des
+  URL, une suite de 32 caractères ou plus (lettres, chiffres, `_`, `-`, `+` et `=`) est masquée (`[masked]`). Le détail
+  d'une preuve est ensuite coupé à 200 caractères. Seuls ses 8 000 premiers caractères sont lus : une suite que cette
+  limite coupe en deux est masquée aussi.
 - `remediation.relation` : `direct` (entrée de la CVE ou règle qui la cite), `indirect` (règle de composant qui ne cite
   pas la CVE : à vérifier, jamais présentée comme remédiation propre à cette CVE), `component` ou `none` (« No validated
   remediation yet »). `manual_verification_required` est vrai pour une confiance « possible » ou une
@@ -578,22 +582,28 @@ est invalide). Détails, dégradation et limites : [`docs/fr/ai.md`](ai.md), sec
   configure pas `logging` ; le seul usage du module est dans `ai/redact.py`, où un filtre masque les secrets dans les
   enregistrements du logger `patchwork.ai` (aucun code n'y émet encore d'enregistrement).
 - Codes de sortie, utilisables dans des pipelines CI. Par ordre de priorité :
-  `2` erreur d'usage ou d'autorisation, détectée **avant toute requête** (options incompatibles, destination des
-  rapports refusée, fichier existant sans `--force`, `--fail-on` sans `--check-cve`) ;
+  `2` erreur d'usage ou d'autorisation, détectée **avant toute requête** (options incompatibles, adresse mal tapée,
+  adresse privée sans `--allow-private`, destination des rapports refusée ou protégée, fichier existant sans `--force`,
+  `--fail-on` sans `--check-cve`) ;
   `3` erreur d'exécution ou résultat incomplet (reconnaissance impossible, page de départ en erreur, aucune page
   explorée, exploration interrompue ou partielle, corrélation CVE incomplète ou sans donnée NVD, cache illisible, base de
   remédiation invalide, écriture d'un rapport impossible, erreur inattendue) ;
   `1` seuil `--fail-on` atteint ou, avec `--fail-on-exposure`, exposition confirmée par une sonde, uniquement si le scan
   est complet ; `0` sinon. Un scan partiel (code `3`) l'emporte donc
   toujours sur le seuil, car un résultat incomplet ne prouve pas l'absence de vulnérabilité plus grave.
+  `Ctrl+C` donne `130` et une ligne.
+- Terminal : les lignes écrites par Patchwork sont en ASCII, car une console Windows n'est souvent pas en UTF-8. Un
+  caractère que l'encodage n'a pas, par exemple dans une adresse, est remplacé au lieu d'arrêter la commande. Sous
+  72 colonnes, l'aide n'a pas de tableaux, car ils couperaient les noms des options.
 - Rapports (`--format`, `--output`, `--force`) : sans `--format`, aucun fichier n'est écrit. Les fichiers portent des noms
   fixes (`patchwork-report.json`, `.md`, `.html`), indépendants de la cible. Chaque fichier est écrit dans un fichier
   temporaire du même dossier puis remplacé de façon atomique ; si une écriture échoue, les fichiers créés par l'appel
   sont retirés et aucun fichier temporaire ne subsiste. Rien n'est écrasé sans `--force`, même avec plusieurs formats
-  (la vérification se fait avant le scan). Les rapports sont écrits aussi pour un scan partiel ou un seuil atteint,
-  puisqu'ils documentent l'état dégradé ; ils ne le sont pas si la reconnaissance a échoué ou si l'étape CVE a planté
-  (cache illisible, erreur réseau non traitée), faute de résultat fiable. Les dossiers du code et de la base de
-  remédiation sont refusés comme destination.
+  (la vérification se fait avant le scan). Dans un dossier qui existe, un fichier temporaire est aussi créé puis retiré
+  avant le scan : c'est la seule façon sûre de savoir qu'il accepte les rapports. Les rapports sont écrits aussi pour
+  un scan partiel ou un seuil atteint, puisqu'ils documentent l'état dégradé ; ils ne le sont pas si la reconnaissance
+  a échoué ou si l'étape CVE a planté (cache illisible, erreur réseau non traitée), faute de résultat fiable. Les
+  dossiers du code et de la base de remédiation sont refusés comme destination.
 
 ## 8. Extensibilité (post-MVP)
 

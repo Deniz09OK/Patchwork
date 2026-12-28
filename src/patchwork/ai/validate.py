@@ -107,12 +107,13 @@ _WORD = re.compile(r"[A-Za-z]+(?:-[A-Za-z]+)*", re.ASCII)
 _BLOB = re.compile(r"[A-Za-z0-9+/=_-]{24,}")
 _LONG_WORD = re.compile(r"\w{41,}")
 # Commandes d'administration usuelles : permises seulement si les données autorisées les citent.
+# "make" is not one of them: a sentence that starts with "Make sure" is ordinary English.
 _COMMANDS = frozenset(
     {
         "sudo", "apt", "apt-get", "aptitude", "yum", "dnf", "rpm", "dpkg", "zypper", "apk",
         "curl", "wget", "chmod", "chown", "chgrp", "systemctl", "journalctl", "powershell",
         "bash", "zsh", "ssh", "scp", "sftp", "nc", "ncat", "netcat", "nmap", "iptables", "ufw",
-        "crontab", "openssl", "git", "make", "gcc", "eval", "exec", "sed", "awk", "xargs",
+        "crontab", "openssl", "git", "gcc", "eval", "exec", "sed", "awk", "xargs",
     }
 )  # fmt: skip
 # Reprise des consignes ou des délimiteurs : jamais dans une sortie.

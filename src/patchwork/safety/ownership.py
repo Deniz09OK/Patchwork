@@ -18,7 +18,6 @@ import json
 import os
 import re
 import secrets
-import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -26,6 +25,8 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
+
+from patchwork.local_files import create_private_folder, create_temporary
 
 CHALLENGE_TTL = timedelta(hours=24)
 STATE_VERSION = 1
@@ -309,16 +310,13 @@ class ChallengeStore:
 
     def _write(self, challenges: list[Challenge]) -> None:
         directory = self.path.parent
-        directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+        create_private_folder(directory)
         document = {
             "version": STATE_VERSION,
             "challenges": [_encode_entry(challenge) for challenge in challenges],
         }
         payload = (json.dumps(document, indent=2, sort_keys=True) + "\n").encode("utf-8")
-        descriptor, temporary_name = tempfile.mkstemp(
-            prefix=".challenges-", suffix=".tmp", dir=directory
-        )
-        temporary = Path(temporary_name)
+        descriptor, temporary = create_temporary(directory, ".challenges-")
         try:
             with os.fdopen(descriptor, "wb") as handle:
                 handle.write(payload)

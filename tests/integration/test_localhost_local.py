@@ -57,4 +57,4 @@ def test_an_active_scan_sends_its_probes() -> None:
 
     assert result.exit_code == 0, result.output
     assert set(probe_hits(lab)) == PROBE_PATHS
-    assert "Probe git-head — exposed" in result.output
+    assert "Probe git-head - exposed" in result.output

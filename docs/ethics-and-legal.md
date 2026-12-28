@@ -53,8 +53,8 @@ resolution:
   `~/.patchwork/challenges.json` only contains its SHA-256, the normalized origin and the dates;
 - a single valid challenge per origin (a new run replaces the old one); it expires after **24 hours**;
 - the file is written atomically (temporary file then replacement). Restrictive permissions (`0600` for the file, `0700`
-  for the folder) are applied **on POSIX only**; on Windows they are not guaranteed (the command says so), which is
-  acceptable since the file never contains the token;
+  for the folder, whichever command creates it) are applied **on POSIX only**; on Windows they are not guaranteed (the
+  command says so), which is acceptable since the file never contains the token;
 - a missing file is an empty state; a corrupted file is set aside (`challenges.json.corrupt`); a malformed or
   inconsistent entry (extended expiry, creation in the future, invalid hash or origin) is ignored.
 
@@ -165,8 +165,8 @@ and cannot be disabled by plugins or by configuration.
 - Identifiable `User-Agent`.
 - Automatic backoff and stop on 429/503 or repeated connection errors.
 
-`Ctrl+C` stops the scan (default Python behavior: the program is interrupted and the requests in progress are
-abandoned); there is no dedicated handling and no test for it yet.
+`Ctrl+C` stops the scan: the requests in progress are abandoned and no report is written. One line says that Patchwork
+was interrupted, and the exit code is 130. A test sends a real `Ctrl+C` to the command (Linux and macOS).
 
 ## 4. Handling of scan results
 
@@ -175,12 +175,17 @@ abandoned); there is no dedicated handling and no test for it yet.
 - API keys (NVD, optional AI providers) are read only from environment variables and are never written to reports, logs
   or the cache.
 - Logs avoid response bodies and cookie values. Reconnaissance observations never keep cookie values, only their names
-  and security attributes. The evidence in reports shows header names and sanitized values; any value that looks like a
-  secret (tokens, session IDs, keys) is masked.
+  and security attributes. The evidence in reports shows header names and sanitized values: an address loses its
+  credentials, its parameters and its fragment, but **keeps its path**, which is needed to find the page again. Outside
+  the addresses, a run of 32 characters or more (letters, digits, `_`, `-`, `+` and `=`) is masked.
+- **Read a report again before you share it.** Patchwork does not search for secrets: it cannot mask a short one, nor
+  one written in the path of an address.
+- The cache of the CVE sources (`~/.patchwork/cache.sqlite3`) can only be read by the user, on Linux and macOS: its
+  rights are set to `0600` at each use. A folder that an older version created keeps its own rights.
 - During a scan, the cookies of the target stay in memory and are sent back to it, as a browser does, except a cookie
   whose name or value is not in ASCII; their values are never written to a report, a log or the cache.
-- If the scan accidentally exposes a secret of the target (for example an API key in a public JavaScript file), the
-  report states *that a secret exists and where*, and masks the value.
+- If the target exposes a secret, for example an API key in a public JavaScript file, Patchwork does not say so. A
+  report only quotes what identifies a technology, such as a header, the `generator` tag or the address of a script.
 
 ## 5. Intended and prohibited use
 

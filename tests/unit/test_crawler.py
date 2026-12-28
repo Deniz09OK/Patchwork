@@ -112,6 +112,7 @@ async def test_invalid_and_non_http_links_are_ignored() -> None:
             '<a href="mailto:lab@example.com">Mail</a><a href="javascript:alert(1)">JS</a>'
             '<a href="https://user:password@example.com/private">Identifiants</a>'
             '<a name="without-href">Aucun lien</a>'
+            '<a href="https://example.com:65536/">Port</a>'
         ),
     }
 

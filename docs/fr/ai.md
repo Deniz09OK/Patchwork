@@ -427,8 +427,9 @@ l'écriture des rapports, l'une remédiation après l'autre (`adapt.py`) ; le te
 
 Affichage (sortie d'erreur) : une ligne annonçant la demande, une ligne de bilan
 (`AI adaptation: N remediation(s) adapted, M kept as knowledge-base text.`) et un avertissement par cause de repli
-distincte, avec **les textes fixes du rapport** : jamais le prompt, la réponse du modèle ni un message du serveur. La
-sortie standard n'est pas modifiée.
+distincte, avec **les textes fixes du rapport** : jamais le prompt, la réponse du modèle ni un message du serveur. `N`
+et `M` sont les nombres du bloc `ai` : une remédiation que le rapport montre deux fois compte deux fois. La sortie
+standard n'est pas modifiée.
 
 ### `patchwork ai status`
 

@@ -86,6 +86,11 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1`.
   d'accueil qui redirige en mode active-safe), `test_bounded_reading_local.py` (compressions non lues, données
   compressées coupées avant la fin) et `tests/unit/test_distributions.py` (liste fermée, le texte de l'en-tête n'est
   jamais affiché).
+- Adresse tapée, fichiers et terminal : `tests/unit/test_cli_address.py` (adresses mal tapées, privées et toujours
+  interdites, sans aucune requête), `test_local_files.py` (fichiers temporaires, droits POSIX, un vrai dossier qui
+  refuse l'écriture), `test_terminal.py` (lignes en ASCII, encodages, largeur de l'aide, complétion PowerShell,
+  Ctrl+C), `test_report_controls.py` (un seul nettoyage pour les trois formats) et
+  `tests/integration/test_interrupt_local.py` (un vrai `Ctrl+C`, sous Linux et macOS).
 - `tests/fixtures/report/` : fichiers de référence (golden) du rapport JSON v2 passif (minimal, complet, dégradé) et
   actif (`active_verified`, `active_loopback`, `active_partial`, `active_degraded`), construits avec une horloge fixe et
   une base de remédiation synthétique ; ils sont aussi validés contre le schéma publié. `tests/fixtures/report/v1/`
@@ -178,7 +183,8 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1`.
 - Les plafonds stricts ne peuvent pas être relevés par la configuration ou la CLI.
 - Les méthodes autres que `GET` et `HEAD` lèvent une erreur.
 - Aucun scan ne démarre sans `--i-am-authorized` ; le mode actif échoue sans vérification valide.
-- Les valeurs ressemblant à des secrets sont masquées dans les rapports et les logs.
+- Les rapports retirent les identifiants, les paramètres et le fragment des adresses, et masquent les longues suites de
+  caractères ailleurs. Le chemin d'une adresse reste.
 - Un corpus d'attaques sur la sortie du modèle et les données du rapport est rejoué à chaque niveau, avec un
   fournisseur simulé et sans réseau (`tests/unit/test_ai_injection.py`, `test_ai_eval.py`, `tools/ai_eval.py`) ; voir
   `docs/fr/ai.md`, section 14.

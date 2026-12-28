@@ -416,8 +416,9 @@ are written, one remediation after the other (`adapt.py`); the text of the base 
 
 Display (error output): one line announcing the request, one summary line
 (`AI adaptation: N remediation(s) adapted, M kept as knowledge-base text.`) and one warning per distinct fallback cause,
-with **the fixed texts of the report**: never the prompt, the response of the model or a message from the server. The
-standard output is not modified.
+with **the fixed texts of the report**: never the prompt, the response of the model or a message from the server. `N`
+and `M` are the numbers of the `ai` block: a remediation that the report shows twice counts twice. The standard output is
+not modified.
 
 ### `patchwork ai status`
 

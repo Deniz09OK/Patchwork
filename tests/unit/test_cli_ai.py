@@ -219,6 +219,24 @@ def test_a_successful_adaptation_is_published_next_to_the_untouched_kb_text(
     assert "Warning" not in result.stderr
 
 
+def test_the_terminal_counts_each_place_of_the_report(scan, tmp_path, monkeypatch) -> None:
+    # One entry of the base covers these two CVEs of jquery: the same text appears twice.
+    scan.ratings = (
+        ("CVE-2021-23017", 9.8, Severity.CRITICAL),
+        ("CVE-2020-11022", 6.1, Severity.MEDIUM),
+        ("CVE-2020-11023", 6.1, Severity.MEDIUM),
+    )
+    provider = ScriptedProvider(GOOD)
+    Provider(monkeypatch, provider)
+
+    result = run()
+
+    data = document(tmp_path)
+    published = [item["adaptation"]["status"] for item in remediations(data)].count("adapted")
+    assert published == data["ai"]["adapted"] == len(provider.calls) + 1
+    assert f"AI adaptation: {published} remediation(s) adapted, 0 kept" in result.stderr
+
+
 def test_the_model_option_is_passed_to_the_provider_and_the_report(
     scan, tmp_path, monkeypatch
 ) -> None:

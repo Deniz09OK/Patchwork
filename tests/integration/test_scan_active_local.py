@@ -396,7 +396,7 @@ def test_an_exposed_lab_reports_three_confirmed_exposures_without_changing_the_e
         assert item["editorial_severity"]["level"] == "info"
     assert data["data_quality"]["probes"]["complete"] is True
     Draft202012Validator(json.loads(schema_path().read_bytes())).validate(data)
-    assert "Probe git-head — exposed" in result.stdout
+    assert "Probe git-head - exposed" in result.stdout
 
 
 def test_fail_on_exposure_returns_1_only_when_asked_and_an_exposure_is_confirmed(tmp_path) -> None:
@@ -420,7 +420,7 @@ def test_a_real_listing_of_apache_without_sort_links_is_reported(tmp_path, name)
         result = scan(lab, "--fail-on-exposure", output=tmp_path)
 
     assert result.exit_code == 1, result.output
-    assert "Probe directory-listing — exposed" in result.stdout
+    assert "Probe directory-listing - exposed" in result.stdout
     probes = {item["id"]: item for item in report(tmp_path)["probes"]["results"]}
     assert probes["directory-listing"]["signature"] == "directory-listing-apache"
     assert probes["directory-listing"]["remediation"]["match"] == "config"
