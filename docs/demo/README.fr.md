@@ -2,14 +2,14 @@
 
 [English](README.md) | Français
 
-Un vrai scan de Patchwork **0.6.0**, enregistré le **2026-12-23**. Tous les fichiers viennent du même enregistrement,
+Un vrai scan de Patchwork **0.7.0**, enregistré le **2026-12-28**. Tous les fichiers viennent du même enregistrement,
 et aucun n'a été retouché.
 
 ![Patchwork scanne le laboratoire local et écrit ses rapports](demo.gif)
 
 | Fichier | Ce qu'il montre |
 |---|---|
-| [`demo.gif`](demo.gif) | L'enregistrement complet, environ 22 secondes |
+| [`demo.gif`](demo.gif) | L'enregistrement complet, environ 21 secondes |
 | [`demo.png`](demo.png) | Le dernier écran |
 | [`report/patchwork-report.html`](report/patchwork-report.html) | Le rapport HTML (à télécharger pour l'ouvrir dans un navigateur) |
 | [`report/patchwork-report.md`](report/patchwork-report.md) | Le rapport Markdown |
