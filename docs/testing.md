@@ -14,15 +14,17 @@ still. Tests are therefore part of the project's security, not an afterthought.
 
 ## 2. Test levels
 
-| Level | Scope | Network | Run |
-|---|---|---|---|
-| Unit | One function/class (version comparison, CPE parsing, header parsing, knowledge base loader) | none | on every commit |
-| Component | One step with fixtures (detection engine on saved responses; correlation on saved NVD JSON) | simulated (fake `httpx` transports) | on every commit |
-| Safety | The `safety` module against hostile inputs | simulated / local | on every commit |
-| Reference report (golden) | Full pipeline on fixtures -> comparison of the report with an expected file | simulated | on every commit |
-| Integration | Real scan of a local target served by the test itself (HTTP/TLS server on `127.0.0.1`) | localhost only | CI, on every push and PR to `develop` and `main`, with the rest of the suite |
-| Knowledge base validation | Every YAML in `knowledge/` is valid and respects its schema | none | on every commit |
-| Detection rules | The rules in `src/patchwork/fingerprint/` are code: each technology has a positive and a negative fixture, replayed by `tests/unit/test_fingerprint.py` (100 technologies) | none | on every commit |
+| Level | Scope | Network |
+|---|---|---|
+| Unit | One function/class (version comparison, CPE parsing, header parsing, knowledge base loader) | none |
+| Component | One step with fixtures (detection engine on saved responses; correlation on saved NVD JSON) | simulated (fake `httpx` transports) |
+| Safety | The `safety` module against hostile inputs | simulated / local |
+| Reference report (golden) | Full pipeline on fixtures -> comparison of the report with an expected file | simulated |
+| Integration | Real scan of a local target served by the test itself (HTTP/TLS server on `127.0.0.1`) | localhost only |
+| Knowledge base validation | Every YAML in `knowledge/` is valid and respects its schema | none |
+| Detection rules | The rules in `src/patchwork/fingerprint/` are code: each technology has a positive and a negative fixture, replayed by `tests/unit/test_fingerprint.py` (100 technologies) | none |
+
+The CI runs all of them on every push and pull request to `develop` and `main` (see section 7).
 
 ## 3. Legal test targets
 
@@ -30,7 +32,7 @@ Only these are used as test targets:
 
 - **OWASP Juice Shop**, **DVWA**, **WebGoat**: deliberately vulnerable applications, run locally in Docker.
 - **Deliberately outdated images** of common components (old nginx, Apache, PHP, Python, WordPress, jQuery), run locally
-  in Docker and bound to `127.0.0.1` only (see the lab example in `README.md`).
+  in Docker and bound to `127.0.0.1` only (see the first scan in `README.md`).
 - HTB / CTF machines only if the rules of the platform allow it, and never in automated tests.
 
 These Docker targets are for manual checks (see section 8). The automated integration tests (`tests/integration/`,
@@ -90,7 +92,7 @@ run against `127.0.0.1`.
   addresses, with no request sent), `test_local_files.py` (temporary files, POSIX permissions, a real folder that
   refuses writing), `test_terminal.py` (lines in ASCII, encodings, width of the help, PowerShell completion, Ctrl+C),
   `test_report_controls.py` (one cleaning for the three formats) and `tests/integration/test_interrupt_local.py` (a
-  real `Ctrl+C`, on Linux and macOS).
+  real `Ctrl+C`, on Linux).
 - `tests/fixtures/report/`: reference files (golden) of the passive v2 JSON report (minimal, full, degraded) and of the
   active one (`active_verified`, `active_loopback`, `active_partial`, `active_degraded`), built with a fixed clock and a
   synthetic remediation knowledge base; they are also validated against the published schema.
@@ -118,10 +120,10 @@ run against `127.0.0.1`.
   including `ai_hostile`: without AI nothing is added, the knowledge base text is unchanged and displayed before the
   adapted text, the `AI-adapted text: generated, to be verified before use` label, fallback, mixed report, remediations
   that cannot be adapted, no rejected text or server message, hostile adapted text escaped in both formats, consistency
-  with the JSON, same HTML safeguards); the safeguards were verified by mutation. To regenerate them deliberately:
-  `PATCHWORK_UPDATE_GOLDEN=1 uv run pytest tests/unit/test_report.py`, then review the diff. The current schema (v4) is
-  regenerated with `uv run python -m patchwork.report.export > src/patchwork/report/schemas/report-v4.schema.json` (v1,
-  v2 and v3 are never regenerated).
+  with the JSON, same HTML safeguards); the safeguards were verified by mutation. Section 7 says how to regenerate the
+  reference files. The current schema (v4) is regenerated with
+  `uv run python -m patchwork.report.export > src/patchwork/report/schemas/report-v4.schema.json` (v1, v2 and v3 are
+  never regenerated).
 - Local AI in the CLI (M6, step 6): `tests/unit/test_cli_ai.py` (options and validation before the scan, without an AI
   option nothing changes, successful AI, fallback for unavailable, timeout, connection refused, server error, rejected
   or hostile response, stop after two errors, cache used, bypassed or failing on opening, on reading and on writing,
@@ -202,21 +204,48 @@ run against `127.0.0.1`.
 - `pytest` (+ `pytest-asyncio`, `trustme`), `coverage`. HTTP is simulated with fake `httpx` transports (for example
   `RecordingTransport` in `tests/fakes.py`) and a fake DNS resolver (`FakeResolver`); the integration tests start real
   local HTTP servers.
-- Coverage goal: **85%** overall, **100%** of the lines of `safety/`.
+- Coverage goal: **85%** overall, **100%** of the lines of `safety/`. The CI checks both. The limit of 85% is in the
+  command of the CI (`--cov-fail-under=85`) and not in `pyproject.toml`, so a local run of a few tests does not fail
+  because of it.
 - `ruff check` and `ruff format --check`, `mypy --strict src/`.
-- `pre-commit` runs `ruff check` (with `--fix`), `ruff format`, `mypy --strict src/` and the whole `pytest` suite
-  locally; the CI runs everything, integration tests included, on Ubuntu and Windows on every push and PR to `develop`
-  and `main` (no nightly run and no service container yet, see section 3).
+- `pre-commit` runs `ruff check` (with `--fix`), `ruff format` and `mypy --strict src/` locally, but not the tests: the
+  whole suite takes about 20 minutes on a laptop. Run the tests of what you change.
+- The CI runs everything on every push and PR to `develop` and `main`, integration tests included, usually in 6 to 13
+  minutes: on Ubuntu and Windows with Python 3.12, and on Ubuntu with Python 3.13, 3.14 and 3.15 (no nightly run and no
+  service container yet, see section 3).
 - A PR is only merged with a green CI. The protection of `main` requires the two checks `Quality (ubuntu-latest)` and
   `Quality (windows-latest)`; on `develop`, which has no required check, this is a contribution rule (see
   `CONTRIBUTING.md`).
 
+Below: the whole suite, the integration tests only (local HTTP/TLS servers), then the static checks.
+
 ```
-uv run pytest                      # unit + local integration + safety + golden
-uv run pytest -m integration       # integration tests only (local HTTP/TLS servers)
-uv run ruff check . && uv run ruff format --check .
+uv run pytest
+uv run pytest -m integration
+uv run ruff check .
+uv run ruff format --check .
 uv run mypy --strict src/
 ```
+
+### Regenerating the reference files
+
+The golden tests compare the reports and the prompts of the AI with the files of `tests/fixtures/`. After a change that
+is wanted, the variable `PATCHWORK_UPDATE_GOLDEN` makes these tests rewrite their files. With Bash:
+
+```
+PATCHWORK_UPDATE_GOLDEN=1 uv run pytest tests/unit -k golden
+```
+
+With PowerShell, the last command removes the variable. Otherwise, the next runs would rewrite the files instead of
+checking them.
+
+```powershell
+$env:PATCHWORK_UPDATE_GOLDEN = "1"
+uv run pytest tests/unit -k golden
+Remove-Item Env:PATCHWORK_UPDATE_GOLDEN
+```
+
+Then review the diff.
 
 ### The "English only" rule
 

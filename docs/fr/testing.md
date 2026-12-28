@@ -14,15 +14,17 @@ mal sur un site réel est pire encore. Les tests font donc partie de la sécurit
 
 ## 2. Niveaux de test
 
-| Niveau | Portée | Réseau | Exécution |
-|---|---|---|---|
-| Unitaire | Une fonction/classe (comparaison de versions, parsing CPE, parsing d'en-têtes, chargeur de base) | aucun | à chaque commit |
-| Composant | Une étape avec des fixtures (moteur de détection sur des réponses sauvegardées ; corrélation sur du JSON NVD sauvegardé) | simulé (transports `httpx` factices) | à chaque commit |
-| Sécurité | Le module `safety` face à des entrées hostiles | simulé / local | à chaque commit |
-| Rapport de référence (golden) | Pipeline complet sur fixtures -> comparaison du rapport à un fichier attendu | simulé | à chaque commit |
-| Intégration | Scan réel d'une cible locale servie par le test lui-même (serveur HTTP/TLS sur `127.0.0.1`) | localhost uniquement | CI, à chaque push et PR vers `develop` et `main`, avec le reste de la suite |
-| Validation de la base | Chaque YAML de `knowledge/` est valide et respecte son schéma | aucun | à chaque commit |
-| Règles de détection | Les règles de `src/patchwork/fingerprint/` sont du code : chaque technologie a une fixture positive et une négative, rejouées par `tests/unit/test_fingerprint.py` (100 technologies) | aucun | à chaque commit |
+| Niveau | Portée | Réseau |
+|---|---|---|
+| Unitaire | Une fonction/classe (comparaison de versions, parsing CPE, parsing d'en-têtes, chargeur de base) | aucun |
+| Composant | Une étape avec des fixtures (moteur de détection sur des réponses sauvegardées ; corrélation sur du JSON NVD sauvegardé) | simulé (transports `httpx` factices) |
+| Sécurité | Le module `safety` face à des entrées hostiles | simulé / local |
+| Rapport de référence (golden) | Pipeline complet sur fixtures -> comparaison du rapport à un fichier attendu | simulé |
+| Intégration | Scan réel d'une cible locale servie par le test lui-même (serveur HTTP/TLS sur `127.0.0.1`) | localhost uniquement |
+| Validation de la base | Chaque YAML de `knowledge/` est valide et respecte son schéma | aucun |
+| Règles de détection | Les règles de `src/patchwork/fingerprint/` sont du code : chaque technologie a une fixture positive et une négative, rejouées par `tests/unit/test_fingerprint.py` (100 technologies) | aucun |
+
+La CI les lance tous à chaque push et pull request vers `develop` et `main` (voir la section 7).
 
 ## 3. Cibles de test légales
 
@@ -30,7 +32,7 @@ Seules celles-ci sont utilisées comme cibles de test :
 
 - **OWASP Juice Shop**, **DVWA**, **WebGoat** : applications volontairement vulnérables, lancées en local dans Docker.
 - **Images volontairement obsolètes** de composants courants (vieux nginx, Apache, PHP, Python, WordPress, jQuery),
-  lancées en local dans Docker et liées à `127.0.0.1` uniquement (voir l'exemple de laboratoire du `README.fr.md`).
+  lancées en local dans Docker et liées à `127.0.0.1` uniquement (voir le premier scan du `README.fr.md`).
 - Machines HTB / CTF seulement si les règles de la plateforme l'autorisent, et jamais dans des tests automatisés.
 
 Ces cibles Docker servent aux vérifications manuelles (voir la section 8). Les tests d'intégration automatisés
@@ -90,7 +92,7 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1`.
   interdites, sans aucune requête), `test_local_files.py` (fichiers temporaires, droits POSIX, un vrai dossier qui
   refuse l'écriture), `test_terminal.py` (lignes en ASCII, encodages, largeur de l'aide, complétion PowerShell,
   Ctrl+C), `test_report_controls.py` (un seul nettoyage pour les trois formats) et
-  `tests/integration/test_interrupt_local.py` (un vrai `Ctrl+C`, sous Linux et macOS).
+  `tests/integration/test_interrupt_local.py` (un vrai `Ctrl+C`, sous Linux).
 - `tests/fixtures/report/` : fichiers de référence (golden) du rapport JSON v2 passif (minimal, complet, dégradé) et
   actif (`active_verified`, `active_loopback`, `active_partial`, `active_degraded`), construits avec une horloge fixe et
   une base de remédiation synthétique ; ils sont aussi validés contre le schéma publié. `tests/fixtures/report/v1/`
@@ -118,10 +120,10 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1`.
   `ai_hostile` : sans IA rien n'est ajouté, texte de la base inchangé et affiché avant le texte adapté, étiquette
   `AI-adapted text: generated, to be verified before use`, repli, rapport mixte, remédiations non adaptables, aucun
   texte rejeté ni message de serveur, texte adapté hostile échappé dans les deux formats, cohérence avec le JSON, mêmes
-  garde-fous HTML) ; les garde-fous ont été vérifiés par mutation. Les régénérer volontairement :
-  `PATCHWORK_UPDATE_GOLDEN=1 uv run pytest tests/unit/test_report.py`, puis relire le diff. Le schéma courant (v4) se
-  régénère avec `uv run python -m patchwork.report.export > src/patchwork/report/schemas/report-v4.schema.json` (les v1,
-  v2 et v3 ne se régénèrent jamais).
+  garde-fous HTML) ; les garde-fous ont été vérifiés par mutation. La section 7 dit comment régénérer les fichiers de
+  référence. Le schéma courant (v4) se régénère avec
+  `uv run python -m patchwork.report.export > src/patchwork/report/schemas/report-v4.schema.json` (les v1, v2 et v3 ne
+  se régénèrent jamais).
 - IA locale dans le CLI (M6, étape 6) : `tests/unit/test_cli_ai.py` (options et validation avant scan, sans option IA rien
   ne change, IA réussie, repli pour indisponible, délai, connexion refusée, erreur de serveur, réponse rejetée ou hostile,
   arrêt après deux erreurs, cache utilisé, contourné ou en panne à l'ouverture, à la lecture et à l'écriture, erreurs
@@ -208,21 +210,49 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1`.
 - `pytest` (+ `pytest-asyncio`, `trustme`), `coverage`. HTTP est simulé par des transports `httpx` factices (par exemple
   `RecordingTransport` dans `tests/fakes.py`) et un résolveur DNS factice (`FakeResolver`) ; les tests d'intégration
   lancent de vrais serveurs HTTP locaux.
-- Objectif de couverture : **85 %** global, **100 %** des lignes de `safety/`.
+- Objectif de couverture : **85 %** global, **100 %** des lignes de `safety/`. La CI vérifie les deux. La limite de
+  85 % est dans la commande de la CI (`--cov-fail-under=85`) et pas dans `pyproject.toml` : lancer quelques tests en
+  local n'échoue donc pas à cause d'elle.
 - `ruff check` et `ruff format --check`, `mypy --strict src/`.
-- `pre-commit` lance en local `ruff check` (avec `--fix`), `ruff format`, `mypy --strict src/` et toute la suite
-  `pytest` ; la CI lance l'ensemble, tests d'intégration compris, sous Ubuntu et Windows à chaque push et PR vers
-  `develop` et `main` (pas d'exécution nocturne ni de conteneur de service pour l'instant, voir la section 3).
+- `pre-commit` lance en local `ruff check` (avec `--fix`), `ruff format` et `mypy --strict src/`, mais pas les tests :
+  la suite entière prend environ 20 minutes sur un ordinateur portable. Lancez les tests de ce que vous changez.
+- La CI lance l'ensemble à chaque push et PR vers `develop` et `main`, tests d'intégration compris, en général en 6 à 13
+  minutes : sous Ubuntu et Windows avec Python 3.12, et sous Ubuntu avec Python 3.13, 3.14 et 3.15 (pas d'exécution
+  nocturne ni de conteneur de service pour l'instant, voir la section 3).
 - Une PR n'est fusionnée qu'avec une CI verte. La protection de `main` exige les deux checks
   `Quality (ubuntu-latest)` et `Quality (windows-latest)` ; sur `develop`, qui n'a aucun check requis, c'est une règle de
   contribution (voir `CONTRIBUTING.fr.md`).
 
+Ci-dessous : la suite entière, les tests d'intégration seulement (serveurs HTTP/TLS locaux), puis les contrôles
+statiques.
+
 ```
-uv run pytest                      # unitaire + intégration locale + sécurité + golden
-uv run pytest -m integration       # tests d'intégration seulement (serveurs HTTP/TLS locaux)
-uv run ruff check . && uv run ruff format --check .
+uv run pytest
+uv run pytest -m integration
+uv run ruff check .
+uv run ruff format --check .
 uv run mypy --strict src/
 ```
+
+### Régénérer les fichiers de référence
+
+Les tests « golden » comparent les rapports et les prompts de l'IA aux fichiers de `tests/fixtures/`. Après un
+changement voulu, la variable `PATCHWORK_UPDATE_GOLDEN` fait réécrire leurs fichiers par ces tests. Avec Bash :
+
+```
+PATCHWORK_UPDATE_GOLDEN=1 uv run pytest tests/unit -k golden
+```
+
+Avec PowerShell, la dernière commande retire la variable. Sinon, les lancements suivants réécriraient les fichiers au
+lieu de les vérifier.
+
+```powershell
+$env:PATCHWORK_UPDATE_GOLDEN = "1"
+uv run pytest tests/unit -k golden
+Remove-Item Env:PATCHWORK_UPDATE_GOLDEN
+```
+
+Relisez ensuite le diff.
 
 ### La règle « English only »
 

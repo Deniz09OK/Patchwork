@@ -5,10 +5,12 @@
 > Détecter les vulnérabilités connues de la stack d'un site web, puis expliquer précisément comment les corriger.
 
 Patchwork est un outil open source en ligne de commande qui inspecte un site web **dont vous êtes propriétaire ou
-pour lequel vous avez une autorisation de test**. Il détecte les technologies et versions utilisées, les corrèle avec
-les données publiques de vulnérabilités (CVE, CISA KEV, EPSS) et produit un rapport priorisé, avec une
-**remédiation concrète et validée** pour les failles couvertes par sa base de connaissances. Cette base est encore
-petite : quand elle n'a pas de fiche pour une faille, le rapport le dit et n'invente jamais de correctif.
+pour lequel vous avez une autorisation de test**. Il détecte les technologies et versions utilisées, les compare aux
+données publiques de vulnérabilités et produit un rapport priorisé. Ces données sont CVE (la liste publique des failles
+connues), CISA KEV (les failles que des attaquants utilisent déjà) et EPSS (la probabilité qu'une faille soit bientôt
+utilisée). Pour les failles couvertes par sa base de connaissances, le rapport donne une **remédiation concrète et
+validée**. Cette base est encore petite : quand elle n'a pas de fiche pour une faille, le rapport le dit et n'invente
+jamais de correctif.
 
 La plupart des scanners s'arrêtent à « voici une liste de CVE ». L'objectif de Patchwork est l'étape suivante :
 *que dois-je changer, et où ?*
@@ -25,8 +27,8 @@ Les versions suivent le versionnage sémantique ; voir [`CHANGELOG.md`](CHANGELO
 
 ![Enregistrement d'un terminal : Patchwork scanne le laboratoire local, liste les expositions, composants et CVE trouvés, puis écrit ses rapports](docs/demo/demo.gif)
 
-Un vrai scan d'un laboratoire local volontairement vulnérable, enregistré avec Patchwork 0.6.0 ; le cache NVD a été
-rempli hors caméra, un premier scan est donc plus lent.
+Un vrai scan d'un laboratoire local volontairement vulnérable, enregistré avec Patchwork 0.6.0. Le cache de NVD (la
+base de données américaine qui décrit les CVE) a été rempli hors caméra : un premier scan est donc plus lent.
 
 - Rapport d'exemple : en [Markdown](docs/demo/report/patchwork-report.md), lisible sur GitHub, ou en
   [HTML](docs/demo/report/patchwork-report.html), à télécharger et à ouvrir dans un navigateur.
@@ -35,10 +37,11 @@ rempli hors caméra, un premier scan est donc plus lent.
 
 Une CVE trouvée par version est à vérifier : ce n'est pas une preuve.
 
-## Ce que l'outil fait (cible du MVP)
+## Ce que l'outil fait aujourd'hui
 
-- Reconnaissance passive : en-têtes HTTP, configuration TLS, cookies, détection des technologies et de leurs versions.
-- Corrélation CVE : technologie + version -> CPE -> NVD, enrichie avec CISA KEV et EPSS pour la priorisation.
+- Reconnaissance passive : en-têtes HTTP, cookies, détection des technologies et de leurs versions.
+- Corrélation CVE : technologie + version -> CPE (les noms que NVD donne aux produits) -> NVD, enrichie avec CISA KEV et
+  EPSS pour la priorisation.
 - Contrôles de mauvaise configuration. Disponible : expositions de `/.git/HEAD`, de `/server-status` et du listage de
   répertoire (mode `active-safe`). Prévu, pas encore implémenté : en-têtes de sécurité manquants, flags de cookies
   faibles, contrôles TLS.
@@ -65,49 +68,52 @@ usage. Lisez [`docs/fr/ethics-and-legal.md`](docs/fr/ethics-and-legal.md).
 ## Installation
 
 Patchwork est publié sur PyPI sous le nom **`patchwork-scan`** : le nom `patchwork` appartient à un autre projet de
-PyPI. La commande et le paquet Python gardent leur nom, `patchwork`.
+PyPI. La commande et le paquet Python gardent leur nom, `patchwork`. Python 3.12+ est requis.
+
+Avec [pipx](https://pipx.pypa.io/), qui installe une commande Python à part de vos autres programmes :
 
 ```
 pipx install patchwork-scan
 ```
 
-ou, avec [`uv`](https://docs.astral.sh/uv/) :
+ou avec [`uv`](https://docs.astral.sh/uv/), qui peut aussi télécharger Python :
 
 ```
 uv tool install patchwork-scan
 ```
 
-Vérifier ensuite l'installation avec `patchwork --version` et `patchwork --help`. Python 3.12+ est requis. Pour
-travailler sur Patchwork lui-même, l'installer depuis les sources : voir la section Développement ci-dessous.
-
-## Documentation
-
-| Document | Contenu |
-|---|---|
-| [`docs/fr/scope.md`](docs/fr/scope.md) | Ce qui est dans le périmètre ou non, limites, feuille de route |
-| [`docs/fr/ethics-and-legal.md`](docs/fr/ethics-and-legal.md) | Modèle d'autorisation et garde-fous de sécurité |
-| [`docs/fr/architecture.md`](docs/fr/architecture.md) | Pipeline, arborescence, modèles de données, stack |
-| [`docs/fr/testing.md`](docs/fr/testing.md) | Stratégie de test et cibles de test légales |
-| [`docs/fr/ai.md`](docs/fr/ai.md) | Couche IA optionnelle et politique de confidentialité |
-| [`CONTRIBUTING.fr.md`](CONTRIBUTING.fr.md) | Workflow, conventions de commit et de PR |
-| [`SECURITY.fr.md`](SECURITY.fr.md) | Signaler une vulnérabilité de Patchwork lui-même |
-
-Un bug ou une idée ? Ouvrez une [issue](https://github.com/Deniz09OK/Patchwork/issues/new/choose) avec le formulaire
-adapté, sans cible réelle, adresse IP ni clé d'API. Une vulnérabilité de Patchwork lui-même ne se signale jamais en
-issue publique : voir [`SECURITY.fr.md`](SECURITY.fr.md).
-
-## Développement
-
-Depuis les sources, pour contribuer. Prérequis : Python 3.12+ et [`uv`](https://docs.astral.sh/uv/).
+Vérifiez ensuite l'installation :
 
 ```
-uv sync
-uv run pre-commit install
-uv run pytest
-uv run ruff check .
-uv run mypy --strict src/
-uv run python -m patchwork.remediation.validate knowledge
+patchwork --version
 ```
+
+Si le terminal ne trouve pas `patchwork`, lancez `pipx ensurepath` (`uv tool update-shell` avec `uv`), puis ouvrez un
+nouveau terminal.
+
+- **Mise à jour** : `pipx upgrade patchwork-scan`, ou `uv tool upgrade patchwork-scan`.
+- **Désinstallation** : `pipx uninstall patchwork-scan`, ou `uv tool uninstall patchwork-scan`. Le dossier
+  `~/.patchwork` reste, avec le cache et les défis de propriété : supprimez-le à la main.
+
+## Premier scan
+
+Cet exemple scanne une ancienne version de nginx sur votre propre ordinateur. Il demande
+[Docker](https://docs.docker.com/get-started/get-docker/) :
+
+```
+docker run --rm -d --name patchwork-nginx -p 127.0.0.1:8080:80 nginx:1.18.0
+patchwork scan http://127.0.0.1:8080 --i-am-authorized --allow-private --check-cve
+docker stop patchwork-nginx
+```
+
+La première commande démarre le serveur, que seul votre ordinateur peut joindre. La deuxième le scanne : Patchwork
+affiche `nginx - 1.18.0`, puis les CVE de cette version, la plus urgente d'abord. La troisième arrête le serveur et le
+supprime.
+
+Sans clé NVD, ce premier scan prend environ 15 secondes : NVD est interrogé deux fois, avec 6 secondes entre les deux
+requêtes. Les réponses sont gardées 24 heures, donc le scan suivant prend environ 5 secondes.
+
+## Utilisation
 
 La commande `patchwork scan` exige `--i-am-authorized`, explore la cible dans les limites configurées et affiche les
 composants détectés avec leur version et niveau de confiance. Les cibles locales nécessitent `--allow-private` :
@@ -163,42 +169,46 @@ elle touche. Ces CVE passent après toutes les autres, et le terminal et les rap
 
 ### Défi de propriété (préparation du mode active-safe)
 
-`patchwork verify https://example.org` crée un défi local de 24 h et affiche comment publier le jeton (fichier
+`patchwork verify https://lab.example` crée un défi local de 24 h et affiche comment publier le jeton (fichier
 `/.well-known/patchwork-verify.txt` ou balise `<meta name="patchwork-verify">`). La commande ne fait **aucune requête** :
 elle prépare seulement le défi. Le jeton n'est affiché qu'une fois et seul son SHA-256 est conservé dans
 `~/.patchwork/challenges.json` ; sous Windows, les droits restrictifs du fichier ne sont pas garantis.
 
-Une fois le jeton publié, `patchwork verify https://example.org --check --i-am-authorized` vérifie la publication
+Une fois le jeton publié, `patchwork verify https://lab.example --check --i-am-authorized` vérifie la publication
 (**deux requêtes au plus** : le fichier, puis la balise meta dans le `<head>` de `/`). Le fichier est la méthode la plus
 sûre : la balise est refusée si le `<head>` est mal écrit ou si `/` n'est pas une page HTML. Sans `--i-am-authorized`,
 rien n'est envoyé. HTTPS est obligatoire pour un hôte public ; une cible privée exige `--allow-private`. Seul le
-loopback est exempté (`loopback_exempt`, aucune requête). Les redirections ne sont jamais suivies. La commande confirme
-la preuve et les adresses épinglées. `patchwork scan --mode active-safe` refait cette vérification à chaque scan.
+loopback (votre propre ordinateur, comme `127.0.0.1` ou `localhost`) est exempté : la commande affiche `loopback_exempt`
+et n'envoie aucune requête. Les redirections ne sont jamais suivies. La commande confirme la preuve et les adresses
+épinglées. `patchwork scan --mode active-safe` refait cette vérification à chaque scan.
 
 ### Mode actif (`--mode active-safe`)
 
 `--mode passive` (défaut) n'envoie que des requêtes GET et HEAD ordinaires et ne contacte jamais le catalogue de sondes.
 `--mode active-safe` ajoute **trois sondes en lecture seule** : `GET /.git/HEAD`, `GET /server-status` et `GET /` (listing
-de répertoire), sans paramètre et sans redirection suivie. Il exige `--i-am-authorized` et une preuve de propriété :
+de répertoire), sans paramètre et sans redirection suivie. Il exige `--i-am-authorized` et une preuve de propriété.
+
+Ci-dessous, la première commande crée le défi et affiche le jeton, à publier sur la cible. La deuxième est facultative :
+elle vérifie la publication. La troisième lance le scan actif et écrit les rapports.
 
 ```
-patchwork verify https://lab.example                # 1. crée le défi et affiche le jeton, à publier sur la cible
-patchwork verify https://lab.example --check --i-am-authorized   # 2. (facultatif) vérifie la publication
-patchwork scan https://lab.example --i-am-authorized --mode active-safe --fail-on-exposure \
-    --format json --format markdown --format html --output rapports/
+patchwork verify https://lab.example
+patchwork verify https://lab.example --check --i-am-authorized
+patchwork scan https://lab.example --i-am-authorized --mode active-safe --fail-on-exposure --format json --format markdown --format html --output rapports/
 ```
 
-Déroulement du scan actif : vérification de propriété (au plus deux requêtes, **avant** toute reconnaissance), reconnaissance
-passive, sondes actives, corrélation CVE si `--check-cve`, rapports. Sans preuve valide, la commande sort en `2` : aucune
-reconnaissance, aucune sonde. La reconnaissance et les sondes ne se connectent qu'aux adresses épinglées par la preuve (aucune
-nouvelle résolution DNS). Les cibles de loopback sont exemptées de preuve, mais gardent `--allow-private` ; une adresse privée
-non loopback n'est jamais exemptée ; avec `--allow-private`, HTTP est accepté pour une adresse privée, alors qu'un hôte
-public exige HTTPS. Les sondes sont limitées à 12 requêtes au total, corps lus jusqu'à 4 Kio, et s'arrêtent à la première limitation
-de débit (429/503), série d'erreurs, expiration de la preuve ou durée dépassée : les sondes restantes sont notées « PROBE
-NOT RUN » dans le rapport, jamais « not exposed ».
+Déroulement du scan actif : vérification de propriété (au plus deux requêtes, **avant** toute reconnaissance),
+reconnaissance passive, sondes actives, corrélation CVE si `--check-cve`, rapports. Sans preuve valide, la commande sort
+en `2` : aucune reconnaissance, aucune sonde. La reconnaissance et les sondes ne se connectent qu'aux adresses épinglées
+par la preuve (aucune nouvelle résolution DNS). Les cibles de loopback sont exemptées de preuve, mais gardent
+`--allow-private` ; une adresse privée non loopback n'est jamais exemptée ; avec `--allow-private`, HTTP est accepté
+pour une adresse privée, alors qu'un hôte public exige HTTPS. Les sondes sont limitées à 12 requêtes au total, corps lus
+jusqu'à 4 Kio, et s'arrêtent à la première limitation de débit (429/503), série d'erreurs, expiration de la preuve ou
+durée dépassée : les sondes restantes sont notées « PROBE NOT RUN » dans le rapport, jamais « not exposed ».
 
-Le rapport contient la preuve (méthode, dates, identifiant court du défi ; jamais le jeton ni son empreinte complète), les
-résultats des trois sondes (`exposed`, `not_exposed`, `inconclusive`, `error`), leur remédiation et la qualité des données.
+Le rapport contient la preuve (méthode, dates, identifiant court du défi ; jamais le jeton ni son empreinte complète),
+les résultats des trois sondes (`exposed`, `not_exposed`, `inconclusive`, `error`), leur remédiation et la qualité des
+données.
 Une page d'accueil qui redirige vers une autre page du site n'est pas un listing : la sonde donne `not_exposed`, et la
 redirection n'est pas suivie. `--fail-on-exposure` fait sortir en `1` si au moins une exposition est confirmée ; sans
 lui, une exposition ne change jamais le code de sortie. Une exposition observée ne prouve pas qu'elle a été exploitée.
@@ -209,17 +219,19 @@ Sans `--format`, rien n'est écrit sur le disque : seule la sortie console exist
 (`markdown`, `html`, `json`) et `--output` choisit le dossier (créé si nécessaire, dossier courant par défaut) :
 
 ```
-patchwork scan https://lab.example --i-am-authorized --check-cve   --format json --format markdown --format html --output rapports/
+patchwork scan https://lab.example --i-am-authorized --check-cve --format json --format markdown --format html --output rapports/
 ```
 
 Les fichiers ont des noms fixes, sans lien avec la cible : `patchwork-report.json`, `patchwork-report.md` et
-`patchwork-report.html`. Le JSON est au format `schema_version: 4` et suit le schéma publié `src/patchwork/report/schemas/report-v4.schema.json` (les schémas v1, v2 et v3 restent publiés, inchangés, pour les anciens rapports) ; le HTML est
-une page autonome sans script ni ressource externe. Aucun fichier n'est écrasé sans `--force` (la vérification se fait
-avant le scan, pour l'ensemble des formats demandés). Chaque fichier est écrit de façon atomique : un rapport n'est
-jamais à moitié écrit et aucun fichier temporaire ne subsiste après un échec. `--output` refuse un dossier situé dans le
-code de Patchwork ou dans sa base de remédiation (`knowledge/`). Il accepte `~` pour votre dossier personnel. Si le
-dossier existe, Patchwork vérifie avant le scan qu'il peut y écrire : sinon, le code de sortie est `2` et rien n'est
-envoyé. Un dossier qui n'existe pas est créé avec les rapports : en cas d'échec, le code de sortie est `3`.
+`patchwork-report.html`. Le JSON est au format `schema_version: 4` et suit le schéma publié
+`src/patchwork/report/schemas/report-v4.schema.json` (les schémas v1, v2 et v3 restent publiés, inchangés, pour les
+anciens rapports) ; le HTML est une page autonome sans script ni ressource externe. Aucun fichier n'est écrasé sans
+`--force` (la vérification se fait avant le scan, pour l'ensemble des formats demandés). Chaque fichier est écrit de
+façon atomique : un rapport n'est jamais à moitié écrit et aucun fichier temporaire ne subsiste après un échec.
+`--output` refuse un dossier situé dans le code de Patchwork ou dans sa base de remédiation (`knowledge/`). Il accepte
+`~` pour votre dossier personnel. Si le dossier existe, Patchwork vérifie avant le scan qu'il peut y écrire : sinon, le
+code de sortie est `2` et rien n'est envoyé. Un dossier qui n'existe pas est créé avec les rapports : en cas d'échec, le
+code de sortie est `3`.
 
 `--fail-on low|medium|high|critical` (avec `--check-cve`) fait sortir avec le code `1` si un résultat a un score CVSS
 de base dont le niveau atteint le seuil (ordre : `low` < `medium` < `high` < `critical`). Un résultat sans score CVSS
@@ -231,7 +243,7 @@ jamais compté non plus. Le score est celui de CVSS v3.1, sinon v3.0, v4.0 ou v2
 | `0` | scan complet, aucun seuil `--fail-on` atteint, aucune exposition avec `--fail-on-exposure` |
 | `1` | scan complet, seuil `--fail-on` atteint ou exposition confirmée avec `--fail-on-exposure` |
 | `2` | usage ou autorisation : options incompatibles, **adresse mal tapée, adresse privée sans `--allow-private`**, destination refusée ou protégée, fichier existant sans `--force`, `--fail-on` sans `--check-cve`, `--fail-on-exposure` sans `--mode active-safe`, **preuve de propriété absente, expirée ou refusée** (détecté avant toute reconnaissance et toute sonde) |
-| `3` | erreur d'exécution, **prévue ou non**, **ou résultat partiel** : reconnaissance impossible, **page de départ en erreur (HTTP 400 ou plus)**, aucune page explorée, exploration interrompue ou partielle, corrélation CVE incomplète ou sans donnée NVD, cache illisible, écriture d'un rapport impossible, **cible injoignable pendant la vérification, sonde interrompue, non lancée, en erreur ou non concluante** |
+| `3` | erreur d'exécution, **prévue ou non**, **ou résultat partiel** : reconnaissance impossible, **page de départ en erreur (HTTP 400 ou plus)**, aucune page explorée, exploration interrompue ou partielle, données NVD absentes ou incomplètes, cache illisible, écriture d'un rapport impossible, **cible injoignable pendant la vérification, sonde interrompue, non lancée, en erreur ou non concluante** |
 | `130` | arrêt par `Ctrl+C` : une ligne le dit |
 
 Les codes se résolvent dans cet ordre : `2` avant le scan, puis `3` l'emporte sur `1`, puis `1`, puis `0`. Un scan partiel
@@ -248,12 +260,13 @@ sans effet.
 
 Robustesse de `--check-cve` :
 
-- Les erreurs transitoires (HTTP 429, 5xx, erreurs réseau) sont réessayées au plus 4 fois, avec un backoff exponentiel
-  et un jitter plafonnés à 30 s ; `Retry-After` est respecté, et une valeur supérieure au plafond arrête les tentatives.
-  Les autres erreurs client (4xx) ne sont jamais réessayées.
+- Une requête qui rencontre une erreur transitoire (HTTP 429, 5xx, erreur réseau) est essayée au plus 4 fois, avec un
+  backoff exponentiel et un jitter plafonnés à 30 s ; `Retry-After` est respecté, et une valeur supérieure au plafond
+  arrête les tentatives. Les autres erreurs client (4xx) ne sont jamais réessayées.
 - Les requêtes sont espacées selon les limites publiées par NVD : 6 s sans clé API, 0,6 s avec clé.
 - Si KEV ou EPSS est indisponible, les corrélations NVD sont conservées : l'enrichissement manquant est marqué
-  « unavailable », la priorité est signalée « incomplete » et un avertissement est affiché.
+  « unavailable », la priorité est signalée « incomplete » et un avertissement est affiché. Le code de sortie ne change
+  pas.
 - Si NVD est indisponible pour un composant, les autres restent évalués ; les composants non évalués sont listés et le
   code de sortie est `3`. Sans aucune donnée NVD, le code est aussi `3`, et ni le terminal ni les rapports n'annoncent
   `No applicable CVE was found`.
@@ -276,9 +289,12 @@ patchwork scan https://lab.example --i-am-authorized --format json --ai local --
 patchwork ai status
 ```
 
+- **Sans carte graphique, n'attendez aucun texte adapté** : chaque réponse est limitée à 60 secondes, et un processeur
+  seul en demande en général plus. Le scan garde alors le texte de la base de connaissances.
+- Patchwork ne télécharge ni n'installe jamais de modèle : installez-le vous-même (`ollama pull qwen3.5:4b-q4_K_M`,
+  environ 3,3 Go).
 - `--ai local` exige `--format` (le texte adapté n'apparaît que dans les rapports). `--ai-model` (défaut
   `qwen3.5:4b-q4_K_M`) et `--no-ai-cache` (ni lecture ni écriture du cache de 30 jours) n'ont de sens qu'avec `--ai`.
-  Patchwork ne télécharge ni n'installe jamais de modèle : l'installer soi-même (`ollama pull`).
 - Le texte de la base reste inchangé et affiché en premier ; le texte adapté est séparé, signalé comme **généré et à
   vérifier avant application**.
 - **Dégradation sans effet sur le code de sortie** : IA indisponible, lente ou réponse rejetée -> le texte de la base est
@@ -288,28 +304,38 @@ patchwork ai status
 - `patchwork ai status` décrit la configuration (fournisseur, modèle par défaut, cache, limites) **sans envoyer de
   requête** : il ne vérifie ni qu'Ollama tourne ni que le modèle est installé.
 
-## Règles de livraison et de test
+## Documentation
 
-1. **Promotion d'un jalon.** Quand un jalon M est terminé et que sa PR de travail est acceptée dans `develop`, ouvrir
-   immédiatement une PR de `develop` vers `main` pour publier ce jalon. Cette promotion utilise un **merge commit** ;
-   les PR de travail vers `develop` sont fusionnées en squash. Ne pas ajouter de changement directement sur `main`.
-2. **Docker pour les cibles de test.** Toute cible volontairement vulnérable ou obsolète doit être exécutée dans un
-   conteneur Docker isolé, exposé uniquement sur `127.0.0.1` et arrêté après le test. Docker sert aux cibles de
-   laboratoire, pas à empaqueter la CLI, qui s'exécute nativement avec `uv`. Ne jamais utiliser une image de labo comme
-   cible de production ni committer les résultats réels d'un scan ; seule exception : la démonstration
-   publiée du laboratoire local, dans [`docs/demo/`](docs/demo/README.fr.md).
-3. **Documentation continue et scope stable.** Chaque changement doit mettre à jour les deux README (anglais et
-   français) et les documents de [`docs/`](docs/) qui décrivent son comportement, ses tests ou ses limites. La documentation reflète l'état réel du
-   code : ne pas annoncer une fonction absente ni élargir le périmètre au-delà du scope validé. Toute évolution du scope
-   exige d'abord une mise à jour explicite de [`docs/fr/scope.md`](docs/fr/scope.md) et une revue dédiée.
+| Document | Contenu |
+|---|---|
+| [`docs/fr/scope.md`](docs/fr/scope.md) | Ce qui est dans le périmètre ou non, limites, feuille de route |
+| [`docs/fr/ethics-and-legal.md`](docs/fr/ethics-and-legal.md) | Modèle d'autorisation et garde-fous de sécurité |
+| [`docs/fr/architecture.md`](docs/fr/architecture.md) | Pipeline, arborescence, modèles de données, stack |
+| [`docs/fr/testing.md`](docs/fr/testing.md) | Stratégie de test et cibles de test légales |
+| [`docs/fr/ai.md`](docs/fr/ai.md) | Couche IA optionnelle et politique de confidentialité |
+| [`CONTRIBUTING.fr.md`](CONTRIBUTING.fr.md) | Workflow, conventions de commit et de PR |
+| [`SECURITY.fr.md`](SECURITY.fr.md) | Signaler une vulnérabilité de Patchwork lui-même |
 
-Exemple de laboratoire local :
+Un bug ou une idée ? Ouvrez une [issue](https://github.com/Deniz09OK/Patchwork/issues/new/choose) avec le formulaire
+adapté, sans cible réelle, adresse IP ni clé d'API. Une vulnérabilité de Patchwork lui-même ne se signale jamais en
+issue publique : voir [`SECURITY.fr.md`](SECURITY.fr.md).
 
-```powershell
-docker run --rm -d --name patchwork-nginx -p 127.0.0.1:8080:80 nginx:1.18.0
-uv run patchwork scan http://127.0.0.1:8080 --i-am-authorized --allow-private --check-cve
-docker stop patchwork-nginx
+## Développement
+
+Pour travailler sur Patchwork lui-même, depuis les sources. Prérequis : Python 3.12+ et
+[`uv`](https://docs.astral.sh/uv/).
+
 ```
+uv sync
+uv run pre-commit install
+uv run pytest
+uv run ruff check .
+uv run mypy --strict src/
+uv run python -m patchwork.remediation.validate knowledge
+```
+
+Après `uv sync`, la commande est `uv run patchwork`, par exemple `uv run patchwork --help`. Le workflow et les
+conventions du projet sont dans [`CONTRIBUTING.fr.md`](CONTRIBUTING.fr.md).
 
 ## Licence
 

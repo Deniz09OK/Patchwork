@@ -48,12 +48,12 @@ docker compose -f demo/compose.yaml up -d --build --wait
 
 ## Scanner
 
-Installez Patchwork (`pipx install patchwork-scan`, ou `uv sync` dans ce dépôt), puis :
+Installez Patchwork avec `pipx install patchwork-scan`, ou lancez `uv sync` dans ce dépôt. Après `uv sync`, la
+commande est `uv run patchwork` au lieu de `patchwork`. Ensuite :
 
 ```
 patchwork scan http://127.0.0.1:8082 --i-am-authorized --allow-private --check-cve
-patchwork scan http://127.0.0.1:8082 --i-am-authorized --allow-private --mode active-safe --check-cve \
-  --format html --format markdown --format json --output demo-report
+patchwork scan http://127.0.0.1:8082 --i-am-authorized --allow-private --mode active-safe --check-cve --format html --format markdown --format json --output demo-report
 ```
 
 - `--allow-private` est nécessaire parce que `127.0.0.1` n'est pas une adresse publique.
@@ -76,16 +76,19 @@ attaqué. Le laboratoire le montre deux fois :
 
 Le rapport le dit. Chaque CVE porte un niveau de confiance : `confidence: probable` dans le terminal,
 `Confidence: probable` dans les rapports Markdown et HTML. Pour une correspondance par version, `probable` est
-le niveau maximal (jamais `confirmed`) ; `possible (to be verified manually)` signale une détection faible. La
-section « Limits of this report » précise : « A match by version is "probable": it does not prove
-exploitability. », et qu'une distribution peut avoir rétroporté le correctif sans changer le numéro de
-version, ce que Patchwork ne voit pas. Vérifiez chaque résultat avant d'agir.
+le niveau maximal (jamais `confirmed`). `possible (to be verified manually)` signale une technologie détectée
+par un indice faible, ou une CVE que NVD limite à un système d'exploitation ou donne sans version. La section
+« Limits of this report » précise : « A match by version is "probable": it does not prove exploitability. », et
+qu'une distribution peut avoir rétroporté le correctif sans changer le numéro de version, ce que Patchwork ne
+voit pas. Vérifiez chaque résultat avant d'agir.
 
 ## Vérifier les invariants
 
+La première commande contrôle les conteneurs, puis scanne les deux cibles. La seconde ne contrôle que les conteneurs.
+
 ```
-demo/scripts/check.sh            # laboratoire, apache et nginx
-demo/scripts/check.sh lab        # seulement les conteneurs
+demo/scripts/check.sh
+demo/scripts/check.sh lab
 ```
 
 Le script vérifie ce qui doit rester vrai quoi que disent les données publiques : les ports, l'absence de module
@@ -96,9 +99,11 @@ Python 3.
 
 ## Enregistrer la démonstration
 
+La première commande fait l'enregistrement habituel. La seconde fait le même à partir d'un cache NVD vide.
+
 ```
-demo/scripts/record.sh           # l'enregistrement habituel
-demo/scripts/record.sh --cold    # le même, à partir d'un cache NVD vide
+demo/scripts/record.sh
+demo/scripts/record.sh --cold
 ```
 
 Le script enregistre un vrai scan de `nginx-lab` avec [VHS](https://github.com/charmbracelet/vhs), dans un
@@ -110,9 +115,8 @@ ni retouché : `demo/recorder/demo.tape` tape la commande, et la sortie est cell
 - **Il écrit** `demo.gif`, `demo.png` (le dernier écran) et `report/` (HTML, Markdown et JSON) dans
   `demo-recording/<date>/`, un dossier ignoré par Git.
 - **Le cache est rempli avant, hors caméra.** NVD sans clé d'API est lent : le script lance donc une fois le même
-  scan avant l'enregistrement, et le scan visible dans le GIF lit les réponses de NVD dans le cache. À partir d'un
-  cache vide, ce premier scan a pris 32 secondes lors de notre essai : attendez-vous à cette durée pour votre propre
-  premier scan, pas à la vitesse du GIF.
+  scan avant l'enregistrement, et le scan visible dans le GIF lit les réponses de NVD dans le cache. Votre propre
+  premier scan est plus lent que le GIF : voir [À savoir](#à-savoir).
 - **Il vérifie** le code de sortie, les fichiers, la taille du GIF (2 Mo au plus), les deux versions détectées, les
   deux sondes exposées sur trois, et l'absence de chemin ou de nom personnel. Il ne vérifie jamais un nombre de CVE
   ni un score EPSS.
@@ -135,13 +139,20 @@ docker volume rm patchwork-demo_recorder-cache
 docker image rm patchwork-demo/recorder:local
 ```
 
+Docker garde aussi un cache de construction. Cette commande supprime ce qu'aucune image n'utilise plus, pour tous vos
+projets et pas seulement pour ce laboratoire :
+
+```
+docker builder prune
+```
+
 ## À savoir
 
 - **NVD sans clé d'API** est limité à 5 requêtes par 30 secondes : Patchwork attend au moins 6 secondes entre
-  deux requêtes NVD. Comptez 10 à 30 secondes pour un premier scan avec `--check-cve` et environ 10 à
-  20 secondes ensuite, car les réponses sont mises en cache 24 heures dans `~/.patchwork/cache.sqlite3`. Le
-  démarrage de l'outil seul prend quelques secondes sous Windows. Une clé d'API est facultative : Patchwork la
-  lit dans la variable d'environnement `NVD_API_KEY`. Elle ne va jamais dans ce dossier.
+  deux requêtes NVD. Un premier scan avec `--check-cve` prend donc environ 20 secondes. Les suivants prennent 5 à
+  10 secondes, car les réponses sont mises en cache 24 heures dans `~/.patchwork/cache.sqlite3`. Le démarrage de
+  l'outil seul prend quelques secondes sous Windows. Une clé d'API est facultative : Patchwork la lit dans la
+  variable d'environnement `NVD_API_KEY`. Elle ne va jamais dans ce dossier.
 - **Les résultats changent.** NVD, CISA KEV et FIRST EPSS évoluent chaque jour : de nouvelles CVE apparaissent
   et les scores bougent. Ne vous attendez pas aux mêmes chiffres qu'une capture d'écran.
 - **Windows.** `demo/.gitattributes` force les fins de ligne LF pour les fichiers du laboratoire : un simple

@@ -366,10 +366,11 @@ Si le réglage reste désactivé, ouvrir la PR à la main depuis la branche conf
 
 ## Tester sans publier
 
-Le calcul est dans `tools/release.py` (bibliothèque standard seule, sans réseau). Tout se vérifie en local :
+Le calcul est dans `tools/release.py` (bibliothèque standard seule, sans réseau). Tout se vérifie en local. La première
+commande affiche la version suivante, la seconde lance les tests :
 
 ```
-uv run python tools/release.py next --bump minor          # affiche la version suivante
+uv run python tools/release.py next --bump minor
 uv run pytest tests/unit/test_release.py tests/unit/test_release_workflow.py tests/unit/test_version_consistency.py
 ```
 

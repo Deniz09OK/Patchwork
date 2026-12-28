@@ -12,7 +12,8 @@ sécurité **connus** dans la stack du site, chacun accompagné d'une remédiati
 
 Critère de réussite du MVP : le scan d'une cible de test légale, volontairement obsolète (voir
 [`testing.md`](testing.md)), produit un rapport où chaque CVE signalée est réelle, correctement associée à la
-version détectée, et accompagnée d'un correctif qu'un développeur peut appliquer sans recherche supplémentaire.
+version détectée, et accompagnée d'un correctif qu'un développeur peut appliquer sans recherche supplémentaire. Ce
+n'est pas encore le cas : voir la [feuille de route](#9-feuille-de-route).
 
 ## 2. Modes de scan
 
@@ -79,6 +80,10 @@ post-MVP, mais seulement après un document de conception dédié et une mise à
 | Attente acceptée quand la cible en demande une | 10 s | 10 s |
 | Durée du scan | 5 min | 15 min |
 | Corps de réponse lu, une fois décompressé | 2 Mio par réponse | 5 Mio |
+
+Seules deux de ces limites se règlent : les pages explorées avec `--max-pages`, et la profondeur du crawl avec
+`--max-depth`. Les autres gardent toujours leur valeur par défaut : leur plafond est la plus grande valeur que le code
+accepte.
 
 Règles de comportement :
 
@@ -196,7 +201,7 @@ numéro de version ; beaucoup de sites masquent leurs versions). Chaque résulta
 
 | Niveau | Signification |
 |---|---|
-| `confirmed` | Observé directement (ex. un en-tête manquant, un `/.git/HEAD` exposé). |
+| `confirmed` | Observé directement (ex. un `/.git/HEAD` exposé). |
 | `probable` | Version détectée via une source fiable et comprise dans la plage affectée par la CVE. |
 | `possible` | Technologie détectée par un indice faible, ou CVE que NVD limite à un système d'exploitation ou donne sans version ; nécessite une vérification manuelle. |
 
@@ -224,16 +229,20 @@ Tout doit fonctionner avec des sources gratuites et **aucun service payant** (co
 
 ## 8. Contraintes non fonctionnelles
 
-- Python 3.12+, fonctionne sous Windows, Linux et macOS.
-- Fonctionne hors ligne après un premier rafraîchissement du cache, pour les étapes de corrélation et de remédiation.
+- Python 3.12+, fonctionne sous Windows et Linux, où la CI joue les tests. macOS n'est pas testé.
+- La corrélation et la remédiation fonctionnent hors ligne pendant 24 h après un scan avec `--check-cve`, avec les
+  données de son cache. Ensuite, ces données ne servent qu'avec `--allow-stale-cache`, et un avertissement donne leur
+  date.
 - Aucune télémétrie. L'outil ne contacte rien d'autre que la cible et les sources de données ci-dessus (plus un
   fournisseur d'IA uniquement si l'utilisateur l'active explicitement).
 - Aucun secret n'est jamais stocké dans le dépôt ; les clés API viennent de variables d'environnement.
 
 ## 9. Feuille de route
 
-Le MVP complet correspond aux jalons M1 à M6. M4 constitue une première version utilisable avec reconnaissance passive,
-corrélation CVE et remédiation. M5 ajoute les contrôles active-safe et M6 ajoute l'IA optionnelle. L'interface web, les
+Les jalons M1 à M6 sont finis, mais le MVP n'est pas complet : les contrôles des en-têtes de sécurité, des flags de
+cookies, de TLS, des fuites d'information et de CORS sont encore prévus (voir la section 3), et la base de connaissances
+ne couvre qu'une petite partie des CVE. M4 a été la première version utilisable, avec reconnaissance passive,
+corrélation CVE et remédiation. M5 a ajouté les contrôles active-safe et M6 l'IA optionnelle. L'interface web, les
 plugins et les scans authentifiés restent post-MVP.
 
 | Jalon | Contenu |

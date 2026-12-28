@@ -1,7 +1,8 @@
 """The bilingual documents exist in English and in French and link to each other.
 
-Pairs: ``README``, ``SECURITY`` and ``CONTRIBUTING`` (``X.md`` in English, ``X.fr.md`` in French),
-and every French design document in ``docs/fr/`` (its English version is ``docs/<name>.md``).
+Pairs: ``README``, ``SECURITY``, ``CONTRIBUTING`` and ``CODE_OF_CONDUCT`` (``X.md`` in English,
+``X.fr.md`` in French), and every French design document in ``docs/fr/`` (its English version is
+``docs/<name>.md``).
 """
 
 from pathlib import Path
@@ -12,7 +13,7 @@ ROOT = Path(__file__).parent.parent.parent
 FRENCH_DOCS = sorted((ROOT / "docs" / "fr").glob("*.md"))
 
 
-@pytest.mark.parametrize("stem", ["README", "SECURITY", "CONTRIBUTING"])
+@pytest.mark.parametrize("stem", ["README", "SECURITY", "CONTRIBUTING", "CODE_OF_CONDUCT"])
 def test_each_documentation_pair_exists_and_links_both_ways(stem: str) -> None:
     english = ROOT / f"{stem}.md"
     french = ROOT / f"{stem}.fr.md"

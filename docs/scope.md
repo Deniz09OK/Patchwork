@@ -12,7 +12,7 @@ site's stack, each with a validated remediation.
 
 MVP success criterion: scanning a legal, deliberately outdated test target (see [`testing.md`](testing.md)) produces a
 report in which every CVE reported is real, correctly matched to the detected version, and accompanied by a fix that a
-developer can apply without further research.
+developer can apply without further research. This is not the case yet: see the [roadmap](#9-roadmap).
 
 ## 2. Scan modes
 
@@ -79,6 +79,9 @@ after a dedicated design document and an update of the authorization model.
 | Wait accepted when the target asks for one | 10 s | 10 s |
 | Scan duration | 5 min | 15 min |
 | Response body read, once decompressed | 2 MiB per response | 5 MiB |
+
+Only two of these limits can be set: the pages crawled with `--max-pages`, and the crawl depth with `--max-depth`. The
+others always have their default value: their ceiling is the highest value that the code accepts.
 
 Behavior rules:
 
@@ -192,7 +195,7 @@ sites hide their versions). Each result carries a confidence level:
 
 | Level | Meaning |
 |---|---|
-| `confirmed` | Directly observed (e.g. a missing header, an exposed `/.git/HEAD`). |
+| `confirmed` | Directly observed (e.g. an exposed `/.git/HEAD`). |
 | `probable` | Version detected through a reliable source and within the range affected by the CVE. |
 | `possible` | Technology detected through a weak sign, or CVE that NVD limits to an operating system or gives without a version; requires manual verification. |
 
@@ -220,17 +223,19 @@ Everything must work with free sources and **no paid service** (project constrai
 
 ## 8. Non-functional constraints
 
-- Python 3.12+, works on Windows, Linux and macOS.
-- Works offline after a first cache refresh, for the correlation and remediation steps.
+- Python 3.12+, works on Windows and Linux, where the CI runs the tests. macOS is not tested.
+- The correlation and the remediation work offline for 24 hours after a scan with `--check-cve`, with the data of its
+  cache. After that, this data is only used with `--allow-stale-cache`, and a warning gives its date.
 - No telemetry. The tool contacts nothing other than the target and the data sources above (plus an AI provider only if
   the user explicitly enables it).
 - No secret is ever stored in the repository; API keys come from environment variables.
 
 ## 9. Roadmap
 
-The complete MVP corresponds to milestones M1 to M6. M4 is a first usable version with passive reconnaissance, CVE
-correlation and remediation. M5 adds the active-safe checks and M6 adds the optional AI. The web interface, plugins and
-authenticated scans remain post-MVP.
+Milestones M1 to M6 are finished, but the MVP is not complete: the checks of security headers, cookie flags, TLS,
+information leaks and CORS are still planned (see section 3), and the knowledge base only covers a small part of the
+CVEs. M4 was the first usable version, with passive reconnaissance, CVE correlation and remediation. M5 added the
+active-safe checks and M6 the optional AI. The web interface, plugins and authenticated scans remain post-MVP.
 
 | Milestone | Content |
 |---|---|

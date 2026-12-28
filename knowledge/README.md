@@ -22,7 +22,7 @@ case the advertised version number does not prove the state of the fixes.
   entry is not written.
 - **A fixed version must be cited by the source**: `fixed_in` is written only if an advisory or an announcement names it
   as fixing the vulnerability. An end-of-life, supported-branches or "latest version" page is not enough: these
-  support-only rules cannot be represented with this schema and are therefore absent (see PR3). A component rule is tied
+  support-only rules cannot be represented with this schema and are therefore absent. A component rule is tied
   to specific advisories, which it names, and does not guarantee the absence of other vulnerabilities.
 - `last_reviewed` is the actual date on which the source was checked. The severity is taken from the source with its
   label and its scale (which is not always a CVSS); without a source, the "info" level is used and the summary states
