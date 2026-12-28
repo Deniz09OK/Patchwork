@@ -25,18 +25,28 @@ IMAGE = re.compile(r"!\[([^\]]*)\]\(([^)\s]+)\)")
 RAW = "https://raw.githubusercontent.com/Deniz09OK/Patchwork"
 
 
-def ci_job() -> dict[str, Any]:
+def ci_jobs() -> dict[str, Any]:
     workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text("utf-8"))
-    job: dict[str, Any] = workflow["jobs"]["quality"]
+    jobs: dict[str, Any] = workflow["jobs"]
+    return jobs
+
+
+def ci_job() -> dict[str, Any]:
+    job: dict[str, Any] = ci_jobs()["quality"]
     return job
 
 
 def ci_python_versions() -> set[str]:
-    return {
-        str(step["with"]["python-version"])
-        for step in ci_job()["steps"]
-        if "python-version" in step.get("with", {})
-    }
+    """The versions of every job: written in the step, or given by the ``python`` matrix."""
+    versions: set[str] = set()
+    for job in ci_jobs().values():
+        for step in job["steps"]:
+            asked = step.get("with", {}).get("python-version")
+            if asked == "${{ matrix.python }}":
+                versions.update(job["strategy"]["matrix"]["python"])
+            elif asked is not None:
+                versions.add(str(asked))
+    return versions
 
 
 def pypi_readme(text: str) -> str:

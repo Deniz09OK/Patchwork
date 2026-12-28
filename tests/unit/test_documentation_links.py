@@ -1,10 +1,10 @@
 """Relative links and anchors in the Markdown documentation resolve, without any network access.
 
-Checked files: the ``*.md`` files at the repository root and every ``*.md`` file under ``docs/``
-(``tests/fixtures`` and ``knowledge`` are never scanned). Ignored: ``http(s)``, ``mailto`` and any
-other URL scheme, and anchors that point to a file that is not Markdown. Anchors follow the GitHub
-rules: lowercase, accents kept, punctuation removed, spaces become hyphens, and a repeated heading
-gets the suffixes ``-1``, ``-2``... Only ATX headings (``# Title``) are read.
+Checked files: the ``*.md`` files at the repository root and in ``demo/``, and every ``*.md`` file
+under ``docs/`` (``tests/fixtures`` and ``knowledge`` are never scanned). Ignored: ``http(s)``,
+``mailto`` and any other URL scheme, and anchors that point to a file that is not Markdown. Anchors
+follow the GitHub rules: lowercase, accents kept, punctuation removed, spaces become hyphens, and a
+repeated heading gets the suffixes ``-1``, ``-2``... Only ATX headings (``# Title``) are read.
 """
 
 import os
@@ -28,11 +28,11 @@ _SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
 
 
 def documentation_files(root: Path) -> list[Path]:
-    """Markdown files at the root and under ``docs/``, without the excluded folders."""
-    files = sorted(root.glob("*.md")) + sorted((root / "docs").rglob("*.md"))
+    """Markdown files at the root, in ``demo/`` and under ``docs/``, minus the excluded folders."""
+    files = [*root.glob("*.md"), *(root / "demo").glob("*.md"), *(root / "docs").rglob("*.md")]
     return [
         path
-        for path in files
+        for path in sorted(files)
         if not any(path.relative_to(root).as_posix().startswith(prefix) for prefix in EXCLUDED)
     ]
 

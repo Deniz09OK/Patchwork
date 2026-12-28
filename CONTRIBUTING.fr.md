@@ -10,8 +10,9 @@ strictes, volontairement. Lisez [`docs/fr/scope.md`](docs/fr/scope.md) et
 
 | Où | Langue |
 |---|---|
-| Code, identifiants, docstrings, noms de fichiers | Anglais |
-| Documentation (`README`, `SECURITY`, `CONTRIBUTING`) | Anglais et français (`*.md` en anglais, `*.fr.md` en français) |
+| Code, identifiants, noms de fichiers | Anglais |
+| Docstrings et commentaires | Anglais pour les nouveaux ; beaucoup d'anciens sont encore en français |
+| Documentation (`README`, `SECURITY`, `CONTRIBUTING`, `CODE_OF_CONDUCT`) | Anglais et français (`*.md` en anglais, `*.fr.md` en français) |
 | Documentation de conception (`docs/`) | Anglais et français (`docs/*.md` en anglais, `docs/fr/*.md` en français) |
 | Journal des modifications (`CHANGELOG.md`) | Anglais |
 | **Messages de commit** | **Anglais** |
@@ -33,7 +34,8 @@ Deux branches sont permanentes :
 4. Fusion de la branche de travail en **squash** sur `develop` : le titre de la PR devient le commit, il doit donc
    suivre le format de commit ci-dessous.
 5. Pour publier sur `main`, ouvrir une PR de `develop` vers `main` et la fusionner avec un **merge commit** afin de
-   conserver un historique commun entre les deux branches permanentes.
+   conserver un historique commun entre les deux branches permanentes. Le faire dès qu'un jalon est terminé dans
+   `develop`.
 6. Supprimer la branche de travail après sa fusion.
 7. Ajouter une ligne au `CHANGELOG.md` sous « Unreleased » pour tout changement visible par un utilisateur. Les
    versions ne se modifient jamais à la main : elles passent par le workflow de release
@@ -82,7 +84,7 @@ test(safety): cover redirects to an internal IP
 feat(kb): add the remediation for the missing CSP header
 ```
 
-L'historique antérieur à décembre 2026 contient des commits en français : c'est normal, il n'est pas réécrit.
+Certains commits du 4 au 17 décembre 2026 sont en français : c'est normal, l'historique n'est pas réécrit.
 
 ### Pull requests
 
@@ -100,7 +102,8 @@ L'historique antérieur à décembre 2026 contient des commits en français : c'
 
 ## Environnement de développement
 
-Prérequis : Python 3.12+, [`uv`](https://docs.astral.sh/uv/), Git, Docker (tests d'intégration uniquement).
+Prérequis : Python 3.12+, [`uv`](https://docs.astral.sh/uv/) et Git. Docker sert seulement aux laboratoires locaux :
+aucun test ne l'utilise.
 
 ```
 uv sync
@@ -108,6 +111,20 @@ uv run pre-commit install
 uv run pytest
 uv run coverage report --include="src/patchwork/safety/*" --fail-under=100
 ```
+
+Après `uv sync`, la commande est `uv run patchwork`.
+
+Les crochets pre-commit lancent `ruff` et `mypy`, pas les tests : la suite entière prend environ 20 minutes sur un
+ordinateur portable. Lancez les tests de ce que vous changez, par exemple `uv run pytest tests/unit/test_cli.py`. La CI
+joue toute la suite sur chaque pull request, en 6 à 12 minutes.
+
+### Cibles de test
+
+- Exécuter toute cible volontairement vulnérable ou obsolète dans un conteneur Docker isolé, publié uniquement sur
+  `127.0.0.1` et arrêté après le test. Docker sert à ces cibles, pas à empaqueter la CLI, qui s'exécute nativement avec
+  `uv`.
+- Ne jamais utiliser une image de labo comme cible de production, ni committer les résultats réels d'un scan. Seule
+  exception : la démonstration publiée du laboratoire local, dans [`docs/demo/`](docs/demo/README.fr.md).
 
 ## Niveau de qualité
 
@@ -125,7 +142,9 @@ Une PR est fusionnable quand :
   `tests/fixtures/http/` (`<technologie>-positive.json` et `-negative.json` pour le noyau, une entrée de
   `extended-signatures.json` pour les autres), rejouées par `tests/unit/test_fingerprint.py`.
 - La documentation est mise à jour, dans les deux langues quand elle existe dans les deux, si le comportement, le
-  périmètre ou les limites changent.
+  périmètre ou les limites changent. Elle décrit ce que fait le code aujourd'hui : une fonction qui n'existe pas porte
+  le mot « prévu », ou n'est pas citée.
+- Un changement de périmètre commence par une PR dédiée sur [`docs/fr/scope.md`](docs/fr/scope.md).
 
 ## Ajouter une remédiation ou une signature de détection
 
@@ -152,5 +171,5 @@ ou fixtures.
 
 ## Code de conduite
 
-Soyez respectueux et constructif. Le harcèlement et les abus ne sont pas tolérés. Le mainteneur peut supprimer des
-contenus et exclure des contributeurs qui ne respectent pas cette règle.
+Toute personne qui participe au projet suit [`CODE_OF_CONDUCT.fr.md`](CODE_OF_CONDUCT.fr.md). Il dit aussi comment
+signaler un problème.

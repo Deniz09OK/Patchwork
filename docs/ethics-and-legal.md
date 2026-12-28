@@ -24,7 +24,7 @@ this traffic is wanted, and how it limits the damage when something goes wrong.
 Before any request, the CLI requires an explicit declaration from the user:
 
 ```
-patchwork scan https://example.com --i-am-authorized
+patchwork scan https://lab.example --i-am-authorized
 ```
 
 Without `--i-am-authorized`, the command prints the legal warning and ends with an error. The flag cannot be set from a
@@ -36,7 +36,7 @@ Active mode additionally requires a **proof of control** of the target, by one o
 
 | Method | How |
 |---|---|
-| File | Serve `https://<host>/.well-known/patchwork-verify.txt` containing the token shown by `patchwork verify <host>`. |
+| File | Serve `https://<host>/.well-known/patchwork-verify.txt` containing the token shown by `patchwork verify https://<host>`. |
 | Meta tag | Add `<meta name="patchwork-verify" content="<token>">` to the home page. |
 | DNS TXT | Not supported (may be considered later). |
 
@@ -149,7 +149,7 @@ Loopback and private addresses are blocked by default. Scanning a local lab targ
 ## 3. Technical safeguards
 
 They are implemented in a single `safety` module, through which every network call must go. They are covered by tests
-and cannot be disabled by plugins or by configuration.
+and cannot be disabled by configuration.
 
 - Strict ceilings on rate, concurrency, depth, duration and response size (see
   [`scope.md`](scope.md#5-strict-limits-enforced-in-the-code-never-configurable-above-the-ceiling)).
@@ -166,14 +166,14 @@ and cannot be disabled by plugins or by configuration.
 - Automatic backoff and stop on 429/503 or repeated connection errors.
 
 `Ctrl+C` stops the scan: the requests in progress are abandoned and no report is written. One line says that Patchwork
-was interrupted, and the exit code is 130. A test sends a real `Ctrl+C` to the command (Linux and macOS).
+was interrupted, and the exit code is 130. A test sends a real `Ctrl+C` to the command, on Linux.
 
 ## 4. Handling of scan results
 
 - Reports are written locally to a path chosen by the user. Nothing is sent online.
 - The tool has **no telemetry** and contacts no server of the author.
-- API keys (NVD, optional AI providers) are read only from environment variables and are never written to reports, logs
-  or the cache.
+- The NVD API key is read only from an environment variable and is never written to reports, logs or the cache. Hosted
+  AI providers, with a personal key, are planned: the same rule will apply to their keys.
 - Logs avoid response bodies and cookie values. Reconnaissance observations never keep cookie values, only their names
   and security attributes. The evidence in reports shows header names and sanitized values: an address loses its
   credentials, its parameters and its fragment, but **keeps its path**, which is needed to find the page again. Outside

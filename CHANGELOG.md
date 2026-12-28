@@ -83,6 +83,12 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
   count in `--fail-on`. The reports also say that NVD can take weeks or months to link a recent CVE to a product (#135)
 - The messages say that the results are partial, and no longer that the crawl stopped: it often went on. The message of
   a `robots.txt` in 401 or 403 says that the site asks for a password or refuses access (#135)
+- The README now follows a first use: installation, update and removal, then a first scan to try on your own computer,
+  then every option. Each command of the documentation is on one line and can be copied into any terminal (#140)
+- The documentation describes what Patchwork does today. What does not exist yet is marked "planned", such as the checks
+  of security headers, cookie flags and TLS, plugins and hosted AI providers (#140)
+- Python 3.13 and 3.14 are now tested, on Linux (#140)
+- The project has a [code of conduct](CODE_OF_CONDUCT.md), in English and in French (#140)
 
 ### Fixed
 

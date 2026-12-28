@@ -27,7 +27,7 @@ s'assure que ce trafic est souhaité, et comment il limite les dégâts quand qu
 Avant toute requête, la CLI exige une déclaration explicite de l'utilisateur :
 
 ```
-patchwork scan https://example.com --i-am-authorized
+patchwork scan https://lab.example --i-am-authorized
 ```
 
 Sans `--i-am-authorized`, la commande affiche l'avertissement légal et se termine avec une erreur. Le flag ne peut pas
@@ -40,7 +40,7 @@ Le mode actif exige en plus une **preuve de contrôle** de la cible, par l'une d
 
 | Méthode | Comment |
 |---|---|
-| Fichier | Servir `https://<hôte>/.well-known/patchwork-verify.txt` contenant le jeton affiché par `patchwork verify <hôte>`. |
+| Fichier | Servir `https://<hôte>/.well-known/patchwork-verify.txt` contenant le jeton affiché par `patchwork verify https://<hôte>`. |
 | Balise meta | Ajouter `<meta name="patchwork-verify" content="<jeton>">` à la page d'accueil. |
 | DNS TXT | Non pris en charge (pourra être étudié plus tard). |
 
@@ -158,7 +158,7 @@ l'utilisateur contrôle la machine.
 ## 3. Garde-fous techniques
 
 Ils sont implémentés dans un unique module `safety`, par lequel tout appel réseau doit passer. Ils sont couverts par
-des tests et ne peuvent être désactivés ni par des plugins ni par la configuration.
+des tests et ne peuvent pas être désactivés par la configuration.
 
 - Plafonds stricts sur le débit, la concurrence, la profondeur, la durée et la taille des réponses (voir
   [`scope.md`](scope.md#5-limites-strictes-appliquées-dans-le-code-jamais-configurables-au-dessus-du-plafond)).
@@ -175,15 +175,15 @@ des tests et ne peuvent être désactivés ni par des plugins ni par la configur
 - Backoff automatique et arrêt sur 429/503 ou erreurs de connexion répétées.
 
 `Ctrl+C` arrête le scan : les requêtes en cours sont abandonnées et aucun rapport n'est écrit. Une ligne dit que
-Patchwork a été interrompu, et le code de sortie est 130. Un test envoie un vrai `Ctrl+C` à la commande (Linux et
-macOS).
+Patchwork a été interrompu, et le code de sortie est 130. Un test envoie un vrai `Ctrl+C` à la commande, sous Linux.
 
 ## 4. Traitement des résultats de scan
 
 - Les rapports sont écrits localement dans un chemin choisi par l'utilisateur. Rien n'est envoyé en ligne.
 - L'outil n'a **aucune télémétrie** et ne contacte aucun serveur de l'auteur.
-- Les clés API (NVD, fournisseurs d'IA optionnels) sont lues uniquement depuis des variables d'environnement et ne
-  sont jamais écrites dans les rapports, les logs ou le cache.
+- La clé API de NVD est lue uniquement depuis une variable d'environnement et n'est jamais écrite dans les rapports,
+  les logs ou le cache. Des fournisseurs d'IA hébergés, avec une clé personnelle, sont prévus : la même règle vaudra
+  pour leurs clés.
 - Les logs évitent les corps de réponse et les valeurs de cookies. Les observations de reconnaissance ne conservent
   jamais les valeurs de cookies, seulement leurs noms et attributs de sécurité. Les preuves dans les rapports montrent
   les noms d'en-têtes et des valeurs nettoyées : une adresse perd ses identifiants, ses paramètres et son fragment,

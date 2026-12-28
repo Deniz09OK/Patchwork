@@ -81,8 +81,8 @@ the steps testable in isolation and replaceable.
 | Language | Python 3.12+ | Fast iteration; rich ecosystem; accessible to contributors |
 | Packages / environment | `uv` + `pyproject.toml` | A single fast tool for dependencies, the venv and the lockfile |
 | CLI | `typer` | Typed, self-documenting CLI |
-| HTTP | `httpx` (async) | Timeouts, HTTP/2, easy to simulate |
-| Models / validation | `pydantic` v2 | Typed results, validation of the knowledge base schema |
+| HTTP | `httpx` (async) | Timeouts, easy to simulate; HTTP/1.1 only |
+| Models / validation | standard dataclasses, `pydantic` v2 | Dataclasses between the steps; `pydantic` for the report and the knowledge base, whose content is validated |
 | HTML parsing | `html.parser.HTMLParser` (standard library, adapted in `markup.py`) | Parsing with no extra dependency for detection |
 | Version handling | `packaging` (+ in-house range logic) | Version comparison for CVE ranges |
 | Templates | `jinja2` | HTML/Markdown reports |
@@ -90,11 +90,10 @@ the steps testable in isolation and replaceable.
 | Tests | `pytest`, `pytest-asyncio`, `trustme` | Fake `httpx` transports, a fake DNS resolver and local HTTP servers; ephemeral TLS certificates for the local tests |
 | Lint / format | `ruff` | A single tool |
 | Types | `mypy --strict` on `src/` | Catch interface errors early |
-| Hooks | `pre-commit` | Same checks locally and in CI |
-| CI | GitHub Actions | Lint, types, tests on Linux + Windows |
+| Hooks | `pre-commit` | Lint, format and types before each commit; the tests are left to the CI |
+| CI | GitHub Actions | Lint, types, tests on Linux + Windows with Python 3.12; tests on Linux with Python 3.13 and 3.14 |
 
-Everything above is free and open source. The exact versions are pinned in `uv.lock`; the dependency choices must be
-rechecked against up-to-date documentation when the skeleton is built (M1).
+Everything above is free, and open source except GitHub Actions. The exact versions are pinned in `uv.lock`.
 
 ## 3. Repository layout
 
@@ -105,6 +104,8 @@ Patchwork/
 ├── LICENSE
 ├── CONTRIBUTING.md
 ├── CONTRIBUTING.fr.md
+├── CODE_OF_CONDUCT.md
+├── CODE_OF_CONDUCT.fr.md
 ├── SECURITY.md
 ├── SECURITY.fr.md
 ├── CHANGELOG.md               # changelog, maintained by the Changelog develop workflow
@@ -115,7 +116,7 @@ Patchwork/
 ├── .pre-commit-config.yaml
 ├── .github/
 │   ├── workflows/             # GitHub Actions workflows
-│   │   ├── ci.yml             # lint, types, tests (Linux + Windows) on every PR and every push
+│   │   ├── ci.yml             # lint, types, tests on every PR and every push to develop or main
 │   │   ├── changelog.yml      # changelog entry added after every merge into develop
 │   │   ├── publish.yml        # build and checks of the PyPI package; publication on a GitHub release
 │   │   ├── release.yml        # preparation of a version: release branch and PR (manual trigger)
@@ -124,7 +125,9 @@ Patchwork/
 │   ├── CODEOWNERS             # code owner of the repository
 │   ├── ISSUE_TEMPLATE/        # issue forms (bug, feature) and disabling of blank issues
 │   └── pull_request_template.md  # PR description template
+├── demo/                      # local lab that is vulnerable on purpose, and recording of the demo
 ├── docs/                      # design documents, in English (this folder)
+│   ├── demo/                  # recorded demo and its sample report
 │   └── fr/                    # French versions of the design documents
 ├── tools/                     # tooling scripts, outside the installed package
 │   ├── changelog.py           # automatic changelog entry
@@ -141,7 +144,7 @@ Patchwork/
 │   ├── config.py              # settings, default values, strict ceilings
 │   ├── local_files.py         # temporary files and private folder, for safety/, cve/ and report/
 │   ├── markup.py              # HTML parser class shared by recon/, exposure/ and safety/
-│   ├── models.py              # Component, Finding, Evidence, Report (pydantic)
+│   ├── models.py              # types shared by the steps: Component, Evidence, CVEFinding... (dataclasses)
 │   ├── response_body.py       # body of a response, decompressed within a limit, for safety/ and cve/
 │   ├── retry_after.py         # Retry-After header, read the same way by safety/ and cve/
 │   ├── safety/                # authorization, IP validation, rate limiter, HTTP gateway
@@ -151,7 +154,7 @@ Patchwork/
 │   ├── cve/                   # NVD / KEV / EPSS clients, cache, CPE matching
 │   ├── remediation/           # knowledge base loader, schema, matcher, validation
 │   ├── ai/                    # provider abstraction (disabled, local Ollama; remote not implemented)
-│   └── report/                # renderers + templates
+│   └── report/                # model of the report (pydantic), renderers + templates
 ├── knowledge/                 # remediation knowledge base (YAML), reviewed through PRs
 │   ├── cves/
 │   ├── config/
@@ -162,61 +165,27 @@ Patchwork/
     └── fixtures/              # recorded NVD responses, sample HTTP responses
 ```
 
-Basic rules: one responsibility per module; the steps communicate only through the types of `models.py`; all the traffic
-destined for the target goes through `safety/`.
+Basic rules: one responsibility per module; the steps exchange typed data (see section 4); all the traffic destined for
+the target goes through `safety/`.
 
 The `cve/` clients only contact the fixed, declared HTTPS origins of NVD, CISA KEV and FIRST EPSS. The `ai/` providers
 are disabled by default and limited to the chosen provider; Ollama is limited to loopback. A URL discovered in a
 response from the target can never become the origin of an external request.
 
-## 4. Main data models (sketch)
+## 4. Main data models
 
-```python
-class Confidence(StrEnum):
-    CONFIRMED
-    PROBABLE
-    POSSIBLE
+The code is the reference for the fields. The data that the steps exchange is in three places:
 
-
-class Severity(StrEnum):
-    INFO
-    LOW
-    MEDIUM
-    HIGH
-    CRITICAL
-
-
-class Component:
-    name: str  # "nginx"
-    version: str | None  # "1.18.0"
-    cpe: str | None  # "cpe:2.3:a:f5:nginx:1.18.0:*:*:*:*:*:*:*"
-    evidence: list[Evidence]  # where it was seen (header, file, regex)
-    confidence: Confidence
-
-
-class Finding:
-    id: str  # "CVE-2021-23017" or "HDR-CSP-MISSING"
-    kind: Literal["cve", "config"]
-    title: str
-    severity: Severity
-    priority: int  # priority computed from KEV, EPSS and CVSS
-    cvss: float | None
-    kev: bool  # actively exploited
-    epss: float | None  # 0..1
-    component: Component | None
-    evidence: list[Evidence]
-    confidence: Confidence
-    remediation: Remediation | None
-
-
-class Remediation:
-    summary: str
-    steps: list[str]
-    snippets: list[Snippet]  # e.g. nginx / apache / express configuration
-    fixed_in: str | None  # "nginx >= 1.20.1"
-    references: list[str]
-    source: Literal["kb", "kb+ai"]
-```
+- [`models.py`](../src/patchwork/models.py) has the shared types, all frozen dataclasses: the observations of the
+  reconnaissance (`ReconObservation`), a detected technology (`Component`, with its `Evidence` and its `Confidence`), a
+  CVE that applies to it (`CVEFinding`, with its `Severity`) and a fix (`Remediation`).
+- Four results are defined by the step that gives them: `CrawlResult`
+  ([`recon/crawler.py`](../src/patchwork/recon/crawler.py)), `CVEAssessment`
+  ([`cve/service.py`](../src/patchwork/cve/service.py)), `ProbeResult`
+  ([`exposure/interpret.py`](../src/patchwork/exposure/interpret.py)) and `AdaptationOutcome`
+  ([`ai/service.py`](../src/patchwork/ai/service.py)).
+- [`report/model.py`](../src/patchwork/report/model.py) has `Report`, the content of the three report formats, in
+  `pydantic` models: see section 6 bis.
 
 ## 5. Remediation knowledge base
 
@@ -270,9 +239,9 @@ whole base (exit code 1 if an entry is invalid); it is run by the CI on Linux an
 than 365 days produces a non-blocking warning. The `knowledge/` folder is embedded in the installed package
 (`patchwork/knowledge`).
 
-Lookup order for a result: exact identifier (`CVE-...`, `HDR-...`) -> component rule (name + version range -> "upgrade to
-X") -> generic advice at the CWE level (not implemented) -> « No validated remediation yet » (explicit, never
-invented).
+Lookup order for a result: exact identifier (`CVE-...`) -> component rule (name + version range -> "upgrade to X") ->
+generic advice at the CWE level (not implemented) -> « No validated remediation yet » (explicit, never invented).
+Identifiers in `HDR-...` are planned, with the checks of the security headers.
 
 The engine (`remediation/engine.py`, `RemediationEngine`) applies this order **without the CWE fallback**, which is not
 implemented (the `cwe` field of an entry is only metadata), and **without the AI**: the optional AI adaptation exists,
@@ -597,8 +566,8 @@ is invalid). Details, degradation and limits: [`docs/ai.md`](ai.md), section 13.
 
 ## 8. Extensibility (post-MVP)
 
-The checks are small classes registered through an entry point, which makes it possible to add some without touching the
-core. Plugins always go through `safety/`; they cannot open their own connections.
+Planned, not yet implemented: the checks would be small classes registered through an entry point, to add some without
+touching the core. The plugins would always go through `safety/`, without opening their own connections.
 
 ## 9. Decision log
 

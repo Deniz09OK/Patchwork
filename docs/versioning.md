@@ -360,10 +360,11 @@ setting stays disabled, open the PR by hand from the conforming branch.
 
 ## Testing without publishing
 
-The computation is in `tools/release.py` (standard library only, no network). Everything can be checked locally:
+The computation is in `tools/release.py` (standard library only, no network). Everything can be checked locally. The
+first command prints the next version, the second one runs the tests:
 
 ```
-uv run python tools/release.py next --bump minor          # prints the next version
+uv run python tools/release.py next --bump minor
 uv run pytest tests/unit/test_release.py tests/unit/test_release_workflow.py tests/unit/test_version_consistency.py
 ```
 

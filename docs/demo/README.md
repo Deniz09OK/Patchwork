@@ -18,8 +18,7 @@ of them has been edited.
 The exact command:
 
 ```
-patchwork scan http://127.0.0.1:8082 --i-am-authorized --allow-private \
-  --mode active-safe --check-cve --format html --format markdown --format json --output report
+patchwork scan http://127.0.0.1:8082 --i-am-authorized --allow-private --mode active-safe --check-cve --format html --format markdown --format json --output report
 ```
 
 ## Before you read it

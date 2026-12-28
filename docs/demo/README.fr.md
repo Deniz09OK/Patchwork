@@ -18,8 +18,7 @@ et aucun n'a été retouché.
 La commande exacte :
 
 ```
-patchwork scan http://127.0.0.1:8082 --i-am-authorized --allow-private \
-  --mode active-safe --check-cve --format html --format markdown --format json --output report
+patchwork scan http://127.0.0.1:8082 --i-am-authorized --allow-private --mode active-safe --check-cve --format html --format markdown --format json --output report
 ```
 
 ## À savoir avant de le lire

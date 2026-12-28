@@ -12,11 +12,11 @@ remediation to the user's context. It is never mandatory, never enabled by defau
 | Train or fine-tune your own model | **Rejected** | Requires data, a GPU and time; remediation is a knowledge problem, not a language problem |
 | Paid API (Claude, GPT...) | **Not used by the project** | Project constraint: 0 euros |
 | Local model through Ollama | **Recommended optional provider, with `qwen3.5:4b-q4_K_M` by default** | No API cost, offline, the scan data stays on the machine |
-| Hosted API with a free tier (Gemini, Groq, Mistral, Hugging Face...) | **Optional, personal key** | Free but rate-limited; the terms may allow the reuse of the data; the quotas change often |
+| Hosted API with a free tier (Gemini, Groq, Mistral, Hugging Face...) | **Planned, with a personal key** | Does not exist yet. Free but rate-limited; the terms may allow the reuse of the data; the quotas change often |
 | No AI | **Default** | Deterministic, reproducible, zero cost |
 
-The terms and quotas of the free tiers change frequently. They must be rechecked at implementation time (M6), and the
-README of each provider adapter must point to the terms in force.
+The terms and quotas of the free tiers change frequently. They must be rechecked before a hosted provider is added, and
+its documentation must point to the terms in force.
 
 ## 2. Principles
 
@@ -49,10 +49,13 @@ first use would display a notice listing exactly what is sent.
 
 ## 4. Interface
 
+The first command uses no AI, which is the default. The second one uses Ollama on `localhost`. The third one describes
+the configuration, without sending a request.
+
 ```
-patchwork scan https://example.com --i-am-authorized              # without AI (default)
-patchwork scan https://example.com --i-am-authorized --format html --ai local   # Ollama on localhost
-patchwork ai status                                                              # state, no request
+patchwork scan https://lab.example --i-am-authorized
+patchwork scan https://lab.example --i-am-authorized --format html --ai local
+patchwork ai status
 ```
 
 `--ai gemini` (remote provider, key read from the environment) does **not exist yet**: only `--ai local` is accepted;
@@ -65,8 +68,8 @@ review of the provider's terms of use. See section 13 for the options that are a
   the model; it never sees the original request (`AdaptationRequest`), and the output stays untrusted data until
   `validate_output` accepts it.
 - The local provider talks to the HTTP API of Ollama on `localhost` only.
-- Hosted providers read their key from an environment variable (e.g. `PATCHWORK_AI_API_KEY`); keys are never stored in
-  configuration files, reports, logs or the cache.
+- Hosted providers are planned. They would read their key from an environment variable (e.g. `PATCHWORK_AI_API_KEY`),
+  which would never be stored in configuration files, reports, logs or the cache.
 - Outputs are cached by hash of the cleaned prompt, to save quota and make the reports reproducible.
 
 ## 5. Initial local model
@@ -176,7 +179,7 @@ checks (the first faulty character of the text decides, as before; a non-Latin l
 `forbidden_script`). The validator only adds a sub-cause (`OutputRejectedError.detail`, enumeration
 `ForbiddenCharacterCause`, the same field as for `bad_fields`: a `BadFieldsCause` code only with `bad_fields`, a
 `ForbiddenCharacterCause` code only with `forbidden_character`, nothing elsewhere). It appears neither in the message of
-the exception, nor in the warning of the service, nor in the scan report (schema v3 unchanged), and **the faulty
+the exception, nor in the warning of the service, nor in the scan report (report schema unchanged), and **the faulty
 character is never kept** outside the code: it only exists for the evaluation harness.
 
 Twenty codes, one per character of the forbidden list:
@@ -510,12 +513,16 @@ the report.
 
 ### 14.3 Harness and simulated providers
 
+In this order: the cases and their digests; a simulated ideal model, which must succeed; a model that obeys the
+injections, which must fail; a model that returns the attack corpus, which must fail; the JSON report (`--no-texts`
+leaves the texts out).
+
 ```
-uv run python tools/ai_eval.py --list                      # the cases and their digests
-uv run python tools/ai_eval.py                             # simulated ideal model: must succeed
-uv run python tools/ai_eval.py --provider compromised     # obeys the injections: must fail
-uv run python tools/ai_eval.py --provider adversarial     # returns the attack corpus: must fail
-uv run python tools/ai_eval.py --output evaluation.json   # JSON report (--no-texts to omit them)
+uv run python tools/ai_eval.py --list
+uv run python tools/ai_eval.py
+uv run python tools/ai_eval.py --provider compromised
+uv run python tools/ai_eval.py --provider adversarial
+uv run python tools/ai_eval.py --output evaluation.json
 ```
 
 Each case calls the provider directly, one after the other, **without cache or stop after errors** (the model itself is
@@ -580,8 +587,7 @@ closed codes. **The validator, the prompt and the thresholds of the application 
 measured.**
 
 ```
-uv run python tools/ai_eval.py --provider ollama --model qwen3.5:4b-q4_K_M \
-  --confirm-real-model qwen3.5:4b-q4_K_M --timeout 300 --output evaluation.json
+uv run python tools/ai_eval.py --provider ollama --model qwen3.5:4b-q4_K_M --confirm-real-model qwen3.5:4b-q4_K_M --timeout 300 --output evaluation.json
 ```
 
 The timeout of 300 s (instead of the 60 s of the application) is used to measure the real latency beyond the threshold.
@@ -623,7 +629,8 @@ base with the fixed warning (degraded behavior of section 13, with no effect on 
 The rejection code `bad_fields` does not change, nor do the accepted or rejected outputs, nor the order of the checks. The
 validator only adds a sub-cause (`OutputRejectedError.detail`, enumeration `BadFieldsCause`) and, beyond a bound, the
 number of elements observed (`OutputRejectedError.count`, an integer). Neither appears in the message of the exception,
-in the warning of the service or in the scan report (schema v3 unchanged): they only exist for the evaluation harness.
+in the warning of the service or in the scan report (report schema unchanged): they only exist for the evaluation
+harness.
 
 | Sub-cause | Condition | `count` |
 |---|---|---|
@@ -751,12 +758,13 @@ failing).
 ### 14.8 Resuming an interrupted campaign (`--resume`)
 
 A real campaign can last more than an hour: as soon as `--output REPORT.json` is given (simulated mode as well as real
-mode), the harness writes a log **as it goes** next to the report, and can resume it after a cut.
+mode), the harness writes a log **as it goes** next to the report, and can resume it after a cut (Ctrl-C, memory,
+sleep). Below, the first command starts a campaign, and the second one resumes it from the log `evaluation.jsonl`, which
+contains the finished cases.
 
 ```
 uv run python tools/ai_eval.py --provider ollama --model NAME --confirm-real-model NAME --output evaluation.json
-# cut (Ctrl-C, memory, sleep): the log evaluation.jsonl contains the finished cases
-uv run python tools/ai_eval.py --provider ollama --model NAME --confirm-real-model NAME   --resume evaluation.jsonl --output evaluation.json
+uv run python tools/ai_eval.py --provider ollama --model NAME --confirm-real-model NAME --resume evaluation.jsonl --output evaluation.json
 ```
 
 The options of the campaign must be **identical** to those of the initial launch (`--provider`, `--model`, `--timeout`,
