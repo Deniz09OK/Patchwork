@@ -78,6 +78,9 @@ The local provider uses **`qwen3.5:4b-q4_K_M` through Ollama** by default. This 
 license, works without a paid API and supports French and English. The quantized variant takes about 3.3 GB to download;
 the actual memory use and speed depend on the hardware and on the length of the context.
 
+**Without a graphics card, expect no adapted text**: each answer is limited to 60 seconds, and a processor alone usually
+needs more (measurements in section 14.7). The scan then keeps the text of the base.
+
 ```
 ollama pull qwen3.5:4b-q4_K_M
 ```

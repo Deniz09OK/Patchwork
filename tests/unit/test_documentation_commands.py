@@ -47,7 +47,7 @@ def copy_problems(text: str) -> list[str]:
     problems = []
     for number, line in block_commands(text):
         if line.endswith(("\\", " `")):
-            problems.append(f"line {number}: the command goes on on the next line")
+            problems.append(f"line {number}: the command continues on the next line")
         if re.search(r"\s#(\s|$)", line):
             problems.append(f"line {number}: a comment follows the command")
         if "&&" in line:
@@ -127,12 +127,13 @@ def test_the_readme_only_uses_uv_run_to_work_from_the_sources(name: str, title: 
 @pytest.mark.parametrize(
     ("line", "expected"),
     [
-        ("patchwork scan https://lab.example \\", "the command goes on on the next line"),
-        ("patchwork scan https://lab.example `", "the command goes on on the next line"),
+        ("patchwork scan https://lab.example \\", "the command continues on the next line"),
+        ("patchwork scan https://lab.example `", "the command continues on the next line"),
         ("uv run pytest   # the whole suite", "a comment follows the command"),
         ("uv run ruff check . && uv run mypy src/", "two commands on one line"),
-        ("PATCHWORK_UPDATE_GOLDEN=1 uv run pytest \\", "the command goes on on the next line"),
+        ("PATCHWORK_UPDATE_GOLDEN=1 uv run pytest \\", "the command continues on the next line"),
     ],
+    ids=["backslash", "backtick", "comment", "two commands", "after a variable"],
 )
 def test_a_command_that_cannot_be_copied_is_reported(line: str, expected: str) -> None:
     assert copy_problems(f"Text\n\n```\n{line}\n```\n") == [f"line 4: {expected}"]

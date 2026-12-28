@@ -83,6 +83,9 @@ Apache 2.0, fonctionne sans API payante et prend en charge le français et l'ang
 environ 3,3 Go au téléchargement ; la mémoire utilisée et la vitesse réelles dépendent du matériel et de la longueur
 du contexte.
 
+**Sans carte graphique, n'attendez aucun texte adapté** : chaque réponse est limitée à 60 secondes, et un processeur
+seul en demande en général plus (mesures dans la section 14.7). Le scan garde alors le texte de la base.
+
 ```
 ollama pull qwen3.5:4b-q4_K_M
 ```
