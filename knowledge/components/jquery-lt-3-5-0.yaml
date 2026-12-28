@@ -25,3 +25,6 @@ references:
   - https://github.com/jquery/jquery/security/advisories/GHSA-jpcq-cgw6-v4j6
   - https://blog.jquery.com/2020/04/10/jquery-3-5-0-released/
 last_reviewed: 2026-12-22
+cves:
+  - CVE-2020-11022
+  - CVE-2020-11023

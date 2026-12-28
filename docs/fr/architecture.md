@@ -234,11 +234,12 @@ Une entrée peut aussi porter un champ facultatif `owasp` (par exemple `A05:2021
 Chaque fichier déclare son type avec `kind` (`cve`, `component` ou `config`) et se trouve dans le dossier
 correspondant (`knowledge/cves/`, `knowledge/components/`, `knowledge/config/`), sous le nom `<identifiant en
 minuscules>.yaml`. Une règle de composant ajoute `component`, `affected` (bornes `version_start_*` / `version_end_*`),
-`fixed_in` et `backport_risk` (choix explicite : le numéro de version annoncé par un logiciel packagé par une
-distribution ne prouve pas l'état des correctifs). Le chargeur est volontairement strict : `yaml.safe_load` renforcé
-(clés dupliquées, ancres et alias refusés, 64 Kio par fichier, UTF-8), champs inconnus refusés, références `https://`
-uniquement, caractères de contrôle interdits, noms de composants limités à ceux qui disposent d'une table CPE. La
-commande `python -m patchwork.remediation.validate [dossier]` valide toute la base (code de sortie 1 si une entrée est
+`fixed_in`, `cves` (les CVE que cette version corrige : une liste triée, sans doublon) et `backport_risk` (choix
+explicite : le numéro de version annoncé par un logiciel packagé par une distribution ne prouve pas l'état des
+correctifs). Le chargeur est volontairement strict : `yaml.safe_load` renforcé (clés dupliquées, ancres et alias
+refusés, 64 Kio par fichier, UTF-8), champs inconnus refusés, références `https://` uniquement, caractères de contrôle
+interdits, noms de composants limités à ceux qui disposent d'une table CPE. La commande
+`python -m patchwork.remediation.validate [dossier]` valide toute la base (code de sortie 1 si une entrée est
 invalide) ; elle est exécutée par la CI sous Linux et Windows. Une entrée non relue depuis plus de 365 jours produit un
 avertissement non bloquant. Le dossier `knowledge/` est embarqué dans le paquet installé (`patchwork/knowledge`).
 
@@ -266,7 +267,8 @@ Comportements garantis :
 - **Mises en garde** (`Remediation.caveats`) : date de relecture et entrée non relue depuis plus de 365 jours ;
   « Patchwork does not check the installed fixes » dès qu'une version corrigée est proposée ; rétroportage possible
   quand `backport_risk` est vrai ; pour une règle de composant, la version corrige les avis cités et ne garantit pas
-  l'absence d'autres vulnérabilités, et la règle signale qu'elle ne cite pas la CVE du résultat le cas échéant.
+  l'absence d'autres vulnérabilités. Si les `cves` de la règle n'ont pas la CVE du résultat, une mise en garde le dit,
+  avec les CVE de la règle, ou seulement leur nombre s'il y en a plus de 5.
 - Les entrées `config` ne servent pas à la recherche d'une CVE ou d'un composant : le moteur les charge (un identifiant
   en double est refusé) et seule `remediate_config(probe_id)` les résout, pour les expositions observées par les sondes
   actives. La base en contient trois (`EXP-GIT-HEAD`, `EXP-SERVER-STATUS`, `EXP-DIR-LISTING`). Les recommandations de
@@ -506,11 +508,11 @@ Garanties :
   URL, une suite de 32 caractères ou plus (lettres, chiffres, `_`, `-`, `+` et `=`) est masquée (`[masked]`). Le détail
   d'une preuve est ensuite coupé à 200 caractères. Seuls ses 8 000 premiers caractères sont lus : une suite que cette
   limite coupe en deux est masquée aussi.
-- `remediation.relation` : `direct` (entrée de la CVE ou règle qui la cite), `indirect` (règle de composant qui ne cite
-  pas la CVE : à vérifier, jamais présentée comme remédiation propre à cette CVE), `component` ou `none` (« No validated
-  remediation yet »). `manual_verification_required` est vrai pour une confiance « possible » ou une
-  remédiation indirecte. Les mises en garde (raison pour laquelle une CVE est à vérifier, rétroportage, portée des
-  avis, entrée ancienne) sont reprises dans `caveats`.
+- `remediation.relation` : `direct` (entrée de la CVE, ou règle qui l'a dans ses `cves`), `indirect` (règle de composant
+  qui ne l'a pas : à vérifier, jamais présentée comme une remédiation qui couvre cette CVE), `component` ou `none`
+  (« No validated remediation yet »). `manual_verification_required` est vrai pour une confiance « possible » ou une
+  remédiation indirecte. Les mises en garde (raison pour laquelle une CVE est à vérifier, rétroportage, portée des avis,
+  entrée ancienne) sont reprises dans `caveats`.
 - **Version du schéma** : toute modification de la structure (ajout, retrait, renommage, changement de type ou de
   sémantique) incrémente `schema_version` et publie un nouveau fichier `report-vN.schema.json` ; les anciens schémas
   restent publiés et un rapport de version N reste valide contre le schéma N. Un lecteur refuse une version inconnue.

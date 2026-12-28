@@ -7,6 +7,7 @@ Les identifiants, les clés et le texte destiné à l'utilisateur sont en anglai
 import re
 import unicodedata
 from datetime import date
+from itertools import pairwise
 from typing import Annotated, Literal, Self
 from urllib.parse import urlsplit
 
@@ -199,6 +200,9 @@ class ComponentEntry(_EntryBase):
     component: Annotated[str, Field(pattern=_SLUG, max_length=40)]
     affected: VersionRange
     fixed_in: str
+    # Every CVE that fixed_in fixes, according to the references. The engine reads this list, and
+    # never the texts: they can name another CVE without presenting it as fixed.
+    cves: Annotated[list[Annotated[str, Field(pattern=_CVE_ID)]], Field(min_length=1)]
     # Vrai si le logiciel est livré par des paquets de distribution qui rétroportent les
     # correctifs : le numéro de version annoncé ne prouve alors pas l'état des correctifs.
     # Choix explicite requis.
@@ -208,6 +212,16 @@ class ComponentEntry(_EntryBase):
     @classmethod
     def _fixed_in_is_a_version(cls, value: str) -> str:
         return _check_version(value)
+
+    @field_validator("cves")
+    @classmethod
+    def _cves_are_sorted(cls, values: list[str]) -> list[str]:
+        for previous, current in pairwise(values):
+            if previous == current:
+                raise ValueError(f"{current} is there twice")
+            if previous > current:
+                raise ValueError(f"the list must be sorted: {current} comes before {previous}")
+        return values
 
     @model_validator(mode="after")
     def _rule_is_coherent(self) -> Self:

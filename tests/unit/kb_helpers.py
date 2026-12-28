@@ -38,6 +38,7 @@ def component_entry(**overrides: Any) -> dict[str, Any]:
         component="nginx",
         affected={"version_end_excluding": "1.20.1"},
         fixed_in="1.20.1",
+        cves=["CVE-2026-0001"],
         backport_risk=True,
     )
     entry.update(overrides)

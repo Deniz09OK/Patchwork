@@ -27,3 +27,6 @@ references:
   - https://github.com/expressjs/express/security/advisories
   - https://github.com/expressjs/express/releases
 last_reviewed: 2026-12-28
+cves:
+  - CVE-2024-29041
+  - CVE-2024-43796

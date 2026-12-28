@@ -154,7 +154,7 @@ NVD can take weeks or months to link a recent CVE to a product: such a CVE can b
 - Entry: [CVE-2026-0001 on the NVD](https://nvd.nist.gov/vuln/detail/CVE-2026-0001)
 - Description: Description fictive de CVE-2026-0001.
 
-**Remediation specific to this CVE**
+**Remediation that covers this CVE**
 
 - Remediation: Vulnérabilité fictive
 - Summary: Entrée fictive de CVE.
@@ -189,7 +189,7 @@ NVD can take weeks or months to link a recent CVE to a product: such a CVE can b
 - Entry: [CVE-2026-0002 on the NVD](https://nvd.nist.gov/vuln/detail/CVE-2026-0002)
 - Description: Description fictive de CVE-2026-0002.
 
-**Remediation specific to this CVE**
+**Remediation that covers this CVE**
 
 - Remediation: Vulnérabilité fictive
 - Summary: Règle fictive jQuery liée à CVE-2026-0002.
