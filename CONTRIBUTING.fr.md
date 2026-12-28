@@ -116,7 +116,7 @@ Après `uv sync`, la commande est `uv run patchwork`.
 
 Les crochets pre-commit lancent `ruff` et `mypy`, pas les tests : la suite entière prend environ 20 minutes sur un
 ordinateur portable. Lancez les tests de ce que vous changez, par exemple `uv run pytest tests/unit/test_cli.py`. La CI
-joue toute la suite sur chaque pull request, en 6 à 13 minutes.
+joue toute la suite sur chaque pull request, en général en 6 à 13 minutes.
 
 ### Cibles de test
 

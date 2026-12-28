@@ -216,9 +216,9 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1`.
 - `ruff check` et `ruff format --check`, `mypy --strict src/`.
 - `pre-commit` lance en local `ruff check` (avec `--fix`), `ruff format` et `mypy --strict src/`, mais pas les tests :
   la suite entière prend environ 20 minutes sur un ordinateur portable. Lancez les tests de ce que vous changez.
-- La CI lance l'ensemble à chaque push et PR vers `develop` et `main`, tests d'intégration compris, en 6 à 13 minutes :
-  sous Ubuntu et Windows avec Python 3.12, et sous Ubuntu avec Python 3.13 et 3.14 (pas d'exécution nocturne ni de
-  conteneur de service pour l'instant, voir la section 3).
+- La CI lance l'ensemble à chaque push et PR vers `develop` et `main`, tests d'intégration compris, en général en 6 à 13
+  minutes : sous Ubuntu et Windows avec Python 3.12, et sous Ubuntu avec Python 3.13, 3.14 et 3.15 (pas d'exécution
+  nocturne ni de conteneur de service pour l'instant, voir la section 3).
 - Une PR n'est fusionnée qu'avec une CI verte. La protection de `main` exige les deux checks
   `Quality (ubuntu-latest)` et `Quality (windows-latest)` ; sur `develop`, qui n'a aucun check requis, c'est une règle de
   contribution (voir `CONTRIBUTING.fr.md`).

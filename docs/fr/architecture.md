@@ -94,7 +94,7 @@ sortie, ce qui rend les étapes testables isolément et remplaçables.
 | Lint / format | `ruff` | Un seul outil |
 | Types | `mypy --strict` sur `src/` | Attraper tôt les erreurs d'interface |
 | Hooks | `pre-commit` | Lint, format et types avant chaque commit ; les tests sont laissés à la CI |
-| CI | GitHub Actions | Lint, types, tests sous Linux + Windows avec Python 3.12 ; tests sous Linux avec Python 3.13 et 3.14 |
+| CI | GitHub Actions | Lint, types, tests sous Linux + Windows avec Python 3.12 ; tests sous Linux avec Python 3.13, 3.14 et 3.15 |
 
 Tout ce qui précède est gratuit, et open source sauf GitHub Actions. Les versions exactes sont figées dans `uv.lock`.
 

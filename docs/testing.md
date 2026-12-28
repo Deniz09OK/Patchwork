@@ -210,9 +210,9 @@ run against `127.0.0.1`.
 - `ruff check` and `ruff format --check`, `mypy --strict src/`.
 - `pre-commit` runs `ruff check` (with `--fix`), `ruff format` and `mypy --strict src/` locally, but not the tests: the
   whole suite takes about 20 minutes on a laptop. Run the tests of what you change.
-- The CI runs everything on every push and PR to `develop` and `main`, integration tests included, in 6 to 13 minutes:
-  on Ubuntu and Windows with Python 3.12, and on Ubuntu with Python 3.13 and 3.14 (no nightly run and no service
-  container yet, see section 3).
+- The CI runs everything on every push and PR to `develop` and `main`, integration tests included, usually in 6 to 13
+  minutes: on Ubuntu and Windows with Python 3.12, and on Ubuntu with Python 3.13, 3.14 and 3.15 (no nightly run and no
+  service container yet, see section 3).
 - A PR is only merged with a green CI. The protection of `main` requires the two checks `Quality (ubuntu-latest)` and
   `Quality (windows-latest)`; on `develop`, which has no required check, this is a contribution rule (see
   `CONTRIBUTING.md`).

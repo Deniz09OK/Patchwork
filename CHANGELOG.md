@@ -87,7 +87,7 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
   then every option. Each command of the documentation is on one line and can be copied into any terminal (#140)
 - The documentation describes what Patchwork does today. What does not exist yet is marked "planned", such as the checks
   of security headers, cookie flags and TLS, plugins and hosted AI providers (#140)
-- Python 3.13 and 3.14 are now tested, on Linux (#140)
+- Python 3.13, 3.14 and 3.15 are now tested, on Linux (#140)
 - The project has a [code of conduct](CODE_OF_CONDUCT.md), in English and in French (#140)
 
 ### Fixed
