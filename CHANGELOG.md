@@ -147,9 +147,11 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
 - A character that the encoding of the terminal does not have no longer stops the command: it is replaced (#138)
 - When another program uses the cache, the message now says to try again later, instead of advising to delete the file.
   The message about the folder of the cache no longer shows a number of error (#138)
-- An `https://` address on a port that answers in HTTP is now explained after one attempt on Ubuntu 26.04 too. Before,
-  with the OpenSSL 3.5.5 of this system, the scan said "The target is still unreachable after three attempts." The
-  message is now "The target did not answer with valid TLS on this port: its address may start with http://."
+- An `https://` address on a port that answers in HTTP is now explained after one attempt with the versions 3.2 to 3.6 of
+  OpenSSL published before April 2026 too, such as the one of Ubuntu 26.04. Before, the scan said "The target is still
+  unreachable after three attempts." The message is now "The target did not answer with valid TLS on this port: its
+  address may start with http://." With OpenSSL 4, such as the one of Fedora 45, a target that refuses the TLS
+  connection is explained after one attempt too (#141)
 - A cached response dated in the future, for example after the clock of the computer was wrong, is now stale (#138)
 - `verify --check` and the `active-safe` mode no longer ask for `--allow-private` when the option does not unlock the
   address: they say so, like a passive scan. For `0.0.0.0`, the message now gives the address to use, such as
