@@ -157,6 +157,10 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
   now gives the same number of adapted remediations as the reports (#138)
 - The documentation said that any value that looks like a secret is masked. It now says what the reports do: an address
   keeps its path, and elsewhere a run of 32 characters or more is masked. Read a report again before you share it (#138)
+- In the HTML report, the bullets of the "Data quality warnings" are now inside the box, and no longer on its
+  border (#139)
+- The remediation for Express before 4.20.0 now gives the list of security advisories and the release notes of Express,
+  which report the later fixes. The page that it gave before only leads to that list today (#139)
 
 ## [0.6.2] - 2026-12-25
 
