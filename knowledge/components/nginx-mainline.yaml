@@ -1,0 +1,53 @@
+kind: component
+id: nginx-mainline
+title: "nginx 1.31.0 to 1.31.10: vulnerabilities fixed by 1.31.11"
+severity: info
+component: nginx
+affected:
+  version_start_including: "1.31.0"
+  version_end_excluding: "1.31.11"
+fixed_in: "1.31.11"
+backport_risk: true
+summary: >-
+  According to the security advisories of nginx.org, version 1.31.11 is not vulnerable to the CVEs that this rule
+  cites. The "info" level of this rule is not a CVSS score.
+steps:
+  - "Identify the version actually installed (binary or package) and its origin (nginx.org or distribution)."
+  - "If it comes from nginx.org (packages or sources), upgrade to 1.31.11 or later in the mainline branch, or move to 1.30.9 or later in the stable branch."
+  - "If it comes from a distribution, install its security updates, then check the CVEs in its security tracker: the version number can stay the same."
+  - "Test the configuration (nginx -t), then restart nginx: a simple reload keeps the old program in memory."
+references:
+  - https://nginx.org/en/security_advisories.html
+  - https://nginx.org/en/docs/control.html
+last_reviewed: 2026-12-28
+cves:
+  - CVE-2026-113425
+  - CVE-2026-118899
+  - CVE-2026-120967
+  - CVE-2026-120993
+  - CVE-2026-121810
+  - CVE-2026-123007
+  - CVE-2026-123633
+  - CVE-2026-123634
+  - CVE-2026-123640
+  - CVE-2026-125283
+  - CVE-2026-132779
+  - CVE-2026-137663
+  - CVE-2026-141128
+  - CVE-2026-141132
+  - CVE-2026-141133
+  - CVE-2026-141135
+  - CVE-2026-141138
+  - CVE-2026-15176
+  - CVE-2026-42055
+  - CVE-2026-42530
+  - CVE-2026-42533
+  - CVE-2026-48142
+  - CVE-2026-56434
+  - CVE-2026-60005
+  - CVE-2026-90439
+  - CVE-2026-9256
+  - CVE-2026-93479
+  - CVE-2026-95101
+  - CVE-2026-97205
+  - CVE-2026-97629

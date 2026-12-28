@@ -274,4 +274,4 @@ def test_every_real_cve_and_component_entry_builds_a_prompt() -> None:
         prompt = build_prompt(request)
         assert request.entry_id in prompt.user
         built += 1
-    assert built == 7  # cinq CVE et deux règles de composant
+    assert built == 10  # cinq CVE et cinq règles de composant
