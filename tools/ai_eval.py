@@ -77,8 +77,11 @@ DETECTED = {
     "CVE-2021-23017": ("nginx", "1.18.0", Platform.DEBIAN),
     "CVE-2021-41773": ("apache", "2.4.49", Platform.DEBIAN),
     "CVE-2024-4577": ("php", "8.2.12", Platform.WINDOWS),
+    "apache-2-4": ("apache", "2.4.62", Platform.RHEL),
     "express-lt-4-20-0": ("express", "4.17.1", Platform.DOCKER),
     "jquery-lt-3-5-0": ("jquery", "3.4.1", Platform.ALPINE),
+    "nginx-mainline": ("nginx", "1.31.5", Platform.DOCKER),
+    "nginx-stable": ("nginx", "1.18.0", Platform.UBUNTU),
 }
 
 

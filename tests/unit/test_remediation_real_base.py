@@ -1,4 +1,4 @@
-"""Le moteur sur la vraie base embarquée : les sept entrées sont réellement utilisées."""
+"""Le moteur sur la vraie base embarquée : chaque entrée est réellement utilisée."""
 
 from datetime import date
 
@@ -23,7 +23,8 @@ LOADED_ON = date(2026, 12, 28)
 REVIEW_DATES = {
     "CVE-2018-7600": REVIEWED_AGAIN,
     "CVE-2020-11022": REVIEWED_AGAIN,
-    "CVE-2021-23017": REVIEWED_AGAIN,
+    "CVE-2021-23017": LOADED_ON,
+    "CVE-2021-41773": LOADED_ON,
     "jquery-lt-3-5-0": REVIEWED_AGAIN,
 }
 
@@ -65,7 +66,7 @@ def test_the_real_base_contains_exactly_the_expected_entries() -> None:
     entries = [item.entry for item in result.entries]
 
     assert result.errors == ()
-    assert len(entries) == 10
+    assert len(entries) == 13
     assert sorted(entry.id for entry in entries if isinstance(entry, ConfigEntry)) == [
         "EXP-DIR-LISTING",
         "EXP-GIT-HEAD",
@@ -75,8 +76,11 @@ def test_the_real_base_contains_exactly_the_expected_entries() -> None:
         case[0] for case in CVE_CASES
     )
     assert sorted(entry.id for entry in entries if isinstance(entry, ComponentEntry)) == [
+        "apache-2-4",
         "express-lt-4-20-0",
         "jquery-lt-3-5-0",
+        "nginx-mainline",
+        "nginx-stable",
     ]
 
 
@@ -111,6 +115,14 @@ def test_real_cve_entries_keep_their_confidence_and_manual_notice(
         ("express", "4.17.1", "express-lt-4-20-0", "4.20.0", "CVE-2024-43796"),
         ("jquery", "3.4.1", "jquery-lt-3-5-0", "3.5.0", "CVE-2020-11023"),
         ("jquery", "1.0.3", "jquery-lt-3-5-0", "3.5.0", "CVE-2020-11023"),
+        ("nginx", "1.18.0", "nginx-stable", "1.30.9", "CVE-2022-41741"),
+        ("nginx", "1.30.8", "nginx-stable", "1.30.9", "CVE-2026-137663"),
+        ("nginx", "1.31.0", "nginx-mainline", "1.31.11", "CVE-2026-42530"),
+        ("nginx", "1.31.5", "nginx-mainline", "1.31.11", "CVE-2026-120993"),
+        ("nginx", "1.31.10", "nginx-mainline", "1.31.11", "CVE-2026-141138"),
+        ("apache", "2.4.0", "apache-2-4", "2.4.72", "CVE-2012-0883"),
+        ("apache", "2.4.49", "apache-2-4", "2.4.72", "CVE-2021-42013"),
+        ("apache", "2.4.71", "apache-2-4", "2.4.72", "CVE-2026-137827"),
     ],
 )
 def test_real_component_rules_apply_with_their_scope_warning(
@@ -123,10 +135,12 @@ def test_real_component_rules_apply_with_their_scope_warning(
     assert result.fixed_in == (fixed,)
     assert "does not guarantee the absence of other vulnerabilities" in SCOPE_CAVEAT
     assert SCOPE_CAVEAT in result.caveats
-    assert "specific security advisories" in result.summary
+    assert "security advisories" in result.summary
+    assert result.indirect is False
     assert not any("does not cite" in caveat for caveat in result.caveats)
-    # Debian backported the jQuery fixes; no backport of the two Express fixes was found.
-    assert (BACKPORT_CAVEAT in result.caveats) == (name == "jquery")
+    # Distributions backport the fixes of jQuery, nginx and Apache; no backport of the two Express
+    # fixes was found.
+    assert (BACKPORT_CAVEAT in result.caveats) == (name != "express")
 
 
 def test_a_rule_states_when_it_does_not_cite_the_finding_cve() -> None:
@@ -138,11 +152,36 @@ def test_a_rule_states_when_it_does_not_cite_the_finding_cve() -> None:
     assert "CVE-2020-11022, CVE-2020-11023" in notice
 
 
-def test_a_cve_entry_still_wins_over_the_jquery_rule() -> None:
-    result = real_engine().remediate(finding("CVE-2020-11022", "jquery", "3.4.1"))
+def test_the_cves_that_the_page_of_nginx_does_not_have_stay_to_be_verified() -> None:
+    for cve_id in ("CVE-2023-44487", "CVE-2021-3618"):
+        result = real_engine().remediate(finding(cve_id, "nginx", "1.18.0"))
 
-    assert result.match is RemediationMatch.CVE
-    assert result.entry_id == "CVE-2020-11022"
+        assert (result.entry_id, result.indirect) == ("nginx-stable", True)
+        assert f"does not cite {cve_id}: " in result.caveats[0]
+        assert " CVEs) and does not guarantee " in result.caveats[0]
+
+
+@pytest.mark.parametrize(
+    ("cve_id", "name", "version", "rule_id"),
+    [
+        ("CVE-2020-11022", "jquery", "3.4.1", "jquery-lt-3-5-0"),
+        ("CVE-2021-23017", "nginx", "1.18.0", "nginx-stable"),
+        ("CVE-2021-41773", "apache", "2.4.49", "apache-2-4"),
+    ],
+)
+def test_a_cve_entry_still_wins_over_the_rule_of_its_component(
+    cve_id: str, name: str, version: str, rule_id: str
+) -> None:
+    target = finding(cve_id, name, version)
+
+    result = real_engine().remediate(target)
+    for_the_component = real_engine().remediate_component(target.component)
+
+    assert (result.match, result.entry_id) == (RemediationMatch.CVE, cve_id)
+    assert for_the_component.entry_id == rule_id
+    # An older version than the one of the rule sends the reader to the rule.
+    newer = set(for_the_component.fixed_in) - set(result.fixed_in)
+    assert any("more recent version" in step for step in result.steps) == bool(newer)
 
 
 @pytest.mark.parametrize(
@@ -152,6 +191,11 @@ def test_a_cve_entry_still_wins_over_the_jquery_rule() -> None:
         ("express", "5.0.0"),
         ("jquery", "3.5.0"),
         ("jquery", "1.0.2"),
+        ("nginx", "1.30.9"),
+        ("nginx", "1.31.11"),
+        ("nginx", "1.32.0"),
+        ("apache", "2.4.72"),
+        ("apache", "2.2.34"),
     ],
 )
 def test_real_rule_bounds_exclude_fixed_and_older_than_covered_versions(
@@ -163,7 +207,13 @@ def test_real_rule_bounds_exclude_fixed_and_older_than_covered_versions(
 
 
 @pytest.mark.parametrize(
-    ("name", "branch", "release"), [("jquery", "3", "3.4.1"), ("express", "4", "4.17.1")]
+    ("name", "branch", "release"),
+    [
+        ("jquery", "3", "3.4.1"),
+        ("express", "4", "4.17.1"),
+        ("nginx", "1.18", "1.18.0"),
+        ("apache", "2.4", "2.4.49"),
+    ],
 )
 def test_a_branch_does_not_receive_the_remediation_of_its_old_releases(
     name: str, branch: str, release: str
@@ -179,15 +229,15 @@ def test_a_branch_does_not_receive_the_remediation_of_its_old_releases(
 @pytest.mark.parametrize(
     ("name", "version"),
     [
-        ("nginx", "1.30.0"),
-        ("apache", "2.4.62"),
+        ("nginx", "1.30.9"),
+        ("apache", "2.2.34"),
         ("php", "8.1.0"),
         ("python", "3.10.12"),
         ("wordpress", "6.4.2"),
         ("drupal", "10.1.2"),
     ],
 )
-def test_components_whose_rules_were_removed_have_an_explicit_missing_remediation(
+def test_components_without_a_rule_have_an_explicit_missing_remediation(
     name: str, version: str
 ) -> None:
     for_cve = real_engine().remediate(finding("CVE-2099-0001", name, version))
@@ -205,7 +255,7 @@ def test_components_whose_rules_were_removed_have_an_explicit_missing_remediatio
 def test_real_entries_are_flagged_when_they_get_old() -> None:
     old = date(2027, 12, 29)  # 366 days after the review of 2026-12-28
 
-    cve = real_engine(old).remediate(finding("CVE-2021-23017", "nginx", "1.18.0"))
+    cve = real_engine(old).remediate(finding("CVE-2020-11022", "jquery", "3.4.1"))
     rule = real_engine(old).remediate(finding("CVE-2099-0001", "express", "4.17.1"))
 
     for result, age, reviewed in (

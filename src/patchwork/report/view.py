@@ -40,7 +40,7 @@ RATING_LABELS = {
     "critical": "critical",
 }
 RELATION_LABELS = {
-    "direct": "Remediation specific to this CVE",
+    "direct": "Remediation that covers this CVE",
     "indirect": "Indirect remediation: component rule that does not cite this CVE, to be verified",
     "component": "Component remediation (no CVE)",
     "none": "No validated remediation yet",

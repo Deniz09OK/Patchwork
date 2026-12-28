@@ -18,6 +18,7 @@ from patchwork.models import (
 from patchwork.remediation.engine import (
     BACKPORT_CAVEAT,
     MANUAL_VERIFICATION_CAVEAT,
+    MAX_LISTED_CVES,
     SCOPE_CAVEAT,
     VERSION_CAVEAT,
     AmbiguousRulesError,
@@ -69,8 +70,9 @@ def rule(
         component=name,
         affected=affected,
         fixed_in=fixed,
+        cves=["CVE-2026-0001", "CVE-2026-0002"],
         backport_risk=False,
-        summary="Règle fictive liée à CVE-2026-0001 et CVE-2026-0002.",
+        summary="Règle fictive.",
     )
 
 
@@ -122,6 +124,33 @@ def test_a_rule_that_does_not_cite_the_cve_says_so() -> None:
     message = next(caveat for caveat in uncited.caveats if "does not cite" in caveat)
     assert "CVE-2099-9999" in message
     assert "CVE-2026-0001, CVE-2026-0002" in message
+
+
+def test_a_cve_that_only_the_texts_of_a_rule_name_is_not_presented_as_fixed() -> None:
+    ranged = rule("nginx-lt-2", version_end_excluding="2.0")
+    for field in ("title", "summary"):
+        ranged[field] = "A later version fixes CVE-2026-0003."
+    ranged["steps"] = ["Read the advisory of CVE-2026-0003."]
+
+    result = engine(ranged).remediate(finding(cve_id="CVE-2026-0003"))
+
+    assert result.indirect is True
+    message = next(caveat for caveat in result.caveats if "does not cite" in caveat)
+    assert "(CVE-2026-0001, CVE-2026-0002)" in message
+
+
+@pytest.mark.parametrize("count", [1, MAX_LISTED_CVES, MAX_LISTED_CVES + 1, 200])
+def test_the_caveat_names_the_cves_of_a_rule_or_gives_their_number(count: int) -> None:
+    cves = [f"CVE-2026-{number}" for number in range(1_000, 1_000 + count)]
+    ranged = {**rule("nginx-lt-2", version_end_excluding="2.0"), "cves": cves}
+
+    result = engine(ranged).remediate(finding(cve_id="CVE-2099-9999"))
+
+    cited = ", ".join(cves) if count <= 5 else f"{count} CVEs"
+    assert result.caveats[0] == (
+        "This component rule does not cite CVE-2099-9999: the indicated version fixes the cited "
+        f"advisories ({cited}) and does not guarantee that CVE-2099-9999 is fixed."
+    )
 
 
 def test_component_without_cve_uses_rules_only() -> None:

@@ -14,3 +14,5 @@ steps:
 references:
   - https://example.com/releases/nginx
 last_reviewed: 2026-12-01
+cves:
+  - CVE-2026-0001

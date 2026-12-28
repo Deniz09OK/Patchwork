@@ -1,7 +1,8 @@
-"""Le validateur décide comme avant l'ajout des sous-causes (corpus figé).
+"""The validator decides as it did before the sub-causes were added (frozen corpus).
 
-Le résultat attendu de chaque sortie est figé dans ``tests/fixtures/ai/validator_snapshot.tsv``,
-produit par le code d'avant. Ce test relit la fixture, il ne la régénère jamais.
+The expected result of each output is frozen in ``tests/fixtures/ai/validator_snapshot.tsv``,
+written by the code as it was before. Only the lines of a new entry of the base are added to it:
+this test reads it and never regenerates it.
 """
 
 from collections import Counter
@@ -28,7 +29,7 @@ def test_the_snapshot_covers_the_attacks_the_cases_and_the_generated_outputs() -
 
     assert kinds["gen"] == GENERATED
     assert kinds["attack"] == 101
-    assert kinds["case"] == 27  # 29 cas, dont 2 refusés avant tout appel
+    assert kinds["case"] == 36  # 38 cas, dont 2 refusés avant tout appel
     assert len({name for name, _ in lines}) == len(lines)
     assert decisions["accepted"] > 50
     assert decisions["bad_fields"] > 100  # sans quoi le corpus ne dit rien sur la sous-cause

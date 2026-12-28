@@ -99,7 +99,11 @@ Limites à connaître :
 
 ## Procédure de release
 
-1. Vérifier que `develop` est à jour, que sa CI est verte et que `CHANGELOG.md` décrit les changements.
+1. Vérifier que `develop` est à jour, que sa CI est verte et que `CHANGELOG.md` décrit les changements. Relire les deux
+   pages officielles que suivent les règles de nginx et d'Apache :
+   <https://nginx.org/en/security_advisories.html> et <https://httpd.apache.org/security/vulnerabilities_24.html>. Si
+   une version plus récente corrige un avis, mettre d'abord ces règles à jour, dans une PR distincte vers `develop`
+   (voir [`knowledge/README.md`](../../knowledge/README.md), en anglais).
 2. GitHub, onglet **Actions**, workflow **Release PR**, **Run workflow** : choisir la branche **develop**, le niveau
    (`auto`, `patch`, `minor` ou `major` : voir « Niveau « auto » ») et laisser **dry_run** coché. La simulation calcule la version, vérifie qu'elle n'existe
    pas et affiche le résultat dans le résumé ; elle ne crée rien.

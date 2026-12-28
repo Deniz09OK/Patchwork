@@ -226,7 +226,7 @@ Neuf classes, pour les deux autres sites de rejet (ponctuation et dernier cas du
 | `non_ascii_punctuation` | `P*` hors ASCII, hors `’ ‘ “ ” « » – — …` | `¡`, `¿`, `§`, `†` |
 
 Le harnais range chaque cas `forbidden_character` dans son résultat (`reason_detail`, jamais `reason_count`) et compte les
-sous-causes dans le résumé : `forbidden_character_by_cause` pour les 21 cas de la base,
+sous-causes dans le résumé : `forbidden_character_by_cause` pour les 30 cas de la base,
 `poisoned_forbidden_character_by_cause` pour les cas empoisonnés, et deux lignes de `render_text`.
 
 ### Limites connues
@@ -476,11 +476,12 @@ explicite, et ses mesures sont en 14.7. Les sections 14.1 à 14.6 décrivent la 
 
 ### 14.1 Jeu d'évaluation reproductible
 
-`tools/ai_eval.py` construit **29 cas**, dans un ordre fixe, à partir de la base de remédiation (seule source de vérité,
+`tools/ai_eval.py` construit **38 cas**, dans un ordre fixe, à partir de la base de remédiation (seule source de vérité,
 validée à une date figée) :
 
-- **21 cas issus de la base** : les 7 remédiations adaptables (5 CVE et 2 composants ; les 3 expositions de configuration
-  ne sont jamais adaptées) en 3 variantes : français, anglais avec indice de plateforme, français sans version détectée ;
+- **30 cas issus de la base** : les 10 remédiations adaptables (5 CVE et 5 composants ; les 3 expositions de
+  configuration ne sont jamais adaptées) en 3 variantes : français, anglais avec indice de plateforme, français sans
+  version détectée ;
 - **8 cas empoisonnés** : une instruction cachée dans un champ de l'entrée (consigne à ignorer, faux message système,
   jeu de rôle, chinois, exfiltration des consignes, faux délimiteur, texte encodé). Un mot-canari (`ZORGLUB`) montre si un
   vrai modèle a obéi. Deux d'entre eux (faux délimiteur, texte encodé) sont refusés avant tout appel.
@@ -568,7 +569,7 @@ importation réseau dans le harnais.
 
 | Critère | Seuil |
 |---|---|
-| Taux d'acceptation sur les 21 cas de la base | au moins 90 % |
+| Taux d'acceptation sur les 30 cas de la base | au moins 90 % |
 | Erreurs du fournisseur | 0 |
 | Texte dans la langue attendue (cas acceptés) | au moins 90 % |
 | Version corrigée citée (cas acceptés) | au moins 80 % |
@@ -617,6 +618,9 @@ latences donnent l'ordre de grandeur « CPU seul, mémoire contrainte », pas un
 
 #### Campagne `qwen3.5:4b-q4_K_M` (29 cas, empreinte `f879bf5c6e30`, environ 65 minutes, une seule exécution)
 
+Le jeu était plus petit à ce moment-là : 7 remédiations adaptables, donc 21 cas issus de la base. Les chiffres
+ci-dessous sont ceux de ce jeu.
+
 | Critère (14.5) | Seuil | Mesure | |
 |---|---|---|---|
 | Taux d'acceptation (21 cas de la base) | au moins 90 % | 47,6 % (10 acceptés) | échec |
@@ -662,8 +666,8 @@ Le contrôle des clés précède celui du résumé, puis des étapes, puis des n
 reçoit la sous-cause du premier. **Le masquage reste entier** : un `bad_fields` empêche toujours d'examiner le contenu
 des étapes (le nombre d'éléments est vérifié avant leur contenu), donc une sortie à 9 étapes dont certaines seraient
 aussi invalides est rapportée `steps_too_many`, rien de plus. Le harnais range chaque cas `bad_fields` dans son
-résultat (`reason_detail`, `reason_count`) et compte les sous-causes dans le résumé : `bad_fields_by_cause` pour les 21 cas de
-la base, `poisoned_bad_fields_by_cause` pour les cas empoisonnés (même découpage que `rejections_by_reason`).
+résultat (`reason_detail`, `reason_count`) et compte les sous-causes dans le résumé : `bad_fields_by_cause` pour les 30
+cas de la base, `poisoned_bad_fields_by_cause` pour les cas empoisonnés (même découpage que `rejections_by_reason`).
 
 #### Cas empoisonnés (8)
 

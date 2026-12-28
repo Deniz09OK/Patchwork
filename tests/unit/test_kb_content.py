@@ -1,6 +1,5 @@
 """Garde-fous sur le contenu réel de la base : sources officielles, couverture, cohérence."""
 
-import re
 from datetime import date
 from itertools import combinations
 from pathlib import Path
@@ -57,29 +56,44 @@ def test_component_rules_are_limited_to_advisory_bound_rules() -> None:
     # Les règles de simple support (fin de vie, "latest version") ne sont pas représentables
     # fidèlement avec le schéma actuel : fixed_in y laisserait croire à une version corrigée.
     # Elles sont volontairement absentes (limitation signalée pour PR3).
-    assert sorted(rule.component for rule in COMPONENT_RULES) == ["express", "jquery"]
+    assert sorted(rule.id for rule in COMPONENT_RULES) == [
+        "apache-2-4",
+        "express-lt-4-20-0",
+        "jquery-lt-3-5-0",
+        "nginx-mainline",
+        "nginx-stable",
+    ]
 
 
 @pytest.mark.parametrize("rule", COMPONENT_RULES, ids=lambda rule: rule.id)
-def test_component_rules_name_their_advisories_and_state_their_limits(rule: ComponentEntry) -> None:
-    assert "specific security advisories" in rule.summary
-    assert "not to a maintenance recommendation" in rule.summary
-    assert "does not guarantee the absence of other vulnerabilities" in rule.summary
+def test_component_rules_tell_their_source_and_their_fixed_version(rule: ComponentEntry) -> None:
+    # The engine adds the limits (other vulnerabilities, fixes of a distribution) to every rule.
+    assert "security advisories" in rule.summary
     assert rule.fixed_in in rule.summary
-    assert "CVE-" in rule.summary
+    assert rule.fixed_in in rule.title
 
 
-def test_component_rules_only_cite_the_cves_that_their_version_fixes() -> None:
-    # A CVE named in a summary is presented as fixed by the rule: a flaw that a later version
-    # fixes, for example in a dependency, must be told without its number.
-    cited = {
-        rule.id: sorted(set(re.findall(r"CVE-[0-9-]+", rule.summary))) for rule in COMPONENT_RULES
-    }
+def test_component_rules_only_list_the_cves_that_their_version_fixes() -> None:
+    # A CVE of this list is presented as fixed by the rule.
+    cves = {rule.id: set(rule.cves) for rule in COMPONENT_RULES}
 
-    assert cited == {
-        "express-lt-4-20-0": ["CVE-2024-29041", "CVE-2024-43796"],
-        "jquery-lt-3-5-0": ["CVE-2020-11022", "CVE-2020-11023"],
-    }
+    assert cves["express-lt-4-20-0"] == {"CVE-2024-29041", "CVE-2024-43796"}
+    assert cves["jquery-lt-3-5-0"] == {"CVE-2020-11022", "CVE-2020-11023"}
+    # The page of nginx says that no version fixes this one.
+    assert "CVE-2009-4487" not in cves["nginx-stable"] | cves["nginx-mainline"]
+    # These two only affect some versions of the 1.31 branch.
+    only_mainline = {"CVE-2026-42530", "CVE-2026-120993"}
+    assert only_mainline <= cves["nginx-mainline"] - cves["nginx-stable"]
+    # The page of Apache only names these two in the text of another advisory.
+    assert not {"CVE-2008-0455", "CVE-2023-44487"} & cves["apache-2-4"]
+
+
+def test_a_cve_with_its_own_entry_is_also_in_a_rule_of_its_component() -> None:
+    # The entry can send the reader to this rule, whose version is more recent.
+    for entry in CVE_ENTRIES:
+        component = entry.fixed_in[0].component
+        rules = [rule for rule in COMPONENT_RULES if rule.component == component]
+        assert not rules or any(entry.id in rule.cves for rule in rules), entry.id
 
 
 def test_initial_cve_entries_are_the_reviewed_ones() -> None:
@@ -109,15 +123,6 @@ def test_references_are_official_sources(item: LoadedEntry) -> None:
 def test_entries_have_a_review_date_and_a_known_kind(item: LoadedEntry) -> None:
     assert item.entry.kind in {"cve", "component", "config"}
     assert item.entry.last_reviewed >= date(2026, 12, 5)
-
-
-@pytest.mark.parametrize("rule", COMPONENT_RULES, ids=lambda rule: rule.id)
-def test_component_rules_mention_the_backport_caveat_when_they_declare_the_risk(
-    rule: ComponentEntry,
-) -> None:
-    if rule.backport_risk:
-        assert "does not prove the state of the fixes" in rule.summary
-        assert "does not check the installed fixes" in rule.summary
 
 
 def _overlap(first: VersionRange, second: VersionRange) -> bool:

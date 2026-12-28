@@ -7,8 +7,7 @@ n'est déduit au-delà du contenu de la base : pas de repli CWE, pas d'IA. Le r�
 jamais de l'ordre de chargement des fichiers.
 """
 
-import re
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
 from itertools import combinations
@@ -38,7 +37,8 @@ from patchwork.remediation.schema import (
 from patchwork.remediation.validate import STALE_AFTER_DAYS, Issue, validate_knowledge_base
 from patchwork.safety.catalog import ProbeId
 
-_CVE_ID = re.compile(r"CVE-\d{4}-\d{4,}")
+# A caveat names the CVEs of a rule up to this number. Beyond, it only says how many there are.
+MAX_LISTED_CVES = 5
 
 MANUAL_VERIFICATION_CAVEAT = (
     "To be verified manually before applying: "
@@ -125,6 +125,10 @@ def ranges_overlap(first: VersionRange, second: VersionRange) -> bool:
     if low.version < high.version:
         return True
     return low.version == high.version and low.inclusive and high.inclusive
+
+
+def _cited(cves: Sequence[str]) -> str:
+    return ", ".join(cves) if len(cves) <= MAX_LISTED_CVES else f"{len(cves)} CVEs"
 
 
 class RemediationEngine:
@@ -267,17 +271,16 @@ class RemediationEngine:
         cve_id: str | None,
     ) -> Remediation:
         caveats = self._caveats(rule, confidence)
-        cited = set(_CVE_ID.findall(rule.summary))
-        if cve_id is not None and cve_id not in cited:
-            listed = ", ".join(sorted(cited))
+        indirect = cve_id is not None and cve_id not in rule.cves
+        if indirect:
+            cited = _cited(rule.cves)
             caveats.append(
                 f"This component rule does not cite {cve_id}: the indicated version fixes "
-                + f"the cited advisories ({listed}) and does not guarantee that {cve_id} is fixed."
+                + f"the cited advisories ({cited}) and does not guarantee that {cve_id} is fixed."
             )
         caveats.extend((SCOPE_CAVEAT, VERSION_CAVEAT))
         if rule.backport_risk:
             caveats.append(BACKPORT_CAVEAT)
-        indirect = cve_id is not None and cve_id not in cited
         return self._build(
             RemediationMatch.COMPONENT, rule, (rule.fixed_in,), confidence, caveats, indirect
         )

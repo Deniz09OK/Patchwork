@@ -11,7 +11,7 @@ import pytest
 
 from tests.unit.ai_eval_helpers import tool
 
-TOTAL = 29
+TOTAL = 38
 MISMATCH = (
     "Refused: the log does not match this campaign (different case set, provider, model, timeout "
     "or --no-texts).\n"

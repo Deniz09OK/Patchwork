@@ -90,7 +90,7 @@ def _raw(rng: random.Random) -> str:
 
 
 def corpus() -> list[tuple[str, str, AdaptationRequest]]:
-    """(identifiant, sortie brute, requête) : attaques, sorties des 29 cas, sorties générées."""
+    """(identifiant, sortie brute, requête) : attaques, sorties des 38 cas, sorties générées."""
     items: list[tuple[str, str, AdaptationRequest]] = [
         (f"attack:{attack.name}", attack.output, tool.REFERENCE_REQUEST) for attack in tool.ATTACKS
     ]

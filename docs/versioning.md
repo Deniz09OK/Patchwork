@@ -99,7 +99,11 @@ Limits to know:
 
 ## Release procedure
 
-1. Check that `develop` is up to date, that its CI is green and that `CHANGELOG.md` describes the changes.
+1. Check that `develop` is up to date, that its CI is green and that `CHANGELOG.md` describes the changes. Read again
+   the two official pages that the rules of nginx and Apache follow:
+   <https://nginx.org/en/security_advisories.html> and <https://httpd.apache.org/security/vulnerabilities_24.html>. If
+   a more recent version fixes an advisory, first update these rules in a separate PR into `develop` (see
+   [`knowledge/README.md`](../knowledge/README.md)).
 2. GitHub, **Actions** tab, **Release PR** workflow, **Run workflow**: choose the **develop** branch, the level (`auto`,
    `patch`, `minor` or `major`: see "The `auto` level") and leave **dry_run** checked. The dry run computes the
    version, checks that it does not exist and shows the result in the summary; it creates nothing.

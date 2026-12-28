@@ -9,6 +9,13 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
 
 ## [Unreleased]
 
+### Added
+
+- **The knowledge base now has a remediation for nginx and for Apache HTTP Server 2.4**, from their official security
+  advisories: nginx 1.30.9 (stable) or 1.31.11 (mainline), and Apache 2.4.72. It covers 29 of the 31 CVEs of nginx
+  1.18.0, and the 87 CVEs of Apache 2.4.49: before, one CVE of each had a remediation. The steps also say what to do
+  with the package of a distribution, and why a reload is not enough after the update (#142)
+
 ### Changed
 
 - **A mistyped address now gives the exit code 2 instead of 3**, before any request, with the reason and an example. A
@@ -89,6 +96,11 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
   of security headers, cookie flags and TLS, plugins and hosted AI providers (#140)
 - Python 3.13, 3.14 and 3.15 are now tested, on Linux (#140)
 - The project has a [code of conduct](CODE_OF_CONDUCT.md), in English and in French (#140)
+- In the Markdown and HTML reports, "Remediation specific to this CVE" is now "Remediation that covers this CVE",
+  because one remediation can cover many of them (#142)
+- The remediations of CVE-2021-23017 (nginx) and CVE-2021-41773 (Apache) now say that more recent advisories also
+  affect the versions that they give (#142)
+- In the knowledge base, a component rule must now list the CVEs that its version fixes, in the field `cves` (#142)
 
 ### Fixed
 

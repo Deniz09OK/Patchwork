@@ -97,8 +97,8 @@ class Remediation:
     source: str = "kb"
     # Sévérité éditoriale de l'entrée de la base (jamais un score CVSS) ; None sans entrée.
     severity: Severity | None = None
-    # Vrai si la règle de composant appliquée ne cite pas la CVE du résultat : la remédiation
-    # est alors indirecte et ne doit pas passer pour propre à cette CVE.
+    # True if the component rule does not have the CVE of the result in its list: the remediation
+    # is then indirect, and must not be presented as one that covers this CVE.
     indirect: bool = False
 
     @property

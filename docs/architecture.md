@@ -230,14 +230,14 @@ An entry can also carry an optional `owasp` field (for example `A05:2021`); no e
 
 Each file declares its type with `kind` (`cve`, `component` or `config`) and is located in the matching folder
 (`knowledge/cves/`, `knowledge/components/`, `knowledge/config/`), under the name `<lowercase identifier>.yaml`. A
-component rule adds `component`, `affected` (`version_start_*` / `version_end_*` bounds), `fixed_in` and `backport_risk`
-(an explicit choice: the version number announced by software packaged by a distribution does not prove the state of the
-fixes). The loader is deliberately strict: hardened `yaml.safe_load` (duplicate keys, anchors and aliases refused, 64 KiB
-per file, UTF-8), unknown fields refused, `https://` references only, control characters forbidden, component names
-limited to those that have a CPE table. The command `python -m patchwork.remediation.validate [folder]` validates the
-whole base (exit code 1 if an entry is invalid); it is run by the CI on Linux and Windows. An entry not reviewed for more
-than 365 days produces a non-blocking warning. The `knowledge/` folder is embedded in the installed package
-(`patchwork/knowledge`).
+component rule adds `component`, `affected` (`version_start_*` / `version_end_*` bounds), `fixed_in`, `cves` (the CVEs
+that this version fixes: a sorted list, each one once) and `backport_risk` (an explicit choice: the version number
+announced by software packaged by a distribution does not prove the state of the fixes). The loader is deliberately
+strict: hardened `yaml.safe_load` (duplicate keys, anchors and aliases refused, 64 KiB per file, UTF-8), unknown fields
+refused, `https://` references only, control characters forbidden, component names limited to those that have a CPE
+table. The command `python -m patchwork.remediation.validate [folder]` validates the whole base (exit code 1 if an entry
+is invalid); it is run by the CI on Linux and Windows. An entry not reviewed for more than 365 days produces a
+non-blocking warning. The `knowledge/` folder is embedded in the installed package (`patchwork/knowledge`).
 
 Lookup order for a result: exact identifier (`CVE-...`) -> component rule (name + version range -> "upgrade to X") ->
 generic advice at the CWE level (not implemented) -> « No validated remediation yet » (explicit, never invented).
@@ -261,8 +261,8 @@ without a validated entry, the result is « No validated remediation yet ». Gua
 - **Caveats** (`Remediation.caveats`): review date and entry not reviewed for more than 365 days; « Patchwork does not
   check the installed fixes » as soon as a fixed version is proposed;
   possible backporting when `backport_risk` is true; for a component rule, the version fixes the cited advisories and
-  does not guarantee the absence of other vulnerabilities, and the rule states that it does not cite the CVE of the
-  result when that is the case.
+  does not guarantee the absence of other vulnerabilities. If the `cves` of the rule do not have the CVE of the result,
+  a caveat says so, with the CVEs of the rule, or only their number if there are more than 5.
 - The `config` entries are not used by the lookup for a CVE or a component: the engine loads them (a duplicate
   identifier is refused) and only `remediate_config(probe_id)` resolves them, for the exposures observed by the active
   probes. The knowledge base has three of them (`EXP-GIT-HEAD`, `EXP-SERVER-STATUS`, `EXP-DIR-LISTING`). Maintenance
@@ -499,11 +499,11 @@ Guarantees:
   Outside the URLs, a run of 32 characters or more (letters, digits, `_`, `-`, `+` and `=`) is masked (`[masked]`). The
   detail of a piece of evidence is then cut to 200 characters. Only its first 8,000 characters are read: a run that this
   limit splits is masked too.
-- `remediation.relation`: `direct` (CVE entry or rule that cites it), `indirect` (component rule that does not cite the
-  CVE: to be verified, never presented as a remediation specific to that CVE), `component` or `none` (« No validated
-  remediation yet »). `manual_verification_required` is true for a "possible" confidence or an indirect remediation.
-  The caveats (reason why a CVE is to be verified, backporting, scope of the advisories, old entry) are carried over
-  into `caveats`.
+- `remediation.relation`: `direct` (CVE entry, or rule that has it in its `cves`), `indirect` (component rule that does
+  not have the CVE: to be verified, never presented as a remediation that covers it), `component` or `none`
+  (« No validated remediation yet »). `manual_verification_required` is true for a "possible" confidence or an indirect
+  remediation. The caveats (reason why a CVE is to be verified, backporting, scope of the advisories, old entry) are
+  carried over into `caveats`.
 - **Schema version**: any change of the structure (addition, removal, renaming, change of type or of semantics)
   increments `schema_version` and publishes a new `report-vN.schema.json` file; the old schemas stay published and a
   report of version N stays valid against schema N. A reader refuses an unknown version.

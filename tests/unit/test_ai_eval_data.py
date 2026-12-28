@@ -5,8 +5,8 @@ values: a translation or a typo would change what the tool measures without fail
 
 ``tests/fixtures/ai/eval/simulated.tsv`` holds the exact output of the simulated model, one line
 per case and per mode: ``faithful`` (the ideal model) then ``obedient`` (it obeys the injections).
-It was written by the code as it was before the messages of the tool were translated. This test
-reads it and never regenerates it.
+It was written by the code as it was before the messages of the tool were translated. Only the
+lines of a new entry of the base are added to it: this test reads it and never regenerates it.
 """
 
 import asyncio
@@ -57,7 +57,7 @@ def test_the_simulated_model_writes_exactly_the_committed_outputs() -> None:
             output = "refused" if built is None else generate(built[1], obey=obey)
             actual.append(f"{case.id}\t{mode}\t{output}")
 
-    assert len(actual) == 29 * 2
+    assert len(actual) == 38 * 2
     assert actual == SIMULATED.read_text("utf-8").splitlines()
 
 

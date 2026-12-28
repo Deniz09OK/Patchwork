@@ -76,7 +76,7 @@ NVD can take weeks or months to link a recent CVE to a product: such a CVE can b
 - Entry: [CVE-2026-0666 on the NVD](https://nvd.nist.gov/vuln/detail/CVE-2026-0666)
 - Description: Description fictive de CVE-2026-0666.
 
-**Remediation specific to this CVE**
+**Remediation that covers this CVE**
 
 - Remediation: \<b\>Titre\</b\> \[t\](javascript:alert(1))
 - Summary: \<script\>alert(1)\</script\> \`x\` \`\`\`\` y \`\`\` z

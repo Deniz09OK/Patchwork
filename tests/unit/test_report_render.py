@@ -526,7 +526,7 @@ def test_each_remediation_relation_has_a_distinct_visible_label() -> None:
     html_text = " ".join(inspect(render_html(build("full"))).text)
 
     for label in (
-        "Remediation specific to this CVE",
+        "Remediation that covers this CVE",
         "Indirect remediation: component rule that does not cite this CVE, to be verified",
         "Component remediation (no CVE)",
         "No validated remediation yet",
