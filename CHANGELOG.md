@@ -9,6 +9,8 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-28
+
 ### Added
 
 - **The knowledge base now has a remediation for nginx and for Apache HTTP Server 2.4**, from their official security
