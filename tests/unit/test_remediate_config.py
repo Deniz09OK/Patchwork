@@ -19,8 +19,10 @@ from patchwork.safety.catalog import ProbeId
 from tests.unit.kb_helpers import config_entry, cve_entry
 
 TODAY = date(2026, 12, 5)
+# The day on which the sources of the directory listing entry were read again.
+LISTING_REVIEWED = date(2026, 12, 27)
 # The real base holds reviews up to this day: an earlier clock would refuse them as future dates.
-LOADED_ON = date(2026, 12, 27)
+LOADED_ON = date(2026, 12, 28)
 ROOT = default_knowledge_root()
 EXPECTED = {
     ProbeId.GIT_HEAD: "EXP-GIT-HEAD",
@@ -195,7 +197,7 @@ def test_entries_cite_official_documentation_and_a_real_review_date(name) -> Non
 
     assert {urlsplit(url).hostname for url in entry.references} == OFFICIAL[name]
     assert all(url.startswith("https://") for url in entry.references)
-    assert entry.last_reviewed == (LOADED_ON if name == "EXP-DIR-LISTING" else TODAY)
+    assert entry.last_reviewed == (LISTING_REVIEWED if name == "EXP-DIR-LISTING" else TODAY)
     assert entry.severity.value == "info" and "not a CVSS score" in entry.summary
     assert "does not prove" in entry.summary  # une exposition n'est pas une exploitation
 

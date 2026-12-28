@@ -19,7 +19,7 @@ REVIEWED = date(2026, 12, 5)
 # Entries whose sources were read again after the first review.
 REVIEWED_AGAIN = date(2026, 12, 22)
 # The last review of the base: an earlier clock would refuse its entry as a future date.
-LOADED_ON = date(2026, 12, 27)
+LOADED_ON = date(2026, 12, 28)
 REVIEW_DATES = {
     "CVE-2018-7600": REVIEWED_AGAIN,
     "CVE-2020-11022": REVIEWED_AGAIN,
@@ -203,14 +203,14 @@ def test_components_whose_rules_were_removed_have_an_explicit_missing_remediatio
 
 
 def test_real_entries_are_flagged_when_they_get_old() -> None:
-    old = date(2027, 12, 23)  # 366 days after the review of 2026-12-22
+    old = date(2027, 12, 29)  # 366 days after the review of 2026-12-28
 
     cve = real_engine(old).remediate(finding("CVE-2021-23017", "nginx", "1.18.0"))
     rule = real_engine(old).remediate(finding("CVE-2099-0001", "express", "4.17.1"))
 
     for result, age, reviewed in (
-        (cve, "366 days", "2026-12-22"),
-        (rule, "383 days", "2026-12-05"),
+        (cve, "372 days", "2026-12-22"),
+        (rule, "366 days", "2026-12-28"),
     ):
         notice = next(caveat for caveat in result.caveats if "not reviewed" in caveat)
         assert age in notice and reviewed in notice

@@ -1,5 +1,6 @@
 """Garde-fous sur le contenu réel de la base : sources officielles, couverture, cohérence."""
 
+import re
 from datetime import date
 from itertools import combinations
 from pathlib import Path
@@ -20,7 +21,6 @@ OFFICIAL_HOSTS = {
     "mailman.nginx.org",
     "httpd.apache.org",
     "www.php.net",
-    "expressjs.com",
     "blog.jquery.com",
     "www.drupal.org",
     # Documentation officielle des serveurs et outils cités par les entrées de configuration.
@@ -37,6 +37,7 @@ RESTRICTED_HOST_PATHS = {
 OFFICIAL_GITHUB_PREFIXES = (
     "/php/php-src/security/advisories/",
     "/expressjs/express/security/advisories/",
+    "/expressjs/express/releases/",
     "/jquery/jquery/security/advisories/",
 )
 
@@ -68,6 +69,19 @@ def test_component_rules_name_their_advisories_and_state_their_limits(rule: Comp
     assert "CVE-" in rule.summary
 
 
+def test_component_rules_only_cite_the_cves_that_their_version_fixes() -> None:
+    # A CVE named in a summary is presented as fixed by the rule: a flaw that a later version
+    # fixes, for example in a dependency, must be told without its number.
+    cited = {
+        rule.id: sorted(set(re.findall(r"CVE-[0-9-]+", rule.summary))) for rule in COMPONENT_RULES
+    }
+
+    assert cited == {
+        "express-lt-4-20-0": ["CVE-2024-29041", "CVE-2024-43796"],
+        "jquery-lt-3-5-0": ["CVE-2020-11022", "CVE-2020-11023"],
+    }
+
+
 def test_initial_cve_entries_are_the_reviewed_ones() -> None:
     assert sorted(entry.id for entry in CVE_ENTRIES) == [
         "CVE-2018-7600",
@@ -83,7 +97,8 @@ def test_references_are_official_sources(item: LoadedEntry) -> None:
     for reference in item.entry.references:
         parts = urlsplit(reference)
         if parts.hostname == "github.com":
-            assert parts.path.startswith(OFFICIAL_GITHUB_PREFIXES), reference
+            # The page of a list has no "/" at its end.
+            assert f"{parts.path}/".startswith(OFFICIAL_GITHUB_PREFIXES), reference
         else:
             assert parts.hostname in OFFICIAL_HOSTS, reference
             if parts.hostname in RESTRICTED_HOST_PATHS:

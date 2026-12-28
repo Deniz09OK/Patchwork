@@ -13,15 +13,17 @@ summary: >-
   versions "<4.19.2" and the fixed version 4.19.2. The advisory GHSA-qw6h-vgh9-j6wx (CVE-2024-43796, XSS via
   response.redirect(), rated "Moderate", CVSS 5.0) gives the affected versions "<4.20.0" and the fixed version
   4.20.0. Version 4.20.0 therefore fixes these two advisories; it does not guarantee the absence of other
-  vulnerabilities. The Express security updates page reports later fixes, notably for dependencies, in 4.21.1 and
-  4.21.2: this rule must be reviewed at each new Express advisory. The 5.0.0 pre-releases are not covered. According
-  to the advisories, the application is affected only if it uses the functions concerned with untrusted data.
+  vulnerabilities. The Express advisories do not mention the flaws of its dependencies: the release notes report
+  later fixes for them, notably in 4.21.1 and 4.22.3. This rule must be reviewed at each new Express advisory. The
+  5.0.0 pre-releases are not covered. According to the advisories, the application is affected only if it uses the
+  functions concerned with untrusted data.
 steps:
-  - "Update Express to 4.20.0 or later, then consult the Express security updates page for the fixes published since."
+  - "Update Express to 4.20.0 or later, then read its security advisories and release notes for later fixes."
   - "Check whether the application calls res.location or res.redirect with data coming from the user."
   - "Regenerate the dependency lock file and redeploy."
 references:
   - https://github.com/expressjs/express/security/advisories/GHSA-rv95-896h-c2vc
   - https://github.com/expressjs/express/security/advisories/GHSA-qw6h-vgh9-j6wx
-  - https://expressjs.com/en/advanced/security-updates.html
-last_reviewed: 2026-12-05
+  - https://github.com/expressjs/express/security/advisories
+  - https://github.com/expressjs/express/releases
+last_reviewed: 2026-12-28
