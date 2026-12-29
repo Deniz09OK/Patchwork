@@ -9,6 +9,8 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-29
+
 ### Added
 
 - The command also has the name of the package, `patchwork-scan`: `uvx patchwork-scan` now runs Patchwork without
