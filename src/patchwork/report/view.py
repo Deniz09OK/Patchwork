@@ -84,8 +84,8 @@ EXPOSURE_NAMES = {
     "directory-listing": "the directory listing (/)",
 }
 TO_FIX_NOTE = (
-    "Components with CVEs, the most urgent first. For each fixed version, the steps are in "
-    '"Detected components" below.'
+    "Components with CVEs, the most urgent first. The fixes that Patchwork knows are in "
+    '"Detected components" and "Known vulnerabilities (CVE)" below.'
 )
 # Libellés distincts : une sonde non exécutée n'a jamais celui de « non exposé ».
 OUTCOME_LABELS = {

@@ -22,8 +22,8 @@ from tests.unit.test_report_render import HOSTILE, RENDERED, build, parse, plain
 ROOT = Path(__file__).parent.parent.parent
 TITLE = "What to do first"
 ORDER = (
-    "Components with CVEs, the most urgent first. For each fixed version, the steps are in "
-    '"Detected components" below.'
+    "Components with CVEs, the most urgent first. The fixes that Patchwork knows are in "
+    '"Detected components" and "Known vulnerabilities (CVE)" below.'
 )
 HEADERS = [
     "Component",
