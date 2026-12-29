@@ -23,6 +23,14 @@ TAG = f"v{VERSION}"  # les liens du README de PyPI sont épinglés sur le tag de
 LINK = re.compile(r"\]\(([^)\s]+)\)")
 IMAGE = re.compile(r"!\[([^\]]*)\]\(([^)\s]+)\)")
 RAW = "https://raw.githubusercontent.com/Deniz09OK/Patchwork"
+# The only images that are not files of the repository: they show the present state, on GitHub and
+# on PyPI.
+BADGES = [
+    f"{GITHUB}/actions/workflows/ci.yml/badge.svg?branch=main",
+    "https://img.shields.io/pypi/v/patchwork-scan",
+    "https://img.shields.io/pypi/pyversions/patchwork-scan",
+    "https://img.shields.io/pypi/l/patchwork-scan",
+]
 
 
 def ci_jobs() -> dict[str, Any]:
@@ -182,14 +190,30 @@ def test_each_readme_image_has_an_alternative_text_and_an_existing_file(name: st
     assert len(images) == text.count("![") >= 1 and "<img" not in text
     for alternative, path in images:
         assert len(alternative.split()) >= 3, f"texte alternatif trop court : {alternative!r}"
-        assert not re.match(r"https?://|/", path) and (ROOT / path).is_file(), path
+        if path not in BADGES:
+            assert not re.match(r"https?://|/", path) and (ROOT / path).is_file(), path
+
+
+@pytest.mark.parametrize("name", ["README.md", "README.fr.md"])
+def test_each_readme_begins_with_the_badges_and_each_one_is_a_link(name: str) -> None:
+    text = (ROOT / name).read_text(encoding="utf-8")
+    linked = re.findall(r"^\[!\[[^\]]+\]\(([^)\s]+)\)\]\(([^)\s]+)\)$", text, re.MULTILINE)
+
+    assert linked == [
+        (BADGES[0], f"{GITHUB}/actions/workflows/ci.yml"),
+        (BADGES[1], "https://pypi.org/project/patchwork-scan/"),
+        (BADGES[2], "https://pypi.org/project/patchwork-scan/"),
+        (BADGES[3], "LICENSE"),
+    ]
+    assert text.index(BADGES[3]) < text.index("\n> ")  # above the first sentence
 
 
 def test_each_readme_image_becomes_a_raw_url_pinned_to_the_version_tag() -> None:
     before = [path for _, path in IMAGE.findall(README)]
     after = [url for _, url in IMAGE.findall(pypi_readme(README))]
 
-    assert before and after == [f"{RAW}/{TAG}/{path}" for path in before]
+    assert set(before) > set(BADGES)
+    assert after == [path if path in BADGES else f"{RAW}/{TAG}/{path}" for path in before]
 
 
 def test_the_image_rule_leaves_the_links_to_their_own_rules() -> None:

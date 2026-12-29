@@ -16,6 +16,9 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
 
 ### Changed
 
+- The README is shorter and leads to the fixes: the first scan writes a report, then come the scan of your own site, the
+  words of the report and what Patchwork can fix today. The installation has the commands for a computer without Python.
+  The details of each command are now in [`docs/usage.md`](docs/usage.md) (#146)
 - Without `--check-cve`, the terminal says after the list of the technologies that the CVEs were not checked, and names
   the option. After the CVEs of a scan without a report, it says to run again with `--format html` to read how to fix
   them (#147)

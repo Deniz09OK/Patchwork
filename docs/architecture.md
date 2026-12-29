@@ -126,9 +126,9 @@ Patchwork/
 │   ├── ISSUE_TEMPLATE/        # issue forms (bug, feature) and disabling of blank issues
 │   └── pull_request_template.md  # PR description template
 ├── demo/                      # local lab that is vulnerable on purpose, and recording of the demo
-├── docs/                      # design documents, in English (this folder)
+├── docs/                      # usage guide and design documents, in English (this folder)
 │   ├── demo/                  # recorded demo and its sample report
-│   └── fr/                    # French versions of the design documents
+│   └── fr/                    # French versions of these documents
 ├── tools/                     # tooling scripts, outside the installed package
 │   ├── changelog.py           # automatic changelog entry
 │   ├── check_dist.py          # checks of the built wheel and sdist before PyPI
@@ -142,6 +142,7 @@ Patchwork/
 │   ├── adapt.py               # local AI adaptation of the remediations, before the report is built
 │   ├── cli.py                 # typer application: commands, options, exit codes
 │   ├── config.py              # settings, default values, strict ceilings
+│   ├── distributions.py       # versions that come from the package of a Linux distribution, and their warning
 │   ├── local_files.py         # temporary files and private folder, for safety/, cve/ and report/
 │   ├── markup.py              # HTML parser class shared by recon/, exposure/ and safety/
 │   ├── models.py              # types shared by the steps: Component, Evidence, CVEFinding... (dataclasses)
