@@ -28,7 +28,7 @@ Versions follow semantic versioning; see [`CHANGELOG.md`](CHANGELOG.md) and
 
 ![Terminal recording: Patchwork scans the local demo lab, lists the exposures, components and CVEs it finds, then writes its reports](docs/demo/demo.gif)
 
-A real scan of a local lab that is vulnerable on purpose, recorded with Patchwork 0.7.0. The cache of NVD (the US
+A real scan of a local lab that is vulnerable on purpose, recorded with Patchwork 0.7.1. The cache of NVD (the US
 database that describes the CVEs) was filled off camera, so a first scan is slower.
 
 - Sample report: in [Markdown](docs/demo/report/patchwork-report.md), readable on GitHub, or in
