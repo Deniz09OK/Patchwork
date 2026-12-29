@@ -745,7 +745,8 @@ def test_the_delay_of_the_nvd_is_told_before_the_first_cve_and_in_the_limits(nam
 
     delay = "NVD can take weeks or months to link a recent CVE to a product"
     for text in (markdown, html):
-        part = text.partition("Known vulnerabilities (CVE)")[2]
+        # The summary at the top also names the section.
+        part = text.partition("Scan summary")[2].partition("Known vulnerabilities (CVE)")[2]
         assert text.count(delay) == (1 if name == "full" else 0)
         if name == "full":
             assert part.index(delay) < part.index("CVE-2026-0001")
