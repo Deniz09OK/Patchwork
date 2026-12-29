@@ -193,7 +193,7 @@ class TargetPolicy:
             raise InvalidTargetError("The target URL is invalid.") from error
 
         if scheme not in ALLOWED_SCHEMES:
-            raise InvalidTargetError("Only HTTP and HTTPS URLs are allowed.")
+            raise InvalidTargetError("The address must start with http:// or https://.")
         if not host:
             raise InvalidTargetError("The target URL must contain a host name.")
         if username or password:
@@ -258,7 +258,7 @@ def effective_port(url: httpx.URL) -> int:
     try:
         return DEFAULT_PORTS[url.scheme]
     except KeyError as error:
-        raise InvalidTargetError("Only HTTP and HTTPS URLs are allowed.") from error
+        raise InvalidTargetError("The address must start with http:// or https://.") from error
 
 
 def origin(url: httpx.URL) -> tuple[str, str, int]:

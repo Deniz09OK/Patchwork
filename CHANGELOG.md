@@ -9,6 +9,26 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
 
 ## [Unreleased]
 
+### Added
+
+- The command also has the name of the package, `patchwork-scan`: `uvx patchwork-scan` now runs Patchwork without
+  installing it (#147)
+
+### Changed
+
+- Without `--check-cve`, the terminal says after the list of the technologies that the CVEs were not checked, and names
+  the option. After the CVEs of a scan without a report, it says to run again with `--format html` to read how to fix
+  them (#147)
+- In the Markdown and HTML reports, "Component remediation (no CVE)" is now "Remediation for this component": this
+  component often has CVEs. The limit of a response is given as "2 MiB". The JSON report does not change (#147)
+- The message about an address without `http://` or `https://`, such as `www.example.com`, says what is missing (#147)
+
+### Fixed
+
+- In the Markdown and HTML reports, a component without any CVE no longer has the red badge "No validated remediation
+  yet". Its badge is neutral and says what the scan did: no CVE found for this version, not compared with the CVEs, or
+  CVEs not checked (#147)
+
 ## [0.7.0] - 2026-12-28
 
 ### Added

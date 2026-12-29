@@ -20,7 +20,7 @@
 - Active probes: completed: the three probes have a conclusion
 - Limit: 2 request(s) per second, 2 simultaneous connection(s)
 - Limit: 10 page(s) at most, depth 1
-- Limit: timeout per request 10 s without receiving data, 30 s in total, scan duration 300 s, response limited to 2097152 bytes
+- Limit: timeout per request 10 s without receiving data, 30 s in total, scan duration 300 s, response limited to 2 MiB
 - Limit: private addresses allowed (local lab)
 
 ## Data sources
@@ -116,9 +116,9 @@ location ~ /dot-git { deny all; }
 - Evidence:
   - header:x-generator on `https://lab.example/`: `[masked] [masked]`
 
-**No validated remediation yet**
+**Not compared with the CVEs**
 
-- No validated remediation yet in the knowledge base for hugo 0.120.0. No remediation is deduced or invented: consult the advisories of the project or of the vendor.
+- Patchwork did not look for the CVEs of this component: technology that Patchwork does not compare. Read the advisories of the project or of the vendor.
 
 ### jquery 3.4.1
 
@@ -127,7 +127,7 @@ location ~ /dot-git { deny all; }
 - Evidence:
   - html:asset-url on `https://lab.example/page`: `https://cdn.example/jquery-3.4.1.min.js`
 
-**Component remediation (no CVE)**
+**Remediation for this component**
 
 - Remediation: Vulnérabilité fictive
 - Summary: Règle fictive jQuery liée à CVE-2026-0002.
@@ -148,7 +148,7 @@ location ~ /dot-git { deny all; }
 - Evidence:
   - header:server on `https://lab.example/`: `nginx/1.18.0`
 
-**Component remediation (no CVE)**
+**Remediation for this component**
 
 - Remediation: Vulnérabilité fictive
 - Summary: Règle fictive nginx liée à CVE-2026-0001.
@@ -170,11 +170,9 @@ location ~ /dot-git { deny all; }
 - Evidence:
   - cookie:name on `https://lab.example/`: `PHPSESSID`
 
-**No validated remediation yet** (to be verified manually)
+**Not compared with the CVEs**
 
-- No validated remediation yet in the knowledge base for php. No remediation is deduced or invented: consult the advisories of the project or of the vendor.
-- Caveats:
-  - To be verified manually before applying: the detection or the correlation is rated only as possible.
+- Patchwork did not look for the CVEs of this component: unknown version. Read the advisories of the project or of the vendor.
 
 ### wordpress 5.8
 

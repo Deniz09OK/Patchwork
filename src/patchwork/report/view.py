@@ -7,7 +7,7 @@ the knowledge base stay raw: they are escaped at rendering.
 
 import unicodedata
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from patchwork.config import REQUEST_DURATION_SECONDS
 from patchwork.cve.correlate import is_partial, not_compared
@@ -42,8 +42,25 @@ RATING_LABELS = {
 RELATION_LABELS = {
     "direct": "Remediation that covers this CVE",
     "indirect": "Indirect remediation: component rule that does not cite this CVE, to be verified",
-    "component": "Component remediation (no CVE)",
+    "component": "Remediation for this component",
     "none": "No validated remediation yet",
+}
+#: The badge of a component that has nothing to fix, by ``cve_check``. It never says that the
+#: component is safe: only what this scan looked for.
+NOTHING_TO_FIX_LABELS = {
+    "assessed": "No CVE found for this version",
+    "unassessed": "CVEs not checked",
+    "not_applicable": "Not compared with the CVEs",
+    "not_requested": "CVEs not checked",
+}
+NOTHING_TO_FIX_SUMMARIES = {
+    "assessed": "No CVE of NVD matches this version. The most recent ones can be missing.",
+    "unassessed": "NVD gave no usable data for this component. Scan the site again later.",
+    "not_applicable": (
+        "Patchwork did not look for the CVEs of this component: {reason}. Read the advisories of "
+        "the project or of the vendor."
+    ),
+    "not_requested": "This scan ran without --check-cve: it did not look for any CVE.",
 }
 PROBE_RELATION_LABELS = {
     **RELATION_LABELS,
@@ -361,6 +378,7 @@ class ReportView:
 
 def build_view(report: Report) -> ReportView:
     findings = tuple(_finding(finding, report) for finding in report.findings)
+    with_cves = _with_cves(report)
     return ReportView(
         generated_at=report.generated_at,
         tool=f"{report.tool.name} {report.tool.version}",
@@ -384,7 +402,7 @@ def build_view(report: Report) -> ReportView:
             for item in report.scan.pages_not_explored
         ),
         crawl_interrupted=report.scan.crawl_interrupted,
-        components=tuple(_component(component) for component in report.components),
+        components=tuple(_component(component, with_cves) for component in report.components),
         findings=findings,
         general_limits=_general_limits(report),
     )
@@ -514,7 +532,7 @@ def _limits(report: Report) -> tuple[str, ...]:
         f"timeout per request {limits.request_timeout_seconds:g} s without receiving data, "
         f"{REQUEST_DURATION_SECONDS} s in total, "
         f"scan duration {limits.scan_duration_seconds} s, "
-        f"response limited to {limits.max_response_bytes} bytes",
+        f"response limited to {limits.max_response_bytes / 2**20:g} MiB",
         "private addresses allowed (local lab)"
         if report.scan.allow_private
         else "non-public addresses refused",
@@ -587,7 +605,7 @@ def _warnings(report: Report) -> tuple[str, ...]:
                 f"Components {kind}: {', '.join(labels)}. The absence of CVEs shown does not "
                 "apply to them."
             )
-    with_cves = {(item.component.name, item.component.version) for item in report.findings}
+    with_cves = _with_cves(report)
     warnings.extend(
         caveat
         for item in report.components
@@ -646,16 +664,40 @@ def _remediation(
     )
 
 
-def _component(component: ComponentInfo) -> ComponentView:
+def _with_cves(report: Report) -> set[tuple[str, str | None]]:
+    """The name and the version of each component that has at least one CVE."""
+    return {(item.component.name, item.component.version) for item in report.findings}
+
+
+def _component(component: ComponentInfo, with_cves: set[tuple[str, str | None]]) -> ComponentView:
     cve_check = CVE_CHECK_LABELS[component.cve_check]
     if component.cve_check == "not_applicable":
         cve_check += f" ({_not_compared(component)})"
+    remediation = _remediation(component.remediation)
+    if not remediation.available and (component.name, component.version) not in with_cves:
+        remediation = _nothing_to_fix(component, remediation)
     return ComponentView(
         heading=_label(component.name, component.version),
         confidence_label=CONFIDENCE_LABELS[component.confidence.value],
         cve_check_label=cve_check,
         evidence=tuple(EvidenceView(e.url, e.source, e.detail) for e in component.evidence),
-        remediation=_remediation(component.remediation),
+        remediation=remediation,
+    )
+
+
+def _nothing_to_fix(component: ComponentInfo, remediation: RemediationView) -> RemediationView:
+    """Without any CVE, the lack of a remediation is not a problem: the badge is neutral.
+
+    What is to be verified is then the detection, which has its own line. The JSON does not change.
+    """
+    check = component.cve_check
+    return replace(
+        remediation,
+        relation="neutral",
+        relation_label=NOTHING_TO_FIX_LABELS[check],
+        manual_verification=False,
+        summary=NOTHING_TO_FIX_SUMMARIES[check].format(reason=_not_compared(component)),
+        caveats=(),
     )
 
 

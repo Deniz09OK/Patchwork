@@ -131,6 +131,7 @@ def test_the_installed_command_gives_code_3_on_an_unexpected_error(
     result = run_installed(wheel, tmp_path, "--version")
 
     assert "patchwork = patchwork.__main__:main" in entries
+    assert "patchwork-scan = patchwork.__main__:main" in entries
     assert result.returncode == 3, result.stderr
     assert "Unexpected error" in result.stderr and "RuntimeError" in result.stderr
     assert "PAGE-EXCERPT" not in result.stdout + result.stderr

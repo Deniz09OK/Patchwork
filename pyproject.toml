@@ -48,6 +48,8 @@ dependencies = [
 
 [project.scripts]
 patchwork = "patchwork.__main__:main"
+# "uvx patchwork-scan" runs the command that has the name of the package.
+patchwork-scan = "patchwork.__main__:main"
 
 [project.urls]
 Homepage = "https://github.com/Deniz09OK/Patchwork"

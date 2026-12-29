@@ -478,8 +478,10 @@ Sens des champs qui disent ce qui manque :
 **Rendus Markdown et HTML.** `report/view.py` calcule une seule fois, en anglais, la vue commune (avertissements en
 tête, états des sources, priorités incomplètes, libellés de remédiation directe, indirecte, de composant ou absente,
 rétroportage et limites des versions corrigées, pages non explorées) ; `report/markdown.py` et `report/html.py` ne
-font que la mettre en forme avec des gabarits Jinja2 embarqués dans le paquet (`report/templates/`). Règles de
-sécurité : toute donnée issue de la cible, des CVE ou de la base est une donnée externe et est échappée.
+font que la mettre en forme avec des gabarits Jinja2 embarqués dans le paquet (`report/templates/`). Un composant sans
+remédiation et sans aucune CVE porte un badge neutre : aucune CVE trouvée pour cette version, pas comparé aux CVE, ou
+CVE non vérifiées. Il ne dit jamais que le composant est sûr, et le JSON garde `none`. Règles de sécurité : toute
+donnée issue de la cible, des CVE ou de la base est une donnée externe et est échappée.
 
 - HTML : échappement automatique activé explicitement, jamais de `safe` ni de `Markup`, page autonome (CSS intégré,
   sans script ni ressource externe), CSP `default-src 'none'` avec la seule feuille de style autorisée par son

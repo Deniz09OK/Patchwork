@@ -587,6 +587,10 @@ def scan(
             verdict = _report_assessment(assessment, components, allow_stale=allow_stale_cache)
             if verdict is not ExitCode.SUCCESS:
                 exit_code = ExitCode.EXECUTION_ERROR
+        else:
+            typer.echo(
+                "The CVEs were not checked: add --check-cve to look for known vulnerabilities."
+            )
 
     # L'adaptation par IA n'a lieu qu'à la demande et n'influence jamais le code de sortie : un
     # repli (IA indisponible, lente, rejetée, cache en panne) n'est qu'un avertissement.
@@ -613,6 +617,8 @@ def scan(
         )
         if not written:
             exit_code = ExitCode.EXECUTION_ERROR
+    elif assessment is not None and assessment.findings:
+        typer.echo("To read how to fix them, run again with --format html.", err=True)
 
     # Priorité des codes : 3 (erreur d'exécution ou résultats partiels) avant 1 (seuil atteint ou
     # exposition confirmée avec --fail-on-exposure) ; une exposition seule ne change jamais le code.
@@ -634,7 +640,7 @@ def _checked_target(typed: str) -> str:
     try:
         TargetPolicy().validate_url(target)
     except InvalidTargetError as error:
-        raise _usage_error(f"{error} Example: http://127.0.0.1:8080/.") from None
+        raise _usage_error(f"{error} Example: https://your-site.example/.") from None
     return target
 
 

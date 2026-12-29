@@ -267,7 +267,8 @@ The decision (and any deletion or replacement) is left to a manual, deliberate a
 The package is published on PyPI as **`patchwork-scan`**: the name `patchwork` belongs to another project. Only the
 name of the distribution changes; the command (`patchwork`), the importable package (`patchwork`), the name of the tool
 in the reports and the name of the repository stay the same. `pipx install patchwork-scan` or
-`uv tool install patchwork-scan` installs the `patchwork` command.
+`uv tool install patchwork-scan` installs the `patchwork` command. The same command also has the name of the package,
+`patchwork-scan`, because `uvx patchwork-scan` looks for it.
 
 The **Publish** workflow (`.github/workflows/publish.yml`) has two jobs:
 

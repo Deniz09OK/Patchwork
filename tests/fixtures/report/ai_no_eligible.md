@@ -15,7 +15,7 @@
 - Active probes: not requested (passive mode): no conclusion is drawn from their absence
 - Limit: 2 request(s) per second, 2 simultaneous connection(s)
 - Limit: 25 page(s) at most, depth 2
-- Limit: timeout per request 10 s without receiving data, 30 s in total, scan duration 300 s, response limited to 2097152 bytes
+- Limit: timeout per request 10 s without receiving data, 30 s in total, scan duration 300 s, response limited to 2 MiB
 - Limit: non-public addresses refused
 
 ## AI adaptation
@@ -35,11 +35,9 @@
 - Evidence:
   - html:asset-path on `https://lab.example/`: `/wp-content/`
 
-**No validated remediation yet** (to be verified manually)
+**CVEs not checked**
 
-- No validated remediation yet in the knowledge base for wordpress 5.8. No remediation is deduced or invented: consult the advisories of the project or of the vendor.
-- Caveats:
-  - To be verified manually before applying: the detection or the correlation is rated only as possible.
+- This scan ran without --check-cve: it did not look for any CVE.
 
 ## Limits of this report
 

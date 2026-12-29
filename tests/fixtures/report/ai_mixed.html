@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; style-src &#39;sha256-LrnGQYSec5MTx5b0PhRJHVi8neXlySyhgoiLnRSenQs=&#39;; img-src &#39;none&#39;; script-src &#39;none&#39;; connect-src &#39;none&#39;; font-src &#39;none&#39;; frame-src &#39;none&#39;; object-src &#39;none&#39;; base-uri &#39;none&#39;; form-action &#39;none&#39;">
+<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; style-src &#39;sha256-9FLoVxci52r9qMkKBKxNlnoAon4+6+3hRmeI/o5TgAU=&#39;; img-src &#39;none&#39;; script-src &#39;none&#39;; connect-src &#39;none&#39;; font-src &#39;none&#39;; frame-src &#39;none&#39;; object-src &#39;none&#39;; base-uri &#39;none&#39;; form-action &#39;none&#39;">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Patchwork report: https://lab.example/app</title>
@@ -26,6 +26,7 @@ a { color: inherit; text-decoration: underline; }
 .direct { border-color: var(--ok); color: var(--ok); }
 .indirect { border-color: var(--alert); color: var(--alert); font-weight: 600; }
 .none { border-color: var(--danger); color: var(--danger); }
+.neutral { color: var(--muted); }
 .probe-exposed { border-color: var(--danger); color: var(--danger); font-weight: 600; }
 .probe-not_exposed { border-color: var(--ok); color: var(--ok); }
 .probe-inconclusive, .probe-error { border-color: var(--alert); color: var(--alert); font-weight: 600; }
@@ -59,7 +60,7 @@ dd { margin: 0; overflow-wrap: anywhere; }
 <dt>Pages explored</dt><dd>2</dd>
 <dt>Proof of ownership</dt><dd>not requested (passive mode)</dd>
 <dt>Active probes</dt><dd>not requested (passive mode): no conclusion is drawn from their absence</dd>
-<dt>Limits</dt><dd>2 request(s) per second, 2 simultaneous connection(s); 10 page(s) at most, depth 1; timeout per request 10 s without receiving data, 30 s in total, scan duration 300 s, response limited to 2097152 bytes; private addresses allowed (local lab)</dd>
+<dt>Limits</dt><dd>2 request(s) per second, 2 simultaneous connection(s); 10 page(s) at most, depth 1; timeout per request 10 s without receiving data, 30 s in total, scan duration 300 s, response limited to 2 MiB; private addresses allowed (local lab)</dd>
 </dl>
 </section>
 <section aria-labelledby="sources">
@@ -96,8 +97,8 @@ dd { margin: 0; overflow-wrap: anywhere; }
 <ul>
 <li>header:x-generator on <code>https://lab.example/</code>: <code>[masked] [masked]</code></li>
 </ul>
-<p><span class="badge none">No validated remediation yet</span></p>
-<p>No validated remediation yet in the knowledge base for hugo 0.120.0. No remediation is deduced or invented: consult the advisories of the project or of the vendor.</p>
+<p><span class="badge neutral">Not compared with the CVEs</span></p>
+<p>Patchwork did not look for the CVEs of this component: technology that Patchwork does not compare. Read the advisories of the project or of the vendor.</p>
 </article>
 <article class="card">
 <h3>jquery 3.4.1</h3>
@@ -109,7 +110,7 @@ dd { margin: 0; overflow-wrap: anywhere; }
 <ul>
 <li>html:asset-url on <code>https://lab.example/page</code>: <code>https://cdn.example/jquery-3.4.1.min.js</code></li>
 </ul>
-<p><span class="badge component">Component remediation (no CVE)</span></p>
+<p><span class="badge component">Remediation for this component</span></p>
 <dl>
 <dt>Remediation</dt><dd>Vulnérabilité fictive</dd>
 <dt>Summary</dt><dd>Règle fictive jQuery liée à CVE-2026-0002.</dd>
@@ -143,7 +144,7 @@ dd { margin: 0; overflow-wrap: anywhere; }
 <ul>
 <li>header:server on <code>https://lab.example/</code>: <code>nginx/1.18.0</code></li>
 </ul>
-<p><span class="badge component">Component remediation (no CVE)</span></p>
+<p><span class="badge component">Remediation for this component</span></p>
 <dl>
 <dt>Remediation</dt><dd>Vulnérabilité fictive</dd>
 <dt>Summary</dt><dd>Règle fictive nginx liée à CVE-2026-0001.</dd>
@@ -178,12 +179,8 @@ dd { margin: 0; overflow-wrap: anywhere; }
 <ul>
 <li>cookie:name on <code>https://lab.example/</code>: <code>PHPSESSID</code></li>
 </ul>
-<p><span class="badge none">No validated remediation yet</span> <span class="badge verify">to be verified manually</span></p>
-<p>No validated remediation yet in the knowledge base for php. No remediation is deduced or invented: consult the advisories of the project or of the vendor.</p>
-<p>Caveats:</p>
-<ul>
-<li>To be verified manually before applying: the detection or the correlation is rated only as possible.</li>
-</ul>
+<p><span class="badge neutral">Not compared with the CVEs</span></p>
+<p>Patchwork did not look for the CVEs of this component: unknown version. Read the advisories of the project or of the vendor.</p>
 </article>
 <article class="card">
 <h3>wordpress 5.8</h3>

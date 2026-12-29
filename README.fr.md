@@ -94,6 +94,7 @@ nouveau terminal.
 - **Mise à jour** : `pipx upgrade patchwork-scan`, ou `uv tool upgrade patchwork-scan`.
 - **Désinstallation** : `pipx uninstall patchwork-scan`, ou `uv tool uninstall patchwork-scan`. Le dossier
   `~/.patchwork` reste, avec le cache et les défis de propriété : supprimez-le à la main.
+- **Sans l'installer** : avec `uv`, écrivez `uvx patchwork-scan` au lieu de `patchwork` dans n'importe quelle commande.
 
 ## Premier scan
 

@@ -20,7 +20,7 @@
 - Active probes: not requested (passive mode): no conclusion is drawn from their absence
 - Limit: 2 request(s) per second, 2 simultaneous connection(s)
 - Limit: 25 page(s) at most, depth 2
-- Limit: timeout per request 10 s without receiving data, 30 s in total, scan duration 300 s, response limited to 2097152 bytes
+- Limit: timeout per request 10 s without receiving data, 30 s in total, scan duration 300 s, response limited to 2 MiB
 - Limit: private addresses allowed (local lab)
 
 ## Data sources
@@ -38,7 +38,7 @@
 - Evidence:
   - header:server on `https://lab.example/`: `nginx/1.18.0`
 
-**Component remediation (no CVE)**
+**Remediation for this component**
 
 - Remediation: Vulnérabilité fictive
 - Summary: Règle fictive nginx liée à CVE-2026-0001.
@@ -60,11 +60,9 @@
 - Evidence:
   - html:asset-path on `https://lab.example/`: `/wp-content/`
 
-**No validated remediation yet** (to be verified manually)
+**CVEs not checked**
 
-- No validated remediation yet in the knowledge base for wordpress 5.8. No remediation is deduced or invented: consult the advisories of the project or of the vendor.
-- Caveats:
-  - To be verified manually before applying: the detection or the correlation is rated only as possible.
+- NVD gave no usable data for this component. Scan the site again later.
 
 ## Known vulnerabilities (CVE)
 

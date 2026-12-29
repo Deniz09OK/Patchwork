@@ -1,4 +1,4 @@
-"""Entry point of the ``patchwork`` command and of ``python -m patchwork``.
+"""Entry point of ``patchwork``, also called ``patchwork-scan``, and of ``python -m patchwork``.
 
 The CLI is imported in ``main``, so that an error during this import also gives code 3: code 1 means
 that a threshold is reached.
@@ -16,7 +16,8 @@ EXECUTION_ERROR = 3  # ExitCode.EXECUTION_ERROR of the CLI, which may be what ca
 INTERRUPTED = 130  # what Typer gives after Ctrl+C, without a message
 _INTERRUPTION = "\nInterrupted: Patchwork stopped before the end.\n"  # after the ^C of the terminal
 DEBUG_VARIABLE = "PATCHWORK_DEBUG"
-COMPLETION_VARIABLE = "_PATCHWORK_COMPLETE"  # set by the shell when it asks for the choices
+#: Set by the shell when it asks for the choices: one variable for each name of the command.
+COMPLETION_VARIABLES = ("_PATCHWORK_COMPLETE", "_PATCHWORK_SCAN_COMPLETE")
 #: Under this width, the tables of Rich cut the names of the options in the help of ``scan``.
 NARROWEST_TABLE = 72
 
@@ -44,7 +45,7 @@ def _prepare_terminal() -> None:
         # A character that the encoding does not have must not stop the command. For stderr,
         # Python already chooses "backslashreplace".
         sys.stdout.reconfigure(errors="replace")
-    if os.environ.get(COMPLETION_VARIABLE):
+    if any(os.environ.get(name) for name in COMPLETION_VARIABLES):
         os.environ["COLUMNS"] = "10000"  # PowerShell wants the help of an option on one line
     elif shutil.get_terminal_size().columns < NARROWEST_TABLE:
         os.environ.setdefault("TYPER_USE_RICH", "0")

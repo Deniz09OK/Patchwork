@@ -468,8 +468,10 @@ Meaning of the fields that say what is missing:
 **Markdown and HTML renderings.** `report/view.py` computes the common view only once, in English (top warnings, source
 states, incomplete priorities, labels for direct, indirect, component or absent remediation, backporting and limits of
 the fixed versions, pages not crawled); `report/markdown.py` and `report/html.py` only format it with Jinja2 templates
-embedded in the package (`report/templates/`). Security rules: any data coming from the target, the CVEs or the base is
-external data and is escaped.
+embedded in the package (`report/templates/`). A component without a remediation and without any CVE has a neutral badge:
+no CVE found for this version, not compared with the CVEs, or CVEs not checked. It never says that the component is
+safe, and the JSON keeps `none`. Security rules: any data coming from the target, the CVEs or the base is external data
+and is escaped.
 
 - HTML: automatic escaping explicitly enabled, never `safe` or `Markup`, self-contained page (inline CSS, no script or
   external resource), CSP `default-src 'none'` with the only style sheet allowed by its SHA-256 hash, `referrer`

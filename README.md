@@ -90,6 +90,7 @@ terminal.
 - **Update**: `pipx upgrade patchwork-scan`, or `uv tool upgrade patchwork-scan`.
 - **Uninstall**: `pipx uninstall patchwork-scan`, or `uv tool uninstall patchwork-scan`. The folder `~/.patchwork`
   stays, with the cache and the ownership challenges: delete it by hand.
+- **Without installing it**: with `uv`, write `uvx patchwork-scan` instead of `patchwork` in any command.
 
 ## First scan
 

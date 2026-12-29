@@ -273,7 +273,8 @@ brouillon. La décision (et toute suppression ou remplacement) revient à une ac
 Le paquet est publié sur PyPI sous le nom **`patchwork-scan`** : le nom `patchwork` appartient à un autre projet. Seul le
 nom de la distribution change ; la commande (`patchwork`), le paquet importable (`patchwork`), le nom de l'outil dans
 les rapports et le nom du dépôt restent les mêmes. `pipx install patchwork-scan` ou `uv tool install patchwork-scan`
-installe la commande `patchwork`.
+installe la commande `patchwork`. La même commande porte aussi le nom du paquet, `patchwork-scan`, parce que
+`uvx patchwork-scan` la cherche sous ce nom.
 
 Le workflow **Publish** (`.github/workflows/publish.yml`) a deux jobs :
 

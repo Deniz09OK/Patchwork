@@ -21,6 +21,7 @@ from patchwork.recon.crawler import CrawlError, CrawlResult
 from patchwork.safety.errors import InvalidTargetError
 
 runner = CliRunner()
+CVES_NOT_CHECKED = "The CVEs were not checked: add --check-cve to look for known vulnerabilities."
 
 
 def test_version() -> None:
@@ -136,6 +137,28 @@ def test_scan_without_detected_component_says_so(monkeypatch) -> None:
 
     assert result.exit_code == 0
     assert "No technology detected" in result.output
+    assert CVES_NOT_CHECKED not in result.output  # there is nothing to compare
+
+
+def test_a_scan_without_check_cve_says_that_the_cves_were_not_checked(monkeypatch) -> None:
+    result = scan_crawl(monkeypatch, CrawlResult((observation(),)))
+
+    assert result.exit_code == 0
+    assert result.stdout.splitlines()[-2:] == [
+        "nginx - 1.18.0 - confidence: probable",
+        CVES_NOT_CHECKED,
+    ]
+
+
+@pytest.mark.parametrize("found", [True, False])
+def test_a_scan_with_check_cve_never_says_that_the_cves_were_not_checked(
+    monkeypatch, found: bool
+) -> None:
+    findings = (finding(),) if found else ()
+
+    result, _ = scan_with(monkeypatch, CVEAssessment(findings=findings, assessed=(NGINX,)))
+
+    assert result.exit_code == 0 and CVES_NOT_CHECKED not in result.output
 
 
 def test_scan_reports_reconnaissance_errors(monkeypatch) -> None:
