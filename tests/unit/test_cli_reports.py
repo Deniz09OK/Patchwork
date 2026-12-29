@@ -29,7 +29,7 @@ from patchwork.report.files import ReportFormat, ReportOutputError, prepare
 runner = CliRunner()
 BASE = ["scan", "https://lab.example", "--i-am-authorized"]
 NAMES = ("patchwork-report.json", "patchwork-report.md", "patchwork-report.html")
-HOW_TO_READ_THE_FIXES = "To read how to fix them, run again with --format html."
+HOW_TO_READ_THE_FIXES = "To read the fixes that Patchwork knows, run again with --format html."
 PAGE = (
     b'<html><head><script src="/js/jquery-3.4.1.min.js?ver=1&token=SECRET"></script></head></html>'
 )

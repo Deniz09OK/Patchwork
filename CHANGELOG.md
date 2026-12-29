@@ -20,8 +20,8 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
   words of the report and what Patchwork can fix today. The installation has the commands for a computer without Python.
   The details of each command are now in [`docs/usage.md`](docs/usage.md) (#146)
 - Without `--check-cve`, the terminal says after the list of the technologies that the CVEs were not checked, and names
-  the option. After the CVEs of a scan without a report, it says to run again with `--format html` to read how to fix
-  them (#147)
+  the option. At the end of a scan without a report, if it found a CVE or an exposure, it says to run again with
+  `--format html` to read the fixes that Patchwork knows (#147)
 - In the Markdown and HTML reports, "Component remediation (no CVE)" is now "Remediation for this component": this
   component often has CVEs. The limit of a response is given as "2 MiB". The JSON report does not change (#147)
 - The message about an address without `http://` or `https://`, such as `www.example.com`, says what is missing (#147)
@@ -31,6 +31,8 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
 - In the Markdown and HTML reports, a component without any CVE no longer has the red badge "No validated remediation
   yet". Its badge is neutral and says what the scan did: no CVE found for this version, not compared with the CVEs, or
   CVEs not checked (#147)
+- The warning about the exposures of the `active-safe` mode no longer says "see the report": without `--format`, there
+  is none (#147)
 
 ## [0.7.0] - 2026-12-28
 

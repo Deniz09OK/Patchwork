@@ -617,8 +617,12 @@ def scan(
         )
         if not written:
             exit_code = ExitCode.EXECUTION_ERROR
-    elif assessment is not None and assessment.findings:
-        typer.echo("To read how to fix them, run again with --format html.", err=True)
+    elif (assessment is not None and assessment.findings) or (
+        probe_run is not None and probe_run.exposed
+    ):
+        typer.echo(
+            "To read the fixes that Patchwork knows, run again with --format html.", err=True
+        )
 
     # Priorité des codes : 3 (erreur d'exécution ou résultats partiels) avant 1 (seuil atteint ou
     # exposition confirmée avec --fail-on-exposure) ; une exposition seule ne change jamais le code.
@@ -792,8 +796,8 @@ def _report_probes(run: ProbeRun) -> None:
         typer.echo(f"Probe {result.probe_id.value} - " + " - ".join(details))
     if run.exposed:
         typer.secho(
-            f"Warning: {len(run.exposed)} configuration exposure(s) confirmed; "
-            "see the report. An observed exposure does not prove that it was exploited.",
+            f"Warning: {len(run.exposed)} configuration exposure(s) confirmed. "
+            "An observed exposure does not prove that it was exploited.",
             err=True,
             fg=typer.colors.YELLOW,
         )

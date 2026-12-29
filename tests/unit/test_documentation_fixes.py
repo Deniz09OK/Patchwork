@@ -17,7 +17,7 @@ from patchwork.cve.correlate import mapped_components
 from patchwork.remediation.engine import PROBE_ENTRY_IDS
 from patchwork.remediation.schema import ComponentEntry, ConfigEntry, CVEEntry
 from patchwork.remediation.validate import validate_knowledge_base
-from patchwork.report.view import RELATION_LABELS
+from patchwork.report.view import NOTHING_TO_FIX_LABELS, RELATION_LABELS
 
 ROOT = Path(__file__).parent.parent.parent
 ENTRIES = [
@@ -141,17 +141,33 @@ def test_the_table_has_every_technology_and_every_exposure() -> None:
 
 
 @pytest.mark.parametrize(
-    ("name", "line", "colors"),
+    ("name", "line", "colors", "grey"),
     [
-        ("README.md", '| {} badge, "{}" |', ("Green", "Orange", "Red")),
-        ("README.fr.md", "| Badge {}, « {} » |", ("vert", "orange", "rouge")),
+        (
+            "README.md",
+            '| {} badge, "{}" |',
+            ("Green", "Orange", "Red"),
+            '| Grey badge, "{}", "{}" or "{}" |',
+        ),
+        (
+            "README.fr.md",
+            "| Badge {}, « {} » |",
+            ("vert", "orange", "rouge"),
+            "| Badge gris, « {} », « {} » ou « {} » |",
+        ),
     ],
     ids=["en", "fr"],
 )
 def test_the_readme_gives_the_badges_their_name_in_the_report(
-    name: str, line: str, colors: tuple[str, str, str]
+    name: str, line: str, colors: tuple[str, str, str], grey: str
 ) -> None:
     text = (ROOT / name).read_text(encoding="utf-8")
 
     for color, relation in zip(colors, ("direct", "indirect", "none"), strict=True):
         assert line.format(color, RELATION_LABELS[relation].partition(":")[0]) in text
+    # The grey badge has one text for each reason, and two reasons share the same one.
+    texts = dict.fromkeys(
+        NOTHING_TO_FIX_LABELS[check]
+        for check in ("assessed", "not_applicable", "unassessed", "not_requested")
+    )
+    assert len(texts) == 3 and grey.format(*texts) in text
