@@ -143,6 +143,7 @@ nothing on the site.
 
 | In the report | What it means |
 |---|---|
+| "What to do first" | The top of the report, as soon as there is a CVE or a confirmed exposure: start there. It gives the exposures, then the components with CVEs, the most urgent first, and the fixed version if Patchwork knows it. |
 | CVE | The number of a public flaw. |
 | CVSS | Its severity, from 0 to 10. |
 | KEV | "yes" means that attackers already use the flaw: fix it first. |

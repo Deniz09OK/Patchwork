@@ -33,7 +33,10 @@ a { color: inherit; text-decoration: underline; }
 dl { display: grid; grid-template-columns: max-content 1fr; gap: .2rem 1rem; margin: .5rem 0; }
 dt { color: var(--muted); }
 dd { margin: 0; overflow-wrap: anywhere; }
-@media (max-width: 40rem) { dl { grid-template-columns: 1fr; } }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: .35rem .6rem; border: 1px solid var(--border); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+thead th { background: var(--card); overflow-wrap: normal; }
+@media (max-width: 40rem) { dl { grid-template-columns: 1fr; } table { font-size: .8em; } th, td { padding: .3rem; } }
 </style>
 </head>
 <body>
@@ -50,6 +53,27 @@ dd { margin: 0; overflow-wrap: anywhere; }
 <li><strong>Warning</strong>: {{ warning }}</li>
 {% endfor %}
 </ul>
+</section>
+{% endif %}
+{% if r.exposures or r.to_fix %}
+<section aria-labelledby="first">
+<h2 id="first">What to do first</h2>
+{% if r.exposures %}
+<p>{{ r.exposures }}</p>
+{% endif %}
+{% if r.to_fix %}
+<p>{{ r.to_fix_note }}</p>
+<table>
+<thead>
+<tr><th scope="col">Component</th><th scope="col">CVEs</th><th scope="col">Actively exploited (KEV)</th><th scope="col">Fixed version</th><th scope="col">CVEs with a remediation</th></tr>
+</thead>
+<tbody>
+{% for line in r.to_fix %}
+<tr><th scope="row">{{ line.component }}</th><td>{{ line.cves }}</td><td>{{ line.exploited }}</td><td>{{ line.fixed_in }}</td><td>{{ line.with_remediation }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+{% endif %}
 </section>
 {% endif %}
 <section aria-labelledby="summary">

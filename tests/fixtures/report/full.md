@@ -10,6 +10,16 @@
 - **Warning**: 1 result(s) without a validated remediation in the knowledge base: none is inferred.
 - **Warning**: 1 page(s) not explored, or only partly: see the dedicated section.
 
+## What to do first
+
+Components with CVEs, the most urgent first. The fixes that Patchwork knows are in "Detected components" and "Known vulnerabilities (CVE)" below.
+
+| Component | CVEs | Actively exploited (KEV) | Fixed version | CVEs with a remediation |
+|---|---|---|---|---|
+| nginx 1.18.0 | 1 | 1 | 1.20.1 | 1 of 1 |
+| jquery 3.4.1 | 2 | 0 | 3.5.0 | 1 of 2 |
+| wordpress 5.8 | 1 | 0 | unknown to Patchwork | 0 of 1 |
+
 ## Scan summary
 
 - Target: `https://lab.example/app`

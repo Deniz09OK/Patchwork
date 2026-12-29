@@ -9,6 +9,7 @@ import dataclasses
 import json
 import os
 import re
+from collections import Counter
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
@@ -373,11 +374,17 @@ def test_hostile_adapted_text_is_escaped_in_html_and_cannot_add_elements_or_attr
 
 def test_hostile_adapted_text_cannot_change_the_markdown_structure() -> None:
     rendered = render_markdown(hostile_report())
-    baseline = headings_of(render_markdown(hostile_report_without_ai()))
+    without_ai = render_markdown(hostile_report_without_ai())
+    baseline = headings_of(without_ai)
     headings = headings_of(rendered)
-    kinds = {token.type for token in flatten(parse(rendered))}
+    kinds = Counter(token.type for token in flatten(parse(rendered)))
+    known = Counter(token.type for token in flatten(parse(without_ai)))
 
-    assert not kinds & {"html_block", "html_inline", "image", "hr", "table_open", "blockquote_open"}
+    assert not kinds.keys() & {"html_block", "html_inline", "image", "hr", "blockquote_open"}
+    # The only table is the one of the summary, with the same lines and the same cells.
+    assert kinds["table_open"] == 1
+    for part in ("table_open", "tr_open", "th_open", "td_open"):
+        assert kinds[part] == known[part]
     assert headings.count("AI adaptation") == 1
     assert [item for item in headings if item != "AI adaptation"] == baseline
     assert "Faux titre" not in " ".join(headings) and "Titre" not in headings

@@ -64,6 +64,14 @@ def escape_inline(text: str) -> str:
     return "".join(pieces)
 
 
+def cell(text: str) -> Fragment:
+    """An external text for a cell of a table.
+
+    A bar ends the cell, even inside inline code: each one is escaped, and always outside the code.
+    """
+    return Fragment(r"\|".join(escape_inline(part) for part in text.split("|")))
+
+
 def code_block(code: str, language: str | None = None) -> Fragment:
     """Bloc de code dont la clôture est plus longue que toute suite d'accents graves du contenu."""
     body = remove_controls(code, keep_newlines=True).rstrip("\n")
@@ -101,6 +109,7 @@ def _environment() -> Environment:
     )
     environment.filters["code"] = inline_code
     environment.filters["block"] = code_block
+    environment.filters["cell"] = cell
     environment.filters["link"] = lambda reference: link(reference.label, reference.url)
     return environment
 

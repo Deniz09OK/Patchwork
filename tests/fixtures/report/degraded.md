@@ -11,6 +11,14 @@
 - **Warning**: The results are partial.
 - **Warning**: 1 page(s) not explored, or only partly: see the dedicated section.
 
+## What to do first
+
+Components with CVEs, the most urgent first. The fixes that Patchwork knows are in "Detected components" and "Known vulnerabilities (CVE)" below.
+
+| Component | CVEs | Actively exploited (KEV) | Fixed version | CVEs with a remediation |
+|---|---|---|---|---|
+| nginx 1.18.0 | 1 | unknown (CISA KEV source unavailable) | 1.20.1 | 1 of 1 |
+
 ## Scan summary
 
 - Target: `http://127.0.0.1:8080`

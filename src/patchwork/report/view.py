@@ -77,6 +77,16 @@ PROBE_TITLES = {
     "server-status": "Apache status page: /server-status",
     "directory-listing": "Directory listing: /",
 }
+#: How the summary names an exposure inside a sentence.
+EXPOSURE_NAMES = {
+    "git-head": "the Git repository (/.git/HEAD)",
+    "server-status": "the Apache status page (/server-status)",
+    "directory-listing": "the directory listing (/)",
+}
+TO_FIX_NOTE = (
+    "Components with CVEs, the most urgent first. The fixes that Patchwork knows are in "
+    '"Detected components" and "Known vulnerabilities (CVE)" below.'
+)
 # Libellés distincts : une sonde non exécutée n'a jamais celui de « non exposé ».
 OUTCOME_LABELS = {
     "exposed": "EXPOSED",
@@ -184,6 +194,7 @@ AI_LIMITS = (
     "misinterpretation expressed in prose. It remains to be verified before use.",
 )
 SOURCE_NAMES = {"nvd": "NVD", "kev": "CISA KEV", "epss": "FIRST EPSS"}
+KEV_UNAVAILABLE = "unknown (CISA KEV source unavailable)"
 CVE_CHECK_LABELS = {
     "assessed": "CVEs assessed",
     "unassessed": "CVEs not assessed (NVD unavailable)",
@@ -351,6 +362,17 @@ class AiView:
 
 
 @dataclass(frozen=True, slots=True)
+class ToFixView:
+    """One line of the summary: a component that has at least one CVE."""
+
+    component: str
+    cves: str
+    exploited: str
+    fixed_in: str
+    with_remediation: str
+
+
+@dataclass(frozen=True, slots=True)
 class ReportView:
     generated_at: str
     tool: str
@@ -364,6 +386,9 @@ class ReportView:
     pages_explored: int
     limits: tuple[str, ...]
     warnings: tuple[str, ...]
+    exposures: str | None
+    to_fix: tuple[ToFixView, ...]
+    to_fix_note: str
     correlation_requested: bool
     nvd_delay: str
     nothing_found: str
@@ -392,6 +417,9 @@ def build_view(report: Report) -> ReportView:
         pages_explored=report.scan.pages_explored,
         limits=_limits(report),
         warnings=_warnings(report),
+        exposures=_exposures(report),
+        to_fix=_to_fix(report),
+        to_fix_note=TO_FIX_NOTE,
         correlation_requested=report.cve_correlation.requested,
         nvd_delay=NVD_DELAY,
         nothing_found=_nothing_found(report),
@@ -405,6 +433,44 @@ def build_view(report: Report) -> ReportView:
         components=tuple(_component(component, with_cves) for component in report.components),
         findings=findings,
         general_limits=_general_limits(report),
+    )
+
+
+def _exposures(report: Report) -> str | None:
+    """The sentence of the summary that names the confirmed exposures, if there are any."""
+    names = [EXPOSURE_NAMES[item.id] for item in report.probes.results if item.outcome == "exposed"]
+    if not names:
+        return None
+    *first, last = names
+    listed = f"{', '.join(first)} and {last}" if first else last
+    count = f"{len(names)} exposures are" if first else "1 exposure is"
+    return f'{count} confirmed: {listed}. See "Active probes" below.'
+
+
+def _to_fix(report: Report) -> tuple[ToFixView, ...]:
+    """One line for each component that has a CVE, in the order of its most urgent one."""
+    # The version alone, never "or later": a later version of another branch can be vulnerable.
+    fixed_in = {
+        (item.name, item.version): ", ".join(item.remediation.fixed_in)
+        for item in report.components
+        if item.remediation.relation == "component"
+    }
+    found: dict[tuple[str, str | None], list[FindingInfo]] = {}
+    for finding in report.findings:  # the most urgent first
+        found.setdefault((finding.component.name, finding.component.version), []).append(finding)
+    return tuple(
+        ToFixView(
+            component=_label(*component),
+            cves=str(len(cves)),
+            exploited=KEV_UNAVAILABLE
+            if any(item.kev is None for item in cves)
+            else str(sum(item.kev is True for item in cves)),
+            fixed_in=fixed_in.get(component, "unknown to Patchwork"),
+            with_remediation=(
+                f"{sum(item.remediation.relation == 'direct' for item in cves)} of {len(cves)}"
+            ),
+        )
+        for component, cves in found.items()
     )
 
 
@@ -709,7 +775,7 @@ def _finding(finding: FindingInfo, report: Report) -> FindingView:
         else "no CVSS score"
     )
     if finding.kev is None:
-        kev = "unknown (CISA KEV source unavailable)"
+        kev = KEV_UNAVAILABLE
     else:
         kev = "yes, actively exploited (CISA KEV catalog)" if finding.kev else "not listed"
     if finding.epss is not None:

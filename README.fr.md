@@ -149,6 +149,7 @@ change rien sur le site.
 
 | Dans le rapport | Ce que cela veut dire |
 |---|---|
+| « What to do first » | Le haut du rapport, dès qu'il y a une CVE ou une exposition confirmée : commencez par là. Il donne les expositions, puis les composants qui ont des CVE, le plus urgent en premier, et la version corrigée si Patchwork la connaît. |
 | CVE | Le numéro d'une faille publique. |
 | CVSS | Sa gravité, de 0 à 10. |
 | KEV | « yes » veut dire que des attaquants utilisent déjà la faille : à corriger en premier. |
