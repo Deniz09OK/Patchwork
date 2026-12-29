@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; style-src &#39;sha256-9FLoVxci52r9qMkKBKxNlnoAon4+6+3hRmeI/o5TgAU=&#39;; img-src &#39;none&#39;; script-src &#39;none&#39;; connect-src &#39;none&#39;; font-src &#39;none&#39;; frame-src &#39;none&#39;; object-src &#39;none&#39;; base-uri &#39;none&#39;; form-action &#39;none&#39;">
+<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; style-src &#39;sha256-JcwT/CFfIBr9CZBaYtCZgBPrZicNFbFNrhBXZDPvWeY=&#39;; img-src &#39;none&#39;; script-src &#39;none&#39;; connect-src &#39;none&#39;; font-src &#39;none&#39;; frame-src &#39;none&#39;; object-src &#39;none&#39;; base-uri &#39;none&#39;; form-action &#39;none&#39;">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Patchwork report: http://127.0.0.1:8080/</title>
@@ -33,7 +33,10 @@ a { color: inherit; text-decoration: underline; }
 dl { display: grid; grid-template-columns: max-content 1fr; gap: .2rem 1rem; margin: .5rem 0; }
 dt { color: var(--muted); }
 dd { margin: 0; overflow-wrap: anywhere; }
-@media (max-width: 40rem) { dl { grid-template-columns: 1fr; } }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: .35rem .6rem; border: 1px solid var(--border); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+thead th { background: var(--card); overflow-wrap: normal; }
+@media (max-width: 40rem) { dl { grid-template-columns: 1fr; } table { font-size: .8em; } th, td { padding: .3rem; } }
 </style>
 </head>
 <body>

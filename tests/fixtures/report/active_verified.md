@@ -11,6 +11,18 @@
 - **Warning**: 2 configuration exposure(s) observed by the active probes: see the dedicated section. An observed exposure does not prove that it was exploited.
 - **Warning**: 1 page(s) not explored, or only partly: see the dedicated section.
 
+## What to do first
+
+2 exposures are confirmed: the Git repository (/.git/HEAD) and the directory listing (/). See "Active probes" below.
+
+Components with CVEs, the most urgent first. For each fixed version, the steps are in "Detected components" below.
+
+| Component | CVEs | Actively exploited (KEV) | Fixed version | CVEs with a remediation |
+|---|---|---|---|---|
+| nginx 1.18.0 | 1 | 1 | 1.20.1 | 1 of 1 |
+| jquery 3.4.1 | 2 | 0 | 3.5.0 | 1 of 2 |
+| wordpress 5.8 | 1 | 0 | unknown to Patchwork | 0 of 1 |
+
 ## Scan summary
 
 - Target: `https://lab.example/`

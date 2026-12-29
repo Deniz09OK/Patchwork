@@ -13,6 +13,10 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
 
 - The command also has the name of the package, `patchwork-scan`: `uvx patchwork-scan` now runs Patchwork without
   installing it (#147)
+- The Markdown and HTML reports have a summary at the top, "What to do first", when there is a CVE or a confirmed
+  exposure. It names the exposures, then gives one line for each component that has a CVE, the most urgent first: its
+  number of CVEs, how many are in KEV, its fixed version and how many CVEs have a remediation. The JSON report does not
+  change (#148)
 
 ### Changed
 

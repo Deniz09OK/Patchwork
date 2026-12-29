@@ -13,6 +13,14 @@
 - **Warning**: The results are partial.
 - **Warning**: 1 page(s) not explored, or only partly: see the dedicated section.
 
+## What to do first
+
+Components with CVEs, the most urgent first. For each fixed version, the steps are in "Detected components" below.
+
+| Component | CVEs | Actively exploited (KEV) | Fixed version | CVEs with a remediation |
+|---|---|---|---|---|
+| nginx 1.18.0 | 1 | unknown (CISA KEV source unavailable) | 1.20.1 | 1 of 1 |
+
 ## Scan summary
 
 - Target: `http://127.0.0.1:8080`

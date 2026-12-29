@@ -471,8 +471,15 @@ states, incomplete priorities, labels for direct, indirect, component or absent 
 the fixed versions, pages not crawled); `report/markdown.py` and `report/html.py` only format it with Jinja2 templates
 embedded in the package (`report/templates/`). A component without a remediation and without any CVE has a neutral badge:
 no CVE found for this version, not compared with the CVEs, or CVEs not checked. It never says that the component is
-safe, and the JSON keeps `none`. Security rules: any data coming from the target, the CVEs or the base is external data
-and is escaped.
+safe, and the JSON keeps `none`.
+
+When there is a CVE or a confirmed exposure, both renderings have a summary right after the warnings, "What to do
+first": the confirmed exposures, then one line for each component that has a CVE, in the order of its most urgent one.
+It only repeats the data of the report: the JSON does not have it. The fixed version is the one of the component rule,
+alone: "or later" would include the vulnerable versions of another branch. If KEV is unavailable, the summary says so
+instead of 0.
+
+Security rules: any data coming from the target, the CVEs or the base is external data and is escaped.
 
 - HTML: automatic escaping explicitly enabled, never `safe` or `Markup`, self-contained page (inline CSS, no script or
   external resource), CSP `default-src 'none'` with the only style sheet allowed by its SHA-256 hash, `referrer`
@@ -480,9 +487,10 @@ and is escaped.
   credentials) and the NVD links built from a valid `CVE-YYYY-NNNN` identifier, with `rel="noopener noreferrer"`. URLs
   coming from the target are never links.
 - Markdown: any text is escaped by default (Jinja's `finalize`); it is reduced to one line (no heading, list, table or
-  separator injected), URLs and addresses are displayed as code (no automatic link), and the code fences are longer than
-  any run of backticks in the content. A text that begins with a list marker (`-`, `+`, `1.`, `1)`) or a separator
-  (`---`) is escaped: it creates neither a nested list nor a horizontal rule.
+  separator injected), URLs and addresses are displayed as code (no automatic link), a vertical bar never ends the cell
+  of a table, and the code fences are longer than any run of backticks in the content. A text that begins with a list
+  marker (`-`, `+`, `1.`, `1)`) or a separator (`---`) is escaped: it creates neither a nested list nor a horizontal
+  rule.
 - The three formats share one cleaning, applied to every text when the report is rendered
   (`report.sanitize.remove_controls`): a control, direction or invisible character becomes a space. The ends of lines
   and the tabulations stay in the JSON, in the HTML and in the code blocks of the Markdown.

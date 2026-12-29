@@ -95,6 +95,7 @@ def test_files_are_written_as_utf8_without_newline_conversion(tmp_path: Path) ->
 ALLOWED_TAGS = {
     "html", "head", "meta", "title", "style", "body", "header", "main", "section", "article",
     "h1", "h2", "h3", "p", "ul", "ol", "li", "dl", "dt", "dd", "span", "strong", "code", "pre", "a",
+    "table", "thead", "tbody", "tr", "th", "td",
 }  # fmt: skip
 ALLOWED_ATTRIBUTES = {
     "html": {"lang"},
@@ -106,6 +107,7 @@ ALLOWED_ATTRIBUTES = {
     "p": {"class"},
     "span": {"class"},
     "a": {"href", "rel"},
+    "th": {"scope"},
 }
 
 
@@ -239,6 +241,7 @@ def test_html_structure_is_not_modified_by_external_text() -> None:
 
     assert headings == [
         "Data quality warnings",
+        "What to do first",
         "Scan summary",
         "Data sources",
         "Detected components",
@@ -254,7 +257,8 @@ def test_html_structure_is_not_modified_by_external_text() -> None:
 
 
 def parse(markdown: str):
-    return MarkdownIt("commonmark").parse(markdown)
+    # With the tables, like GitHub: a text must not be able to begin one.
+    return MarkdownIt("commonmark").enable("table").parse(markdown)
 
 
 def flatten(tokens):
