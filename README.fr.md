@@ -110,6 +110,7 @@ PyPI. La commande et le paquet Python gardent leur nom, `patchwork`.
 - **Mise à jour** : `pipx upgrade patchwork-scan`, ou `uv tool upgrade patchwork-scan`.
 - **Désinstallation** : `pipx uninstall patchwork-scan`, ou `uv tool uninstall patchwork-scan`. Le dossier
   `~/.patchwork` reste, avec le cache et les défis de propriété : supprimez-le à la main.
+- **Sans l'installer** : avec `uv`, écrivez `uvx patchwork-scan` au lieu de `patchwork` dans n'importe quelle commande.
 
 ## Premier scan
 
@@ -157,6 +158,7 @@ change rien sur le site.
 | Badge vert, « Remediation that covers this CVE » | La correction couvre cette CVE. |
 | Badge orange, « Indirect remediation » | C'est la mise à jour du composant, mais la règle ne cite pas cette CVE : à vérifier. |
 | Badge rouge, « No validated remediation yet » | La base n'a pas encore de correction : voir les avis de l'éditeur. |
+| Badge gris, « No CVE found for this version », « Not compared with the CVEs » ou « CVEs not checked » | Aucune CVE n'a été trouvée pour cette version, le composant n'a pas été comparé, ou les CVE n'ont pas été vérifiées. |
 
 Une seule mise à jour corrige souvent beaucoup de CVE.
 

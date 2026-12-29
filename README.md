@@ -106,6 +106,7 @@ command and the Python package keep their name, `patchwork`.
 - **Update**: `pipx upgrade patchwork-scan`, or `uv tool upgrade patchwork-scan`.
 - **Uninstall**: `pipx uninstall patchwork-scan`, or `uv tool uninstall patchwork-scan`. The folder `~/.patchwork`
   stays, with the cache and the ownership challenges: delete it by hand.
+- **Without installing it**: with `uv`, write `uvx patchwork-scan` instead of `patchwork` in any command.
 
 ## First scan
 
@@ -151,6 +152,7 @@ nothing on the site.
 | Green badge, "Remediation that covers this CVE" | The fix covers this CVE. |
 | Orange badge, "Indirect remediation" | It is the update of the component, but the rule does not cite this CVE: to be verified. |
 | Red badge, "No validated remediation yet" | The knowledge base has no fix yet: see the advisories of the vendor. |
+| Grey badge, "No CVE found for this version", "Not compared with the CVEs" or "CVEs not checked" | No CVE was found for this version, the component was not compared, or this scan did not check the CVEs. |
 
 One update often fixes many CVEs.
 

@@ -30,12 +30,16 @@ SYNC_HINT = "Relancer « uv sync » si pyproject.toml vient de changer."
 def test_the_distribution_is_renamed_but_the_command_and_the_import_are_not() -> None:
     # « patchwork » est pris sur PyPI par un autre projet : seule la distribution change de nom.
     assert DISTRIBUTION == "patchwork-scan"
-    assert PROJECT["scripts"] == {"patchwork": "patchwork.__main__:main"}
-    entry = importlib.metadata.EntryPoint(
-        "patchwork", PROJECT["scripts"]["patchwork"], "console_scripts"
-    )
-    assert entry.load() is main
+    assert list(PROJECT["scripts"]) == ["patchwork", DISTRIBUTION]
     assert importlib.import_module("patchwork") is patchwork
+
+
+@pytest.mark.parametrize("name", ["patchwork", "patchwork-scan"])
+def test_the_command_also_has_the_name_of_the_package(name: str) -> None:
+    # "uvx patchwork-scan" looks for a command that has the name of the package.
+    entry = importlib.metadata.EntryPoint(name, PROJECT["scripts"][name], "console_scripts")
+
+    assert entry.load() is main
 
 
 def test_the_package_metadata_match_pyproject() -> None:

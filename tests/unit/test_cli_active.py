@@ -7,11 +7,19 @@ import typer
 from typer.testing import CliRunner
 
 import patchwork.cli as cli
+from patchwork.active import ProbeRun
 from patchwork.cli import app
+from patchwork.recon.crawler import CrawlResult
 from patchwork.safety.errors import InvalidTargetError, NonPublicAddressError
 from patchwork.safety.verification import RefusalReason, VerificationRefused
+from tests.unit import report_cases as cases
 
 runner = CliRunner()
+HOW_TO_READ_THE_FIXES = "To read the fixes that Patchwork knows, run again with --format html."
+EXPOSED = (
+    "Warning: 1 configuration exposure(s) confirmed. "
+    "An observed exposure does not prove that it was exploited."
+)
 
 
 @pytest.fixture
@@ -119,6 +127,40 @@ def test_an_unreachable_target_during_verification_is_an_execution_error(
     )
 
     assert result.exit_code == 3 and nothing_else_runs == []
+
+
+@pytest.mark.parametrize(
+    ("git", "options", "told"),
+    [
+        (cases.EXPOSED_GIT, [], True),
+        (cases.EXPOSED_GIT, ["--format", "html"], False),
+        (cases.CLEAN_GIT, [], False),
+    ],
+    ids=["an exposure", "a report", "no exposure"],
+)
+def test_an_exposure_without_a_report_says_how_to_read_the_fixes(
+    monkeypatch, tmp_path, git, options: list[str], told: bool
+) -> None:
+    async def collect(*args, **kwargs):
+        return CrawlResult((cases.observation("https://lab.example/"),))
+
+    async def probes(*args, **kwargs):
+        return ProbeRun((git, cases.CLEAN_STATUS, cases.CLEAN_LISTING), ())
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cli, "_obtain_proof", lambda *arguments: cases.proof())
+    monkeypatch.setattr(cli, "_collect", collect)
+    monkeypatch.setattr(cli, "run_probes", probes)
+
+    result = runner.invoke(
+        app, ["scan", "https://lab.example", "--i-am-authorized", "--mode", "active-safe", *options]
+    )
+
+    lines = result.stderr.splitlines()
+    assert result.exit_code == 0
+    assert (EXPOSED in lines) is (git is cases.EXPOSED_GIT)
+    assert (lines[-1] == HOW_TO_READ_THE_FIXES) is told
+    assert (HOW_TO_READ_THE_FIXES in result.output) is told
 
 
 def test_the_mode_option_is_a_closed_choice_and_passive_by_default() -> None:
