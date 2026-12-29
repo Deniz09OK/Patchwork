@@ -9,6 +9,12 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
 
 ## [Unreleased]
 
+### Changed
+
+- The README is shorter and leads to the fixes: the first scan writes a report, then come the scan of your own site, the
+  words of the report and what Patchwork can fix today. The installation has the commands for a computer without Python.
+  The details of each command are now in [`docs/usage.md`](docs/usage.md) (#146)
+
 ## [0.7.0] - 2026-12-28
 
 ### Added

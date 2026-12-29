@@ -13,7 +13,7 @@ proposing changes to what the tool does.
 | Code, identifiers, file names | English |
 | Docstrings and comments | English for new ones; many older ones are still in French |
 | Documentation (`README`, `SECURITY`, `CONTRIBUTING`, `CODE_OF_CONDUCT`) | English and French (`*.md` in English, `*.fr.md` in French) |
-| Design documentation (`docs/`) | English and French (`docs/*.md` in English, `docs/fr/*.md` in French) |
+| Usage guide and design documentation (`docs/`) | English and French (`docs/*.md` in English, `docs/fr/*.md` in French) |
 | Changelog (`CHANGELOG.md`) | English |
 | **Commit messages** | **English** |
 | **PR titles and descriptions** | **English** |
