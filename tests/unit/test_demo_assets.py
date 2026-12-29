@@ -14,8 +14,9 @@ from patchwork.report.export import load_report
 
 ROOT = Path(__file__).parent.parent.parent
 ASSETS = ROOT / "docs" / "demo"
-SAMPLE_VERSION = "0.7.0"  # of the recording, on purpose: do not replace it by the current version
+SAMPLE_VERSION = "0.7.1"  # of the recording, on purpose: do not replace it by the current version
 MAX_GIF_BYTES = 2_000_000
+SUMMARY = "What to do first"
 REPORTS = ("patchwork-report.html", "patchwork-report.json", "patchwork-report.md")
 COMMAND = "patchwork scan http://127.0.0.1:8082 --i-am-authorized --allow-private"
 LOCAL_PATH = re.compile(r"(?<![\w./])/(?:home|Users|root|tmp|opt|vhs)/|[A-Za-z]:\\+Users")
@@ -64,7 +65,8 @@ def test_each_readme_describes_the_same_sample(name: str, switch: str, lab: str)
     text = (ASSETS / name).read_text(encoding="utf-8")
 
     assert text.splitlines()[2] == switch
-    for expected in (SAMPLE_VERSION, COMMAND, "NVD", "EPSS", "CVE-2023-44487", "HTTP/2", lab):
+    texts = (SAMPLE_VERSION, COMMAND, SUMMARY, "NVD", "EPSS", "CVE-2023-44487", "HTTP/2", lab)
+    for expected in texts:
         assert expected in text, expected
     for file in ("demo.gif", "demo.png", *(f"report/{report}" for report in REPORTS)):
         assert f"]({file})" in text, file

@@ -1,11 +1,22 @@
 # Patchwork report
 
-*Generated on 2026-12-28T17:41:26Z (UTC) by patchwork 0.7.0; report format v4.*
+*Generated on 2026-12-29T19:09:17Z (UTC) by patchwork 0.7.1; report format v4.*
 
 ## Data quality warnings
 
 - **Warning**: 2 result(s) to be verified manually: confidence is possible or remediation is indirect.
 - **Warning**: 2 configuration exposure(s) observed by the active probes: see the dedicated section. An observed exposure does not prove that it was exploited.
+
+## What to do first
+
+2 exposures are confirmed: the Git repository (/.git/HEAD) and the directory listing (/). See "Active probes" below.
+
+Components with CVEs, the most urgent first. The fixes that Patchwork knows are in "Detected components" and "Known vulnerabilities (CVE)" below.
+
+| Component | CVEs | Actively exploited (KEV) | Fixed version | CVEs with a remediation |
+|---|---|---|---|---|
+| nginx 1.18.0 | 31 | 1 | 1.30.9 | 29 of 31 |
+| jquery 3.4.1 | 2 | 1 | 3.5.0 | 2 of 2 |
 
 ## Scan summary
 
@@ -16,7 +27,7 @@
 - Active probes: completed: the three probes have a conclusion
 - Limit: 2 request(s) per second, 2 simultaneous connection(s)
 - Limit: 25 page(s) at most, depth 2
-- Limit: timeout per request 10 s without receiving data, 30 s in total, scan duration 300 s, response limited to 2097152 bytes
+- Limit: timeout per request 10 s without receiving data, 30 s in total, scan duration 300 s, response limited to 2 MiB
 - Limit: private addresses allowed (local lab)
 
 ## Data sources
@@ -30,8 +41,8 @@
 - Status: proof waived: loopback target, no verification request
 - Method: loopback exemption (no challenge)
 - Origin: `http://127.0.0.1:8082`
-- Verified on: 2026-12-28T17:41:23Z
-- Valid until: 2026-12-29T17:41:23Z
+- Verified on: 2026-12-29T19:09:15Z
+- Valid until: 2026-12-30T19:09:15Z
 
 ## Active probes
 
@@ -181,7 +192,7 @@ autoindex off;
 - Evidence:
   - html:script-src on `http://127.0.0.1:8082/site/`: `http://127.0.0.1:8082/site/js/jquery-3.4.1.min.js`
 
-**Component remediation (no CVE)**
+**Remediation for this component**
 
 - Remediation: jQuery before 3.5.0: two XSS flaws fixed by 3.5.0
 - Summary: Rule tied to two specific security advisories of the jQuery repository, not to a maintenance recommendation. The advisory GHSA-gxr4-xjj5-5px2 (CVE-2020-11022, XSS in jQuery.htmlPrefilter and related methods, rated "Moderate") gives the affected versions "\>=1.2 \<3.5.0" and the fixed version 3.5.0. The advisory GHSA-jpcq-cgw6-v4j6 (CVE-2020-11023, XSS when appending HTML containing option elements, rated "Moderate") gives "\>=1.0.3 \<3.5.0" and the same fixed version. Version 3.5.0 therefore fixes these two advisories; it does not guarantee the absence of other vulnerabilities. The jQuery 3.5.0 release post states that the fix may require adapting your own code. The advertised version number does not prove the state of the fixes (a distribution can backport the fix); Patchwork does not check the installed fixes.
@@ -208,7 +219,7 @@ autoindex off;
   - header:server on `http://127.0.0.1:8082/notes.txt`: `nginx/1.18.0`
   - header:server on `http://127.0.0.1:8082/site/`: `nginx/1.18.0`
 
-**Component remediation (no CVE)**
+**Remediation for this component**
 
 - Remediation: nginx before 1.30.9: vulnerabilities fixed by 1.30.9
 - Summary: According to the security advisories of nginx.org, version 1.30.9 is not vulnerable to the CVEs that this rule cites. The "info" level of this rule is not a CVSS score.

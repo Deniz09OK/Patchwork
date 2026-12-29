@@ -30,7 +30,7 @@ Les versions suivent le versionnage sémantique ; voir [`CHANGELOG.md`](CHANGELO
 
 ![Enregistrement d'un terminal : Patchwork scanne le laboratoire local, liste les expositions, composants et CVE trouvés, puis écrit ses rapports](docs/demo/demo.gif)
 
-Un vrai scan d'un laboratoire local volontairement vulnérable, enregistré avec Patchwork 0.7.0. Le cache de NVD (la
+Un vrai scan d'un laboratoire local volontairement vulnérable, enregistré avec Patchwork 0.7.1. Le cache de NVD (la
 base de données américaine qui décrit les CVE) a été rempli hors caméra : un premier scan est donc plus lent.
 
 - Rapport d'exemple : en [Markdown](docs/demo/report/patchwork-report.md), lisible sur GitHub, ou en
