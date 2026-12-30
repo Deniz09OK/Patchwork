@@ -163,6 +163,8 @@ change rien sur le site.
 
 Une seule mise à jour corrige souvent beaucoup de CVE.
 
+NVD met parfois des semaines ou des mois à relier une CVE récente à un produit : les plus récentes peuvent manquer.
+
 ## Ce que Patchwork sait corriger aujourd'hui
 
 Patchwork détecte 100 technologies, mais seulement 8 technologies sont comparées aux CVE : nginx, Apache, PHP, Python,
