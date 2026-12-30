@@ -1,7 +1,6 @@
 """``patchwork ai test``, and the choice of the AI in a scan, on a fake server of this computer."""
 
 import json
-import re
 
 import pytest
 from typer.testing import CliRunner
@@ -389,4 +388,4 @@ def test_the_help_and_the_status_name_every_ai() -> None:
 
     assert known in one_line(runner.invoke(app, ["scan", "--help"]).output)
     assert known in runner.invoke(app, ["ai", "status"]).stdout
-    assert re.search(r"\btest\b", runner.invoke(app, ["ai", "--help"]).output)
+    assert " test Try the chosen AI" in one_line(runner.invoke(app, ["ai", "--help"]).output)
