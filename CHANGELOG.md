@@ -9,6 +9,10 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
 
 ## [Unreleased]
 
+### Added
+
+- Add a private settings file, created by patchwork ai setup (#155)
+
 ## [0.7.1] - 2026-12-29
 
 ### Added
