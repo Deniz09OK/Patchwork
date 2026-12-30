@@ -161,9 +161,12 @@ def test_a_rejected_attack_leaves_no_trace_in_the_report_or_the_renderings(attac
     assert document["ai"]["adapted"] == 0 and document["ai"]["fallback"] == 5
     assert set(document["ai"]["warnings"]) == {FALLBACK_WARNINGS["rejected"]}
     assert kb_part(document) == kb_part(json.loads(render_json(plain)))
+    plain_markdown, plain_html = render_pair(plain)
     for text in payload_texts(attack):
-        for rendered in (json.dumps(document, ensure_ascii=False), markdown, html):
-            assert text not in rendered, attack.name
+        assert text not in json.dumps(document, ensure_ascii=False), attack.name
+        # A report has its own "---", in the table of the summary: no other one may appear.
+        assert markdown.count(text) == plain_markdown.count(text), attack.name
+        assert html.count(text) == plain_html.count(text), attack.name
     assert "AI-adapted text: generated" not in markdown
 
 

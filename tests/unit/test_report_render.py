@@ -12,9 +12,10 @@ from pathlib import Path
 import pytest
 from markdown_it import MarkdownIt
 
+from patchwork.config import ScanLimits
 from patchwork.cve.correlate import NotCompared
 from patchwork.cve.service import CVEAssessment
-from patchwork.models import Component, Evidence
+from patchwork.models import Component, Evidence, Severity
 from patchwork.report import html as html_module
 from patchwork.report import markdown as markdown_module
 from patchwork.report.build import build_report
@@ -94,6 +95,7 @@ def test_files_are_written_as_utf8_without_newline_conversion(tmp_path: Path) ->
 ALLOWED_TAGS = {
     "html", "head", "meta", "title", "style", "body", "header", "main", "section", "article",
     "h1", "h2", "h3", "p", "ul", "ol", "li", "dl", "dt", "dd", "span", "strong", "code", "pre", "a",
+    "table", "thead", "tbody", "tr", "th", "td",
 }  # fmt: skip
 ALLOWED_ATTRIBUTES = {
     "html": {"lang"},
@@ -105,6 +107,7 @@ ALLOWED_ATTRIBUTES = {
     "p": {"class"},
     "span": {"class"},
     "a": {"href", "rel"},
+    "th": {"scope"},
 }
 
 
@@ -238,6 +241,7 @@ def test_html_structure_is_not_modified_by_external_text() -> None:
 
     assert headings == [
         "Data quality warnings",
+        "What to do first",
         "Scan summary",
         "Data sources",
         "Detected components",
@@ -253,7 +257,8 @@ def test_html_structure_is_not_modified_by_external_text() -> None:
 
 
 def parse(markdown: str):
-    return MarkdownIt("commonmark").parse(markdown)
+    # With the tables, like GitHub: a text must not be able to begin one.
+    return MarkdownIt("commonmark").enable("table").parse(markdown)
 
 
 def flatten(tokens):
@@ -528,11 +533,114 @@ def test_each_remediation_relation_has_a_distinct_visible_label() -> None:
     for label in (
         "Remediation that covers this CVE",
         "Indirect remediation: component rule that does not cite this CVE, to be verified",
-        "Component remediation (no CVE)",
+        "Remediation for this component",
         "No validated remediation yet",
     ):
         assert label in " ".join(html_text.split())
         assert label.split(": ")[0] in markdown
+
+
+NO_RULE = cases.component("jquery", "3.7.1")
+NOT_LOOKED_FOR = "Patchwork did not look for the CVEs of this component: "
+ADVISORIES = ". Read the advisories of the project or of the vendor."
+NOTHING_TO_FIX = {
+    "no CVE": (
+        NO_RULE,
+        CVEAssessment((), assessed=(NO_RULE,)),
+        "No CVE found for this version",
+        "No CVE of NVD matches this version. The most recent ones can be missing.",
+    ),
+    "another technology": (
+        cases.CUSTOM,
+        CVEAssessment(()),
+        "Not compared with the CVEs",
+        f"{NOT_LOOKED_FOR}technology that Patchwork does not compare{ADVISORIES}",
+    ),
+    "no version": (
+        cases.PHP,
+        CVEAssessment(()),
+        "Not compared with the CVEs",
+        f"{NOT_LOOKED_FOR}unknown version{ADVISORIES}",
+    ),
+    "a branch": (
+        cases.component("apache", "2.4"),
+        CVEAssessment(()),
+        "Not compared with the CVEs",
+        f"{NOT_LOOKED_FOR}partial version{ADVISORIES}",
+    ),
+    "no NVD": (
+        NO_RULE,
+        CVEAssessment((), unassessed=(NO_RULE,)),
+        "CVEs not checked",
+        "NVD gave no usable data for this component. Scan the site again later.",
+    ),
+    "not asked": (
+        NO_RULE,
+        None,
+        "CVEs not checked",
+        "This scan ran without --check-cve: it did not look for any CVE.",
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    ("component", "assessment", "label", "summary"), NOTHING_TO_FIX.values(), ids=NOTHING_TO_FIX
+)
+def test_a_component_without_a_cve_has_a_neutral_badge(
+    component: Component, assessment: CVEAssessment | None, label: str, summary: str
+) -> None:
+    arguments = {**cases.minimal(), "components": [component], "assessment": assessment}
+    report = build_report(
+        engine=cases.engine(), clock=cases.clock, tool_version="0.1.0", **arguments
+    )
+    markdown, html = render_markdown(report), render_html(report)
+
+    assert f"\n**{label}**\n\n- {summary}\n" in markdown.replace("\\", "")
+    assert f'<p><span class="badge neutral">{label}</span></p>\n<p>{summary}</p>\n' in html
+    for rendered in (markdown, html):
+        assert "No validated remediation yet" not in rendered and "before applying" not in rendered
+        assert not re.search(r"\b(safe|secure|up to date)\b", rendered.partition("<body>")[2])
+    # The JSON keeps the answer of the knowledge base.
+    remediation = json.loads(render_json(report))["components"][0]["remediation"]
+    assert remediation["relation"] == remediation["status"] == "none"
+    assert remediation["summary"].startswith("No validated remediation yet in the knowledge base")
+
+
+def test_only_the_version_that_has_a_cve_keeps_the_red_badge() -> None:
+    old, new = cases.component("wordpress", "5.8"), cases.component("wordpress", "6.9.1")
+    found = cases.finding(
+        "CVE-2026-0003", old, priority=40, cvss=4.0, severity=Severity.MEDIUM, kev=False, epss=0.01
+    )
+    arguments = {
+        **cases.minimal(),
+        "components": [old, new],
+        "assessment": CVEAssessment((found,), assessed=(old, new)),
+    }
+    report = build_report(
+        engine=cases.engine(), clock=cases.clock, tool_version="0.1.0", **arguments
+    )
+
+    with_a_cve, without = (item.remediation for item in build_view(report).components)
+    assert (with_a_cve.relation, with_a_cve.relation_label) == (
+        "none",
+        "No validated remediation yet",
+    )
+    assert "in the knowledge base for wordpress 5.8." in with_a_cve.summary
+    assert (without.relation, without.relation_label) == (
+        "neutral",
+        "No CVE found for this version",
+    )
+
+
+@pytest.mark.parametrize(("size", "shown"), [(2 * 1024 * 1024, "2 MiB"), (1_572_864, "1.5 MiB")])
+def test_the_limit_of_a_response_is_given_in_mib(size: int, shown: str) -> None:
+    arguments = {**cases.minimal(), "limits": ScanLimits(max_response_bytes=size)}
+    report = build_report(
+        engine=cases.engine(), clock=cases.clock, tool_version="0.1.0", **arguments
+    )
+
+    for rendered in (render_markdown(report), render_html(report)):
+        assert f"response limited to {shown}" in rendered and str(size) not in rendered
 
 
 def test_presentation_never_turns_an_editorial_severity_into_cvss() -> None:
@@ -637,7 +745,8 @@ def test_the_delay_of_the_nvd_is_told_before_the_first_cve_and_in_the_limits(nam
 
     delay = "NVD can take weeks or months to link a recent CVE to a product"
     for text in (markdown, html):
-        part = text.partition("Known vulnerabilities (CVE)")[2]
+        # The summary at the top also names the section.
+        part = text.partition("Scan summary")[2].partition("Known vulnerabilities (CVE)")[2]
         assert text.count(delay) == (1 if name == "full" else 0)
         if name == "full":
             assert part.index(delay) < part.index("CVE-2026-0001")

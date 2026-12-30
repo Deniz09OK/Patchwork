@@ -14,7 +14,7 @@ from typer.main import get_command
 
 import patchwork
 import patchwork.cli as cli
-from patchwork.__main__ import INTERRUPTED, main
+from patchwork.__main__ import COMPLETION_VARIABLES, INTERRUPTED, main
 
 ROOT = Path(patchwork.__file__).parent
 INTERRUPTION = "\nInterrupted: Patchwork stopped before the end.\n"
@@ -25,16 +25,19 @@ OPTIONS = [
     if name.startswith("--")
 ]
 #: The command as the shell starts it: the completion depends on the name of the program.
-COMMAND = "import sys; sys.argv[0] = 'patchwork'; from patchwork.__main__ import main; main()"
+COMMAND = "import sys; sys.argv[0] = {!r}; from patchwork.__main__ import main; main()"
 
 
-def start(*arguments: str, **variables: str) -> str:
+def start(*arguments: str, name: str = "patchwork", **variables: str) -> str:
     """The output of the real command, without colors."""
     env = {**os.environ, "PYTHONIOENCODING": "utf-8", **variables}
     if "TYPER_USE_RICH" not in variables:
         env.pop("TYPER_USE_RICH", None)
     done = subprocess.run(
-        [sys.executable, "-c", COMMAND, *arguments], env=env, capture_output=True, timeout=60
+        [sys.executable, "-c", COMMAND.format(name), *arguments],
+        env=env,
+        capture_output=True,
+        timeout=60,
     )
     return re.sub(r"\x1b\[[0-9;]*m", "", done.stdout.decode("utf-8"))
 
@@ -42,7 +45,7 @@ def start(*arguments: str, **variables: str) -> str:
 @pytest.fixture
 def variables(monkeypatch):
     """The entry point can set these two variables: they come back after the test."""
-    for name in ("COLUMNS", "TYPER_USE_RICH", "_PATCHWORK_COMPLETE"):
+    for name in ("COLUMNS", "TYPER_USE_RICH", *COMPLETION_VARIABLES):
         monkeypatch.setenv(name, "")
         monkeypatch.delenv(name)
     return monkeypatch
@@ -143,22 +146,31 @@ def test_the_tables_are_only_turned_off_in_a_narrow_terminal(
 # --- Completion ---
 
 
-@pytest.mark.parametrize("columns", ["40", "80"])
-def test_powershell_receives_the_help_of_each_option_on_one_line(columns: str) -> None:
+@pytest.mark.parametrize(
+    ("name", "variable", "columns"),
+    [
+        ("patchwork", "_PATCHWORK_COMPLETE", "40"),
+        ("patchwork", "_PATCHWORK_COMPLETE", "80"),
+        ("patchwork-scan", "_PATCHWORK_SCAN_COMPLETE", "40"),
+    ],
+)
+def test_powershell_receives_the_help_of_each_option_on_one_line(name, variable, columns) -> None:
     lines = start(
-        _PATCHWORK_COMPLETE="complete_powershell",
-        _TYPER_COMPLETE_ARGS="patchwork scan --",
+        name=name,
+        _TYPER_COMPLETE_ARGS=f"{name} scan --",
         _TYPER_COMPLETE_WORD_TO_COMPLETE="--",
         COLUMNS=columns,
+        **{variable: "complete_powershell"},
     ).splitlines()
 
     assert {line.partition(":::")[0] for line in lines} >= set(OPTIONS)
     assert [line for line in lines if ":::" not in line] == []
 
 
-def test_the_help_keeps_its_width_after_a_completion(variables) -> None:
+@pytest.mark.parametrize("variable", COMPLETION_VARIABLES)
+def test_the_help_keeps_its_width_after_a_completion(variables, variable: str) -> None:
     # PowerShell 7.5 and later keep the variable of the completion, empty, after the Tab key.
-    variables.setenv("_PATCHWORK_COMPLETE", "")
+    variables.setenv(variable, "")
     variables.setenv("COLUMNS", "80")
     variables.setattr(cli, "app", lambda: None)
 

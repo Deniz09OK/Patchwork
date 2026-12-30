@@ -298,6 +298,7 @@ def test_hostile_remediations_of_probes_cannot_change_the_structure() -> None:
 
     expected = [
         "Data quality warnings",
+        "What to do first",
         "Scan summary",
         "Data sources",
         "Proof of ownership",

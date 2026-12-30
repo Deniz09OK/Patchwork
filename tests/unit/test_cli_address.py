@@ -11,13 +11,14 @@ from patchwork.recon.crawler import CrawlResult
 
 runner = CliRunner()
 SECRET = "zq7Marker"
-EXAMPLE = " Example: http://127.0.0.1:8080/.\n"
-HTTP_ONLY = "Only HTTP and HTTPS URLs are allowed."
+EXAMPLE = " Example: https://your-site.example/.\n"
+HTTP_ONLY = "The address must start with http:// or https://."
 PORT = "The port of the target URL must be between 1 and 65535."
 MISTYPED = {
     "": HTTP_ONLY,
     "   ": HTTP_ONLY,
     "lab.example": HTTP_ONLY,
+    "www.lab.example": HTTP_ONLY,
     "lab.example:8080/app": HTTP_ONLY,
     "127.0.0.1:8080": HTTP_ONLY,
     "localhost:8080": HTTP_ONLY,

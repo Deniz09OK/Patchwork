@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; style-src &#39;sha256-LrnGQYSec5MTx5b0PhRJHVi8neXlySyhgoiLnRSenQs=&#39;; img-src &#39;none&#39;; script-src &#39;none&#39;; connect-src &#39;none&#39;; font-src &#39;none&#39;; frame-src &#39;none&#39;; object-src &#39;none&#39;; base-uri &#39;none&#39;; form-action &#39;none&#39;">
+<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; style-src &#39;sha256-JcwT/CFfIBr9CZBaYtCZgBPrZicNFbFNrhBXZDPvWeY=&#39;; img-src &#39;none&#39;; script-src &#39;none&#39;; connect-src &#39;none&#39;; font-src &#39;none&#39;; frame-src &#39;none&#39;; object-src &#39;none&#39;; base-uri &#39;none&#39;; form-action &#39;none&#39;">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Patchwork report: http://evil&lt;script&gt;.example/</title>
@@ -26,13 +26,17 @@ a { color: inherit; text-decoration: underline; }
 .direct { border-color: var(--ok); color: var(--ok); }
 .indirect { border-color: var(--alert); color: var(--alert); font-weight: 600; }
 .none { border-color: var(--danger); color: var(--danger); }
+.neutral { color: var(--muted); }
 .probe-exposed { border-color: var(--danger); color: var(--danger); font-weight: 600; }
 .probe-not_exposed { border-color: var(--ok); color: var(--ok); }
 .probe-inconclusive, .probe-error { border-color: var(--alert); color: var(--alert); font-weight: 600; }
 dl { display: grid; grid-template-columns: max-content 1fr; gap: .2rem 1rem; margin: .5rem 0; }
 dt { color: var(--muted); }
 dd { margin: 0; overflow-wrap: anywhere; }
-@media (max-width: 40rem) { dl { grid-template-columns: 1fr; } }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: .35rem .6rem; border: 1px solid var(--border); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+thead th { background: var(--card); overflow-wrap: normal; }
+@media (max-width: 40rem) { dl { grid-template-columns: 1fr; } table { font-size: .8em; } th, td { padding: .3rem; } }
 </style>
 </head>
 <body>
@@ -52,6 +56,19 @@ dd { margin: 0; overflow-wrap: anywhere; }
 <li><strong>Warning</strong>: 1 page(s) not explored, or only partly: see the dedicated section.</li>
 </ul>
 </section>
+<section aria-labelledby="first">
+<h2 id="first">What to do first</h2>
+<p>Components with CVEs, the most urgent first. The fixes that Patchwork knows are in &#34;Detected components&#34; and &#34;Known vulnerabilities (CVE)&#34; below.</p>
+<table>
+<thead>
+<tr><th scope="col">Component</th><th scope="col">CVEs</th><th scope="col">Actively exploited (KEV)</th><th scope="col">Fixed version</th><th scope="col">CVEs with a remediation</th></tr>
+</thead>
+<tbody>
+<tr><th scope="row">nginx 1.18.0</th><td>1</td><td>0</td><td>unknown to Patchwork</td><td>1 of 1</td></tr>
+<tr><th scope="row">&lt;script&gt;alert(1)&lt;/script&gt; 1.0&#34;&gt;&lt;img src=x onerror=alert(1)&gt;</th><td>1</td><td>unknown (CISA KEV source unavailable)</td><td>unknown to Patchwork</td><td>0 of 1</td></tr>
+</tbody>
+</table>
+</section>
 <section aria-labelledby="summary">
 <h2 id="summary">Scan summary</h2>
 <dl>
@@ -60,7 +77,7 @@ dd { margin: 0; overflow-wrap: anywhere; }
 <dt>Pages explored</dt><dd>1</dd>
 <dt>Proof of ownership</dt><dd>not requested (passive mode)</dd>
 <dt>Active probes</dt><dd>not requested (passive mode): no conclusion is drawn from their absence</dd>
-<dt>Limits</dt><dd>2 request(s) per second, 2 simultaneous connection(s); 25 page(s) at most, depth 2; timeout per request 10 s without receiving data, 30 s in total, scan duration 300 s, response limited to 2097152 bytes; non-public addresses refused</dd>
+<dt>Limits</dt><dd>2 request(s) per second, 2 simultaneous connection(s); 25 page(s) at most, depth 2; timeout per request 10 s without receiving data, 30 s in total, scan duration 300 s, response limited to 2 MiB; non-public addresses refused</dd>
 </dl>
 </section>
 <section aria-labelledby="sources">

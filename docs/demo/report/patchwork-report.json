@@ -2101,14 +2101,14 @@
       }
     }
   ],
-  "generated_at": "2026-12-28T17:41:26Z",
+  "generated_at": "2026-12-29T19:09:17Z",
   "ownership": {
     "challenge_fingerprint": null,
-    "expires_at": "2026-12-29T17:41:23Z",
+    "expires_at": "2026-12-30T19:09:15Z",
     "method": "loopback",
     "origin": "http://127.0.0.1:8082",
     "status": "loopback_exempt",
-    "verified_at": "2026-12-28T17:41:23Z"
+    "verified_at": "2026-12-29T19:09:15Z"
   },
   "probes": {
     "max_requests": 12,
@@ -2281,6 +2281,6 @@
   "schema_version": 4,
   "tool": {
     "name": "patchwork",
-    "version": "0.7.0"
+    "version": "0.7.1"
   }
 }

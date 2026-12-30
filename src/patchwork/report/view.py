@@ -7,7 +7,7 @@ the knowledge base stay raw: they are escaped at rendering.
 
 import unicodedata
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from patchwork.config import REQUEST_DURATION_SECONDS
 from patchwork.cve.correlate import is_partial, not_compared
@@ -42,8 +42,25 @@ RATING_LABELS = {
 RELATION_LABELS = {
     "direct": "Remediation that covers this CVE",
     "indirect": "Indirect remediation: component rule that does not cite this CVE, to be verified",
-    "component": "Component remediation (no CVE)",
+    "component": "Remediation for this component",
     "none": "No validated remediation yet",
+}
+#: The badge of a component that has nothing to fix, by ``cve_check``. It never says that the
+#: component is safe: only what this scan looked for.
+NOTHING_TO_FIX_LABELS = {
+    "assessed": "No CVE found for this version",
+    "unassessed": "CVEs not checked",
+    "not_applicable": "Not compared with the CVEs",
+    "not_requested": "CVEs not checked",
+}
+NOTHING_TO_FIX_SUMMARIES = {
+    "assessed": "No CVE of NVD matches this version. The most recent ones can be missing.",
+    "unassessed": "NVD gave no usable data for this component. Scan the site again later.",
+    "not_applicable": (
+        "Patchwork did not look for the CVEs of this component: {reason}. Read the advisories of "
+        "the project or of the vendor."
+    ),
+    "not_requested": "This scan ran without --check-cve: it did not look for any CVE.",
 }
 PROBE_RELATION_LABELS = {
     **RELATION_LABELS,
@@ -60,6 +77,16 @@ PROBE_TITLES = {
     "server-status": "Apache status page: /server-status",
     "directory-listing": "Directory listing: /",
 }
+#: How the summary names an exposure inside a sentence.
+EXPOSURE_NAMES = {
+    "git-head": "the Git repository (/.git/HEAD)",
+    "server-status": "the Apache status page (/server-status)",
+    "directory-listing": "the directory listing (/)",
+}
+TO_FIX_NOTE = (
+    "Components with CVEs, the most urgent first. The fixes that Patchwork knows are in "
+    '"Detected components" and "Known vulnerabilities (CVE)" below.'
+)
 # Libellés distincts : une sonde non exécutée n'a jamais celui de « non exposé ».
 OUTCOME_LABELS = {
     "exposed": "EXPOSED",
@@ -167,6 +194,7 @@ AI_LIMITS = (
     "misinterpretation expressed in prose. It remains to be verified before use.",
 )
 SOURCE_NAMES = {"nvd": "NVD", "kev": "CISA KEV", "epss": "FIRST EPSS"}
+KEV_UNAVAILABLE = "unknown (CISA KEV source unavailable)"
 CVE_CHECK_LABELS = {
     "assessed": "CVEs assessed",
     "unassessed": "CVEs not assessed (NVD unavailable)",
@@ -334,6 +362,17 @@ class AiView:
 
 
 @dataclass(frozen=True, slots=True)
+class ToFixView:
+    """One line of the summary: a component that has at least one CVE."""
+
+    component: str
+    cves: str
+    exploited: str
+    fixed_in: str
+    with_remediation: str
+
+
+@dataclass(frozen=True, slots=True)
 class ReportView:
     generated_at: str
     tool: str
@@ -347,6 +386,9 @@ class ReportView:
     pages_explored: int
     limits: tuple[str, ...]
     warnings: tuple[str, ...]
+    exposures: str | None
+    to_fix: tuple[ToFixView, ...]
+    to_fix_note: str
     correlation_requested: bool
     nvd_delay: str
     nothing_found: str
@@ -361,6 +403,7 @@ class ReportView:
 
 def build_view(report: Report) -> ReportView:
     findings = tuple(_finding(finding, report) for finding in report.findings)
+    with_cves = _with_cves(report)
     return ReportView(
         generated_at=report.generated_at,
         tool=f"{report.tool.name} {report.tool.version}",
@@ -374,6 +417,9 @@ def build_view(report: Report) -> ReportView:
         pages_explored=report.scan.pages_explored,
         limits=_limits(report),
         warnings=_warnings(report),
+        exposures=_exposures(report),
+        to_fix=_to_fix(report),
+        to_fix_note=TO_FIX_NOTE,
         correlation_requested=report.cve_correlation.requested,
         nvd_delay=NVD_DELAY,
         nothing_found=_nothing_found(report),
@@ -384,9 +430,47 @@ def build_view(report: Report) -> ReportView:
             for item in report.scan.pages_not_explored
         ),
         crawl_interrupted=report.scan.crawl_interrupted,
-        components=tuple(_component(component) for component in report.components),
+        components=tuple(_component(component, with_cves) for component in report.components),
         findings=findings,
         general_limits=_general_limits(report),
+    )
+
+
+def _exposures(report: Report) -> str | None:
+    """The sentence of the summary that names the confirmed exposures, if there are any."""
+    names = [EXPOSURE_NAMES[item.id] for item in report.probes.results if item.outcome == "exposed"]
+    if not names:
+        return None
+    *first, last = names
+    listed = f"{', '.join(first)} and {last}" if first else last
+    count = f"{len(names)} exposures are" if first else "1 exposure is"
+    return f'{count} confirmed: {listed}. See "Active probes" below.'
+
+
+def _to_fix(report: Report) -> tuple[ToFixView, ...]:
+    """One line for each component that has a CVE, in the order of its most urgent one."""
+    # The version alone, never "or later": a later version of another branch can be vulnerable.
+    fixed_in = {
+        (item.name, item.version): ", ".join(item.remediation.fixed_in)
+        for item in report.components
+        if item.remediation.relation == "component"
+    }
+    found: dict[tuple[str, str | None], list[FindingInfo]] = {}
+    for finding in report.findings:  # the most urgent first
+        found.setdefault((finding.component.name, finding.component.version), []).append(finding)
+    return tuple(
+        ToFixView(
+            component=_label(*component),
+            cves=str(len(cves)),
+            exploited=KEV_UNAVAILABLE
+            if any(item.kev is None for item in cves)
+            else str(sum(item.kev is True for item in cves)),
+            fixed_in=fixed_in.get(component, "unknown to Patchwork"),
+            with_remediation=(
+                f"{sum(item.remediation.relation == 'direct' for item in cves)} of {len(cves)}"
+            ),
+        )
+        for component, cves in found.items()
     )
 
 
@@ -514,7 +598,7 @@ def _limits(report: Report) -> tuple[str, ...]:
         f"timeout per request {limits.request_timeout_seconds:g} s without receiving data, "
         f"{REQUEST_DURATION_SECONDS} s in total, "
         f"scan duration {limits.scan_duration_seconds} s, "
-        f"response limited to {limits.max_response_bytes} bytes",
+        f"response limited to {limits.max_response_bytes / 2**20:g} MiB",
         "private addresses allowed (local lab)"
         if report.scan.allow_private
         else "non-public addresses refused",
@@ -587,7 +671,7 @@ def _warnings(report: Report) -> tuple[str, ...]:
                 f"Components {kind}: {', '.join(labels)}. The absence of CVEs shown does not "
                 "apply to them."
             )
-    with_cves = {(item.component.name, item.component.version) for item in report.findings}
+    with_cves = _with_cves(report)
     warnings.extend(
         caveat
         for item in report.components
@@ -646,16 +730,40 @@ def _remediation(
     )
 
 
-def _component(component: ComponentInfo) -> ComponentView:
+def _with_cves(report: Report) -> set[tuple[str, str | None]]:
+    """The name and the version of each component that has at least one CVE."""
+    return {(item.component.name, item.component.version) for item in report.findings}
+
+
+def _component(component: ComponentInfo, with_cves: set[tuple[str, str | None]]) -> ComponentView:
     cve_check = CVE_CHECK_LABELS[component.cve_check]
     if component.cve_check == "not_applicable":
         cve_check += f" ({_not_compared(component)})"
+    remediation = _remediation(component.remediation)
+    if not remediation.available and (component.name, component.version) not in with_cves:
+        remediation = _nothing_to_fix(component, remediation)
     return ComponentView(
         heading=_label(component.name, component.version),
         confidence_label=CONFIDENCE_LABELS[component.confidence.value],
         cve_check_label=cve_check,
         evidence=tuple(EvidenceView(e.url, e.source, e.detail) for e in component.evidence),
-        remediation=_remediation(component.remediation),
+        remediation=remediation,
+    )
+
+
+def _nothing_to_fix(component: ComponentInfo, remediation: RemediationView) -> RemediationView:
+    """Without any CVE, the lack of a remediation is not a problem: the badge is neutral.
+
+    What is to be verified is then the detection, which has its own line. The JSON does not change.
+    """
+    check = component.cve_check
+    return replace(
+        remediation,
+        relation="neutral",
+        relation_label=NOTHING_TO_FIX_LABELS[check],
+        manual_verification=False,
+        summary=NOTHING_TO_FIX_SUMMARIES[check].format(reason=_not_compared(component)),
+        caveats=(),
     )
 
 
@@ -667,7 +775,7 @@ def _finding(finding: FindingInfo, report: Report) -> FindingView:
         else "no CVSS score"
     )
     if finding.kev is None:
-        kev = "unknown (CISA KEV source unavailable)"
+        kev = KEV_UNAVAILABLE
     else:
         kev = "yes, actively exploited (CISA KEV catalog)" if finding.kev else "not listed"
     if finding.epss is not None:

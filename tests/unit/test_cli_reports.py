@@ -29,6 +29,7 @@ from patchwork.report.files import ReportFormat, ReportOutputError, prepare
 runner = CliRunner()
 BASE = ["scan", "https://lab.example", "--i-am-authorized"]
 NAMES = ("patchwork-report.json", "patchwork-report.md", "patchwork-report.html")
+HOW_TO_READ_THE_FIXES = "To read the fixes that Patchwork knows, run again with --format html."
 PAGE = (
     b'<html><head><script src="/js/jquery-3.4.1.min.js?ver=1&token=SECRET"></script></head></html>'
 )
@@ -126,6 +127,31 @@ def test_console_output_is_identical_with_or_without_reports(scan, tmp_path) -> 
     assert with_reports.stdout == without.stdout
     assert "Report written:" in with_reports.stderr
     assert "Report written:" not in without.stderr
+
+
+def test_after_the_cves_the_scan_says_how_to_read_the_fixes(scan) -> None:
+    shown = run("--check-cve", "--fail-on", "low")
+
+    assert shown.exit_code == 1  # the sentence changes neither the code nor the standard output
+    assert shown.stderr.splitlines()[-1] == HOW_TO_READ_THE_FIXES
+    assert HOW_TO_READ_THE_FIXES not in shown.stdout
+
+
+@pytest.mark.parametrize(
+    ("ratings", "arguments"),
+    [
+        ((), ["--check-cve"]),  # no CVE
+        ((("CVE-2021-23017", 9.8, Severity.CRITICAL),), ["--check-cve", "--format", "json"]),
+        ((("CVE-2021-23017", 9.8, Severity.CRITICAL),), []),  # the CVEs are not checked
+    ],
+    ids=["no CVE", "a report", "not checked"],
+)
+def test_nothing_else_makes_the_scan_speak_of_the_fixes(scan, ratings, arguments) -> None:
+    scan.ratings = ratings
+
+    result = run(*arguments)
+
+    assert result.exit_code == 0 and HOW_TO_READ_THE_FIXES not in result.output
 
 
 # --- Formats, noms et dossier ------------------------------------------

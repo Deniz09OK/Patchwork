@@ -129,9 +129,9 @@ Patchwork/
 │   ├── ISSUE_TEMPLATE/        # formulaires d'issue (bug, fonctionnalité) et désactivation des issues vides
 │   └── pull_request_template.md  # modèle de description de PR
 ├── demo/                      # laboratoire local volontairement vulnérable, et enregistrement de la démo
-├── docs/                      # documents de conception, en anglais
+├── docs/                      # guide d'utilisation et documents de conception, en anglais
 │   ├── demo/                  # démo enregistrée et son rapport d'exemple
-│   └── fr/                    # versions françaises des documents de conception (ce dossier)
+│   └── fr/                    # versions françaises de ces documents (ce dossier)
 ├── tools/                     # scripts d'outillage, hors du paquet installé
 │   ├── changelog.py           # entrée automatique du journal
 │   ├── check_dist.py          # contrôles de la wheel et du sdist construits, avant PyPI
@@ -145,6 +145,7 @@ Patchwork/
 │   ├── adapt.py               # adaptation IA locale des remédiations, avant la construction du rapport
 │   ├── cli.py                 # application typer : commandes, options, codes de sortie
 │   ├── config.py              # réglages, valeurs par défaut, plafonds stricts
+│   ├── distributions.py       # versions venues du paquet d'une distribution Linux, et leur avertissement
 │   ├── local_files.py         # fichiers temporaires et dossier privé, pour safety/, cve/ et report/
 │   ├── markup.py              # classe d'analyse HTML commune à recon/, exposure/ et safety/
 │   ├── models.py              # types communs aux étapes : Component, Evidence, CVEFinding... (dataclasses)
@@ -478,8 +479,17 @@ Sens des champs qui disent ce qui manque :
 **Rendus Markdown et HTML.** `report/view.py` calcule une seule fois, en anglais, la vue commune (avertissements en
 tête, états des sources, priorités incomplètes, libellés de remédiation directe, indirecte, de composant ou absente,
 rétroportage et limites des versions corrigées, pages non explorées) ; `report/markdown.py` et `report/html.py` ne
-font que la mettre en forme avec des gabarits Jinja2 embarqués dans le paquet (`report/templates/`). Règles de
-sécurité : toute donnée issue de la cible, des CVE ou de la base est une donnée externe et est échappée.
+font que la mettre en forme avec des gabarits Jinja2 embarqués dans le paquet (`report/templates/`). Un composant sans
+remédiation et sans aucune CVE porte un badge neutre : aucune CVE trouvée pour cette version, pas comparé aux CVE, ou
+CVE non vérifiées. Il ne dit jamais que le composant est sûr, et le JSON garde `none`.
+
+Quand il y a une CVE ou une exposition confirmée, les deux rendus ont un résumé juste après les avertissements, « What
+to do first » : les expositions confirmées, puis une ligne par composant qui a une CVE, dans l'ordre de sa CVE la plus
+urgente. Il ne fait que reprendre les données du rapport : le JSON ne l'a pas. La version corrigée est celle de la règle
+du composant, seule : « or later » (ou plus récente) engloberait les versions vulnérables d'une autre branche. Si KEV
+est indisponible, le résumé l'écrit au lieu de 0.
+
+Règles de sécurité : toute donnée issue de la cible, des CVE ou de la base est une donnée externe et est échappée.
 
 - HTML : échappement automatique activé explicitement, jamais de `safe` ni de `Markup`, page autonome (CSS intégré,
   sans script ni ressource externe), CSP `default-src 'none'` avec la seule feuille de style autorisée par son
@@ -487,9 +497,10 @@ sécurité : toute donnée issue de la cible, des CVE ou de la base est une donn
   parenthèse, guillemet, espace ni identifiants) et les liens NVD construits depuis un identifiant `CVE-AAAA-NNNN`
   valide, avec `rel="noopener noreferrer"`. Les URL issues de la cible ne sont jamais des liens.
 - Markdown : tout texte est échappé par défaut (`finalize` de Jinja) ; il est ramené à une ligne (aucun titre, liste,
-  tableau ou séparateur injecté), les URL et adresses sont affichées en code (pas de lien automatique), et les clôtures
-  de code sont plus longues que toute suite d'accents graves du contenu. Un texte qui commence par un marqueur de liste
-  (`-`, `+`, `1.`, `1)`) ou de séparateur (`---`) est échappé : il ne crée ni liste imbriquée ni trait horizontal.
+  tableau ou séparateur injecté), les URL et adresses sont affichées en code (pas de lien automatique), une barre
+  verticale ne termine jamais la cellule d'un tableau, et les clôtures de code sont plus longues que toute suite
+  d'accents graves du contenu. Un texte qui commence par un marqueur de liste (`-`, `+`, `1.`, `1)`) ou de séparateur
+  (`---`) est échappé : il ne crée ni liste imbriquée ni trait horizontal.
 - Les trois formats partagent un seul nettoyage, appliqué à chaque texte au moment du rendu
   (`report.sanitize.remove_controls`) : un caractère de contrôle, de direction ou invisible devient une espace. Les
   fins de ligne et les tabulations restent dans le JSON, dans le HTML et dans les blocs de code du Markdown.

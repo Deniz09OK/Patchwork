@@ -126,9 +126,9 @@ Patchwork/
 │   ├── ISSUE_TEMPLATE/        # issue forms (bug, feature) and disabling of blank issues
 │   └── pull_request_template.md  # PR description template
 ├── demo/                      # local lab that is vulnerable on purpose, and recording of the demo
-├── docs/                      # design documents, in English (this folder)
+├── docs/                      # usage guide and design documents, in English (this folder)
 │   ├── demo/                  # recorded demo and its sample report
-│   └── fr/                    # French versions of the design documents
+│   └── fr/                    # French versions of these documents
 ├── tools/                     # tooling scripts, outside the installed package
 │   ├── changelog.py           # automatic changelog entry
 │   ├── check_dist.py          # checks of the built wheel and sdist before PyPI
@@ -142,6 +142,7 @@ Patchwork/
 │   ├── adapt.py               # local AI adaptation of the remediations, before the report is built
 │   ├── cli.py                 # typer application: commands, options, exit codes
 │   ├── config.py              # settings, default values, strict ceilings
+│   ├── distributions.py       # versions that come from the package of a Linux distribution, and their warning
 │   ├── local_files.py         # temporary files and private folder, for safety/, cve/ and report/
 │   ├── markup.py              # HTML parser class shared by recon/, exposure/ and safety/
 │   ├── models.py              # types shared by the steps: Component, Evidence, CVEFinding... (dataclasses)
@@ -468,8 +469,17 @@ Meaning of the fields that say what is missing:
 **Markdown and HTML renderings.** `report/view.py` computes the common view only once, in English (top warnings, source
 states, incomplete priorities, labels for direct, indirect, component or absent remediation, backporting and limits of
 the fixed versions, pages not crawled); `report/markdown.py` and `report/html.py` only format it with Jinja2 templates
-embedded in the package (`report/templates/`). Security rules: any data coming from the target, the CVEs or the base is
-external data and is escaped.
+embedded in the package (`report/templates/`). A component without a remediation and without any CVE has a neutral badge:
+no CVE found for this version, not compared with the CVEs, or CVEs not checked. It never says that the component is
+safe, and the JSON keeps `none`.
+
+When there is a CVE or a confirmed exposure, both renderings have a summary right after the warnings, "What to do
+first": the confirmed exposures, then one line for each component that has a CVE, in the order of its most urgent one.
+It only repeats the data of the report: the JSON does not have it. The fixed version is the one of the component rule,
+alone: "or later" would include the vulnerable versions of another branch. If KEV is unavailable, the summary says so
+instead of 0.
+
+Security rules: any data coming from the target, the CVEs or the base is external data and is escaped.
 
 - HTML: automatic escaping explicitly enabled, never `safe` or `Markup`, self-contained page (inline CSS, no script or
   external resource), CSP `default-src 'none'` with the only style sheet allowed by its SHA-256 hash, `referrer`
@@ -477,9 +487,10 @@ external data and is escaped.
   credentials) and the NVD links built from a valid `CVE-YYYY-NNNN` identifier, with `rel="noopener noreferrer"`. URLs
   coming from the target are never links.
 - Markdown: any text is escaped by default (Jinja's `finalize`); it is reduced to one line (no heading, list, table or
-  separator injected), URLs and addresses are displayed as code (no automatic link), and the code fences are longer than
-  any run of backticks in the content. A text that begins with a list marker (`-`, `+`, `1.`, `1)`) or a separator
-  (`---`) is escaped: it creates neither a nested list nor a horizontal rule.
+  separator injected), URLs and addresses are displayed as code (no automatic link), a vertical bar never ends the cell
+  of a table, and the code fences are longer than any run of backticks in the content. A text that begins with a list
+  marker (`-`, `+`, `1.`, `1)`) or a separator (`---`) is escaped: it creates neither a nested list nor a horizontal
+  rule.
 - The three formats share one cleaning, applied to every text when the report is rendered
   (`report.sanitize.remove_controls`): a control, direction or invisible character becomes a space. The ends of lines
   and the tabulations stay in the JSON, in the HTML and in the code blocks of the Markdown.

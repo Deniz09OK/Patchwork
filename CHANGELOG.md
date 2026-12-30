@@ -9,6 +9,37 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-29
+
+### Added
+
+- The command also has the name of the package, `patchwork-scan`: `uvx patchwork-scan` now runs Patchwork without
+  installing it (#147)
+- The Markdown and HTML reports have a summary at the top, "What to do first", when there is a CVE or a confirmed
+  exposure. It names the exposures, then gives one line for each component that has a CVE, the most urgent first: its
+  number of CVEs, how many are in KEV, its fixed version and how many CVEs have a remediation. The JSON report does not
+  change (#148)
+
+### Changed
+
+- The README is shorter and leads to the fixes: the first scan writes a report, then come the scan of your own site, the
+  words of the report and what Patchwork can fix today. The installation has the commands for a computer without Python.
+  The details of each command are now in [`docs/usage.md`](docs/usage.md) (#146)
+- Without `--check-cve`, the terminal says after the list of the technologies that the CVEs were not checked, and names
+  the option. At the end of a scan without a report, if it found a CVE or an exposure, it says to run again with
+  `--format html` to read the fixes that Patchwork knows (#147)
+- In the Markdown and HTML reports, "Component remediation (no CVE)" is now "Remediation for this component": this
+  component often has CVEs. The limit of a response is given as "2 MiB". The JSON report does not change (#147)
+- The message about an address without `http://` or `https://`, such as `www.example.com`, says what is missing (#147)
+
+### Fixed
+
+- In the Markdown and HTML reports, a component without any CVE no longer has the red badge "No validated remediation
+  yet". Its badge is neutral and says what the scan did: no CVE found for this version, not compared with the CVEs, or
+  CVEs not checked (#147)
+- The warning about the exposures of the `active-safe` mode no longer says "see the report": without `--format`, there
+  is none (#147)
+
 ## [0.7.0] - 2026-12-28
 
 ### Added

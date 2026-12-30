@@ -11,6 +11,15 @@
 - **Warning**: 1 result(s) without a validated remediation in the knowledge base: none is inferred.
 - **Warning**: 1 page(s) not explored, or only partly: see the dedicated section.
 
+## What to do first
+
+Components with CVEs, the most urgent first. The fixes that Patchwork knows are in "Detected components" and "Known vulnerabilities (CVE)" below.
+
+| Component | CVEs | Actively exploited (KEV) | Fixed version | CVEs with a remediation |
+|---|---|---|---|---|
+| nginx 1.18.0 | 1 | 0 | unknown to Patchwork | 1 of 1 |
+| \<script\>alert(1)\</script\> 1.0"\>\<img src=x onerror=alert(1)\> | 1 | unknown (CISA KEV source unavailable) | unknown to Patchwork | 0 of 1 |
+
 ## Scan summary
 
 - Target: `http://evil<script>.example/`
@@ -20,7 +29,7 @@
 - Active probes: not requested (passive mode): no conclusion is drawn from their absence
 - Limit: 2 request(s) per second, 2 simultaneous connection(s)
 - Limit: 25 page(s) at most, depth 2
-- Limit: timeout per request 10 s without receiving data, 30 s in total, scan duration 300 s, response limited to 2097152 bytes
+- Limit: timeout per request 10 s without receiving data, 30 s in total, scan duration 300 s, response limited to 2 MiB
 - Limit: non-public addresses refused
 
 ## Data sources

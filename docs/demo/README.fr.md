@@ -2,14 +2,14 @@
 
 [English](README.md) | Français
 
-Un vrai scan de Patchwork **0.7.0**, enregistré le **2026-12-28**. Tous les fichiers viennent du même enregistrement,
+Un vrai scan de Patchwork **0.7.1**, enregistré le **2026-12-29**. Tous les fichiers viennent du même enregistrement,
 et aucun n'a été retouché.
 
 ![Patchwork scanne le laboratoire local et écrit ses rapports](demo.gif)
 
 | Fichier | Ce qu'il montre |
 |---|---|
-| [`demo.gif`](demo.gif) | L'enregistrement complet, environ 21 secondes |
+| [`demo.gif`](demo.gif) | L'enregistrement complet, environ 22 secondes |
 | [`demo.png`](demo.png) | Le dernier écran |
 | [`report/patchwork-report.html`](report/patchwork-report.html) | Le rapport HTML (à télécharger pour l'ouvrir dans un navigateur) |
 | [`report/patchwork-report.md`](report/patchwork-report.md) | Le rapport Markdown |
@@ -23,6 +23,8 @@ patchwork scan http://127.0.0.1:8082 --i-am-authorized --allow-private --mode ac
 
 ## À savoir avant de le lire
 
+- **Commencez par « What to do first »**, en haut des rapports HTML et Markdown : cette partie nomme les deux
+  expositions du laboratoire, puis dit quel composant mettre à jour en premier.
 - **La cible est un laboratoire local, vulnérable volontairement** : `nginx-lab`, un nginx obsolète qui ne répond que
   sur `127.0.0.1`. Ce n'est pas un vrai site. Ne scannez que des systèmes qui vous appartiennent ou pour lesquels vous
   avez une autorisation écrite explicite.

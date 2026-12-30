@@ -9,6 +9,24 @@
 - **Warning**: {{ warning }}
 {% endfor %}
 {% endif %}
+{% if r.exposures or r.to_fix %}
+
+## What to do first
+{% if r.exposures %}
+
+{{ r.exposures }}
+{% endif %}
+{% if r.to_fix %}
+
+{{ r.to_fix_note }}
+
+| Component | CVEs | Actively exploited (KEV) | Fixed version | CVEs with a remediation |
+|---|---|---|---|---|
+{% for line in r.to_fix %}
+| {{ line.component|cell }} | {{ line.cves|cell }} | {{ line.exploited|cell }} | {{ line.fixed_in|cell }} | {{ line.with_remediation|cell }} |
+{% endfor %}
+{% endif %}
+{% endif %}
 
 ## Scan summary
 

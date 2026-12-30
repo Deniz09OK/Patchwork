@@ -27,9 +27,16 @@ PAGES = sorted(
 NAMES = [path.relative_to(ROOT).as_posix() for path in PAGES]
 # A program, after the variables that Bash accepts before it.
 COMMAND = re.compile(
-    r"(?:\w+=\S+ )*(?:patchwork|uv|pipx|docker|git|ollama|demo/scripts/\S+)(?: |$)"
+    r"(?:\w+=\S+ )*(?:patchwork|uv|pipx|winget|curl|docker|git|ollama|demo/scripts/\S+)(?: |$)"
 )
-SAFE_HOSTS = {"127.0.0.1", "localhost", "lab.example"}
+# A name in ".example" never exists on the Internet (RFC 2606).
+SAFE_HOSTS = {
+    "127.0.0.1",
+    "localhost",
+    "lab.example",
+    "your-site.example",
+    "votre-site.example",
+}
 
 
 def block_commands(text: str) -> Iterator[tuple[int, str]]:
@@ -90,7 +97,8 @@ def test_the_pages_are_found() -> None:
     assert {"README.md", "README.fr.md", "demo/README.md", "docs/ai.md", "docs/fr/ai.md"} <= set(
         NAMES
     )
-    assert len(patchwork_commands((ROOT / "README.md").read_text(encoding="utf-8"))) >= 10
+    for name in ("docs/usage.md", "docs/fr/usage.md"):
+        assert len(patchwork_commands((ROOT / name).read_text(encoding="utf-8"))) >= 10, name
 
 
 @pytest.mark.parametrize("name", NAMES)

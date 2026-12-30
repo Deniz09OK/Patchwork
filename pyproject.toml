@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "patchwork-scan"
-version = "0.7.0"
+version = "0.7.1"
 description = "Authorized web stack vulnerability assessment with actionable remediation"
 dynamic = ["readme"]  # README.md avec les liens relatifs réécrits : voir fancy-pypi-readme
 requires-python = ">=3.12"
@@ -48,6 +48,8 @@ dependencies = [
 
 [project.scripts]
 patchwork = "patchwork.__main__:main"
+# "uvx patchwork-scan" runs the command that has the name of the package.
+patchwork-scan = "patchwork.__main__:main"
 
 [project.urls]
 Homepage = "https://github.com/Deniz09OK/Patchwork"

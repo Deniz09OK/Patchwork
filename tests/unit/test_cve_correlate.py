@@ -146,6 +146,8 @@ WRITTEN = {
     [
         ("README.md", "8 technologies", "and"),
         ("README.fr.md", "8 technologies", "et"),
+        ("docs/usage.md", "8 technologies", "and"),
+        ("docs/fr/usage.md", "8 technologies", "et"),
         ("docs/architecture.md", "8 technologies", "and"),
         ("docs/fr/architecture.md", "8 technologies", "et"),
     ],
