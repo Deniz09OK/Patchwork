@@ -157,6 +157,8 @@ nothing on the site.
 
 One update often fixes many CVEs.
 
+NVD can take weeks or months to link a recent CVE to a product: the most recent ones can be missing.
+
 ## What Patchwork can fix today
 
 Patchwork detects 100 technologies, but only 8 technologies are compared with the CVEs: nginx, Apache, PHP, Python,
