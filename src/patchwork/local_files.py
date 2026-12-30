@@ -31,6 +31,26 @@ def create_private_folder(directory: Path) -> None:
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
 
 
+def create_private_file(path: Path, text: str) -> bool:
+    """Creates a file for the user alone, and its folder. False if the file exists already.
+
+    An existing file is never changed, and a file that could not be written entirely is removed.
+    """
+    create_private_folder(path.parent)
+    try:
+        descriptor = os.open(path, _FLAGS, 0o600)
+    except FileExistsError:
+        return False
+    try:
+        with open(descriptor, "w", encoding="utf-8") as file:
+            file.write(text)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            path.unlink()
+        raise
+    return True
+
+
 def keep_private(path: Path) -> None:
     """Hides a file from the other accounts (Linux and macOS), whoever created it before."""
     if os.name == "posix":

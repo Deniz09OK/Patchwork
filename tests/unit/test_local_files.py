@@ -8,6 +8,7 @@ import pytest
 
 from patchwork import local_files
 from patchwork.local_files import (
+    create_private_file,
     create_private_folder,
     create_temporary,
     describe_os_error,
@@ -93,6 +94,39 @@ def test_a_protected_folder_refuses_at_once(protected_folder) -> None:
         create_temporary(protected_folder, ".prefix-")
 
     assert list(protected_folder.iterdir()) == []
+
+
+# --- Private file ---
+
+
+def test_a_private_file_is_created_once_with_its_folder(tmp_path) -> None:
+    path = tmp_path / "home" / ".patchwork" / "file"
+
+    assert create_private_file(path, "a\nb\n") is True
+    assert create_private_file(path, "other") is False
+    assert path.read_bytes() == f"a{os.linesep}b{os.linesep}".encode()
+
+
+@posix_only
+def test_only_the_user_can_read_a_private_file(tmp_path) -> None:
+    path = tmp_path / ".patchwork" / "file"
+    create_private_file(path, "text")
+
+    assert (rights(path), rights(path.parent)) == (0o600, 0o700)
+
+
+def test_a_private_file_that_could_not_be_written_is_removed(tmp_path) -> None:
+    with pytest.raises(UnicodeEncodeError):
+        create_private_file(tmp_path / "file", "\ud800")
+
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_file_in_place_of_the_folder_is_an_error(tmp_path) -> None:
+    (tmp_path / "file").touch()
+
+    with pytest.raises(OSError):
+        create_private_file(tmp_path / "file" / "inside", "text")
 
 
 # --- Folder and rights ---

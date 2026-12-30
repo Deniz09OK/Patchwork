@@ -35,7 +35,7 @@ def test_ctrl_c_stops_the_scan_with_one_line_and_code_130(tmp_path) -> None:
             *(sys.executable, "-m", "patchwork", "scan", target),
             *("--i-am-authorized", "--allow-private", "--format", "json", "--output", str(out)),
         ],
-        env={**os.environ, "HOME": str(tmp_path)},
+        env={**os.environ, "HOME": str(tmp_path), "USERPROFILE": str(tmp_path)},
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
     )

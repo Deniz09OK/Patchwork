@@ -146,11 +146,12 @@ Patchwork/
 │   ├── cli.py                 # application typer : commandes, options, codes de sortie
 │   ├── config.py              # réglages, valeurs par défaut, plafonds stricts
 │   ├── distributions.py       # versions venues du paquet d'une distribution Linux, et leur avertissement
-│   ├── local_files.py         # fichiers temporaires et dossier privé, pour safety/, cve/ et report/
+│   ├── local_files.py         # fichiers temporaires, fichiers et dossier privés, pour settings.py, safety/, cve/ et report/
 │   ├── markup.py              # classe d'analyse HTML commune à recon/, exposure/ et safety/
 │   ├── models.py              # types communs aux étapes : Component, Evidence, CVEFinding... (dataclasses)
 │   ├── response_body.py       # corps d'une réponse, décompressé dans une limite, pour safety/ et cve/
 │   ├── retry_after.py         # en-tête Retry-After, lu de la même façon par safety/ et cve/
+│   ├── settings.py            # réglages de l'utilisateur : environnement, puis le fichier privé ~/.patchwork/.env
 │   ├── safety/                # autorisation, validation IP, limiteur de débit, passerelle HTTP
 │   ├── recon/                 # collecte HTTP/TLS, crawler
 │   ├── fingerprint/           # règles de détection des technologies + moteur

@@ -67,7 +67,7 @@ class Scan:
                 raise self.crawl
             return self.crawl
 
-        async def fake_assess(components, *, allow_stale):
+        async def fake_assess(components, *, allow_stale, api_key):
             self.assess_calls += 1
             return self.assessment_factory(components)
 

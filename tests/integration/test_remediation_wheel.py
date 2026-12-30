@@ -8,6 +8,8 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.usefixtures("private_home")
+
 REPOSITORY = Path(__file__).parent.parent.parent
 
 SCRIPT = textwrap.dedent(

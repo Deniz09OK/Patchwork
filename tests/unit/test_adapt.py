@@ -22,6 +22,7 @@ from patchwork.ai.types import ProviderError
 from patchwork.cve.cache import SQLiteCache
 from patchwork.cve.service import CVEAssessment
 from patchwork.models import Component, Confidence, CVEFinding, Severity
+from patchwork.settings import Settings, SettingsError, load_settings
 from tests.unit import report_cases as cases
 from tests.unit.ai_helpers import raw
 from tests.unit.test_ai_service import DictCache, ScriptedProvider
@@ -51,12 +52,23 @@ def test_an_invalid_model_name_is_a_config_error_with_a_fixed_message(model: str
 
 
 def test_prepare_ai_chooses_the_default_model_and_the_cache_mode() -> None:
-    default = prepare_ai(None, no_cache=False)
-    custom = prepare_ai("autre:1b", no_cache=True)
+    default = prepare_ai(None, no_cache=False, settings=Settings())
+    custom = prepare_ai("autre:1b", no_cache=True, settings=Settings())
 
     assert default.model == DEFAULT_MODEL and default.use_cache is True
     assert custom.model == "autre:1b" and custom.use_cache is False
     assert isinstance(default.provider, OllamaProvider)
+
+
+def test_the_option_comes_before_the_model_of_the_settings(tmp_path: Path) -> None:
+    settings = load_settings(tmp_path / ".env", {"PATCHWORK_AI_MODEL": "chosen:1b"})
+    refused = load_settings(tmp_path / ".env", {"PATCHWORK_AI_MODEL": "not a model"})
+
+    assert prepare_ai(None, no_cache=False, settings=settings).model == "chosen:1b"
+    assert prepare_ai("option:1b", no_cache=False, settings=settings).model == "option:1b"
+    assert prepare_ai("option:1b", no_cache=False, settings=refused).model == "option:1b"
+    with pytest.raises(SettingsError, match=r"^PATCHWORK_AI_MODEL \(environment\) is not a valid"):
+        prepare_ai(None, no_cache=False, settings=refused)
 
 
 # --- Cache protégé ---
@@ -284,9 +296,9 @@ def test_without_a_cve_assessment_only_the_components_are_adapted() -> None:
 def test_status_lines_describe_the_layer_and_send_nothing(tmp_path: Path) -> None:
     path = tmp_path / "cache.sqlite3"
 
-    absent = " ".join(status_lines(path))
+    absent = " ".join(status_lines(path, tmp_path / ".env", Settings()))
     path.write_bytes(b"")
-    present = " ".join(status_lines(path))
+    present = " ".join(status_lines(path, tmp_path / ".env", Settings()))
 
     assert "(absent)" in absent and "(present)" in present
     for text in (absent, present):

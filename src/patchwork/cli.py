@@ -9,6 +9,7 @@ from typing import Annotated
 
 import httpx
 import typer
+from pydantic import SecretStr
 
 from patchwork import __version__
 from patchwork.active import ProbeRun, run_probes
@@ -62,9 +63,11 @@ from patchwork.safety.ownership import (
 )
 from patchwork.safety.policy import HostResolver, TargetPolicy
 from patchwork.safety.verification import PinnedResolver, VerificationRefused, verify_ownership
+from patchwork.settings import Settings, SettingsError, create_settings_file, load_settings
 
 CACHE_PATH = Path.home() / ".patchwork" / "cache.sqlite3"
 CHALLENGE_PATH = Path.home() / ".patchwork" / "challenges.json"
+SETTINGS_PATH = Path.home() / ".patchwork" / ".env"
 NEWLINE = chr(10)
 PARAGRAPH = NEWLINE * 2
 
@@ -119,9 +122,47 @@ app.add_typer(ai_app, name="ai")
 
 @ai_app.command("status")
 def ai_status() -> None:
-    """Show the state of the optional local AI layer. Sends no request."""
-    for line in status_lines(CACHE_PATH):
+    """Show the settings and the state of the optional local AI layer. Sends no request."""
+    settings = _load_settings()
+    try:
+        lines = status_lines(CACHE_PATH, SETTINGS_PATH, settings)
+    except SettingsError as error:
+        raise _usage_error(str(error)) from None
+    for line in lines:
         typer.echo(line)
+
+
+@ai_app.command("setup")
+def ai_setup() -> None:
+    """Create the private settings file, to fill in with a text editor. Sends no request."""
+    try:
+        created = create_settings_file(SETTINGS_PATH)
+    except OSError as error:
+        typer.secho(
+            f"Could not write the settings file {SETTINGS_PATH}: {error.strerror or error}.",
+            err=True,
+            fg=typer.colors.RED,
+        )
+        raise typer.Exit(code=ExitCode.EXECUTION_ERROR) from None
+    if created:
+        typer.echo(f"Settings file created: {SETTINGS_PATH}")
+    else:
+        typer.echo(f"The settings file already exists, nothing was changed: {SETTINGS_PATH}")
+    typer.echo("Open it, fill in what you need, then save it:")
+    typer.echo(f'  {"notepad" if os.name == "nt" else "nano"} "{SETTINGS_PATH}"')
+    typer.echo("To check it: patchwork ai status")
+
+
+def _load_settings() -> Settings:
+    """The settings of the user, or code 2 (a line is refused) or 3 (the file is unreadable)."""
+    try:
+        return load_settings(SETTINGS_PATH, os.environ)
+    except SettingsError as error:
+        raise _usage_error(str(error)) from None
+    except OSError as error:
+        message = f"Could not read the settings file: {describe_os_error(error)}."
+        typer.secho(message, err=True, fg=typer.colors.RED)
+        raise typer.Exit(code=ExitCode.EXECUTION_ERROR) from None
 
 
 @app.command()
@@ -445,7 +486,10 @@ def scan(
         str | None,
         typer.Option(
             "--ai-model",
-            help="With --ai local: Ollama model name (default: qwen3.5:4b-q4_K_M).",
+            help=(
+                "With --ai local: Ollama model name (default: PATCHWORK_AI_MODEL in the "
+                "environment or in the settings file, then qwen3.5:4b-q4_K_M)."
+            ),
         ),
     ] = None,
     no_ai_cache: Annotated[
@@ -480,7 +524,10 @@ def scan(
         raise _usage_error(
             "--ai only makes sense with --format: the adapted text only appears in the reports."
         )
-    ai_plan = _prepare_ai(ai, ai_model, no_ai_cache)
+    # Only read when the scan needs them, and checked before any request.
+    settings = _load_settings() if ai is not None or check_cve else Settings()
+    ai_plan = _prepare_ai(ai, ai_model, no_ai_cache, settings)
+    api_key = _nvd_key(settings) if check_cve else None
     target = _checked_target(target)
     origin = _origin_of(target) if mode is ScanMode.ACTIVE_SAFE else None
     plan, engine = _prepare_reports(report_formats, output, force)
@@ -571,7 +618,9 @@ def scan(
             typer.echo(f"{component.name} - {version} - confidence: {component.confidence.value}")
         if check_cve:
             try:
-                assessment = asyncio.run(_assess(components, allow_stale=allow_stale_cache))
+                assessment = asyncio.run(
+                    _assess(components, allow_stale=allow_stale_cache, api_key=api_key)
+                )
             except sqlite3.Error as error:
                 message = f"CVE correlation failed: {_describe_cache_error(error)}"
                 typer.secho(message, err=True, fg=typer.colors.RED)
@@ -720,12 +769,23 @@ def _write_reports(
     return True
 
 
-def _prepare_ai(choice: AIChoice | None, model: str | None, no_cache: bool) -> AIPlan | None:
+def _nvd_key(settings: Settings) -> SecretStr | None:
+    try:
+        return settings.nvd_key()
+    except SettingsError as error:
+        raise _usage_error(str(error)) from None
+
+
+def _prepare_ai(
+    choice: AIChoice | None, model: str | None, no_cache: bool, settings: Settings
+) -> AIPlan | None:
     """Valide l'IA locale AVANT le scan : aucune requête n'est envoyée ici."""
     if choice is None:
         return None
     try:
-        return prepare_ai(model, no_cache=no_cache)
+        return prepare_ai(model, no_cache=no_cache, settings=settings)
+    except SettingsError as error:
+        raise _usage_error(str(error)) from None
     except AIConfigError as error:
         raise _usage_error(f"AI setting refused: {error}") from None
 
@@ -958,10 +1018,16 @@ async def _collect(
         return await BoundedCrawler(client).crawl(target)
 
 
-async def _assess(components: tuple[Component, ...], *, allow_stale: bool) -> CVEAssessment:
+async def _assess(
+    components: tuple[Component, ...], *, allow_stale: bool, api_key: SecretStr | None
+) -> CVEAssessment:
     cache = SQLiteCache(CACHE_PATH)
     async with (
-        NVDClient(cache, api_key=os.environ.get("NVD_API_KEY"), allow_stale=allow_stale) as nvd,
+        NVDClient(
+            cache,
+            api_key=None if api_key is None else api_key.get_secret_value(),
+            allow_stale=allow_stale,
+        ) as nvd,
         KEVClient(cache, allow_stale=allow_stale) as kev,
         EPSSClient(cache, allow_stale=allow_stale) as epss,
     ):
