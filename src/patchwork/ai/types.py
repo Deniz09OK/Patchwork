@@ -56,12 +56,32 @@ class ProviderConfigError(AIError):
     """Réglage de fournisseur refusé (URL non loopback, modèle invalide...) : rien n'est appelé."""
 
 
+class ProviderProblem(StrEnum):
+    """What ``patchwork ai test`` must tell apart. Closed codes, without content."""
+
+    UNREACHABLE = "unreachable"
+    LATE = "late"
+    KEY = "key"  # the server asks for a key
+    ANSWER = "answer"  # any other answer that cannot be used
+
+
 class ProviderError(AIError):
     """Le fournisseur n'a pas pu répondre correctement (injoignable, délai, réponse invalide).
 
     Le message est fixe : il ne reprend jamais le texte du serveur, du prompt ni de la réponse.
-    L'appelant se replie sur le texte de la base.
+    L'appelant se replie sur le texte de la base. ``status`` is the HTTP code of a refusal.
     """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        problem: ProviderProblem = ProviderProblem.ANSWER,
+        status: int | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.problem = problem
+        self.status = status
 
 
 class Rejection(StrEnum):

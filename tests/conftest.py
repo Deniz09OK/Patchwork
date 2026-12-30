@@ -5,9 +5,12 @@ import subprocess
 from collections.abc import Iterator
 from pathlib import Path
 
+import httpx
 import pytest
 
+from patchwork.ai import loopback
 from patchwork.settings import KNOWN_SETTINGS
+from tests.fakes import FAKE_AI_PORTS
 
 
 @pytest.fixture(autouse=True)
@@ -18,6 +21,30 @@ def isolated_user_state(monkeypatch, tmp_path_factory) -> None:
     monkeypatch.setattr("patchwork.cli.SETTINGS_PATH", state / ".env")
     for name in KNOWN_SETTINGS:  # a command that a test starts does not receive them either
         monkeypatch.delenv(name, raising=False)
+
+
+class OnlyFakeAIServers(httpx.AsyncBaseTransport):
+    """A real connection, but only to a fake server that the current test started."""
+
+    def __init__(self, inner: httpx.AsyncBaseTransport) -> None:
+        self._inner = inner
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        if request.url.port not in FAKE_AI_PORTS:
+            raise AssertionError(f"no test may call a real AI: port {request.url.port}")
+        return await self._inner.handle_async_request(request)
+
+    async def aclose(self) -> None:
+        await self._inner.aclose()
+
+
+@pytest.fixture(autouse=True)
+def no_real_ai(monkeypatch) -> Iterator[None]:
+    """An AI can run on this computer: every local connector is locked, and nothing else."""
+    opened = loopback.open_transport
+    monkeypatch.setattr(loopback, "open_transport", lambda: OnlyFakeAIServers(opened()))
+    yield
+    FAKE_AI_PORTS.clear()
 
 
 @pytest.fixture

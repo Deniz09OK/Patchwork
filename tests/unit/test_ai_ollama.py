@@ -15,21 +15,27 @@ from pathlib import Path
 import httpx
 import pytest
 
+import patchwork.ai.loopback as loopback_module
 import patchwork.ai.ollama as ollama_module
+from patchwork.ai.loopback import (
+    ENVELOPE_ALLOWANCE,
+    MAX_OUTPUT_TOKENS,
+    LoopbackAddress,
+    LoopbackGuard,
+    parse_address,
+)
 from patchwork.ai.ollama import (
     CHAT_PATH,
     DEFAULT_BASE_URL,
     DEFAULT_MODEL,
-    ENVELOPE_ALLOWANCE,
-    MAX_NUM_PREDICT,
     OllamaProvider,
-    _loopback_origin,
-    _LoopbackGuard,
 )
+from patchwork.ai.programs import OLLAMA
 from patchwork.ai.prompt import build_prompt
 from patchwork.ai.provider import AIProvider
 from patchwork.ai.types import AIError, ProviderConfigError, ProviderError
 from patchwork.ai.validate import validate_output
+from tests.fakes import FAKE_AI_PORTS
 from tests.unit.ai_helpers import REQUEST, VALID, raw
 
 PROMPT = build_prompt(REQUEST)
@@ -119,12 +125,13 @@ def test_the_provider_satisfies_the_provider_contract_with_the_documented_defaul
         ("http://LocalHost", ("127.0.0.1", 11434)),
         ("http://[::1]:11434", ("::1", 11434)),
         ("http://[::1]", ("::1", 11434)),
+        ("http://127.0.0.1:80", ("127.0.0.1", 80)),
     ],
 )
 def test_only_literal_loopback_addresses_are_accepted(
     base_url: str, expected: tuple[str, int]
 ) -> None:
-    assert _loopback_origin(base_url) == expected
+    assert parse_address(base_url, OLLAMA) == LoopbackAddress(*expected)
 
 
 @pytest.mark.parametrize(
@@ -239,7 +246,7 @@ async def test_the_body_carries_the_prompt_and_the_safe_options() -> None:
         {"role": "user", "content": PROMPT.user},
     ]
     assert body["stream"] is False and body["think"] is False
-    assert body["options"] == {"temperature": 0, "seed": 0, "num_predict": MAX_NUM_PREDICT}
+    assert body["options"] == {"temperature": 0, "seed": 0, "num_predict": MAX_OUTPUT_TOKENS}
     assert body["format"]["required"] == ["summary", "steps", "notes"]
     assert body["format"]["additionalProperties"] is False
     transport.requests[0].content.decode("ascii")  # corps ASCII pur
@@ -401,7 +408,7 @@ async def test_a_body_that_drips_forever_hits_the_overall_deadline() -> None:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("status", [400, 401, 403, 429, 500, 502, 503])
+@pytest.mark.parametrize("status", [400, 422, 429, 500, 502, 503])
 async def test_error_statuses_never_echo_the_server_text(status: int) -> None:
     transport = serving(httpx.Response(status, json={"error": f"{SECRET} model failure"}))
 
@@ -409,6 +416,14 @@ async def test_error_statuses_never_echo_the_server_text(status: int) -> None:
 
     assert str(caught) == f"Ollama answered HTTP {status}."
     assert len(transport.requests) == 1  # aucune nouvelle tentative
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [401, 403])
+async def test_a_server_that_asks_for_a_key_is_named_as_such(status: int) -> None:
+    caught = await failure(serving(httpx.Response(status, json={"error": SECRET})))
+
+    assert str(caught).startswith(f"Ollama answered HTTP {status}: it asks for a key")
 
 
 @pytest.mark.asyncio
@@ -590,7 +605,9 @@ async def test_the_guard_refuses_any_request_other_than_the_chat_endpoint(
     method: str, url: str
 ) -> None:
     inner = answering()
-    guard = _LoopbackGuard(inner, host="127.0.0.1", port=11434)
+    guard = LoopbackGuard(
+        inner, address=LoopbackAddress("127.0.0.1", 11434, CHAT_PATH), method="POST"
+    )
 
     with pytest.raises(ProviderError, match="loopback"):
         await guard.handle_async_request(httpx.Request(method, url))
@@ -601,7 +618,7 @@ async def test_the_guard_refuses_any_request_other_than_the_chat_endpoint(
 @pytest.mark.asyncio
 async def test_the_guard_forwards_the_expected_request_and_closes_the_inner_transport() -> None:
     inner = answering("ok")
-    guard = _LoopbackGuard(inner, host="::1", port=11434)
+    guard = LoopbackGuard(inner, address=LoopbackAddress("::1", 11434, CHAT_PATH), method="POST")
 
     response = await guard.handle_async_request(
         httpx.Request("POST", "http://[::1]:11434/api/chat", content=b"{}")
@@ -627,6 +644,7 @@ class LocalServer:
     async def __aenter__(self) -> "LocalServer":
         self._server = await asyncio.start_server(self._handle, "127.0.0.1", 0)
         self.port = int(self._server.sockets[0].getsockname()[1])
+        FAKE_AI_PORTS.add(self.port)
         return self
 
     async def __aexit__(self, *args: object) -> None:
@@ -733,7 +751,19 @@ async def test_a_real_closed_port_is_reported_as_unreachable() -> None:
 # --- Isolation statique ---
 
 SOURCE = Path(ollama_module.__file__)
-ALLOWED_EXTERNAL = {"asyncio", "httpx", "ipaddress", "json", "math", "re", "typing"}
+SHARED = Path(loopback_module.__file__)
+ALLOWED_EXTERNAL = {
+    "abc",
+    "ssl",
+    "asyncio",
+    "dataclasses",
+    "httpx",
+    "ipaddress",
+    "json",
+    "math",
+    "re",
+    "typing",
+}
 
 
 def imported(path: Path) -> set[str]:
@@ -747,12 +777,17 @@ def imported(path: Path) -> set[str]:
 
 
 def test_the_provider_imports_only_httpx_and_the_standard_helpers_it_needs() -> None:
-    modules = imported(SOURCE)
+    modules = imported(SOURCE) | imported(SHARED)
 
     external = {name.split(".")[0] for name in modules if not name.startswith("patchwork")}
     assert external <= ALLOWED_EXTERNAL
     internal = {name for name in modules if name.startswith("patchwork")}
-    assert internal <= {"patchwork.ai.provider", "patchwork.ai.types"}
+    assert internal == {
+        "patchwork.ai.loopback",
+        "patchwork.ai.programs",
+        "patchwork.ai.provider",
+        "patchwork.ai.types",
+    }
 
 
 def test_the_provider_only_knows_the_chat_endpoint_and_never_pulls_a_model() -> None:
@@ -765,4 +800,6 @@ def test_the_provider_only_knows_the_chat_endpoint_and_never_pulls_a_model() -> 
     assert code.count("/api/") == 1
     for endpoint in ("pull", "create", "push", "delete", "copy", "generate", "show", "tags"):
         assert f"/api/{endpoint}" not in code
-    assert "follow_redirects=False" in code and "trust_env=False" in code
+    shared = SHARED.read_text(encoding="utf-8")
+    assert "follow_redirects=False" in shared and "trust_env=True" not in shared
+    assert "/api/" not in shared

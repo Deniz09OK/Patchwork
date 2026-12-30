@@ -111,15 +111,16 @@ def test_the_probe_module_has_no_free_form_request_api() -> None:
 
 def test_only_the_safety_package_opens_connections_to_the_target() -> None:
     allowed = {"safety", "cve", "cli.py"}  # cve : sources publiques ; cli : types d'erreurs httpx
-    # Seul module de ai/ autorisé : fournisseur Ollama, limité au loopback (test_ai_ollama.py).
-    loopback_provider = "ai/ollama.py"
+    # The only modules of ai/ that can use httpx, limited to the loopback: loopback.py sends the
+    # requests, the two connectors only name the type of the transport (test_ai_connectors.py).
+    loopback_modules = {"ai/loopback.py", "ai/ollama.py", "ai/openai_format.py"}
     offenders = []
     for path in source_files():
         relative = path.relative_to(ROOT)
         top = relative.parts[0]
         if top in allowed or relative.name in allowed or relative.name == "__init__.py":
             continue
-        if relative.as_posix() == loopback_provider:
+        if relative.as_posix() in loopback_modules:
             continue
         names = modules_of(path)
         if names & {"socket", "ssl", "urllib.request", "http.client", "requests", "aiohttp"}:

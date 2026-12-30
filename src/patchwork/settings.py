@@ -16,9 +16,11 @@ from patchwork.local_files import create_private_file, keep_private
 
 PROVIDER = "PATCHWORK_AI_PROVIDER"
 MODEL = "PATCHWORK_AI_MODEL"
+URL = "PATCHWORK_AI_URL"
 NVD_KEY = "NVD_API_KEY"
-KNOWN_SETTINGS = (PROVIDER, MODEL, NVD_KEY)
-PROVIDERS = ("ollama",)  # the first one is the default
+KNOWN_SETTINGS = (PROVIDER, MODEL, URL, NVD_KEY)
+# The first one is the default.
+PROVIDERS = ("ollama", "lmstudio", "docker", "llamacpp", "vllm", "other")
 
 # Where a value comes from, as it is shown.
 ENVIRONMENT = "environment"
@@ -36,14 +38,23 @@ TEMPLATE = """\
 
 # --- AI (optional) ---
 # Patchwork only uses an AI when you add this to a scan: --ai local --format html
+# To check your choice: patchwork ai test
 
-# The AI that adapts the text of the fixes.
-#   ollama    free, on this computer: https://ollama.com
+# The AI that adapts the text of the fixes. They are all free and run on this computer:
+#   ollama      https://ollama.com
+#   lmstudio    https://lmstudio.ai
+#   docker      Docker Model Runner, https://docs.docker.com/ai/model-runner/
+#   llamacpp    https://github.com/ggml-org/llama.cpp
+#   vllm        https://docs.vllm.ai
+#   other       another program with the same format as OpenAI: write its address below
 PATCHWORK_AI_PROVIDER=ollama
 
-# The model. Leave it empty to use the default one.
-# This command shows the models that you have: ollama list
+# The model. Ollama has a default one; the other programs need a name.
+# This command shows the names: patchwork ai test
 PATCHWORK_AI_MODEL=
+
+# Only if your program uses another address, for example http://127.0.0.1:8080/v1
+PATCHWORK_AI_URL=
 
 # --- NVD key (optional) ---
 # It makes the search for CVEs faster. It is free:

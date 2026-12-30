@@ -31,12 +31,7 @@ REAL_ASSESS = cli._assess
 
 @pytest.fixture(autouse=True)
 def asked(monkeypatch) -> Provider:
-    """A scripted AI instead of Ollama, which may run on this computer: any connection fails."""
-
-    async def refuse(*arguments, **options) -> None:
-        raise AssertionError("no test may open a connection")
-
-    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", refuse)
+    """A scripted AI instead of the real one."""
     return Provider(monkeypatch, ScriptedProvider(GOOD))
 
 
@@ -98,7 +93,7 @@ def test_a_refused_line_gives_code_2_before_any_request(scan, arguments) -> None
     assert (result.exit_code, scan.collect_calls) == (2, 0)
     assert result.stderr == (
         f"Settings file {path}, line 2: unknown setting. Known settings: "
-        "PATCHWORK_AI_PROVIDER, PATCHWORK_AI_MODEL, NVD_API_KEY.\n"
+        "PATCHWORK_AI_PROVIDER, PATCHWORK_AI_MODEL, PATCHWORK_AI_URL, NVD_API_KEY.\n"
     )
 
 
@@ -114,7 +109,14 @@ def test_a_file_that_cannot_be_read_gives_code_3(scan, arguments) -> None:
 
 
 REFUSED = {
-    "PATCHWORK_AI_PROVIDER": (AI, "has an unknown value. Known values: ollama."),
+    "PATCHWORK_AI_PROVIDER": (
+        AI,
+        "has an unknown value. Known values: ollama, lmstudio, docker, llamacpp, vllm, other.",
+    ),
+    "PATCHWORK_AI_URL": (
+        AI,
+        "is not an address of this computer that Ollama can have. Example: http://127.0.0.1:11434.",
+    ),
     "PATCHWORK_AI_MODEL": (AI, f"is not a valid model name. Example: {DEFAULT_MODEL}."),
     "NVD_API_KEY": (
         ("--check-cve",),
@@ -300,27 +302,30 @@ def test_status_starts_with_the_default_values() -> None:
     result = runner.invoke(app, ["ai", "status"])
 
     assert result.exit_code == 0
-    assert result.stdout.splitlines()[:4] == [
+    assert result.stdout.splitlines()[:5] == [
         f"Settings file: {cli.SETTINGS_PATH} (not found)",
         "AI: ollama (default)",
+        "Address: http://127.0.0.1:11434 (default)",
         f"Model: {DEFAULT_MODEL} (default)",
         "NVD key: not set",
     ]
 
 
 def test_status_says_where_each_setting_comes_from(monkeypatch) -> None:
-    write("PATCHWORK_AI_PROVIDER=ollama\nPATCHWORK_AI_MODEL=file:1b\n")
+    write("PATCHWORK_AI_PROVIDER=lmstudio\nPATCHWORK_AI_MODEL=file:1b\n")
+    monkeypatch.setenv("PATCHWORK_AI_URL", "http://localhost:4321")
     monkeypatch.setenv("NVD_API_KEY", KEY)
 
     result = runner.invoke(app, ["ai", "status"])
 
-    assert result.stdout.splitlines()[:4] == [
+    assert result.stdout.splitlines()[:5] == [
         f"Settings file: {cli.SETTINGS_PATH} (found)",
-        "AI: ollama (settings file)",
+        "AI: lmstudio (settings file)",
+        "Address: http://127.0.0.1:4321/v1 (environment)",
         "Model: file:1b (settings file)",
         "NVD key: found (environment)",
     ]
-    assert KEY not in result.output and str(len(KEY)) not in result.stdout.splitlines()[3]
+    assert KEY not in result.output and str(len(KEY)) not in result.stdout.splitlines()[4]
 
 
 def test_status_and_the_help_name_every_way_to_choose_the_model() -> None:

@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from patchwork import settings as module
-from patchwork.ai.ollama import OllamaProvider
+from patchwork.ai.programs import PROGRAMS
 from patchwork.settings import (
     KNOWN_SETTINGS,
     MAX_BYTES,
@@ -76,8 +76,8 @@ def test_a_file_in_place_of_the_folder_means_that_there_is_no_settings_file(tmp_
     assert not load_settings(tmp_path / "folder" / ".env", {}).file_found
 
 
-def test_the_default_ai_is_the_one_of_the_code() -> None:
-    assert PROVIDERS == (OllamaProvider.name,)
+def test_the_values_are_the_programs_of_the_code() -> None:
+    assert PROVIDERS == tuple(PROGRAMS)
 
 
 def test_the_values_never_go_in_the_environment(path) -> None:
@@ -135,7 +135,10 @@ def test_the_largest_file(path) -> None:
 
 # --- Refused lines ---
 
-UNKNOWN = "unknown setting. Known settings: PATCHWORK_AI_PROVIDER, PATCHWORK_AI_MODEL, NVD_API_KEY."
+UNKNOWN = (
+    "unknown setting. Known settings: "
+    "PATCHWORK_AI_PROVIDER, PATCHWORK_AI_MODEL, PATCHWORK_AI_URL, NVD_API_KEY."
+)
 UNCLOSED = "a quotation mark is not closed."
 AFTER = "text after the closing quotation mark. A note starts with a space and #."
 
@@ -187,7 +190,8 @@ def test_an_unknown_ai_is_refused_without_its_value(path) -> None:
         load(path, f"{PROVIDER}={MARKER}").provider()
 
     assert str(error.value) == (
-        "PATCHWORK_AI_PROVIDER (settings file) has an unknown value. Known values: ollama."
+        "PATCHWORK_AI_PROVIDER (settings file) has an unknown value. Known values: "
+        "ollama, lmstudio, docker, llamacpp, vllm, other."
     )
 
 
@@ -228,6 +232,12 @@ def test_the_created_file_is_accepted_and_holds_every_setting(path) -> None:
     assert tuple(names) == KNOWN_SETTINGS
     assert set(settings.values) == {PROVIDER}  # the other ones are empty
     assert settings.provider() == ("ollama", "settings file")
+
+
+def test_the_created_file_describes_every_ai() -> None:
+    described = re.findall(r"^#   (\w+) {2,}\S", module.TEMPLATE, re.MULTILINE)
+
+    assert tuple(described) == PROVIDERS
 
 
 def test_a_file_that_exists_is_never_replaced(path) -> None:

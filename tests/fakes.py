@@ -1,5 +1,10 @@
+import json
+import threading
+import time
 from collections.abc import Callable
 from html.parser import HTMLParser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from socketserver import TCPServer
 
 import httpx
 
@@ -30,6 +35,70 @@ class RecordingTransport(httpx.AsyncBaseTransport):
 
     async def aclose(self) -> None:
         self.closed = True
+
+
+# The ports of the fake AI servers of the current test: conftest.py refuses the other ones.
+FAKE_AI_PORTS: set[int] = set()
+
+
+class _Server(ThreadingHTTPServer):
+    daemon_threads = False  # the end waits for them
+
+    def server_bind(self) -> None:
+        TCPServer.server_bind(self)  # HTTPServer also asks for the name of the address: slow
+
+
+class FakeAIServer:
+    """An HTTP server on 127.0.0.1, in a thread. ``answers`` gives the answer of each request, in
+    order (the last one is repeated): a status, a body and headers. It never is a real AI.
+    """
+
+    def __init__(self, *answers: tuple[int, object, dict[str, str]], delay: float = 0) -> None:
+        self.requests: list[tuple[str, str, dict[str, str], bytes]] = []
+        fake, remaining = self, list(answers)
+
+        class Handler(BaseHTTPRequestHandler):
+            def answer(self) -> None:
+                body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+                headers = {name.lower(): value for name, value in self.headers.items()}
+                fake.requests.append((self.command, self.path, headers, body))
+                time.sleep(delay)
+                status, content, extra = remaining.pop(0) if len(remaining) > 1 else remaining[0]
+                data = content if isinstance(content, bytes) else json.dumps(content).encode()
+                try:
+                    self.send_response(status)
+                    for name, value in {"Content-Type": "application/json", **extra}.items():
+                        self.send_header(name, value)
+                    self.send_header("Content-Length", str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+                except OSError:  # the client left before the end, as it must sometimes
+                    pass
+
+            do_GET = do_POST = answer  # noqa: N815
+
+            def log_message(self, *arguments: object) -> None:
+                pass
+
+        self._server = _Server(("127.0.0.1", 0), Handler)
+        self.port = int(self._server.server_address[1])
+        FAKE_AI_PORTS.add(self.port)
+
+    @property
+    def url(self) -> str:
+        return f"http://127.0.0.1:{self.port}"
+
+    @property
+    def lines(self) -> list[str]:
+        return [f"{method} {path}" for method, path, _, _ in self.requests]
+
+    def __enter__(self) -> "FakeAIServer":
+        threading.Thread(target=self._server.serve_forever, args=(0.02,), daemon=True).start()
+        return self
+
+    def __exit__(self, *arguments: object) -> None:
+        self._server.shutdown()
+        self._server.server_close()
 
 
 def nvd_page(

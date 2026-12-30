@@ -56,7 +56,7 @@ class Provider:
         self.provider = provider
         self.models: list[str] = []
 
-        def make(model: str):
+        def make(model: str, *program):
             self.models.append(model)
             return provider
 
@@ -73,7 +73,7 @@ def raising(error: Exception):
 
 
 def forbid_provider(monkeypatch) -> None:
-    def fail(model: str):
+    def fail(model: str, *program):
         raise AssertionError("aucun fournisseur ne doit être créé sans --ai")
 
     monkeypatch.setattr("patchwork.adapt.make_provider", fail)
