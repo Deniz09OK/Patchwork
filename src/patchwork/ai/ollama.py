@@ -57,6 +57,11 @@ _OUTPUT_SCHEMA = {
 }
 
 
+def is_model_name(name: object) -> bool:
+    """Says whether a name has the format of an Ollama model. Nothing is sent."""
+    return isinstance(name, str) and _MODEL.fullmatch(name) is not None
+
+
 def _loopback_origin(base_url: str) -> tuple[str, int]:
     """Adresse littérale de bouclage et port d'une URL de base, sinon ``ProviderConfigError``."""
     refusal = ProviderConfigError(
@@ -146,7 +151,7 @@ class OllamaProvider:
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self._host, self._port = _loopback_origin(base_url)
-        if not isinstance(model, str) or _MODEL.fullmatch(model) is None:
+        if not is_model_name(model):
             raise ProviderConfigError("Invalid Ollama model name.")
         self.model = model
         self._transport = transport  # seulement pour les tests : le garde s'applique quand même

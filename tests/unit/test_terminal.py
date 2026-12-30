@@ -71,7 +71,7 @@ def shown_texts(source: str) -> list[str]:
     ]
 
 
-@pytest.mark.parametrize("module", ["__main__.py", "adapt.py", "cli.py"])
+@pytest.mark.parametrize("module", ["__main__.py", "adapt.py", "cli.py", "settings.py"])
 def test_the_texts_of_the_terminal_are_in_ascii(module: str) -> None:
     # Any other character is unreadable in a console of Windows that does not use UTF-8.
     texts = shown_texts((ROOT / module).read_text(encoding="utf-8"))

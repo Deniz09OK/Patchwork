@@ -21,7 +21,12 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from patchwork.ai.ollama import DEFAULT_BASE_URL, DEFAULT_MODEL, OllamaProvider
+from patchwork.ai.ollama import (
+    DEFAULT_BASE_URL,
+    DEFAULT_MODEL,
+    OllamaProvider,
+    is_model_name,
+)
 from patchwork.ai.provider import AIProvider
 from patchwork.ai.service import (
     CACHE_TTL_SECONDS,
@@ -37,6 +42,7 @@ from patchwork.cve.service import CVEAssessment
 from patchwork.models import Component, Remediation
 from patchwork.remediation.engine import RemediationEngine
 from patchwork.report.build import AIReportContext
+from patchwork.settings import DEFAULT, MODEL, NVD_KEY, Settings
 
 # Erreurs de stockage prévues : rien d'autre n'est absorbé.
 STORAGE_ERRORS = (sqlite3.Error, OSError)
@@ -68,9 +74,24 @@ class AIPlan:
     use_cache: bool
 
 
-def prepare_ai(model: str | None, *, no_cache: bool) -> AIPlan:
-    """Valide les réglages de l'IA locale ; ``AIConfigError`` si le modèle est invalide."""
-    chosen = DEFAULT_MODEL if model is None else model
+def model_setting(settings: Settings) -> tuple[str, str]:
+    """The model of the settings and its source; ``SettingsError`` if its name is invalid."""
+    setting = settings.get(MODEL)
+    if setting is None:
+        return DEFAULT_MODEL, DEFAULT
+    model = setting.value.get_secret_value()
+    if not is_model_name(model):
+        raise setting.refused(f"is not a valid model name. Example: {DEFAULT_MODEL}.")
+    return model, setting.source
+
+
+def prepare_ai(model: str | None, *, no_cache: bool, settings: Settings) -> AIPlan:
+    """Checks the settings of the local AI. ``model`` is the option, which comes first.
+
+    ``AIConfigError`` if the option is invalid, ``SettingsError`` for a setting.
+    """
+    settings.provider()  # only Ollama exists: any other value is refused
+    chosen = model_setting(settings)[0] if model is None else model
     return AIPlan(provider=make_provider(chosen), model=chosen, use_cache=not no_cache)
 
 
@@ -183,14 +204,26 @@ async def adapt_remediations(
     )
 
 
-def status_lines(cache_path: Path) -> tuple[str, ...]:
-    """État de la couche IA, sans aucune requête (``patchwork ai status``)."""
+def status_lines(cache_path: Path, settings_path: Path, settings: Settings) -> tuple[str, ...]:
+    """The settings, then the state of the AI layer (``patchwork ai status``). Sends no request.
+
+    ``SettingsError`` if a setting is refused, as during a scan. The key is never shown.
+    """
+    provider, provider_source = settings.provider()
+    model, model_source = model_setting(settings)
+    settings.nvd_key()  # refused here as during a scan
+    key = settings.get(NVD_KEY)
     cache = f"{cache_path} ({'present' if cache_path.exists() else 'absent'})"
     return (
+        f"Settings file: {settings_path} ({'found' if settings.file_found else 'not found'})",
+        f"AI: {provider} ({provider_source})",
+        f"Model: {model} ({model_source})",
+        f"NVD key: {'not set' if key is None else f'found ({key.source})'}",
         "Optional AI layer: off by default; no scan uses it without --ai local.",
         f"Local provider: Ollama on a loopback address only ({DEFAULT_BASE_URL}).",
-        f"Default model: {DEFAULT_MODEL} (--ai-model for another name). Patchwork never "
-        'downloads a model: install it yourself with "ollama pull".',
+        f"Another model: --ai-model for one scan, or {MODEL} in the settings file or in the "
+        "environment. Patchwork never downloads a model: install it yourself with "
+        '"ollama pull".',
         f"Cache of adapted texts: {cache}, valid {CACHE_TTL_SECONDS // 86_400} days; "
         "--no-ai-cache bypasses it.",
         f"Limits: {DEFAULT_TIMEOUT_SECONDS:g} s per call, output of at most "

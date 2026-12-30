@@ -194,7 +194,7 @@ def test_check_cve_reports_enriched_findings(monkeypatch) -> None:
     async def fake_collect(*args, **kwargs):
         return CrawlResult((observation,))
 
-    async def fake_assess(components, *, allow_stale):
+    async def fake_assess(components, *, allow_stale, api_key):
         assert components[0].name == component.name
         assert components[0].version == component.version
         assert allow_stale is False
@@ -245,7 +245,7 @@ def test_check_cve_without_applicable_finding_says_so(monkeypatch) -> None:
     async def fake_collect(*args, **kwargs):
         return CrawlResult((observation,))
 
-    async def fake_assess(components, *, allow_stale):
+    async def fake_assess(components, *, allow_stale, api_key):
         return CVEAssessment(findings=(), assessed=tuple(components))
 
     monkeypatch.setattr("patchwork.cli._collect", fake_collect)
@@ -275,7 +275,7 @@ def test_check_cve_corrupted_cache_is_a_clean_error(monkeypatch) -> None:
     async def fake_collect(*args, **kwargs):
         return CrawlResult((observation,))
 
-    async def corrupted_cache(components, *, allow_stale):
+    async def corrupted_cache(components, *, allow_stale, api_key):
         raise sqlite3.DatabaseError("file is not a database")
 
     monkeypatch.setattr("patchwork.cli._collect", fake_collect)
@@ -335,7 +335,7 @@ def sqlite_error(kind: type[sqlite3.Error], code: int | None) -> sqlite3.Error:
 
 
 def scan_with_cache_error(monkeypatch, error: Exception):
-    async def broken_cache(components, *, allow_stale):
+    async def broken_cache(components, *, allow_stale, api_key):
         raise error
 
     monkeypatch.setattr("patchwork.cli._assess", broken_cache)
@@ -448,7 +448,7 @@ def scan_with(monkeypatch, assessment: CVEAssessment, *extra: str):
 
     seen: dict[str, bool] = {}
 
-    async def fake_assess(components, *, allow_stale):
+    async def fake_assess(components, *, allow_stale, api_key):
         seen["allow_stale"] = allow_stale
         return assessment
 
@@ -703,7 +703,7 @@ def test_interrupted_crawl_still_exits_with_code_3_without_component(monkeypatch
 
 
 def test_interrupted_crawl_still_runs_the_cve_stage_before_failing(monkeypatch) -> None:
-    async def fake_assess(components, *, allow_stale):
+    async def fake_assess(components, *, allow_stale, api_key):
         return CVEAssessment(findings=(), assessed=(NGINX,))
 
     monkeypatch.setattr("patchwork.cli._assess", fake_assess)

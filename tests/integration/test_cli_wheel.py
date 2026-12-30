@@ -14,6 +14,8 @@ from jsonschema import Draft202012Validator
 
 from patchwork.report.export import schema_path
 
+pytestmark = pytest.mark.usefixtures("private_home")
+
 REPOSITORY = Path(__file__).parent.parent.parent
 VERSION = tomllib.loads((REPOSITORY / "pyproject.toml").read_text(encoding="utf-8"))["project"][
     "version"
