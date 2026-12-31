@@ -12,6 +12,7 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
 ### Added
 
 - Add a private settings file, created by patchwork ai setup (#155)
+- Add LM Studio, Docker Model Runner, llama.cpp and vLLM (#156)
 
 ## [0.7.1] - 2026-12-29
 
