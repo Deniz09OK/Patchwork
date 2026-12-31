@@ -133,12 +133,6 @@ NVD can take weeks or months to link a recent CVE to a product: such a CVE can b
 ### CVE-2026-0001 on nginx 1.18.0
 
 - Confidence: probable
-- CVSS score: 9.8 (CVSS level: critical)
-- Priority: 98 (incomplete: FIRST EPSS and CISA KEV missing)
-- Active exploitation (KEV): unknown (CISA KEV source unavailable)
-- Exploitation probability (EPSS): unknown (FIRST EPSS source unavailable)
-- Entry: [CVE-2026-0001 on the NVD](https://nvd.nist.gov/vuln/detail/CVE-2026-0001)
-- Description: Description fictive de CVE-2026-0001.
 
 **Remediation that covers this CVE**
 
@@ -153,6 +147,12 @@ NVD can take weeks or months to link a recent CVE to a product: such a CVE can b
 - Caveats:
   - The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.
   - Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.
+
+CVE:
+
+- [CVE-2026-0001](https://nvd.nist.gov/vuln/detail/CVE-2026-0001)
+  - CVSS score: 9.8 (CVSS level: critical); EPSS: unknown (FIRST EPSS source unavailable); KEV: unknown (CISA KEV source unavailable); priority: 98 (incomplete: FIRST EPSS and CISA KEV missing)
+  - Description: Description fictive de CVE-2026-0001.
 
 ## Components not assessed
 

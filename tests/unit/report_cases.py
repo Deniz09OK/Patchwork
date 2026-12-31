@@ -1,5 +1,6 @@
 """Scénarios de rapport partagés par les tests et la génération des fichiers de référence."""
 
+from dataclasses import replace
 from datetime import UTC, date, datetime
 
 from patchwork.config import ScanLimits
@@ -65,6 +66,15 @@ def engine() -> RemediationEngine:
             cves=["CVE-2026-0002"],
             backport_risk=False,
             summary="Règle fictive jQuery liée à CVE-2026-0002.",
+        ),
+        component_entry(
+            id="apache-lt-2-4-60",
+            component="apache",
+            affected={"version_start_including": "2.4.0", "version_end_excluding": "2.4.60"},
+            fixed_in="2.4.60",
+            cves=[f"CVE-2026-100{number}" for number in range(1, 7)],
+            backport_risk=True,
+            summary="Fictional rule of Apache.",
         ),
     ]
     return RemediationEngine(
@@ -236,6 +246,52 @@ def degraded() -> dict:
     }
 
 
+HOSTILE_IN_A_LIST = (
+    "<b>x</b> </li></ul><h2>Title</h2> [a](javascript:alert(1)) [CVE-2026-1001] | a | b |\n"
+    "|---|---|\n| c | d |\n# Title\n- [CVE-2026-9999](https://evil.example/)\n\n### Card\n1. one"
+)
+
+
+def grouped() -> dict:
+    """Several CVEs with the same fix, and all the reasons to keep some of them apart."""
+    apache, newer = component("apache", "2.4.38"), component("apache", "2.4.39")
+    php = component("php", "7.2.10")
+    systems = "NVD limits this CVE to an operating system that Patchwork does not detect: windows"
+    versions = "NVD does not say which versions of apache this CVE affects"
+    probable, possible = Confidence.PROBABLE, Confidence.POSSIBLE
+    rows: list[tuple[str, Component, int, float | None, bool, Confidence, tuple[str, ...]]] = [
+        ("CVE-2026-1002", apache, 10_900, 9.8, True, probable, ()),
+        ("CVE-2026-2002", php, 800, 8.1, False, probable, ()),
+        ("CVE-2026-1001", apache, 700, 7.5, False, probable, ()),
+        ("CVE-2026-1001", newer, 700, 7.5, False, probable, ()),  # another version
+        ("CVE-2099-1002", apache, 600, 6.1, False, probable, ()),  # the rule does not cite it
+        ("CVE-2026-2001", php, 500, 5.0, False, probable, ()),
+        ("CVE-2099-1001", apache, 400, 4.0, False, probable, ()),
+        ("CVE-2026-1003", apache, 0, None, False, probable, ()),
+        ("CVE-2026-1004", apache, 300, 9.0, False, possible, (systems,)),
+        ("CVE-2026-1006", apache, 200, 8.0, False, possible, (systems, versions)),
+        ("CVE-2026-1005", apache, 100, 7.0, False, possible, (versions,)),
+        ("CVE-2026-2003", php, 50, 5.0, False, possible, (systems,)),
+    ]
+    findings = tuple(
+        replace(
+            finding(
+                cve_id, target, priority=priority, cvss=cvss, severity=Severity.HIGH, kev=kev,
+                epss=0.1, confidence=confidence,
+            ),
+            to_verify=reasons,
+            **({"description": HOSTILE_IN_A_LIST} if cve_id in HOSTILE_IDS else {}),
+        )
+        for cve_id, target, priority, cvss, kev, confidence, reasons in rows
+    )  # fmt: skip
+    return {
+        **minimal(),
+        "components": [apache, newer, php],
+        "assessment": CVEAssessment(findings, assessed=(apache, newer, php)),
+    }
+
+
+HOSTILE_IDS = {"CVE-2026-1001", "CVE-2026-2001"}
 CASES = {"minimal": minimal, "full": full, "degraded": degraded}
 
 

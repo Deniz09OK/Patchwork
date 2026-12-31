@@ -28,7 +28,7 @@ from patchwork.ai.ollama import OllamaProvider
 from patchwork.ai.provider import DisabledProvider
 from patchwork.ai.service import AdaptationOutcome, AdaptationService, Fallback
 from patchwork.ai.types import AdaptedText, AIError, ProviderConfigError, ProviderError
-from patchwork.models import Component, Remediation
+from patchwork.models import Component, Confidence, Remediation
 from patchwork.report.build import AIReportContext, build_report
 from patchwork.report.export import (
     UnsupportedSchemaVersionError,
@@ -61,8 +61,11 @@ MODEL = "llama3.2:3b"
 ADAPTED = AdaptedText("Explication fictive du défaut.")
 
 
+RENDERED_CASES = {**ALL_CASES, "grouped": cases.grouped}
+
+
 def build(name: str, ai: AIReportContext | None = None, **overrides: Any) -> Report:
-    arguments = {**ALL_CASES[name](), **overrides}
+    arguments = {**RENDERED_CASES[name](), **overrides}
     return build_report(
         engine=cases.engine(), clock=cases.clock, tool_version="0.1.0", ai=ai, **arguments
     )
@@ -111,6 +114,13 @@ def mixed(remediation: Remediation, component: Component) -> AdaptationOutcome:
     return fallback_outcome(remediation, Fallback.UNAVAILABLE)
 
 
+def explained_if_probable(remediation: Remediation, component: Component) -> AdaptationOutcome:
+    """The first CVE is explained during the scan, the next ones with the same text."""
+    if remediation.confidence is not Confidence.PROBABLE:
+        return fallback_outcome(remediation, Fallback.REJECTED)
+    return adapted_outcome(remediation, cached=remediation.indirect)
+
+
 AI_CASES: dict[str, Callable[[], Report]] = {
     "ai_adapted": lambda: build("full", context(lambda r, c: adapted_outcome(r))),
     "ai_mixed": lambda: build("full", context(mixed)),
@@ -120,6 +130,7 @@ AI_CASES: dict[str, Callable[[], Report]] = {
     "ai_no_eligible": lambda: build(
         "minimal", context(lambda r, c: adapted_outcome(r)), components=[cases.WORDPRESS]
     ),
+    "ai_grouped": lambda: build("grouped", context(explained_if_probable)),
 }
 
 

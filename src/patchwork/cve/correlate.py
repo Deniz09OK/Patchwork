@@ -120,6 +120,15 @@ def vulnerability_matches(component: Component, cve: CVE) -> bool:
     return _applies(component, cve).verdict is _Verdict.MATCH
 
 
+_SYSTEMS_REASON = "NVD limits this CVE to "
+_VERSIONS_REASON = "NVD does not say which versions of "
+
+
+def is_reason_to_verify(text: str) -> bool:
+    """Recognizes the reasons below: each one speaks of a single CVE."""
+    return text.startswith((_SYSTEMS_REASON, _VERSIONS_REASON))
+
+
 def reasons_to_verify(component: Component, cve: CVE) -> tuple[str, ...]:
     """Why a CVE that does not surely concern a component still can. Empty if nothing says so.
 
@@ -133,9 +142,9 @@ def reasons_to_verify(component: Component, cve: CVE) -> tuple[str, ...]:
     if result.systems:
         kind = "an operating system" if len(result.systems) == 1 else "operating systems"
         names = ", ".join(sorted(result.systems))
-        reasons.append(f"NVD limits this CVE to {kind} that Patchwork does not detect: {names}")
+        reasons.append(f"{_SYSTEMS_REASON}{kind} that Patchwork does not detect: {names}")
     if not result.versions_given:
-        reasons.append(f"NVD does not say which versions of {component.name} this CVE affects")
+        reasons.append(f"{_VERSIONS_REASON}{component.name} this CVE affects")
     return tuple(reasons)
 
 

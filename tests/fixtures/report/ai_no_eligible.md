@@ -23,7 +23,7 @@
 - State: completed: no explanation is missing
 - Provider: `ollama`
 - Model: `llama3.2:3b`
-- Remediations: 0 remediation(s) to explain: 0 explained by the AI, 0 without an explanation; 1 not sent to it (no validated remediation or configuration exposure)
+- Remediations: 0 CVE(s) and component(s) to explain: 0 explained by the AI, 0 without an explanation; 1 not sent to it (no validated remediation or configuration exposure)
 - The AI only explains the problem, just before the steps of each remediation concerned. The steps always come from the remediation knowledge base, the only source of truth.
 
 ## Detected components

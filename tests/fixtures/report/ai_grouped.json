@@ -1,0 +1,853 @@
+{
+  "ai": {
+    "adapted": 8,
+    "eligible": 11,
+    "fallback": 3,
+    "model": "llama3.2:3b",
+    "provider": "ollama",
+    "status": "partial",
+    "warnings": [
+      "AI explanation skipped: the model response was rejected by the checks; the knowledge-base text is kept."
+    ]
+  },
+  "components": [
+    {
+      "confidence": "probable",
+      "cve_check": "assessed",
+      "evidence": [],
+      "name": "apache",
+      "remediation": {
+        "adaptation": {
+          "fallback_reason": null,
+          "from_cache": false,
+          "status": "adapted",
+          "text": {
+            "summary": "Explication fictive du défaut."
+          },
+          "warning": null
+        },
+        "caveats": [
+          "The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.",
+          "Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.",
+          "Distributions can backport fixes without changing the version number: check the actual state of the installed package with the distribution."
+        ],
+        "confidence": "probable",
+        "entry_id": "apache-lt-2-4-60",
+        "fixed_in": [
+          "2.4.60"
+        ],
+        "manual_verification_required": false,
+        "match": "component",
+        "references": [
+          "https://example.com/advisory"
+        ],
+        "relation": "component",
+        "reviewed_on": "2026-12-01",
+        "snippets": [],
+        "source": "kb+ai",
+        "status": "available",
+        "steps": [
+          "Mettre à jour."
+        ],
+        "summary": "Fictional rule of Apache.",
+        "title": "Vulnérabilité fictive"
+      },
+      "version": "2.4.38"
+    },
+    {
+      "confidence": "probable",
+      "cve_check": "assessed",
+      "evidence": [],
+      "name": "apache",
+      "remediation": {
+        "adaptation": {
+          "fallback_reason": null,
+          "from_cache": false,
+          "status": "adapted",
+          "text": {
+            "summary": "Explication fictive du défaut."
+          },
+          "warning": null
+        },
+        "caveats": [
+          "The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.",
+          "Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.",
+          "Distributions can backport fixes without changing the version number: check the actual state of the installed package with the distribution."
+        ],
+        "confidence": "probable",
+        "entry_id": "apache-lt-2-4-60",
+        "fixed_in": [
+          "2.4.60"
+        ],
+        "manual_verification_required": false,
+        "match": "component",
+        "references": [
+          "https://example.com/advisory"
+        ],
+        "relation": "component",
+        "reviewed_on": "2026-12-01",
+        "snippets": [],
+        "source": "kb+ai",
+        "status": "available",
+        "steps": [
+          "Mettre à jour."
+        ],
+        "summary": "Fictional rule of Apache.",
+        "title": "Vulnérabilité fictive"
+      },
+      "version": "2.4.39"
+    },
+    {
+      "confidence": "probable",
+      "cve_check": "assessed",
+      "evidence": [],
+      "name": "php",
+      "remediation": {
+        "adaptation": {
+          "fallback_reason": null,
+          "from_cache": null,
+          "status": "not_eligible",
+          "text": null,
+          "warning": null
+        },
+        "caveats": [],
+        "confidence": "probable",
+        "entry_id": null,
+        "fixed_in": [],
+        "manual_verification_required": false,
+        "match": "none",
+        "references": [],
+        "relation": "none",
+        "reviewed_on": null,
+        "snippets": [],
+        "source": "kb",
+        "status": "none",
+        "steps": [],
+        "summary": "No validated remediation yet in the knowledge base for php 7.2.10. No remediation is deduced or invented: consult the advisories of the project or of the vendor.",
+        "title": null
+      },
+      "version": "7.2.10"
+    }
+  ],
+  "cve_correlation": {
+    "complete": true,
+    "requested": true,
+    "sources": {
+      "epss": {
+        "stale_since": null,
+        "status": "fresh"
+      },
+      "kev": {
+        "stale_since": null,
+        "status": "fresh"
+      },
+      "nvd": {
+        "stale_since": null,
+        "status": "fresh"
+      }
+    },
+    "unassessed_components": []
+  },
+  "data_quality": {
+    "crawl_complete": true,
+    "cve_complete": true,
+    "probes": {
+      "budget_exhausted": null,
+      "complete": null,
+      "errors": [],
+      "halted": null,
+      "inconclusive": [],
+      "not_run": [],
+      "requested": false
+    }
+  },
+  "findings": [
+    {
+      "component": {
+        "name": "apache",
+        "version": "2.4.38"
+      },
+      "confidence": "probable",
+      "cvss": {
+        "base_score": 9.8,
+        "rating": "high"
+      },
+      "description": "Description fictive de CVE-2026-1002.",
+      "epss": 0.1,
+      "id": "CVE-2026-1002",
+      "kev": true,
+      "kind": "cve",
+      "priority": {
+        "complete": true,
+        "missing_inputs": [],
+        "value": 10900
+      },
+      "remediation": {
+        "adaptation": {
+          "fallback_reason": null,
+          "from_cache": false,
+          "status": "adapted",
+          "text": {
+            "summary": "Explication fictive du défaut."
+          },
+          "warning": null
+        },
+        "caveats": [
+          "The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.",
+          "Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.",
+          "Distributions can backport fixes without changing the version number: check the actual state of the installed package with the distribution."
+        ],
+        "confidence": "probable",
+        "entry_id": "apache-lt-2-4-60",
+        "fixed_in": [
+          "2.4.60"
+        ],
+        "manual_verification_required": false,
+        "match": "component",
+        "references": [
+          "https://example.com/advisory"
+        ],
+        "relation": "direct",
+        "reviewed_on": "2026-12-01",
+        "snippets": [],
+        "source": "kb+ai",
+        "status": "available",
+        "steps": [
+          "Mettre à jour."
+        ],
+        "summary": "Fictional rule of Apache.",
+        "title": "Vulnérabilité fictive"
+      }
+    },
+    {
+      "component": {
+        "name": "php",
+        "version": "7.2.10"
+      },
+      "confidence": "probable",
+      "cvss": {
+        "base_score": 8.1,
+        "rating": "high"
+      },
+      "description": "Description fictive de CVE-2026-2002.",
+      "epss": 0.1,
+      "id": "CVE-2026-2002",
+      "kev": false,
+      "kind": "cve",
+      "priority": {
+        "complete": true,
+        "missing_inputs": [],
+        "value": 800
+      },
+      "remediation": {
+        "adaptation": {
+          "fallback_reason": null,
+          "from_cache": null,
+          "status": "not_eligible",
+          "text": null,
+          "warning": null
+        },
+        "caveats": [],
+        "confidence": "probable",
+        "entry_id": null,
+        "fixed_in": [],
+        "manual_verification_required": false,
+        "match": "none",
+        "references": [],
+        "relation": "none",
+        "reviewed_on": null,
+        "snippets": [],
+        "source": "kb",
+        "status": "none",
+        "steps": [],
+        "summary": "No validated remediation yet in the knowledge base for CVE-2026-2002 on php 7.2.10. No remediation is deduced or invented: consult the advisories of the project or of the vendor.",
+        "title": null
+      }
+    },
+    {
+      "component": {
+        "name": "apache",
+        "version": "2.4.38"
+      },
+      "confidence": "probable",
+      "cvss": {
+        "base_score": 7.5,
+        "rating": "high"
+      },
+      "description": "<b>x</b> </li></ul><h2>Title</h2> [a](javascript:alert(1)) [CVE-2026-1001] | a | b |\n|---|---|\n| c | d |\n# Title\n- [CVE-2026-9999](https://evil.example/)\n\n### Card\n1. one",
+      "epss": 0.1,
+      "id": "CVE-2026-1001",
+      "kev": false,
+      "kind": "cve",
+      "priority": {
+        "complete": true,
+        "missing_inputs": [],
+        "value": 700
+      },
+      "remediation": {
+        "adaptation": {
+          "fallback_reason": null,
+          "from_cache": false,
+          "status": "adapted",
+          "text": {
+            "summary": "Explication fictive du défaut."
+          },
+          "warning": null
+        },
+        "caveats": [
+          "The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.",
+          "Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.",
+          "Distributions can backport fixes without changing the version number: check the actual state of the installed package with the distribution."
+        ],
+        "confidence": "probable",
+        "entry_id": "apache-lt-2-4-60",
+        "fixed_in": [
+          "2.4.60"
+        ],
+        "manual_verification_required": false,
+        "match": "component",
+        "references": [
+          "https://example.com/advisory"
+        ],
+        "relation": "direct",
+        "reviewed_on": "2026-12-01",
+        "snippets": [],
+        "source": "kb+ai",
+        "status": "available",
+        "steps": [
+          "Mettre à jour."
+        ],
+        "summary": "Fictional rule of Apache.",
+        "title": "Vulnérabilité fictive"
+      }
+    },
+    {
+      "component": {
+        "name": "apache",
+        "version": "2.4.39"
+      },
+      "confidence": "probable",
+      "cvss": {
+        "base_score": 7.5,
+        "rating": "high"
+      },
+      "description": "<b>x</b> </li></ul><h2>Title</h2> [a](javascript:alert(1)) [CVE-2026-1001] | a | b |\n|---|---|\n| c | d |\n# Title\n- [CVE-2026-9999](https://evil.example/)\n\n### Card\n1. one",
+      "epss": 0.1,
+      "id": "CVE-2026-1001",
+      "kev": false,
+      "kind": "cve",
+      "priority": {
+        "complete": true,
+        "missing_inputs": [],
+        "value": 700
+      },
+      "remediation": {
+        "adaptation": {
+          "fallback_reason": null,
+          "from_cache": false,
+          "status": "adapted",
+          "text": {
+            "summary": "Explication fictive du défaut."
+          },
+          "warning": null
+        },
+        "caveats": [
+          "The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.",
+          "Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.",
+          "Distributions can backport fixes without changing the version number: check the actual state of the installed package with the distribution."
+        ],
+        "confidence": "probable",
+        "entry_id": "apache-lt-2-4-60",
+        "fixed_in": [
+          "2.4.60"
+        ],
+        "manual_verification_required": false,
+        "match": "component",
+        "references": [
+          "https://example.com/advisory"
+        ],
+        "relation": "direct",
+        "reviewed_on": "2026-12-01",
+        "snippets": [],
+        "source": "kb+ai",
+        "status": "available",
+        "steps": [
+          "Mettre à jour."
+        ],
+        "summary": "Fictional rule of Apache.",
+        "title": "Vulnérabilité fictive"
+      }
+    },
+    {
+      "component": {
+        "name": "apache",
+        "version": "2.4.38"
+      },
+      "confidence": "probable",
+      "cvss": {
+        "base_score": 6.1,
+        "rating": "high"
+      },
+      "description": "Description fictive de CVE-2099-1002.",
+      "epss": 0.1,
+      "id": "CVE-2099-1002",
+      "kev": false,
+      "kind": "cve",
+      "priority": {
+        "complete": true,
+        "missing_inputs": [],
+        "value": 600
+      },
+      "remediation": {
+        "adaptation": {
+          "fallback_reason": null,
+          "from_cache": true,
+          "status": "adapted",
+          "text": {
+            "summary": "Explication fictive du défaut."
+          },
+          "warning": null
+        },
+        "caveats": [
+          "This component rule does not cite CVE-2099-1002: the indicated version fixes the cited advisories (6 CVEs) and does not guarantee that CVE-2099-1002 is fixed.",
+          "The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.",
+          "Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.",
+          "Distributions can backport fixes without changing the version number: check the actual state of the installed package with the distribution."
+        ],
+        "confidence": "probable",
+        "entry_id": "apache-lt-2-4-60",
+        "fixed_in": [
+          "2.4.60"
+        ],
+        "manual_verification_required": true,
+        "match": "component",
+        "references": [
+          "https://example.com/advisory"
+        ],
+        "relation": "indirect",
+        "reviewed_on": "2026-12-01",
+        "snippets": [],
+        "source": "kb+ai",
+        "status": "available",
+        "steps": [
+          "Mettre à jour."
+        ],
+        "summary": "Fictional rule of Apache.",
+        "title": "Vulnérabilité fictive"
+      }
+    },
+    {
+      "component": {
+        "name": "php",
+        "version": "7.2.10"
+      },
+      "confidence": "probable",
+      "cvss": {
+        "base_score": 5.0,
+        "rating": "high"
+      },
+      "description": "<b>x</b> </li></ul><h2>Title</h2> [a](javascript:alert(1)) [CVE-2026-1001] | a | b |\n|---|---|\n| c | d |\n# Title\n- [CVE-2026-9999](https://evil.example/)\n\n### Card\n1. one",
+      "epss": 0.1,
+      "id": "CVE-2026-2001",
+      "kev": false,
+      "kind": "cve",
+      "priority": {
+        "complete": true,
+        "missing_inputs": [],
+        "value": 500
+      },
+      "remediation": {
+        "adaptation": {
+          "fallback_reason": null,
+          "from_cache": null,
+          "status": "not_eligible",
+          "text": null,
+          "warning": null
+        },
+        "caveats": [],
+        "confidence": "probable",
+        "entry_id": null,
+        "fixed_in": [],
+        "manual_verification_required": false,
+        "match": "none",
+        "references": [],
+        "relation": "none",
+        "reviewed_on": null,
+        "snippets": [],
+        "source": "kb",
+        "status": "none",
+        "steps": [],
+        "summary": "No validated remediation yet in the knowledge base for CVE-2026-2001 on php 7.2.10. No remediation is deduced or invented: consult the advisories of the project or of the vendor.",
+        "title": null
+      }
+    },
+    {
+      "component": {
+        "name": "apache",
+        "version": "2.4.38"
+      },
+      "confidence": "probable",
+      "cvss": {
+        "base_score": 4.0,
+        "rating": "high"
+      },
+      "description": "Description fictive de CVE-2099-1001.",
+      "epss": 0.1,
+      "id": "CVE-2099-1001",
+      "kev": false,
+      "kind": "cve",
+      "priority": {
+        "complete": true,
+        "missing_inputs": [],
+        "value": 400
+      },
+      "remediation": {
+        "adaptation": {
+          "fallback_reason": null,
+          "from_cache": true,
+          "status": "adapted",
+          "text": {
+            "summary": "Explication fictive du défaut."
+          },
+          "warning": null
+        },
+        "caveats": [
+          "This component rule does not cite CVE-2099-1001: the indicated version fixes the cited advisories (6 CVEs) and does not guarantee that CVE-2099-1001 is fixed.",
+          "The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.",
+          "Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.",
+          "Distributions can backport fixes without changing the version number: check the actual state of the installed package with the distribution."
+        ],
+        "confidence": "probable",
+        "entry_id": "apache-lt-2-4-60",
+        "fixed_in": [
+          "2.4.60"
+        ],
+        "manual_verification_required": true,
+        "match": "component",
+        "references": [
+          "https://example.com/advisory"
+        ],
+        "relation": "indirect",
+        "reviewed_on": "2026-12-01",
+        "snippets": [],
+        "source": "kb+ai",
+        "status": "available",
+        "steps": [
+          "Mettre à jour."
+        ],
+        "summary": "Fictional rule of Apache.",
+        "title": "Vulnérabilité fictive"
+      }
+    },
+    {
+      "component": {
+        "name": "apache",
+        "version": "2.4.38"
+      },
+      "confidence": "probable",
+      "cvss": null,
+      "description": "Description fictive de CVE-2026-1003.",
+      "epss": 0.1,
+      "id": "CVE-2026-1003",
+      "kev": false,
+      "kind": "cve",
+      "priority": {
+        "complete": true,
+        "missing_inputs": [],
+        "value": 0
+      },
+      "remediation": {
+        "adaptation": {
+          "fallback_reason": null,
+          "from_cache": false,
+          "status": "adapted",
+          "text": {
+            "summary": "Explication fictive du défaut."
+          },
+          "warning": null
+        },
+        "caveats": [
+          "The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.",
+          "Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.",
+          "Distributions can backport fixes without changing the version number: check the actual state of the installed package with the distribution."
+        ],
+        "confidence": "probable",
+        "entry_id": "apache-lt-2-4-60",
+        "fixed_in": [
+          "2.4.60"
+        ],
+        "manual_verification_required": false,
+        "match": "component",
+        "references": [
+          "https://example.com/advisory"
+        ],
+        "relation": "direct",
+        "reviewed_on": "2026-12-01",
+        "snippets": [],
+        "source": "kb+ai",
+        "status": "available",
+        "steps": [
+          "Mettre à jour."
+        ],
+        "summary": "Fictional rule of Apache.",
+        "title": "Vulnérabilité fictive"
+      }
+    },
+    {
+      "component": {
+        "name": "apache",
+        "version": "2.4.38"
+      },
+      "confidence": "possible",
+      "cvss": {
+        "base_score": 9.0,
+        "rating": "high"
+      },
+      "description": "Description fictive de CVE-2026-1004.",
+      "epss": 0.1,
+      "id": "CVE-2026-1004",
+      "kev": false,
+      "kind": "cve",
+      "priority": {
+        "complete": true,
+        "missing_inputs": [],
+        "value": 300
+      },
+      "remediation": {
+        "adaptation": {
+          "fallback_reason": "rejected",
+          "from_cache": null,
+          "status": "fallback",
+          "text": null,
+          "warning": "AI explanation skipped: the model response was rejected by the checks; the knowledge-base text is kept."
+        },
+        "caveats": [
+          "NVD limits this CVE to an operating system that Patchwork does not detect: windows.",
+          "To be verified manually before applying: the detection or the correlation is rated only as possible.",
+          "The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.",
+          "Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.",
+          "Distributions can backport fixes without changing the version number: check the actual state of the installed package with the distribution."
+        ],
+        "confidence": "possible",
+        "entry_id": "apache-lt-2-4-60",
+        "fixed_in": [
+          "2.4.60"
+        ],
+        "manual_verification_required": true,
+        "match": "component",
+        "references": [
+          "https://example.com/advisory"
+        ],
+        "relation": "direct",
+        "reviewed_on": "2026-12-01",
+        "snippets": [],
+        "source": "kb",
+        "status": "available",
+        "steps": [
+          "Mettre à jour."
+        ],
+        "summary": "Fictional rule of Apache.",
+        "title": "Vulnérabilité fictive"
+      }
+    },
+    {
+      "component": {
+        "name": "apache",
+        "version": "2.4.38"
+      },
+      "confidence": "possible",
+      "cvss": {
+        "base_score": 8.0,
+        "rating": "high"
+      },
+      "description": "Description fictive de CVE-2026-1006.",
+      "epss": 0.1,
+      "id": "CVE-2026-1006",
+      "kev": false,
+      "kind": "cve",
+      "priority": {
+        "complete": true,
+        "missing_inputs": [],
+        "value": 200
+      },
+      "remediation": {
+        "adaptation": {
+          "fallback_reason": "rejected",
+          "from_cache": null,
+          "status": "fallback",
+          "text": null,
+          "warning": "AI explanation skipped: the model response was rejected by the checks; the knowledge-base text is kept."
+        },
+        "caveats": [
+          "NVD limits this CVE to an operating system that Patchwork does not detect: windows.",
+          "NVD does not say which versions of apache this CVE affects.",
+          "To be verified manually before applying: the detection or the correlation is rated only as possible.",
+          "The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.",
+          "Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.",
+          "Distributions can backport fixes without changing the version number: check the actual state of the installed package with the distribution."
+        ],
+        "confidence": "possible",
+        "entry_id": "apache-lt-2-4-60",
+        "fixed_in": [
+          "2.4.60"
+        ],
+        "manual_verification_required": true,
+        "match": "component",
+        "references": [
+          "https://example.com/advisory"
+        ],
+        "relation": "direct",
+        "reviewed_on": "2026-12-01",
+        "snippets": [],
+        "source": "kb",
+        "status": "available",
+        "steps": [
+          "Mettre à jour."
+        ],
+        "summary": "Fictional rule of Apache.",
+        "title": "Vulnérabilité fictive"
+      }
+    },
+    {
+      "component": {
+        "name": "apache",
+        "version": "2.4.38"
+      },
+      "confidence": "possible",
+      "cvss": {
+        "base_score": 7.0,
+        "rating": "high"
+      },
+      "description": "Description fictive de CVE-2026-1005.",
+      "epss": 0.1,
+      "id": "CVE-2026-1005",
+      "kev": false,
+      "kind": "cve",
+      "priority": {
+        "complete": true,
+        "missing_inputs": [],
+        "value": 100
+      },
+      "remediation": {
+        "adaptation": {
+          "fallback_reason": "rejected",
+          "from_cache": null,
+          "status": "fallback",
+          "text": null,
+          "warning": "AI explanation skipped: the model response was rejected by the checks; the knowledge-base text is kept."
+        },
+        "caveats": [
+          "NVD does not say which versions of apache this CVE affects.",
+          "To be verified manually before applying: the detection or the correlation is rated only as possible.",
+          "The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.",
+          "Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.",
+          "Distributions can backport fixes without changing the version number: check the actual state of the installed package with the distribution."
+        ],
+        "confidence": "possible",
+        "entry_id": "apache-lt-2-4-60",
+        "fixed_in": [
+          "2.4.60"
+        ],
+        "manual_verification_required": true,
+        "match": "component",
+        "references": [
+          "https://example.com/advisory"
+        ],
+        "relation": "direct",
+        "reviewed_on": "2026-12-01",
+        "snippets": [],
+        "source": "kb",
+        "status": "available",
+        "steps": [
+          "Mettre à jour."
+        ],
+        "summary": "Fictional rule of Apache.",
+        "title": "Vulnérabilité fictive"
+      }
+    },
+    {
+      "component": {
+        "name": "php",
+        "version": "7.2.10"
+      },
+      "confidence": "possible",
+      "cvss": {
+        "base_score": 5.0,
+        "rating": "high"
+      },
+      "description": "Description fictive de CVE-2026-2003.",
+      "epss": 0.1,
+      "id": "CVE-2026-2003",
+      "kev": false,
+      "kind": "cve",
+      "priority": {
+        "complete": true,
+        "missing_inputs": [],
+        "value": 50
+      },
+      "remediation": {
+        "adaptation": {
+          "fallback_reason": null,
+          "from_cache": null,
+          "status": "not_eligible",
+          "text": null,
+          "warning": null
+        },
+        "caveats": [
+          "NVD limits this CVE to an operating system that Patchwork does not detect: windows.",
+          "To be verified manually before applying: the detection or the correlation is rated only as possible."
+        ],
+        "confidence": "possible",
+        "entry_id": null,
+        "fixed_in": [],
+        "manual_verification_required": true,
+        "match": "none",
+        "references": [],
+        "relation": "none",
+        "reviewed_on": null,
+        "snippets": [],
+        "source": "kb",
+        "status": "none",
+        "steps": [],
+        "summary": "No validated remediation yet in the knowledge base for CVE-2026-2003 on php 7.2.10. No remediation is deduced or invented: consult the advisories of the project or of the vendor.",
+        "title": null
+      }
+    }
+  ],
+  "generated_at": "2026-12-05T10:00:00Z",
+  "ownership": {
+    "challenge_fingerprint": null,
+    "expires_at": null,
+    "method": null,
+    "origin": null,
+    "status": "not_requested",
+    "verified_at": null
+  },
+  "probes": {
+    "max_requests": null,
+    "results": [],
+    "status": "not_requested"
+  },
+  "scan": {
+    "allow_private": false,
+    "crawl_interrupted": false,
+    "limits": {
+      "max_concurrent_requests": 2,
+      "max_depth": 2,
+      "max_pages": 25,
+      "max_response_bytes": 2097152,
+      "request_timeout_seconds": 10.0,
+      "requests_per_second": 2.0,
+      "scan_duration_seconds": 300
+    },
+    "mode": "passive",
+    "pages_explored": 1,
+    "pages_not_explored": [],
+    "target": "https://lab.example/"
+  },
+  "schema_version": 5,
+  "tool": {
+    "name": "patchwork",
+    "version": "0.1.0"
+  }
+}

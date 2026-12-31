@@ -21,13 +21,15 @@ a { color: inherit; text-decoration: underline; }
 .alerts li { margin: .3rem 0; }
 .card { margin: 1rem 0; padding: .8rem 1rem; background: var(--card); border: 1px solid var(--border); border-radius: 6px; }
 .card h3 { margin-top: 0; }
+.cves > li { margin: .8rem 0; overflow-wrap: anywhere; }
+.cves p, .cves ul { margin: .2rem 0; }
 .badge { display: inline-block; padding: 0 .5rem; border: 1px solid var(--border); border-radius: 1rem; font-size: .85em; }
 .verify, .stale, .unavailable, .incomplete { border-color: var(--alert); color: var(--alert); font-weight: 600; }
 .direct { border-color: var(--ok); color: var(--ok); }
 .indirect { border-color: var(--alert); color: var(--alert); font-weight: 600; }
 .none { border-color: var(--danger); color: var(--danger); }
 .neutral { color: var(--muted); }
-.probe-exposed { border-color: var(--danger); color: var(--danger); font-weight: 600; }
+.probe-exposed, .exploited { border-color: var(--danger); color: var(--danger); font-weight: 600; }
 .probe-not_exposed { border-color: var(--ok); color: var(--ok); }
 .probe-inconclusive, .probe-error { border-color: var(--alert); color: var(--alert); font-weight: 600; }
 dl { display: grid; grid-template-columns: max-content 1fr; gap: .2rem 1rem; margin: .5rem 0; }
@@ -195,23 +197,32 @@ thead th { background: var(--card); overflow-wrap: normal; }
 {% if r.correlation_requested %}
 <p class="muted">{{ r.nvd_delay }}</p>
 {% endif %}
-{% for finding in r.findings %}
+{% for card in r.cve_cards %}
 <article class="card">
-<h3>{{ finding.id }} on {{ finding.component }}</h3>
+<h3>{{ card.heading }}</h3>
 <dl>
-<dt>Confidence</dt><dd>{{ finding.confidence_label }}</dd>
-<dt>CVSS score</dt><dd>{{ finding.cvss_label }}</dd>
-<dt>Priority</dt><dd>{{ finding.priority_label }}{% if finding.priority_incomplete %} <span class="badge incomplete">incomplete priority</span>{% endif %}</dd>
-<dt>Active exploitation (KEV)</dt><dd>{{ finding.kev_label }}</dd>
-<dt>Exploitation probability (EPSS)</dt><dd>{{ finding.epss_label }}</dd>
-{% if finding.nvd and finding.nvd.url %}
-<dt>Entry</dt><dd><a href="{{ finding.nvd.url }}" rel="noopener noreferrer">{{ finding.nvd.label }}</a></dd>
-{% endif %}
-<dt>Description</dt><dd>{{ finding.description }}</dd>
+<dt>Confidence</dt><dd>{{ card.confidence_label }}</dd>
 </dl>
-{% with remediation = finding.remediation %}
+{% with remediation = card.remediation %}
 {% include "remediation.html.j2" %}
 {% endwith %}
+<p>{{ card.list_label }}</p>
+<ul class="cves">
+{% for cve in card.cves %}
+<li>
+<p>{% if cve.id.url %}<a href="{{ cve.id.url }}" rel="noopener noreferrer">{{ cve.id.label }}</a>{% else %}<code>{{ cve.id.label }}</code>{% endif %}{% if cve.exploited %} <span class="badge exploited">actively exploited</span>{% endif %}</p>
+<p>{{ cve.scores }}{% if cve.priority_incomplete %} <span class="badge incomplete">incomplete priority</span>{% endif %}</p>
+<p>{{ cve.description }}</p>
+{% if cve.caveats %}
+<ul>
+{% for caveat in cve.caveats %}
+<li>{{ caveat }}</li>
+{% endfor %}
+</ul>
+{% endif %}
+</li>
+{% endfor %}
+</ul>
 </article>
 {% else %}
 {% if r.correlation_requested %}

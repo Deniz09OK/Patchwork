@@ -37,7 +37,7 @@ from tests.unit import report_cases as cases
 GOLDEN = Path(__file__).parent.parent / "fixtures" / "report"
 SOURCES = Path(__file__).parent.parent.parent / "src" / "patchwork" / "report"
 UPDATE = os.environ.get("PATCHWORK_UPDATE_GOLDEN") == "1"
-RENDERED = [*cases.CASES, *cases.ACTIVE_CASES]  # passifs et actifs
+RENDERED = [*cases.CASES, *cases.ACTIVE_CASES, "grouped"]  # passifs et actifs
 HOSTILE = ["hostile", "hostile_active"]
 
 
@@ -464,7 +464,7 @@ def test_json_markdown_and_html_tell_the_same_story(name: str) -> None:
             )
             for version in finding["remediation"]["fixed_in"]:
                 assert version in rendered
-        assert (f"Priority: {incomplete}" in markdown) == (not priority["complete"])
+        assert (f"priority: {incomplete}" in markdown) == (not priority["complete"])
         assert (incomplete in html_text) == (not priority["complete"])
     for status in data["cve_correlation"]["sources"].values():
         marker = {"stale": "STALE", "unavailable": "UNAVAILABLE"}.get(status["status"])
@@ -538,6 +538,7 @@ def test_each_remediation_relation_has_a_distinct_visible_label() -> None:
     ):
         assert label in " ".join(html_text.split())
         assert label.split(": ")[0] in markdown
+        assert "these CVEs" not in markdown + html_text  # one CVE in each card
 
 
 NO_RULE = cases.component("jquery", "3.7.1")

@@ -43,7 +43,7 @@ Components with CVEs, the most urgent first. The fixes that Patchwork knows are 
 - State: completed: no explanation is missing
 - Provider: `ollama`
 - Model: `llama3.2:3b`
-- Remediations: 1 remediation(s) to explain: 1 explained by the AI, 0 without an explanation; 3 not sent to it (no validated remediation or configuration exposure)
+- Remediations: 1 CVE(s) and component(s) to explain: 1 explained by the AI, 0 without an explanation; 3 not sent to it (no validated remediation or configuration exposure)
 - The AI only explains the problem, just before the steps of each remediation concerned. The steps always come from the remediation knowledge base, the only source of truth.
 
 ## Detected components
@@ -78,12 +78,6 @@ NVD can take weeks or months to link a recent CVE to a product: such a CVE can b
 ### CVE-2026-0666 on nginx 1.18.0
 
 - Confidence: probable
-- CVSS score: 8.0 (CVSS level: high)
-- Priority: 500 (incomplete: CISA KEV missing)
-- Active exploitation (KEV): not listed
-- Exploitation probability (EPSS): 0.100
-- Entry: [CVE-2026-0666 on the NVD](https://nvd.nist.gov/vuln/detail/CVE-2026-0666)
-- Description: Description fictive de CVE-2026-0666.
 
 **Remediation that covers this CVE**
 
@@ -113,20 +107,27 @@ b
   - The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.
   - Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.
 
+CVE:
+
+- [CVE-2026-0666](https://nvd.nist.gov/vuln/detail/CVE-2026-0666)
+  - CVSS score: 8.0 (CVSS level: high); EPSS: 0.100; KEV: not listed; priority: 500 (incomplete: CISA KEV missing)
+  - Description: Description fictive de CVE-2026-0666.
+
 ### CVE-2026-0667"\>\<script\>alert(1)\</script\> on \<script\>alert(1)\</script\> 1.0"\>\<img src=x onerror=alert(1)\>
 
 - Confidence: possible (to be verified manually)
-- CVSS score: 1.0 (CVSS level: low)
-- Priority: 1 (incomplete: CISA KEV missing)
-- Active exploitation (KEV): unknown (CISA KEV source unavailable)
-- Exploitation probability (EPSS): no published score
-- Description: \<img src=x onerror=alert(1)\> \[clic\](javascript:alert(1)) \!\[i\](`https://evil.example/p.png)` \<`https://evil.example/auto>` `https://evil.example/bare` `www.evil.example` \# Faux titre --- - faux item
 
 **No validated remediation yet** (to be verified manually)
 
 - No validated remediation yet in the knowledge base for CVE-2026-0667"\>\<script\>alert(1)\</script\> on \<script\>alert(1)\</script\> 1.0"\>\<img src=x onerror=alert(1)\>. No remediation is deduced or invented: consult the advisories of the project or of the vendor.
 - Caveats:
   - To be verified manually before applying: the detection or the correlation is rated only as possible.
+
+CVE:
+
+- `CVE-2026-0667"><script>alert(1)</script>`
+  - CVSS score: 1.0 (CVSS level: low); EPSS: no published score; KEV: unknown (CISA KEV source unavailable); priority: 1 (incomplete: CISA KEV missing)
+  - Description: \<img src=x onerror=alert(1)\> \[clic\](javascript:alert(1)) \!\[i\](`https://evil.example/p.png)` \<`https://evil.example/auto>` `https://evil.example/bare` `www.evil.example` \# Faux titre --- - faux item
 
 ## Components not assessed
 

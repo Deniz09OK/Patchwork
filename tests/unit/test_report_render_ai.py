@@ -173,7 +173,7 @@ def test_without_ai_nothing_about_ai_is_displayed(name: str) -> None:
     for rendered in render_pair(report):
         for forbidden in ("by AI", "by an AI", "In simple words", "explanation", "Explanation"):
             assert forbidden not in rendered, forbidden
-    for item in (*view.components, *view.findings):
+    for item in (*view.components, *view.cve_cards):
         assert item.remediation.explanation is None
     assert not any("written by the AI" in note for note in view.general_limits)
 
@@ -186,6 +186,7 @@ SAME_REPORT_WITHOUT_AI: dict[str, Callable[[], Report]] = {
     "ai_mixed": lambda: build("full"),
     "ai_fallback": lambda: build("full"),
     "ai_no_eligible": lambda: build("minimal", components=[cases.WORDPRESS]),
+    "ai_grouped": lambda: build("grouped"),
 }
 
 
@@ -211,8 +212,8 @@ def test_the_kb_remediation_is_identical_in_the_model_and_the_view_with_or_witho
             assert getattr(before.remediation, field) == getattr(after.remediation, field), field
     plain_view, ai_view = build_view(plain_report), build_view(ai_report)
     for before, after in zip(
-        [*plain_view.components, *plain_view.findings],
-        [*ai_view.components, *ai_view.findings],
+        [*plain_view.components, *plain_view.cve_cards],
+        [*ai_view.components, *ai_view.cve_cards],
         strict=True,
     ):
         for field in ("title", "summary", "steps", "snippets", "fixed_in", "references", "caveats"):
@@ -261,7 +262,7 @@ def test_adapted_text_is_labelled_as_generated_and_to_verify_in_both_formats() -
     assert "## AI explanations" in markdown
     assert re.search(r"Provider: `ollama`", markdown)
     assert "Model: `llama3.2:3b`" in markdown
-    assert "5 remediation(s) to explain: 5 explained by the AI, 0 without" in markdown
+    assert "5 CVE(s) and component(s) to explain: 5 explained by the AI, 0 without" in markdown
 
 
 def test_the_limits_section_says_that_adapted_text_is_not_from_the_validated_base() -> None:
@@ -305,7 +306,7 @@ def test_not_eligible_remediations_show_no_block_and_are_counted() -> None:
     view = build_view(report)
     missing = [
         item.remediation
-        for item in (*view.components, *view.findings)
+        for item in (*view.components, *view.cve_cards)
         if not item.remediation.available
     ]
 
@@ -321,7 +322,10 @@ def test_with_no_eligible_remediation_the_section_says_so_and_no_block_appears()
     markdown, html = render_pair(AI_CASES["ai_no_eligible"]())
 
     for rendered, escaped in ((markdown, str), (html, esc)):
-        assert escaped("0 remediation(s) to explain: 0 explained by the AI, 0 without") in rendered
+        assert (
+            escaped("0 CVE(s) and component(s) to explain: 0 explained by the AI, 0 without")
+            in rendered
+        )
         assert escaped(EXPLANATION_HEADING) not in rendered
         assert escaped(FALLBACK_HEADING) not in rendered
     assert "completed: no explanation is missing" in markdown
@@ -440,11 +444,17 @@ def test_the_rendered_counts_match_the_json_report(name: str) -> None:
     document = json.loads(render_json(report))
     markdown, html = render_pair(report)
 
-    assert markdown.count(EXPLANATION_HEADING) == document["ai"]["adapted"]
-    assert html.count(esc(EXPLANATION_HEADING)) == document["ai"]["adapted"]
-    assert markdown.count(FALLBACK_HEADING) == document["ai"]["fallback"]
-    assert html.count(esc(FALLBACK_HEADING)) == document["ai"]["fallback"]
-    assert f"{document['ai']['eligible']} remediation(s) to explain" in markdown
+    # The JSON counts the CVEs and the components, the page writes each explanation once by card.
+    explained, missing = document["ai"]["adapted"], document["ai"]["fallback"]
+    if name == "ai_grouped":
+        # 2 components, and the cards of 3 and 2 CVEs and of the other version of apache.
+        assert (explained, missing) == (8, 3)
+        explained, missing = 5, 1
+    assert markdown.count(EXPLANATION_HEADING) == explained
+    assert html.count(esc(EXPLANATION_HEADING)) == explained
+    assert markdown.count(FALLBACK_HEADING) == missing
+    assert html.count(esc(FALLBACK_HEADING)) == missing
+    assert f"{document['ai']['eligible']} CVE(s) and component(s) to explain" in markdown
 
 
 @pytest.mark.parametrize("name", list(REPORTS))

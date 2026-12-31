@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; style-src &#39;sha256-JcwT/CFfIBr9CZBaYtCZgBPrZicNFbFNrhBXZDPvWeY=&#39;; img-src &#39;none&#39;; script-src &#39;none&#39;; connect-src &#39;none&#39;; font-src &#39;none&#39;; frame-src &#39;none&#39;; object-src &#39;none&#39;; base-uri &#39;none&#39;; form-action &#39;none&#39;">
+<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; style-src &#39;sha256-dgUKb3jTDoywHUQ0t/sgzbPTtBrcunwlYtmyjJG1qbE=&#39;; img-src &#39;none&#39;; script-src &#39;none&#39;; connect-src &#39;none&#39;; font-src &#39;none&#39;; frame-src &#39;none&#39;; object-src &#39;none&#39;; base-uri &#39;none&#39;; form-action &#39;none&#39;">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Patchwork report: https://lab.example/</title>
@@ -21,13 +21,15 @@ a { color: inherit; text-decoration: underline; }
 .alerts li { margin: .3rem 0; }
 .card { margin: 1rem 0; padding: .8rem 1rem; background: var(--card); border: 1px solid var(--border); border-radius: 6px; }
 .card h3 { margin-top: 0; }
+.cves > li { margin: .8rem 0; overflow-wrap: anywhere; }
+.cves p, .cves ul { margin: .2rem 0; }
 .badge { display: inline-block; padding: 0 .5rem; border: 1px solid var(--border); border-radius: 1rem; font-size: .85em; }
 .verify, .stale, .unavailable, .incomplete { border-color: var(--alert); color: var(--alert); font-weight: 600; }
 .direct { border-color: var(--ok); color: var(--ok); }
 .indirect { border-color: var(--alert); color: var(--alert); font-weight: 600; }
 .none { border-color: var(--danger); color: var(--danger); }
 .neutral { color: var(--muted); }
-.probe-exposed { border-color: var(--danger); color: var(--danger); font-weight: 600; }
+.probe-exposed, .exploited { border-color: var(--danger); color: var(--danger); font-weight: 600; }
 .probe-not_exposed { border-color: var(--ok); color: var(--ok); }
 .probe-inconclusive, .probe-error { border-color: var(--alert); color: var(--alert); font-weight: 600; }
 dl { display: grid; grid-template-columns: max-content 1fr; gap: .2rem 1rem; margin: .5rem 0; }
@@ -68,7 +70,7 @@ thead th { background: var(--card); overflow-wrap: normal; }
 <dt>State</dt><dd>completed: no explanation is missing</dd>
 <dt>Provider</dt><dd><code>ollama</code></dd>
 <dt>Model</dt><dd><code>llama3.2:3b</code></dd>
-<dt>Remediations</dt><dd>0 remediation(s) to explain: 0 explained by the AI, 0 without an explanation; 1 not sent to it (no validated remediation or configuration exposure)</dd>
+<dt>Remediations</dt><dd>0 CVE(s) and component(s) to explain: 0 explained by the AI, 0 without an explanation; 1 not sent to it (no validated remediation or configuration exposure)</dd>
 </dl>
 <p class="muted">The AI only explains the problem, just before the steps of each remediation concerned. The steps always come from the remediation knowledge base, the only source of truth.</p>
 </section>
