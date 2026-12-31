@@ -63,6 +63,7 @@ class ProviderProblem(StrEnum):
     LATE = "late"
     KEY = "key"  # a local server asks for a key, or a service refuses the one it received
     CUT = "cut"  # the model stopped at the length limit
+    REFUSAL = "refusal"  # the model does not want to write about this text
     ANSWER = "answer"  # any other answer that cannot be used
 
 

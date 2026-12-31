@@ -55,7 +55,8 @@ PROGRAMS = {program.name: program for program in _PROGRAMS}
 
 @dataclass(frozen=True, slots=True)
 class Service:
-    """An online service with the format of OpenAI, that the user has an account for."""
+    """An online service, that the user has an account for. Its format is the one of OpenAI, unless
+    ``own_format`` says that it has its own."""
 
     name: str  # value of the setting, also written in the report
     label: str
@@ -68,6 +69,10 @@ class Service:
     reasoning_effort: str = "none"
     refuses_storage: bool = False  # sends store=false
     public_list: bool = False  # gives the names of its models even with a wrong key
+    own_format: bool = False  # the one of Claude: see ``anthropic_format.py``
+    chat_path: str = "/chat/completions"
+    headers: tuple[tuple[str, str], ...] = ()  # fixed, the same for each request
+    causes_of_400: str | None = None  # when this code can also come from the account
 
 
 _SERVICES = (
@@ -124,6 +129,22 @@ _SERVICES = (
         "https://developers.openai.com/api/docs/models",
         "gpt-6-luna",
         refuses_storage=True,
+    ),
+    Service(
+        "anthropic",
+        "Anthropic",
+        "https://api.anthropic.com/v1",
+        "https://platform.claude.com/keys/api-keys",
+        "https://platform.claude.com/docs/en/models/overview",
+        "claude-haiku-5-5",
+        own_format=True,
+        chat_path="/messages",
+        headers=(("anthropic-version", "2026-10-21"),),
+        causes_of_400=(
+            "Possible causes: your key is for the whole organization (create one that is limited "
+            "to a single workspace: https://platform.claude.com/keys/api-keys), a spend limit of "
+            "your account is reached, or this model does not accept the request."
+        ),
     ),
     Service("other-online", "Other online service", None, length_field="max_tokens"),
 )

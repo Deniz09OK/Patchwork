@@ -66,7 +66,7 @@ async def failure(ai: OnlineProvider, *, seconds: float = 5) -> ProviderError:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("name", SERVICES)
+@pytest.mark.parametrize("name", [name for name in SERVICES if name != "anthropic"])
 async def test_the_exact_request_of_each_service(service: FakeService, name) -> None:
     service.will(OK)
     own = {
@@ -335,6 +335,7 @@ async def test_an_answer_that_repeats_the_key_is_refused(service: FakeService, e
         (429, True, "a limit is reached, or that your account has no credit left (429)."),
         (500, False, "Groq answered HTTP 500."),
         (503, False, "Groq is not available now (503)."),
+        (529, False, "Groq is not available now (529)."),
     ],
 )
 async def test_the_refusals(service: FakeService, waits, status, final, message) -> None:
@@ -384,7 +385,7 @@ def date_in(seconds: float) -> str:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("status", [429, 503])
+@pytest.mark.parametrize("status", [429, 503, 529])
 @pytest.mark.parametrize("asked", ["7", "60", "date"])
 async def test_a_short_wait_then_one_new_try(service: FakeService, waits, status, asked) -> None:
     messages: list[str] = []

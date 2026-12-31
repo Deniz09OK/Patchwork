@@ -28,7 +28,7 @@ import httpx
 from pydantic import SecretStr
 
 from patchwork.ai.exchange import RequestGuard, exchange, late
-from patchwork.ai.openai_format import CHAT_PATH, MODELS_PATH, OpenAIFormat, read_models
+from patchwork.ai.openai_format import MODELS_PATH, OpenAIFormat, read_models
 from patchwork.ai.programs import Service
 from patchwork.ai.provider import ProviderKind
 from patchwork.ai.types import Prompt, ProviderConfigError, ProviderError, ProviderProblem
@@ -38,6 +38,7 @@ MAX_LIST_BYTES = 4 * 1024 * 1024
 MAX_WAIT_SECONDS = 60.0  # for one text
 MAX_TOTAL_WAIT_SECONDS = 300.0  # for a scan
 _DAY = 86_400
+BUSY = frozenset({503, 529})  # 529: Anthropic, when it has too many requests
 _SHORTEST_KEY = 8  # a shorter text is in ordinary words
 
 _HOST = re.compile(
@@ -129,7 +130,10 @@ class OnlineEndpoint:
             method=self._method,
             url=str(address),
             content=content,
-            headers={"Authorization": f"Bearer {self._key.get_secret_value()}"},
+            headers={
+                **dict(self._service.headers),
+                "Authorization": f"Bearer {self._key.get_secret_value()}",
+            },
             cap=cap,
             timeout_seconds=timeout_seconds,
             label=label,
@@ -167,7 +171,7 @@ class OnlineEndpoint:
                     f"{self._service.privacy_page}"
                 )
             return ProviderError(message, status=status)
-        if status not in {429, 503}:
+        if status != 429 and status not in BUSY:
             return None
         delay = parse_retry_after(response.headers.get("retry-after"))
         if delay is not None:
@@ -177,8 +181,8 @@ class OnlineEndpoint:
                 retry_after=delay,
                 final=delay > MAX_WAIT_SECONDS,
             )
-        if status == 503:
-            return ProviderError(f"{label} is not available now (503).", status=status)
+        if status in BUSY:
+            return ProviderError(f"{label} is not available now ({status}).", status=status)
         return ProviderError(
             f"{label} says that a limit is reached, or that your account has no credit left (429).",
             status=status,
@@ -214,7 +218,7 @@ class OnlineProvider(OpenAIFormat):
             name=service.name,
             label=service.label,
             model=model,
-            chat=OnlineEndpoint(service, address, key, "POST", CHAT_PATH),
+            chat=OnlineEndpoint(service, address, key, "POST", service.chat_path),
         )
         self._service = service
         self._key = key
@@ -260,6 +264,13 @@ class OnlineProvider(OpenAIFormat):
         return fields
 
     def _text(self, envelope: dict[str, Any]) -> str:
+        text = self._answer(envelope)
+        if _repeats(text, self._key.get_secret_value()):
+            raise ProviderError(f"{self.label} repeated the key in its answer: it is not used.")
+        return text
+
+    def _answer(self, envelope: dict[str, Any]) -> str:
+        """The text of the model, or ``ProviderError``. ``_text`` then looks for the key in it."""
         choices = envelope.get("choices")
         choice = choices[0] if isinstance(choices, list) and choices else None
         reason = choice.get("finish_reason") if isinstance(choice, dict) else None
@@ -268,10 +279,7 @@ class OnlineProvider(OpenAIFormat):
         # Compared one by one: a list or an object cannot be searched in a set.
         if reason is not None and reason != "stop" and reason != "length":
             raise ProviderError(f"{self.label} stopped before the end of its answer.")
-        text = super()._text(envelope)
-        if _repeats(text, self._key.get_secret_value()):
-            raise ProviderError(f"{self.label} repeated the key in its answer: it is not used.")
-        return text
+        return super()._text(envelope)
 
 
 def _repeats(text: str, key: str) -> bool:

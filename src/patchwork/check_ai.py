@@ -12,7 +12,7 @@ from time import perf_counter
 from patchwork.adapt import MODEL_OPTION, ChosenAI, model_argument
 from patchwork.ai.exchange import CUT_ADVICE, is_model_name
 from patchwork.ai.loopback import LoopbackAddress, is_online_model
-from patchwork.ai.online import OnlineAddress, list_online_models
+from patchwork.ai.online import BUSY, OnlineAddress, list_online_models
 from patchwork.ai.openai_format import list_models
 from patchwork.ai.programs import OLLAMA, Service
 from patchwork.ai.prompt import build_prompt
@@ -107,7 +107,7 @@ class _Check:
     async def _refused(self, error: ProviderError, model: str) -> CheckResult:
         if error.problem is ProviderProblem.LATE:
             return self._late(self._ai.time_limit)
-        if error.status in _MODEL_REFUSED:
+        if error.status in _MODEL_REFUSED and not self._doubtful(error):
             try:
                 names = await self._names()
             except ProviderError:
@@ -154,14 +154,24 @@ class _Check:
                 "Check your Internet connection. Patchwork uses no proxy, and refuses a "
                 f"certificate that it cannot verify.{address}",
             )
-        if error.status in {402, 403, 429, 503}:
+        kept = () if self._ai.model is None else (_KEPT,)
+        if self._doubtful(error) and service.causes_of_400:
+            return _failed(str(error), service.causes_of_400, *kept)
+        if error.problem is ProviderProblem.REFUSAL:
+            return _failed(str(error), f"{_KEPT} Another model can accept it.")
+        if error.status in {402, 403, 429, *BUSY}:
             return _failed(str(error), *self._in_a_scan(error))
         return _failed(str(error), f"{_KEPT} Run this command again, or choose another model.")
+
+    def _doubtful(self, error: ProviderError) -> bool:
+        """True if the refusal can come from the account as well as from the model."""
+        program = self._ai.program
+        return isinstance(program, Service) and bool(program.causes_of_400) and error.status == 400
 
     def _in_a_scan(self, error: ProviderError) -> tuple[str, ...]:
         """What a scan would do after this refusal. Without a model, there would be no scan."""
         if self._ai.model is None:
-            return ("Run this command again later.",) if error.status in {429, 503} else ()
+            return ("Run this command again later.",) if error.status in {429, *BUSY} else ()
         if error.retry_after is not None and not error.final:
             return ("A scan would wait for this time, then try once more.",)
         return (_KEPT,)
@@ -199,6 +209,7 @@ class _Check:
             if (
                 error.problem in {ProviderProblem.UNREACHABLE, ProviderProblem.KEY}
                 or error.final
+                or self._doubtful(error)
                 or error.retry_after is not None
             ):
                 return self._no_answer(error)
