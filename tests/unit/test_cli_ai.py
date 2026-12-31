@@ -277,7 +277,7 @@ def test_the_real_provider_on_a_fake_transport_adapts_without_any_network(
 # --- Dégradation : avertissement, texte de la base, code de sortie inchangé ---
 
 FAILURES = {
-    "unavailable": lambda: ScriptedProvider(ProviderError(SECRET)),
+    "unavailable": lambda: ScriptedProvider(ProviderError("Ollama returned an invalid response.")),
     "rejected": lambda: ScriptedProvider("pas du JSON " + SECRET),
     "hostile_text": lambda: ScriptedProvider(
         raw({"summary": f"La version {SECRET} corrige le défaut.", "steps": ["Mettre à jour."]})
@@ -607,9 +607,9 @@ def test_ai_status_describes_the_layer_without_sending_any_request(monkeypatch) 
         "never downloads",
         "30 days",
         "--no-ai-cache",
-        "60 s",
+        "180 s",
         "8 KiB",
-        "2 consecutive errors",
+        "after one answer that is too late or 2 consecutive errors",
         "knowledge-base text is kept",
         "Online AI allowed: no (default)",
         "sends no request",

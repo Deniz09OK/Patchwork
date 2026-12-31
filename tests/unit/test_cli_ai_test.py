@@ -6,14 +6,17 @@ import pytest
 from typer.testing import CliRunner
 
 from patchwork import check_ai, cli
+from patchwork.ai import provider
 from patchwork.ai.ollama import DEFAULT_MODEL
 from patchwork.ai.programs import OLLAMA, PROGRAMS
 from patchwork.cli import app
+from patchwork.models import Severity
 from patchwork.settings import LOCAL_PROVIDERS, ONLINE_PROVIDERS, URL
 from tests.fakes import FakeAIServer
 from tests.unit.test_ai_connectors import answer
 from tests.unit.test_cli_ai import GOOD, document, forbid_provider, scan
 from tests.unit.test_cli_ai import run as scan_with_ai
+from tests.unit.test_cli_reports import NAMES
 from tests.unit.test_cli_settings import one_line, write
 
 __all__ = ["scan"]  # a fixture
@@ -215,25 +218,29 @@ def test_a_server_that_is_stopped(program, model) -> None:
 
 
 @pytest.mark.parametrize("model", [MODEL, "x:2b"])
-def test_an_answer_after_the_limit_of_a_scan(program, monkeypatch, model) -> None:
-    times = iter([0.0, 74.2])
+def test_a_slow_answer_works_with_a_warning(program, monkeypatch, model) -> None:
+    times = iter([0.0, 174.2])
     monkeypatch.setattr(check_ai, "perf_counter", lambda: next(times))
 
     result, _ = check(program, (200, answer(program, GOOD), {}), model=model)
 
-    assert result.exit_code == 3 and RESULT not in result.output
-    assert "The answer came after 75 seconds: a scan waits for 60 seconds at most" in result.stderr
-    assert "Run this command again" in result.stderr and "a smaller model" in result.stderr
+    assert result.exit_code == 0
+    assert result.stdout.splitlines()[-3:] == [
+        "It works: a text that passes the checks, in 174 second(s).",
+        "The first answer is the slowest, because the model is loading. If the next ones are as "
+        "slow, a scan can take several minutes: a smaller model would be faster.",
+        RESULT,
+    ]
 
 
-@pytest.mark.parametrize(("seconds", "code"), [(59.99, 0), (60.0, 3)])
-def test_the_limit_is_the_one_of_a_scan(monkeypatch, seconds, code) -> None:
+@pytest.mark.parametrize(("seconds", "warned"), [(60.0, False), (60.01, True)])
+def test_the_warning_starts_after_one_minute(monkeypatch, seconds, warned) -> None:
     times = iter([0.0, seconds])
     monkeypatch.setattr(check_ai, "perf_counter", lambda: next(times))
 
     result, _ = check(OLLAMA, (200, answer(OLLAMA, GOOD), {}))
 
-    assert result.exit_code == code
+    assert result.exit_code == 0 and ("a smaller model" in result.stdout) is warned
 
 
 def test_a_model_that_thinks_for_too_long(program) -> None:
@@ -244,11 +251,15 @@ def test_a_model_that_thinks_for_too_long(program) -> None:
 
 
 def test_no_answer_at_all(program, monkeypatch) -> None:
-    monkeypatch.setattr(check_ai, "CHECK_TIMEOUT_SECONDS", 0.1)
+    monkeypatch.setattr(provider, "LOCAL_TIMEOUT_SECONDS", 0.1)
 
     result, _ = check(program, (200, answer(program, GOOD), {}), delay=0.5)
 
-    assert result.exit_code == 3 and "No answer after 0.1 seconds" in result.stderr
+    assert result.exit_code == 3 and "Run this command again" in result.stderr
+    assert (
+        "No answer after 0.1 seconds. A scan would keep the text of the knowledge base."
+        in result.stderr
+    )
 
 
 def test_a_text_that_the_checks_refuse(program) -> None:
@@ -377,6 +388,94 @@ def test_a_scan_uses_the_chosen_program(scan, tmp_path, program) -> None:
         in result.stderr
     )
     assert set(server.lines) == {chat_line(program)}
+
+
+HINT = "To find out what to do: patchwork ai test"
+
+
+def failing_scan(scan, program, *answers, model: str = MODEL, delay: float = 0):
+    """A scan with an AI that fails. Its texts and its code must be the ones of the base."""
+    scan.ratings = (
+        ("CVE-2021-23017", 9.8, Severity.CRITICAL),
+        ("CVE-2020-11022", 6.1, Severity.MEDIUM),
+        ("CVE-2018-7600", 9.8, Severity.CRITICAL),
+    )
+    plain = scan_with_ai("--fail-on", "low", ai=False)
+    with FakeAIServer(*answers, delay=delay) as server:
+        write(
+            f"PATCHWORK_AI_PROVIDER={program.name}\nPATCHWORK_AI_MODEL={model}\n{URL}={server.url}"
+        )
+        result = scan_with_ai("--force", "--fail-on", "low")
+    assert result.exit_code == plain.exit_code == 1 and SECRET not in result.output
+    assert result.stderr.count(HINT) == 1 and result.stderr.index(HINT) > result.stderr.index(
+        "Warning"
+    )
+    return result, server
+
+
+@pytest.mark.parametrize(
+    ("status", "cause"),
+    [
+        (404, "does not know this model or this endpoint (404)."),
+        (401, "it asks for a key"),
+        (500, "answered HTTP 500."),
+    ],
+)
+def test_a_scan_says_why_the_program_failed(scan, program, status, cause) -> None:
+    result, server = failing_scan(scan, program, (status, {"error": SECRET}, {}))
+
+    assert f"Warning: {program.label}" in result.stderr and cause in result.stderr
+    assert f"Warning: {program.label} was no longer called for the rest" in result.stderr
+    assert len(server.requests) == 2
+
+
+def test_a_scan_with_a_program_that_is_closed(scan, tmp_path, program) -> None:
+    with FakeAIServer(models()) as server:
+        pass
+    write(f"PATCHWORK_AI_PROVIDER={program.name}\nPATCHWORK_AI_MODEL={MODEL}\n{URL}={server.url}")
+
+    result = scan_with_ai()
+
+    assert result.exit_code == 0 and document(tmp_path)["ai"]["adapted"] == 0
+    assert f"Warning: {program.label} is unreachable on the loopback." in result.stderr
+    assert result.stderr.count(HINT) == 1
+
+
+def test_a_program_that_is_too_slow_is_called_once(scan, monkeypatch, program) -> None:
+    monkeypatch.setattr(provider, "LOCAL_TIMEOUT_SECONDS", 0.1)
+
+    result, server = failing_scan(scan, program, (200, answer(program, GOOD), {}), delay=0.4)
+
+    assert len(server.requests) == 1
+    assert result.stderr.count("AI adaptation: text ") == 1
+    assert f"Warning: {program.label} did not answer within the time limit." in result.stderr
+
+
+def test_a_text_that_the_checks_refuse_is_not_a_failure_of_the_ai(scan, program) -> None:
+    with FakeAIServer((200, answer(program, "no JSON"), {})) as server:
+        write(
+            f"PATCHWORK_AI_PROVIDER={program.name}\nPATCHWORK_AI_MODEL={MODEL}\n{URL}={server.url}"
+        )
+        result = scan_with_ai()
+
+    assert result.exit_code == 0 and "rejected by the checks" in result.stderr
+    assert HINT not in result.stderr and "no longer called" not in result.stderr
+
+
+@pytest.mark.parametrize("reason", [["stop"], {"a": 1}, 3, True])
+def test_a_strange_end_never_stops_a_scan(scan, tmp_path, program, reason) -> None:
+    body = answer(program, GOOD)
+    if program is OLLAMA:
+        body["done_reason"] = reason
+    else:
+        body["choices"][0]["finish_reason"] = reason
+    with FakeAIServer((200, body, {})) as server:
+        write(
+            f"PATCHWORK_AI_PROVIDER={program.name}\nPATCHWORK_AI_MODEL={MODEL}\n{URL}={server.url}"
+        )
+        result = scan_with_ai(formats=("json", "markdown", "html"))
+
+    assert result.exit_code == 0 and all((tmp_path / name).exists() for name in NAMES)
 
 
 # --- Display ---

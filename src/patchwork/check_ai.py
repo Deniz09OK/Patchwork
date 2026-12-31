@@ -1,11 +1,10 @@
 """One real try of the chosen AI, on a fixed example: ``patchwork ai test``.
 
 The instructions and the checks are the ones of a scan, but nothing is scanned, the cache is not
-used and the time limit is longer, to give the real time. No text of the server or of the model is
+used. The time limit is the one of a scan. No text of the server or of the model is
 shown, except the names of the models that have the right format.
 """
 
-import math
 from dataclasses import dataclass, replace
 from enum import StrEnum
 from time import perf_counter
@@ -17,7 +16,6 @@ from patchwork.ai.online import OnlineAddress, list_online_models
 from patchwork.ai.openai_format import list_models
 from patchwork.ai.programs import OLLAMA, Service
 from patchwork.ai.prompt import build_prompt
-from patchwork.ai.service import DEFAULT_TIMEOUT_SECONDS
 from patchwork.ai.types import (
     AdaptationRequest,
     OutputRejectedError,
@@ -29,7 +27,7 @@ from patchwork.models import Component, Confidence
 from patchwork.remediation.engine import RemediationEngine
 from patchwork.settings import KEYS, MODEL, URL
 
-CHECK_TIMEOUT_SECONDS = 180.0  # an online service has the limit of a scan
+SLOW_SECONDS = 60.0  # after that, the user is warned that a scan can be long
 LIST_TIMEOUT_SECONDS = 10.0
 MAX_NAMES = 20
 EXAMPLE = Component("nginx", "1.18.0", (), Confidence.CONFIRMED)
@@ -50,10 +48,6 @@ class CheckResult:
     lines: tuple[str, ...]
 
 
-def time_limit(ai: ChosenAI) -> float:
-    return DEFAULT_TIMEOUT_SECONDS if ai.online else CHECK_TIMEOUT_SECONDS
-
-
 async def check_ai(ai: ChosenAI, engine: RemediationEngine) -> CheckResult:
     """Sends one request to the AI, and asks for the names of its models if this one is missing.
 
@@ -69,7 +63,6 @@ class _Check:
         self._label = ai.program.label
         self._engine = engine
         self._place = ai.settings.place
-        self._limit = time_limit(ai)
 
     async def run(self) -> CheckResult:
         if self._ai.model is None:
@@ -83,13 +76,11 @@ class _Check:
             text = await provider.generate(
                 build_prompt(request),
                 max_output_bytes=MAX_RAW_BYTES,
-                timeout_seconds=self._limit,
+                timeout_seconds=self._ai.time_limit,
             )
         except ProviderError as error:
             return await self._refused(error, self._ai.model)
         elapsed = perf_counter() - start
-        if elapsed >= DEFAULT_TIMEOUT_SECONDS:
-            return self._late(f"The answer came after {math.ceil(elapsed)} seconds")
         try:
             validate_output(text, request)
         except OutputRejectedError as error:
@@ -98,17 +89,22 @@ class _Check:
                 f"{_KEPT} Run this command again, or choose another model.",
             )
         mode = "online" if self._ai.online else "local"
+        slow = (
+            "The first answer is the slowest, because the model is loading. If the next ones are "
+            "as slow, a scan can take several minutes: a smaller model would be faster.",
+        )
         return CheckResult(
             Verdict.WORKS,
             (
                 f"It works: a text that passes the checks, in {max(1, int(elapsed))} second(s).",
+                *(slow if elapsed > SLOW_SECONDS and not self._ai.online else ()),
                 f"To use it, add this to a scan: --ai {mode} --format html",
             ),
         )
 
     async def _refused(self, error: ProviderError, model: str) -> CheckResult:
         if error.problem is ProviderProblem.LATE:
-            return self._late(f"No answer after {self._limit:g} seconds")
+            return self._late(self._ai.time_limit)
         if error.status in _MODEL_REFUSED:
             try:
                 names = await self._names()
@@ -157,10 +153,18 @@ class _Check:
                 f"certificate that it cannot verify.{address}",
             )
         if error.status in {402, 403, 429, 503}:
-            return _failed(str(error), _KEPT)
+            return _failed(str(error), *self._in_a_scan(error))
         return _failed(str(error), f"{_KEPT} Run this command again, or choose another model.")
 
-    def _late(self, fact: str) -> CheckResult:
+    def _in_a_scan(self, error: ProviderError) -> tuple[str, ...]:
+        """What a scan would do after this refusal. Without a model, there would be no scan."""
+        if self._ai.model is None:
+            return ("Run this command again later.",) if error.status in {429, 503} else ()
+        if error.retry_after is not None and not error.final:
+            return ("A scan would wait for this time, then try once more.",)
+        return (_KEPT,)
+
+    def _late(self, limit: float) -> CheckResult:
         advice = (
             "Run this command again. If it is still too slow, choose a smaller model."
             if self._ai.online
@@ -168,8 +172,7 @@ class _Check:
             "loading. If it is still too slow, choose a smaller model."
         )
         return _failed(
-            f"{fact}: a scan waits for {DEFAULT_TIMEOUT_SECONDS:g} seconds at most, then keeps the "
-            "text of the knowledge base.",
+            f"No answer after {limit:g} seconds. {_KEPT}",
             advice,
         )
 
@@ -213,6 +216,9 @@ class _Check:
         shown = accepted[:MAX_NAMES]
         others = len(names) - len(shown)
         lines = [fact]
+        program = self._ai.program
+        if isinstance(program, Service) and program.suggested in accepted:
+            lines.append(f"Suggested: {program.suggested}")
         if shown:
             lines.append(f"Models of {self._label}:")
             lines += [f"  {name}" for name in shown]

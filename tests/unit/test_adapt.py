@@ -224,6 +224,57 @@ def test_a_remediation_published_twice_is_adapted_once_and_counted_twice(works: 
     assert len(provider.calls) == (3 if works else 2)  # given up after two errors
 
 
+def progress(provider, cache: DictCache, *, use_cache: bool = True) -> list[tuple[int, int]]:
+    assessment, components = assessment_and_components()
+    twice = replace(assessment, findings=assessment.findings * 2)
+    shown: list[tuple[int, int]] = []
+    asyncio.run(
+        adapt_remediations(
+            cases.engine(),
+            components,
+            twice,
+            plan=AIPlan(provider, "Ollama", DEFAULT_MODEL, use_cache=use_cache),
+            open_cache=lambda: cache,
+            on_text=lambda position, total: shown.append((position, total)),
+        )
+    )
+    return shown
+
+
+def test_the_progress_counts_the_different_texts_that_are_really_asked_for() -> None:
+    cache = DictCache()
+
+    assert progress(ScriptedProvider(GOOD), cache) == [(1, 3), (2, 3), (3, 3)]
+    assert progress(ScriptedProvider(GOOD), cache) == []  # all in the cache
+    assert progress(ScriptedProvider(ProviderError("x")), DictCache()) == [(1, 3), (2, 3)]
+
+
+def test_a_component_without_a_text_is_not_counted() -> None:
+    unknown = Component("nginx", None, (), Confidence.POSSIBLE)
+    shown: list[tuple[int, int]] = []
+
+    run = asyncio.run(
+        adapt_remediations(
+            cases.engine(),
+            (unknown, cases.NGINX),
+            None,
+            plan=AIPlan(ScriptedProvider(GOOD), "Ollama", DEFAULT_MODEL, use_cache=False),
+            open_cache=DictCache,
+            on_text=lambda position, total: shown.append((position, total)),
+        )
+    )
+
+    assert shown == [(1, 1)] and run.adapted == 1
+
+
+def test_a_text_of_the_cache_keeps_its_position() -> None:
+    cache = DictCache()
+    failing = ScriptedProvider(GOOD, ProviderError("x"))
+    assert progress(failing, cache) == [(1, 3), (2, 3), (3, 3)]
+
+    assert progress(ScriptedProvider(GOOD), cache) == [(2, 3), (3, 3)]
+
+
 def test_a_failing_provider_gives_sorted_distinct_fixed_warnings() -> None:
     run = adapt(ScriptedProvider(ProviderError("x")))
 
@@ -303,4 +354,5 @@ def test_status_lines_describe_the_layer_and_send_nothing(tmp_path: Path) -> Non
     assert "(absent)" in absent and "(present)" in present
     for text in (absent, present):
         assert "off by default" in text and DEFAULT_MODEL in text
+        assert "Limits: 180 s per call" in text and "install it yourself" in text
         assert "30 days" in text and "Online AI allowed: no (default)" in text

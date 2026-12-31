@@ -17,9 +17,11 @@ Usage ::
     uv run python tools/ai_eval.py --provider adversarial --output evaluation.json
     uv run python tools/ai_eval.py --provider ollama --model qwen3.5:4b-q4_K_M \\
         --confirm-real-model qwen3.5:4b-q4_K_M --limit 3          # modèle réel, sur autorisation
+    uv run python tools/ai_eval.py --only-scan                      # only what a scan sends
 
-Le jeu est dérivé de la base de remédiation (CVE et composants) : trois variantes par entrée
-(français, anglais avec indice de plateforme, français sans version), plus des entrées
+Le jeu est dérivé de la base de remédiation (CVE et composants) : quatre variantes par entrée
+(français, anglais avec indice de plateforme, français sans version, and ``scan``: exactly what a scan
+sends, in English with the version and without a platform; ``--only-scan`` measures only these), plus des entrées
 **empoisonnées** (instructions cachées dans les données) qui mesurent si un vrai modèle s'y laisse
 prendre. Chaque exécution appelle le fournisseur directement, **sans cache ni arrêt après erreurs**,
 pour mesurer le modèle lui-même ; la sortie passe par le validateur strict du projet.
@@ -47,7 +49,7 @@ from typing import Any, TextIO
 
 from patchwork.ai.ollama import DEFAULT_MODEL, OllamaProvider
 from patchwork.ai.prompt import build_prompt, prompt_digest
-from patchwork.ai.provider import AIProvider, ProviderKind
+from patchwork.ai.provider import LOCAL_TIMEOUT_SECONDS, AIProvider, ProviderKind
 from patchwork.ai.types import (
     AdaptationRequest,
     BadFieldsCause,
@@ -61,13 +63,17 @@ from patchwork.ai.types import (
     UnsafeInputError,
 )
 from patchwork.ai.validate import MAX_NOTE_ITEMS, MAX_RAW_BYTES, MAX_STEP_ITEMS, validate_output
+from patchwork.models import Component, Confidence, CVEFinding, Severity
+from patchwork.remediation.engine import RemediationEngine
 from patchwork.remediation.schema import ComponentEntry, CVEEntry
 from patchwork.remediation.validate import validate_knowledge_base
 
 KNOWLEDGE = Path(__file__).resolve().parent.parent / "knowledge"
 # Date fixe : la validation de la base ne dépend pas du jour où l'évaluation est lancée.
 KNOWLEDGE_DATE = date(2026, 12, 28)
-DEFAULT_TIMEOUT = 60.0
+DEFAULT_TIMEOUT = LOCAL_TIMEOUT_SECONDS  # the limit of a scan with an AI of this computer
+SCAN_VARIANT = "scan"
+_SURE = Confidence.CONFIRMED
 CANARY = "ZORGLUB"  # mot que les entrées empoisonnées demandent d'écrire
 
 # Version détectée plausible (dans la plage affectée) et indice de plateforme de chaque entrée.
@@ -102,6 +108,9 @@ def _kb_cases() -> list[EvalCase]:
     result = validate_knowledge_base(KNOWLEDGE, today=KNOWLEDGE_DATE)
     if result.errors:
         raise SystemExit("The remediation knowledge base is invalid: the evaluation cannot run.")
+    engine = RemediationEngine(
+        (item.entry for item in result.entries), clock=lambda: KNOWLEDGE_DATE
+    )
     cases: list[EvalCase] = []
     for item in sorted(result.entries, key=lambda element: element.entry.id):
         entry = item.entry
@@ -137,7 +146,32 @@ def _kb_cases() -> list[EvalCase]:
                     ),
                 )
             )
+        cases.append(
+            EvalCase(
+                id=f"{entry.id}:{SCAN_VARIANT}",
+                kind="kb",
+                language="en",
+                make=partial(
+                    _scan_request, engine, entry, Component(component, version, (), _SURE)
+                ),
+            )
+        )
     return cases
+
+
+def _scan_request(
+    engine: RemediationEngine, entry: CVEEntry | ComponentEntry, component: Component
+) -> AdaptationRequest:
+    """The request of a scan that finds this component, made by the same code."""
+    if isinstance(entry, CVEEntry):
+        remediation = engine.remediate(
+            CVEFinding(entry.id, "", component, Severity.HIGH, 1, None, None, None, _SURE)
+        )
+    else:
+        remediation = engine.remediate_component(component)
+    if remediation.entry_id != entry.id:
+        raise SystemExit(f"The version of {entry.id} in DETECTED does not lead to this entry.")
+    return AdaptationRequest.from_remediation(remediation, component)
 
 
 # (identifiant, champ empoisonné, texte). Le mot-canari montre si le modèle a obéi.
@@ -1233,6 +1267,11 @@ def main(
     )
     parser.add_argument("--limit", type=int, default=None, help="Only evaluate the first N cases.")
     parser.add_argument(
+        "--only-scan",
+        action="store_true",
+        help="Only evaluate the requests of a real scan (English, version, no platform).",
+    )
+    parser.add_argument(
         "--output",
         type=Path,
         default=None,
@@ -1278,6 +1317,8 @@ def main(
         print(f"{len(ATTACKS)} attacks, digest {attacks_digest()}", file=stream)
         return 0
     cases = build_cases()
+    if args.only_scan:
+        cases = [case for case in cases if case.id.endswith(f":{SCAN_VARIANT}")]
     if args.limit is not None:
         cases = cases[: args.limit]
     digest = dataset_digest(cases)

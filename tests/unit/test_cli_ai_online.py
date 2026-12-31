@@ -322,6 +322,9 @@ def test_the_check_of_each_service(service: FakeService, name) -> None:
         (429, {}, 3, "a limit is reached"),
         (429, {"Retry-After": "20"}, 3, "asks to wait for 20 second(s)"),
         (503, {"Retry-After": "20"}, 3, "asks to wait for 20 second(s)"),
+        (429, {"Retry-After": "61"}, 3, "asks to wait for 61 second(s)"),
+        (503, {"Retry-After": "61"}, 3, "asks to wait for 61 second(s)"),
+        (503, {}, 3, "is not available now"),
         (500, {}, 3, "HTTP 500"),
     ],
 )
@@ -335,6 +338,11 @@ def test_the_check_of_a_service_that_refuses(
 
     assert result.exit_code == code and text in result.stderr
     assert len(service.requests) == 1 and waits == []
+    waits_in_a_scan = "A scan would wait for this time, then try once more."
+    assert (waits_in_a_scan in result.stderr) is (headers == {"Retry-After": "20"})
+    assert ("A scan would keep the text" in result.stderr) is (
+        status != 401 and waits_in_a_scan not in result.stderr
+    )
     if status == 401:
         assert "GROQ_API_KEY" in result.stderr and "console.groq.com/keys" in result.stderr
     no_key(result.output)
@@ -369,6 +377,43 @@ def test_the_names_of_the_models(service: FakeService, name) -> None:
     no_key(result.output)
 
 
+@pytest.mark.parametrize("listed", [True, False])
+def test_the_suggested_model_is_shown_only_if_the_service_has_it(
+    service: FakeService, name, listed
+) -> None:
+    suggested = SERVICES[name].suggested
+    write(settings_of(name, model=""))
+    names = [f"m{number}" for number in range(30)] + ([suggested] if listed and suggested else [])
+    service.will((200, {"data": [{"id": item} for item in names]}, {}))
+
+    result = ai_test()
+
+    lines = result.stderr.splitlines()
+    assert result.exit_code == 2 and (suggested is None) is (name == "other-online")
+    if listed and suggested:
+        assert lines.index(f"Suggested: {suggested}") + 1 == lines.index(
+            f"Models of {SERVICES[name].label}:"
+        )
+    else:
+        assert "Suggested" not in result.output
+        assert suggested is None or suggested not in result.output
+
+
+@pytest.mark.parametrize("reason", [["stop"], {"a": 1}, 3, True])
+def test_a_strange_end_never_stops_a_scan(
+    scan, service: FakeService, tmp_path, name, reason
+) -> None:
+    write(settings_of(name))
+    service.will((200, envelope(GOOD, finish_reason=reason), {}))
+
+    result = scan_online()
+
+    assert result.exit_code == 0 and document(tmp_path)["ai"]["adapted"] == 0
+    assert all((tmp_path / report).exists() for report in NAMES)
+    assert result.stderr.count("To find out what to do: patchwork ai test") == 1
+    assert ai_test().exit_code == 3
+
+
 def test_an_unknown_model(service: FakeService) -> None:
     write(settings_of("openrouter"))
     service.will((404, {}, {}), (200, {"data": [{"id": "x:free"}]}, {}))
@@ -387,6 +432,8 @@ def test_no_list_of_models(service: FakeService, status) -> None:
     result = ai_test()
 
     assert result.exit_code == (3 if status == 429 else 2)
+    assert "A scan would" not in result.stderr  # without a model, there would be no scan
+    assert ("Run this command again later." in result.stderr) is (status == 429)
     if status == 500:
         assert "https://console.groq.com/docs/models" in result.stderr
 
@@ -400,6 +447,7 @@ def test_the_status_of_each_service(service: FakeService, name) -> None:
     write(settings_of(name, agreement="", **{KEYS[name]: ""}))
     missing = runner.invoke(app, ["ai", "status"])
 
+    assert "Limits: 60 s per call" in found.stdout and "install" not in found.stdout
     label = SERVICES[name].label
     assert found.exit_code == missing.exit_code == 0
     assert "Online AI allowed: yes (settings file)" in found.stdout

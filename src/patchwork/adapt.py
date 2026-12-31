@@ -29,14 +29,14 @@ from patchwork.ai.ollama import DEFAULT_MODEL, OllamaProvider
 from patchwork.ai.online import OnlineAddress, OnlineProvider, parse_online_address
 from patchwork.ai.openai_format import OpenAIFormatProvider
 from patchwork.ai.programs import OLLAMA, PROGRAMS, SERVICES, Program, Service
-from patchwork.ai.provider import AIProvider
+from patchwork.ai.provider import AIProvider, time_limit
 from patchwork.ai.service import (
     CACHE_TTL_SECONDS,
-    DEFAULT_TIMEOUT_SECONDS,
     FAILURE_LIMIT,
     AdaptationOutcome,
     AdaptationService,
     TextCache,
+    text_key,
 )
 from patchwork.ai.types import ProviderConfigError, ProviderProblem
 from patchwork.ai.validate import MAX_RAW_BYTES
@@ -112,6 +112,11 @@ class ChosenAI:
     @property
     def online(self) -> bool:
         return isinstance(self.program, Service)
+
+    @property
+    def time_limit(self) -> float:
+        """The seconds that it has for one text."""
+        return time_limit("remote" if self.online else "local")
 
     @property
     def shown_address(self) -> str:
@@ -372,15 +377,11 @@ class AIRun:
     given_up: bool = False
 
 
-def _problems(service: AdaptationService, *, online: bool) -> tuple[str, ...]:
-    """Every problem of an online AI; for a local one, only a model that thinks for too long."""
-    found = []
-    for message, error in service.problems.items():
-        if error.problem is ProviderProblem.CUT:
-            found.append(f"{message} {CUT_ADVICE}")
-        elif online:
-            found.append(message)
-    return tuple(found)
+def _problems(service: AdaptationService) -> tuple[str, ...]:
+    return tuple(
+        f"{message} {CUT_ADVICE}" if error.problem is ProviderProblem.CUT else message
+        for message, error in service.problems.items()
+    )
 
 
 def _places(
@@ -402,18 +403,33 @@ async def adapt_remediations(
     *,
     plan: AIPlan,
     open_cache: Callable[[], TextCache],
+    on_text: Callable[[int, int], None] | None = None,
 ) -> AIRun:
     """Adapte chaque remédiation de CVE ou de composant, l'une après l'autre et une seule fois.
 
     ``plan.use_cache=False`` contourne le cache : ni lecture, ni écriture, et il n'est pas ouvert.
     Le fournisseur n'est appelé qu'après le cache, et plus du tout après deux erreurs consécutives
-    (règle du service).
+    (règle du service). ``on_text`` receives the position of a text among the different ones, and
+    their number, just before the AI is really called.
     """
     provider, model = plan.provider, plan.model
     cache = GuardedCache(open_cache) if plan.use_cache else None
-    service = AdaptationService(provider, cache=cache, use_cache=plan.use_cache, model_id=model)
-    outcomes: dict[Pair, AdaptationOutcome] = {}
     places = _places(engine, components, assessment)
+    keys = dict.fromkeys(key for place in places if (key := text_key(*place)) is not None)
+    positions = {key: position for position, key in enumerate(keys, start=1)}
+
+    def on_request(key: str) -> None:
+        if on_text is not None:
+            on_text(positions[key], len(positions))
+
+    service = AdaptationService(
+        provider,
+        cache=cache,
+        use_cache=plan.use_cache,
+        model_id=model,
+        on_request=on_request,
+    )
+    outcomes: dict[Pair, AdaptationOutcome] = {}
     for remediation, component in dict.fromkeys(places):
         outcomes[(remediation, component)] = await service.adapt(remediation, component)
 
@@ -429,7 +445,7 @@ async def adapt_remediations(
         fallback=sum(1 for item in results if item.warning is not None),
         warnings=tuple(sorted({item.warning for item in results if item.warning is not None})),
         cache_failed=cache.failed if cache is not None else False,
-        problems=_problems(service, online=provider.kind == "remote"),
+        problems=_problems(service),
         given_up=service.given_up,
     )
 
@@ -449,6 +465,10 @@ def status_lines(cache_path: Path, settings_path: Path, settings: Settings) -> t
         else f"{ai.model} ({ai.model_source})"
     )
     install = ' with "ollama pull"' if ai.program is OLLAMA else ""
+    download = (
+        "" if ai.online else f" Patchwork never downloads a model: install it yourself{install}."
+    )
+    stops = "" if ai.online else "one answer that is too late or "
     settings.nvd_key()  # refused here as during a scan
     key = settings.get(NVD_KEY)
     key_lines: tuple[str, ...] = ()
@@ -481,12 +501,12 @@ def status_lines(cache_path: Path, settings_path: Path, settings: Settings) -> t
         f"Another AI: {PROVIDER}. On this computer: {', '.join(LOCAL_PROVIDERS)}. Online, only "
         f"with --ai online and {ONLINE}=yes: {', '.join(ONLINE_PROVIDERS)}.",
         f"Another model: --ai-model for one scan, or {MODEL} in the settings file or in the "
-        f"environment. Patchwork never downloads a model: install it yourself{install}.",
+        f"environment.{download}",
         f"Cache of adapted texts: {cache}, valid {CACHE_TTL_SECONDS // 86_400} days; "
         "--no-ai-cache bypasses it.",
-        f"Limits: {DEFAULT_TIMEOUT_SECONDS:g} s per call, output of at most "
-        f"{MAX_RAW_BYTES // 1024} KiB; after {FAILURE_LIMIT} consecutive errors, the provider is "
-        "no longer called.",
+        f"Limits: {ai.time_limit:g} s per call, output of at most "
+        f"{MAX_RAW_BYTES // 1024} KiB; after {stops}{FAILURE_LIMIT} consecutive errors, the "
+        "provider is no longer called.",
         "Fallback: if the AI is unavailable or rejected, the knowledge-base text is kept, with "
         "a warning, without changing the exit code.",
         f"This command sends no request: it checks {running}. To check them: patchwork ai test",
