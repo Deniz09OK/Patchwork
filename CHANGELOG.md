@@ -15,6 +15,7 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
 - Add LM Studio, Docker Model Runner, llama.cpp and vLLM (#156)
 - Add Groq, Mistral, OpenRouter and other online services (#157)
 - Give local AI more time, show its progress and suggest online models (#158)
+- Add Claude (Anthropic) to the online AIs (#161)
 
 ### Changed
 
