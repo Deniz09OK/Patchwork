@@ -13,6 +13,7 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
 
 - Add a private settings file, created by patchwork ai setup (#155)
 - Add LM Studio, Docker Model Runner, llama.cpp and vLLM (#156)
+- Add Groq, Mistral, OpenRouter and other online services (#157)
 
 ## [0.7.1] - 2026-12-29
 
