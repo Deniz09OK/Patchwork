@@ -573,6 +573,11 @@ le rapport. Seule la clé du service choisi est gardée en mémoire ; elle ne va
 compte sans crédit ou une limite atteinte arrête les appels pour le reste du scan ; une attente courte demandée par le
 service (`Retry-After`) est respectée, 60 secondes au plus pour un texte et 5 minutes en tout.
 
+Une IA de cet ordinateur a 180 secondes pour chaque texte, une IA en ligne 60, dans un scan comme dans `patchwork ai test`
+(`time_limit` dans `ai/provider.py`). Une IA de cet ordinateur qui dépasse une fois sa limite n'est plus appelée pendant le
+scan ; sinon, les appels s'arrêtent après deux erreurs consécutives. Avant chaque appel réel, `stderr` dit quel texte est
+demandé. Si l'IA échoue, le scan affiche la cause et nomme `patchwork ai test` ; son code de sortie ne change pas.
+
 ## 7. Gestion des erreurs et journalisation
 
 - Les erreurs réseau sont des résultats sur le scan, pas des plantages : le rapport liste ce qui n'a pas pu être

@@ -11,6 +11,13 @@ from typing import Literal, Protocol
 from patchwork.ai.types import AIDisabledError, Prompt
 
 ProviderKind = Literal["disabled", "local", "remote"]
+LOCAL_TIMEOUT_SECONDS = 180.0  # the first answer also loads the model
+ONLINE_TIMEOUT_SECONDS = 60.0
+
+
+def time_limit(kind: ProviderKind) -> float:
+    """The seconds that an AI has for one text, in a scan as in ``patchwork ai test``."""
+    return ONLINE_TIMEOUT_SECONDS if kind == "remote" else LOCAL_TIMEOUT_SECONDS
 
 
 class AIProvider(Protocol):

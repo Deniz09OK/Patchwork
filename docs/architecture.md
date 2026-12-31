@@ -564,6 +564,11 @@ pages or the report. Only the key of the chosen service is kept in memory; it go
 an account without credit or a reached limit stops the calls for the rest of the scan; a short wait that the service asks
 for (`Retry-After`) is respected, 60 seconds at most for a text and 5 minutes in total.
 
+An AI of this computer has 180 seconds for each text, an online one 60, in a scan as in `patchwork ai test`
+(`time_limit` in `ai/provider.py`). An AI of this computer that exceeds its limit once is not called again during the scan;
+otherwise the calls stop after two consecutive errors. Before each real call, `stderr` says which text is asked for. If
+the AI fails, the scan displays the cause and names `patchwork ai test`; its exit code does not change.
+
 ## 7. Error handling and logging
 
 - Network errors are results of the scan, not crashes: the report lists what could not be verified.

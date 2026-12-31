@@ -18,12 +18,11 @@ import pytest
 import patchwork.ai.service as service_module
 from patchwork.ai.ollama import OllamaProvider
 from patchwork.ai.prompt import build_prompt, prompt_digest
-from patchwork.ai.provider import DisabledProvider
+from patchwork.ai.provider import LOCAL_TIMEOUT_SECONDS, ONLINE_TIMEOUT_SECONDS, DisabledProvider
 from patchwork.ai.service import (
     CACHE_KEY_VERSION,
     CACHE_SOURCE,
     CACHE_TTL_SECONDS,
-    DEFAULT_TIMEOUT_SECONDS,
     FAILURE_LIMIT,
     AdaptationOutcome,
     AdaptationService,
@@ -35,6 +34,7 @@ from patchwork.ai.types import (
     Prompt,
     ProviderConfigError,
     ProviderError,
+    ProviderProblem,
     UnsafeInputError,
 )
 from patchwork.ai.validate import MAX_RAW_BYTES, validate_output
@@ -158,7 +158,7 @@ async def test_the_provider_receives_exactly_the_built_prompt_and_the_default_li
 
     await adapt(AdaptationService(provider))
 
-    assert provider.calls == [(PROMPT, MAX_RAW_BYTES, DEFAULT_TIMEOUT_SECONDS)]
+    assert provider.calls == [(PROMPT, MAX_RAW_BYTES, LOCAL_TIMEOUT_SECONDS)]
     sent = PROMPT.system + PROMPT.user
     for marker in ("SNIPPET_MARKER", "REFERENCE_MARKER", "CAVEAT_MARKER"):
         assert marker not in sent
@@ -682,6 +682,23 @@ async def test_the_provider_is_not_called_again_after_consecutive_failures() -> 
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("kind", "seconds", "calls"),
+    [("local", LOCAL_TIMEOUT_SECONDS, 1), ("remote", ONLINE_TIMEOUT_SECONDS, FAILURE_LIMIT)],
+)
+async def test_the_limit_and_what_happens_when_it_is_exceeded(kind, seconds, calls) -> None:
+    provider = ScriptedProvider(ProviderError("late", problem=ProviderProblem.LATE))
+    provider.kind = kind
+    service = AdaptationService(provider)
+
+    for _ in range(4):
+        assert (await adapt(service)).fallback is Fallback.UNAVAILABLE
+
+    assert [call[2] for call in provider.calls] == [seconds] * calls
+    assert (LOCAL_TIMEOUT_SECONDS, ONLINE_TIMEOUT_SECONDS) == (180, 60) and service.given_up
+
+
+@pytest.mark.asyncio
 async def test_a_success_or_a_rejected_answer_resets_the_failure_count() -> None:
     error = ProviderError("x")
     provider = ScriptedProvider(error, GOOD, error, "pas du JSON", error, GOOD)
@@ -746,7 +763,7 @@ def test_the_service_has_no_network_storage_or_provider_specific_import() -> Non
     modules = imported(Path(service_module.__file__))
 
     external = {name.split(".")[0] for name in modules if not name.startswith("patchwork")}
-    assert external <= {"hashlib", "json", "dataclasses", "enum", "typing"}
+    assert external <= {"collections", "hashlib", "json", "dataclasses", "enum", "typing"}
     internal = {name for name in modules if name.startswith("patchwork")}
     assert internal <= {
         "patchwork.ai.prompt",

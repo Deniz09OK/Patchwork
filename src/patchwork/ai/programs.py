@@ -62,6 +62,7 @@ class Service:
     default_url: str | None  # the only address of a known service: no setting changes it
     keys_page: str | None = None
     models_page: str | None = None
+    suggested: str | None = None  # from its documentation: shown only if the service lists it
     privacy_page: str | None = None
     length_field: str = "max_completion_tokens"
     reasoning_effort: str = "none"
@@ -76,6 +77,7 @@ _SERVICES = (
         "https://api.groq.com/openai/v1",
         "https://console.groq.com/keys",
         "https://console.groq.com/docs/models",
+        "openai/gpt-oss-120b",
         reasoning_effort="low",  # its GPT-OSS models do not know "none"
     ),
     Service(
@@ -84,6 +86,7 @@ _SERVICES = (
         "https://api.mistral.ai/v1",
         "https://console.mistral.ai/api-keys",
         "https://docs.mistral.ai/models",
+        "mistral-small-latest",
         length_field="max_tokens",
     ),
     Service(
@@ -92,6 +95,7 @@ _SERVICES = (
         "https://openrouter.ai/api/v1",
         "https://openrouter.ai/settings/keys",
         "https://openrouter.ai/models",
+        "openrouter/free",  # the service chooses a free model that accepts the request
         privacy_page="https://openrouter.ai/settings/privacy",
         public_list=True,
     ),
@@ -100,7 +104,8 @@ _SERVICES = (
         "Scaleway",
         "https://api.scaleway.ai/v1",
         "https://console.scaleway.com/iam/api-keys",
-        "https://www.scaleway.com/en/docs/generative-apis/reference-content/supported-models/",
+        "https://www.scaleway.com/en/docs/generative-apis/model-capabilities/supported-models/",
+        "mistral-small-3.2-24b-instruct-2506",
     ),
     Service(
         "ovhcloud",
@@ -108,6 +113,7 @@ _SERVICES = (
         "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1",
         "https://www.ovhcloud.com/en/public-cloud/ai-endpoints/",
         "https://www.ovhcloud.com/en/public-cloud/ai-endpoints/catalog/",
+        "Mistral-Small-3.2-24B-Instruct-2506",
         public_list=True,
     ),
     Service(
@@ -116,6 +122,7 @@ _SERVICES = (
         "https://api.openai.com/v1",
         "https://platform.openai.com/api-keys",
         "https://developers.openai.com/api/docs/models",
+        "gpt-6-luna",
         refuses_storage=True,
     ),
     Service("other-online", "Other online service", None, length_field="max_tokens"),

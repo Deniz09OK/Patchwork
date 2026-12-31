@@ -18,17 +18,19 @@ lecture, pas un résultat. Le cache est contourné (ni lu, ni écrit) avec ``use
 
 Après ``FAILURE_LIMIT`` erreurs consécutives du fournisseur, il n'est plus appelé pour le reste de
 la vie du service : un serveur absent ou trop lent ne coûte pas un délai par résultat. An error that
-is ``final`` (a refused key, no credit left...) has the same effect the first time.
+is ``final`` (a refused key, no credit left...) has the same effect the first time, and so has an AI
+of this computer that exceeds its time limit: the next texts would be as slow.
 """
 
 import hashlib
 import json
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Literal, Protocol
 
 from patchwork.ai.prompt import build_prompt, prompt_digest
-from patchwork.ai.provider import AIProvider
+from patchwork.ai.provider import AIProvider, time_limit
 from patchwork.ai.types import (
     AdaptationRequest,
     AdaptedText,
@@ -38,6 +40,7 @@ from patchwork.ai.types import (
     OutputRejectedError,
     Platform,
     ProviderError,
+    ProviderProblem,
     UnsafeInputError,
 )
 from patchwork.ai.validate import MAX_RAW_BYTES, validate_output
@@ -46,8 +49,17 @@ from patchwork.models import Component, Remediation, RemediationMatch
 CACHE_SOURCE = "ai"
 CACHE_TTL_SECONDS = 30 * 24 * 60 * 60  # 30 jours
 CACHE_KEY_VERSION = 1
-DEFAULT_TIMEOUT_SECONDS = 60.0
 FAILURE_LIMIT = 2
+
+
+def text_key(remediation: Remediation, component: Component) -> str | None:
+    """Identifies the text that ``adapt`` would ask for, or ``None`` if it would ask for none."""
+    try:
+        return prompt_digest(
+            build_prompt(AdaptationRequest.from_remediation(remediation, component))
+        )
+    except UnsafeInputError:
+        return None
 
 
 class TextCache(Protocol):
@@ -96,7 +108,10 @@ class AdaptationOutcome:
 
 
 class AdaptationService:
-    """Adapte des remédiations de CVE ou de composant, avec repli et cache de 30 jours."""
+    """Adapte des remédiations de CVE ou de composant, avec repli et cache de 30 jours.
+
+    ``on_request`` receives the ``text_key`` of each text just before the AI is really called.
+    """
 
     def __init__(
         self,
@@ -105,13 +120,17 @@ class AdaptationService:
         cache: TextCache | None = None,
         use_cache: bool = True,
         model_id: str = "",
-        timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+        timeout_seconds: float | None = None,
         max_output_bytes: int = MAX_RAW_BYTES,
+        on_request: Callable[[str], None] | None = None,
     ) -> None:
         self._provider = provider
         self._cache = cache if use_cache else None
         self._model_id = model_id
-        self._timeout_seconds = timeout_seconds
+        self._timeout_seconds = (
+            time_limit(provider.kind) if timeout_seconds is None else timeout_seconds
+        )
+        self._on_request = on_request
         self._max_output_bytes = max_output_bytes
         self._failures = 0
         # The errors of the provider, without repetition: fixed messages only.
@@ -143,13 +162,16 @@ class AdaptationService:
         except UnsafeInputError:
             return _fallback(remediation, Fallback.UNSAFE_INPUT)
 
-        key = self._cache_key(prompt_digest(prompt))
+        digest = prompt_digest(prompt)
+        key = self._cache_key(digest)
         cached = self._read(key, request)
         if cached is not None:
             return AdaptationOutcome(remediation, cached, None, None, from_cache=True)
         if self.given_up:
             return _fallback(remediation, Fallback.UNAVAILABLE)
 
+        if self._on_request is not None:
+            self._on_request(digest)
         try:
             raw = await self._provider.generate(
                 prompt,
@@ -164,7 +186,8 @@ class AdaptationService:
             return _fallback(remediation, Fallback.REJECTED)
         except ProviderError as error:
             self.problems.setdefault(str(error), error)
-            self._failures = FAILURE_LIMIT if error.final else self._failures + 1
+            too_slow = error.problem is ProviderProblem.LATE and self._provider.kind != "remote"
+            self._failures = FAILURE_LIMIT if error.final or too_slow else self._failures + 1
             return _fallback(remediation, Fallback.UNAVAILABLE)
         except AIError:
             return _fallback(remediation, Fallback.ERROR)

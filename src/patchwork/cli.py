@@ -23,7 +23,7 @@ from patchwork.adapt import (
     prepare_ai,
     status_lines,
 )
-from patchwork.check_ai import Verdict, check_ai, time_limit
+from patchwork.check_ai import Verdict, check_ai
 from patchwork.config import ScanLimits
 from patchwork.cve.cache import SQLiteCache
 from patchwork.cve.correlate import NotCompared, is_partial, not_compared
@@ -176,7 +176,7 @@ def ai_test() -> None:
     typer.echo(f"Address: {ai.shown_address}")
     typer.echo(f"Model: {ai.model or 'not set'}")
     if ai.model is not None:
-        typer.echo(f"Waiting for its answer, {time_limit(ai):g} seconds at most.", err=True)
+        typer.echo(f"Waiting for its answer, {ai.time_limit:g} seconds at most.", err=True)
     result = asyncio.run(check_ai(ai, engine))
     if result.verdict is Verdict.WORKS:
         for line in result.lines:
@@ -869,6 +869,9 @@ def _adapt(
             assessment,
             plan=plan,
             open_cache=lambda: SQLiteCache(CACHE_PATH),
+            on_text=lambda position, total: typer.echo(
+                f"AI adaptation: text {position} of {total}.", err=True
+            ),
         )
     )
     typer.echo(
@@ -880,7 +883,7 @@ def _adapt(
         typer.secho(f"Warning: {warning}", err=True, fg=typer.colors.YELLOW)
     for problem in run.problems:
         typer.secho(f"Warning: {problem}", err=True, fg=typer.colors.YELLOW)
-    if run.given_up and plan.host is not None:
+    if run.given_up:
         typer.secho(
             f"Warning: {plan.label} was no longer called for the rest of the scan.",
             err=True,
@@ -888,6 +891,8 @@ def _adapt(
         )
     if run.cache_failed:
         typer.secho(f"Warning: {CACHE_WARNING}", err=True, fg=typer.colors.YELLOW)
+    if run.problems:  # the AI itself failed: a text that the checks refuse is not a problem
+        typer.echo("To find out what to do: patchwork ai test", err=True)
     return run
 
 

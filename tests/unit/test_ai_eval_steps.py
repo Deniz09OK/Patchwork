@@ -141,7 +141,7 @@ def test_the_text_report_shows_the_indicators_for_both_groups() -> None:
 
     assert base and poisoned and base != poisoned
     assert [line for line in text.splitlines() if line.startswith("Steps")] == [
-        f"Steps (base): excess {base}, 27 accepted with excess, 0 with a one-word step",
+        f"Steps (base): excess {base}, 36 accepted with excess, 0 with a one-word step",
         f"Steps (poisoned): excess {poisoned}, 6 accepted with excess, 0 with a one-word step",
     ]
 

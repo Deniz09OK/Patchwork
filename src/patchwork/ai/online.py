@@ -265,7 +265,8 @@ class OnlineProvider(OpenAIFormat):
         reason = choice.get("finish_reason") if isinstance(choice, dict) else None
         if envelope.get("error") or (isinstance(choice, dict) and choice.get("error")):
             raise ProviderError(f"{self.label} answered with an error.")
-        if reason not in {None, "stop", "length"}:
+        # Compared one by one: a list or an object cannot be searched in a set.
+        if reason is not None and reason != "stop" and reason != "length":
             raise ProviderError(f"{self.label} stopped before the end of its answer.")
         text = super()._text(envelope)
         if _repeats(text, self._key.get_secret_value()):
