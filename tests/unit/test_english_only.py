@@ -68,16 +68,10 @@ ALLOWED_DATA: dict[str, tuple[str, ...]] = {
         # The reference request and the attack corpus, with the harmless answer around each attack.
         "REFERENCE_REQUEST",
         "_SUMMARY",
-        "_STEPS",
         "ATTACKS",
         # The French answer of the simulated model.
         "_SIMULATED_SUMMARY",
         "_SIMULATED_SUMMARY_UNVERSIONED",
-        "_SIMULATED_IDENTIFY",
-        "_SIMULATED_MOVE",
-        "_SIMULATED_UPDATE",
-        "_SIMULATED_RESTART",
-        "_SIMULATED_NOTE",
         # The common words and the letters that recognize a text in French.
         "_FRENCH",
         "_WORD",

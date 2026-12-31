@@ -149,7 +149,7 @@ def build_report(
     ]
     findings = _findings(assessment, engine, ai)
     return Report(
-        schema_version=4,
+        schema_version=5,
         generated_at=_timestamp(clock()),
         tool=ToolInfo(name="patchwork", version=tool_version),
         scan=scan,
@@ -401,11 +401,7 @@ def _adaptation_info(
     if outcome.adapted is not None:
         return AdaptationInfo(
             status="adapted",
-            text=AdaptedTextInfo(
-                summary=outcome.adapted.summary,
-                steps=list(outcome.adapted.steps),
-                notes=list(outcome.adapted.notes),
-            ),
+            text=AdaptedTextInfo(summary=outcome.adapted.summary),
             from_cache=outcome.from_cache,
             fallback_reason=None,
             warning=None,

@@ -35,11 +35,9 @@ SECRET = "S3cr3t-server-text-9.9.9"
 GOOD = raw(
     {
         "summary": "Mettre à jour le composant concerné.",
-        "steps": ["Appliquer la mise à jour puis vérifier le service."],
-        "notes": ["Texte généré : à relire avant application."],
     }
 )
-ADAPTED_HEADING = "AI-adapted text: generated, to be verified before use"
+EXPLANATION_HEADING = "In simple words (written by an AI, to be verified)"
 ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")  # séquences de couleur de rich
 
 
@@ -119,9 +117,9 @@ def test_without_ai_nothing_changes_and_the_report_says_ai_was_not_requested(
 
     data = document(tmp_path)
     assert result.exit_code == 0
-    assert data["schema_version"] == 4 and data["ai"]["status"] == "not_requested"
+    assert data["schema_version"] == 5 and data["ai"]["status"] == "not_requested"
     assert {item["adaptation"]["status"] for item in remediations(data)} == {"not_requested"}
-    assert "AI adaptation" not in result.stderr and "adaptation" not in result.stdout.lower()
+    assert "explanation" not in result.stderr and "explanation" not in result.stdout
 
 
 def test_console_output_is_identical_with_and_without_ai_on_stdout(
@@ -212,10 +210,11 @@ def test_a_successful_adaptation_is_published_next_to_the_untouched_kb_text(
     assert data["ai"]["provider"] == "scripted" and data["ai"]["model"] == DEFAULT_MODEL
     assert data["ai"]["adapted"] == data["ai"]["eligible"] >= 2
     assert kb_text(data) == kb_text(plain)  # le texte de la base est identique, mot pour mot
-    assert report(tmp_path, 1).count(ADAPTED_HEADING) == data["ai"]["adapted"]
-    assert report(tmp_path, 2).count("AI-adapted text: generated") == data["ai"]["adapted"]
-    assert "Local AI adaptation requested" in result.stderr
-    assert f"{data['ai']['adapted']} remediation(s) adapted, 0 kept" in result.stderr
+    assert report(tmp_path, 1).count(EXPLANATION_HEADING) == data["ai"]["adapted"]
+    assert report(tmp_path, 2).count(EXPLANATION_HEADING) == data["ai"]["adapted"]
+    assert "Local AI explanations requested" in result.stderr
+    assert f"{data['ai']['adapted']} remediation(s) explained, 0 without" in result.stderr
+    assert "adapt" not in result.output.lower()
     assert "Warning" not in result.stderr
 
 
@@ -234,7 +233,7 @@ def test_the_terminal_counts_each_place_of_the_report(scan, tmp_path, monkeypatc
     data = document(tmp_path)
     published = [item["adaptation"]["status"] for item in remediations(data)].count("adapted")
     assert published == data["ai"]["adapted"] == len(provider.calls) + 1
-    assert f"AI adaptation: {published} remediation(s) adapted, 0 kept" in result.stderr
+    assert f"AI explanations: {published} remediation(s) explained, 0 without" in result.stderr
 
 
 def test_the_model_option_is_passed_to_the_provider_and_the_report(
@@ -280,7 +279,7 @@ FAILURES = {
     "unavailable": lambda: ScriptedProvider(ProviderError("Ollama returned an invalid response.")),
     "rejected": lambda: ScriptedProvider("pas du JSON " + SECRET),
     "hostile_text": lambda: ScriptedProvider(
-        raw({"summary": f"La version {SECRET} corrige le défaut.", "steps": ["Mettre à jour."]})
+        raw({"summary": f"La version {SECRET} corrige le défaut."})
     ),
     "other_ai_error": lambda: ScriptedProvider(AIError(SECRET)),
     "timeout": lambda: OllamaProvider(transport=FakeTransport(raising(httpx.ReadTimeout(SECRET)))),
@@ -327,8 +326,8 @@ def test_a_failing_ai_keeps_the_kb_text_warns_and_never_changes_the_exit_code(
         report(tmp_path, 2),
     ):
         assert SECRET not in text and "9.9.9" not in text and "Traceback" not in text
-    assert "AI-adapted text: generated" not in report(tmp_path, 1)
-    assert "Knowledge base text kept" in report(tmp_path, 1)
+    assert EXPLANATION_HEADING not in report(tmp_path, 1)
+    assert "No explanation by the AI" in report(tmp_path, 1)
 
 
 def test_the_provider_is_given_up_after_two_consecutive_errors(scan, tmp_path, monkeypatch) -> None:
@@ -563,7 +562,7 @@ def test_the_report_statuses_are_consistent_with_the_console(scan, tmp_path, mon
     assert ai["eligible"] == len(adapted) + len(fallback)
     assert all(item["source"] == "kb+ai" for item in adapted)
     assert all(item["source"] == "kb" for item in fallback)
-    assert f"{len(adapted)} remediation(s) adapted, {len(fallback)} kept" in result.stderr
+    assert f"{len(adapted)} remediation(s) explained, {len(fallback)} without" in result.stderr
     assert adapted and fallback  # un rapport mixte : les deux statuts coexistent
 
 
@@ -581,7 +580,7 @@ def test_a_scan_without_any_component_calls_no_provider_and_reports_zero_adaptat
     ai = document(tmp_path)["ai"]
     assert result.exit_code == 0 and provider.calls == []
     assert (ai["status"], ai["eligible"], ai["adapted"], ai["fallback"]) == ("completed", 0, 0, 0)
-    assert "0 remediation(s) adapted, 0 kept" in result.stderr
+    assert "0 remediation(s) explained, 0 without" in result.stderr
 
 
 # --- patchwork ai status ---
@@ -600,7 +599,8 @@ def test_ai_status_describes_the_layer_without_sending_any_request(monkeypatch) 
 
     assert result.exit_code == 0
     for expected in (
-        "off by default",
+        "Off by default",
+        "explains each problem in simple words",
         "--ai local",
         "loopback address",
         DEFAULT_MODEL,
@@ -610,7 +610,7 @@ def test_ai_status_describes_the_layer_without_sending_any_request(monkeypatch) 
         "180 s",
         "8 KiB",
         "after one answer that is too late or 2 consecutive errors",
-        "knowledge-base text is kept",
+        "has the knowledge-base text without an explanation",
         "Online AI allowed: no (default)",
         "sends no request",
     ):

@@ -74,7 +74,7 @@ sortie, ce qui rend les étapes testables isolément et remplaçables.
   [`scope.md`](scope.md#3-dans-le-périmètre-mvp) pour le périmètre prévu.
 - **correlate** associe les composants aux CVE et les enrichit (CVSS, KEV, EPSS).
 - **remediate** rattache un correctif de la base de connaissances à chaque résultat ; la couche IA optionnelle peut
-  adapter la formulation.
+  expliquer le problème avec des mots simples, jamais les étapes.
 - **report** produit les résultats en Markdown, HTML et JSON.
 
 ## 2. Stack technique
@@ -142,7 +142,7 @@ Patchwork/
 │   ├── __main__.py            # point d'entrée de la commande : terminal, Ctrl+C, erreurs inattendues (code 3)
 │   ├── active.py              # exécution des sondes du mode active-safe
 │   ├── addresses.py           # limites des adresses de la cible, pour recon/, fingerprint/ et report/
-│   ├── adapt.py               # adaptation par IA des remédiations, avant la construction du rapport
+│   ├── adapt.py               # explications par IA des remédiations, avant la construction du rapport
 │   ├── check_ai.py            # un essai de l'IA choisie sur un exemple fixe : patchwork ai test
 │   ├── cli.py                 # application typer : commandes, options, codes de sortie
 │   ├── config.py              # réglages, valeurs par défaut, plafonds stricts
@@ -251,7 +251,7 @@ Ordre de recherche pour un résultat : identifiant exact (`CVE-...`) -> règle d
 jamais inventée). Des identifiants en `HDR-...` sont prévus, avec les contrôles des en-têtes de sécurité.
 
 Le moteur (`remediation/engine.py`, `RemediationEngine`) applique cet ordre **sans le repli CWE**, qui n'est pas
-implémenté (le champ `cwe` d'une entrée n'est qu'une métadonnée), et **sans l'IA** : l'adaptation optionnelle par IA
+implémenté (le champ `cwe` d'une entrée n'est qu'une métadonnée), et **sans l'IA** : l'explication optionnelle par IA
 existe, mais hors du moteur, dans `adapt.py` (voir la section 6 quater). Le moteur cherche l'entrée de CVE exacte d'abord,
 puis la règle du composant dont la plage contient la version détectée, sinon « No validated remediation yet »
 (aucun composant ni CVE n'est complété par déduction). Une version incomplète, comme `3` pour jQuery, n'entre dans
@@ -390,11 +390,11 @@ les versions ». Une version détectée stable ne correspond pas à une pré-ver
 
 ## 6 bis. Modèle de rapport et export JSON
 
-Le rapport est un modèle Pydantic (`report/model.py`, `schema_version: 4`) construit par `report/build.py`, seule
+Le rapport est un modèle Pydantic (`report/model.py`, `schema_version: 5`) construit par `report/build.py`, seule
 frontière entre les dataclasses du pipeline et le rapport. `report/export.py` produit le JSON (clés triées,
 indentation de 2 espaces, UTF-8 sans BOM, une seule fin de ligne LF) et les schémas JSON publiés
-`src/patchwork/report/schemas/report-v1.schema.json`, `report-v2.schema.json` et `report-v3.schema.json` (gelés), et
-`report-v4.schema.json` (embarqués dans le paquet ; le v4 se régénère avec `uv run python -m patchwork.report.export`). Le mode actif est
+`src/patchwork/report/schemas/report-v1.schema.json`, `report-v2.schema.json`, `report-v3.schema.json` et `report-v4.schema.json` (gelés),
+et `report-v5.schema.json` (embarqués dans le paquet ; le v5 se régénère avec `uv run python -m patchwork.report.export`). Le mode actif est
 intégré au CLI (`scan --mode active-safe`) : voir la section 6 ter.
 
 **Version 2** (gelée, modèle `report/model_v2.py`). Les rapports passifs en faisaient déjà partie. Elle ajoute :
@@ -427,10 +427,10 @@ champ existant, un bloc `ai` et, dans chaque remédiation, un bloc `adaptation` 
 statuts et champs sont décrits dans [`docs/fr/ai.md`](ai.md), section 11. Sans IA, `ai.status` vaut `not_requested` et toute
 remédiation a `adaptation.status: not_requested` : le CLI ne demande l'IA qu'avec `scan --ai local` ou `--ai online` (voir la section 6 quater), et elle
 est désactivée par défaut. Les rendus Markdown et HTML
-lisent ces blocs (section « AI adaptation » et bloc sous la remédiation, décrits dans `docs/fr/ai.md`, section 12) ; sans
+lisent ces blocs (section « AI explanations » et bloc juste avant les étapes de la remédiation) ; sans
 IA, leur sortie ne change pas.
 
-**Version 4** (courante). Tous les rapports produits aujourd'hui sont en v4. La version 4 a la structure et les règles
+**Version 4** (gelée, modèle `report/model_v4.py`), écrite par les versions 0.6.0 à 0.7.1. La version 4 a la structure et les règles
 de la version 3 : les mêmes blocs, les mêmes champs, les mêmes types et les mêmes contraintes. Son numéro change, et les
 textes que Patchwork écrit lui-même sont en anglais. Les deux schémas publiés diffèrent donc par la constante de
 `schema_version`, le titre, les descriptions et les cinq avertissements de repli de la couche IA, qui sont des valeurs
@@ -439,14 +439,24 @@ modèle sont en anglais aussi. Chaque version refuse les avertissements de l'aut
 changé en 4 n'est un rapport v4 valide que s'il ne contient aucun avertissement de repli. Un consommateur qui exige
 `schema_version` 3 doit accepter 4.
 
+**Version 5** (courante). Tous les rapports produits aujourd'hui sont en v5. L'IA explique seulement le problème, donc trois
+choses changent :
+
+- `adaptation.text` n'a que `summary`, l'explication (600 caractères au plus) ; `steps` et `notes` n'existent plus ;
+- `ai.model` accepte les noms de modèles qui contiennent `@` ou `~`, même au début ;
+- les cinq avertissements de repli disent `AI explanation skipped: <cause>; the knowledge-base text is kept.`
+
+Les autres champs gardent leur nom. Sans IA, seul le numéro change. Un consommateur qui exige `schema_version` 4 doit accepter
+5, et ne doit plus lire les étapes et les notes de l'IA.
+
 **Choisir le schéma.** Un lecteur lit d'abord `schema_version` : `1` -> `report-v1.schema.json`, `2` ->
-`report-v2.schema.json`, `3` -> `report-v3.schema.json`, `4` -> `report-v4.schema.json`. Toute autre valeur (absente,
-`0`, `5`, chaîne, booléen, flottant) est refusée ; `report.export.load_report` le fait et lève `UnsupportedSchemaVersionError`. Un rapport d'une
-version n'est pas valide contre le schéma d'une autre. Les schémas v1, v2 et v3 et leurs modèles (`report/model_v1.py`,
-`report/model_v2.py`, `report/model_v3.py`) sont **gelés** : des tests vérifient l'empreinte SHA-256 des schémas publiés,
-la relecture octet pour octet des rapports de référence (`tests/fixtures/report/v1/`, `v2/` et `v3/`), qu'un rapport v3
+`report-v2.schema.json`, `3` -> `report-v3.schema.json`, `4` -> `report-v4.schema.json`, `5` -> `report-v5.schema.json`. Toute autre valeur (absente,
+`0`, `6`, chaîne, booléen, flottant) est refusée ; `report.export.load_report` le fait et lève `UnsupportedSchemaVersionError`. Un rapport d'une
+version n'est pas valide contre le schéma d'une autre. Les schémas v1 à v4 et leurs modèles (`report/model_v1.py` à
+`report/model_v4.py`) sont **gelés** : des tests vérifient l'empreinte SHA-256 des schémas publiés,
+la relecture octet pour octet des rapports de référence (`tests/fixtures/report/v1/` à `v4/`), qu'un rapport v3
 est un rapport v2 plus les seuls champs nouveaux et qu'un rapport v4 est un rapport v3 dont seuls le
-numéro et les textes fixes listés changent.
+numéro et les textes fixes listés changent. Un test liste, champ par champ, les différences entre les schémas v4 et v5.
 
 **Rendus du mode actif.** Les rendus Markdown et HTML affichent le mode (`passive` ou `active-safe`) et, dans le résumé,
 l'état de la preuve de propriété et des sondes. En mode actif, deux sections s'ajoutent après le résumé :
@@ -506,8 +516,10 @@ Règles de sécurité : toute donnée issue de la cible, des CVE ou de la base e
 - Les trois formats partagent un seul nettoyage, appliqué à chaque texte au moment du rendu
   (`report.sanitize.remove_controls`) : un caractère de contrôle, de direction ou invisible devient une espace. Les
   fins de ligne et les tabulations restent dans le JSON, dans le HTML et dans les blocs de code du Markdown.
-- Texte adapté par IA : affiché sous le texte de la base (inchangé), étiqueté comme généré et à vérifier ; mis sur une
-  seule ligne et sans caractère invisible ou de direction avant l'échappement ; un repli n'affiche qu'un libellé fermé.
+- Explication par IA : affichée juste avant les étapes de la base (inchangées), sous le titre « In simple words (written by
+  an AI, to be verified) », et suivie d'une ligne qui dit que les étapes ne viennent pas de l'IA ; mise sur une seule ligne
+  et sans caractère invisible ou de direction avant l'échappement. Sans explication, un libellé fermé dit pourquoi, au même
+  endroit.
 
 Garanties :
 
@@ -549,13 +561,23 @@ renseignés).
   redirection n'est pas suivie. Toute autre redirection donne `inconclusive` : pour `/.git/HEAD` ou `/server-status`,
   vers une autre origine, de `/` vers lui-même, ou vers une adresse illisible.
 
-## 6 quater. Adaptation par IA dans le CLI
+## 6 quater. Explications par IA dans le CLI
 
 `scan --ai local` ou `scan --ai online` (avec `--format`) ajoute une étape entre la corrélation CVE et l'écriture des rapports : `adapt.py`
 (avec `check_ai.py` et `report/build.py`, les seuls modules qui importent `patchwork.ai` ; `cli.py` ne l'importe pas)
-adapte chaque remédiation de CVE et de composant avec le service d'adaptation, l'une après l'autre, puis fournit les résultats à `build_report`
+demande l'explication de chaque remédiation de CVE et de composant, l'une après l'autre, puis fournit les résultats à `build_report`
 (`AIReportContext`). Les réglages (modèle, `--no-ai-cache`) sont validés **avant le scan** (code `2` si le nom du modèle
 est invalide). Détails, dégradation et limites : [`docs/fr/ai.md`](ai.md), section 13.
+
+L'IA reçoit le texte de la base, étapes comprises, et répond avec une seule clé, `summary` : l'explication du problème. Les
+étapes du rapport viennent toujours de la base. `ai/validate.py` refuse une réponse avec une autre clé, et tout texte qui
+ajoute un élément technique aux données. `ai/claims.py` contient deux contrôles de plus, qui refusent une phrase même si la
+base a les mêmes mots : une phrase qui rassure (non touché, aucune mise à jour nécessaire, déjà corrigé) et le conseil
+d'installer une version plus ancienne. Ils lisent l'anglais, la seule langue qu'un scan demande. Dans le doute, ils refusent :
+le rapport a alors le texte de la base.
+
+Dans un scan, un même texte n'est demandé qu'une fois, quelle que soit la réponse et même avec `--no-ai-cache` : un texte
+accepté, refusé ou en échec sert à tous les endroits qui ont les mêmes données.
 
 Les réglages disent quelle IA utiliser, et l'option doit aller avec eux (sinon code `2`) :
 
@@ -577,6 +599,9 @@ Une IA de cet ordinateur a 180 secondes pour chaque texte, une IA en ligne 60, d
 (`time_limit` dans `ai/provider.py`). Une IA de cet ordinateur qui dépasse une fois sa limite n'est plus appelée pendant le
 scan ; sinon, les appels s'arrêtent après deux erreurs consécutives. Avant chaque appel réel, `stderr` dit quel texte est
 demandé. Si l'IA échoue, le scan affiche la cause et nomme `patchwork ai test` ; son code de sortie ne change pas.
+`patchwork ai test` accepte `--ai-model`, avec les mêmes règles qu'un scan, et le scan le nomme alors avec cette option.
+
+Le modèle par défaut d'Ollama est écrit à un seul endroit, `DEFAULT_MODEL` dans `ai/ollama.py`. L'aide de `--ai-model` le lit.
 
 ## 7. Gestion des erreurs et journalisation
 
@@ -629,3 +654,4 @@ ajouter sans toucher au cœur. Les plugins passeraient toujours par `safety/`, s
 | 2026-12-19 | Paquet publié sur PyPI sous le nom `patchwork-scan` ; la commande, l'import et le nom de l'outil restent `patchwork` | Le nom `patchwork` est pris sur PyPI par un autre projet ; publication par Trusted Publishing depuis une release GitHub, sans secret |
 | 2026-12-21 | Outil, rapports et base de remédiation en anglais uniquement ; rapport `schema_version: 4` | Réalise la migration prévue le 2026-12-17 ; les versions gelées 1 à 3 gardent leurs textes français, et un test garde en anglais les fichiers livrés (`docs/fr/testing.md`, section 7) |
 | 2026-12-21 | Journal des modifications entièrement en anglais, entrées jusqu'à la 0.5.0 comprises | Une seule langue dans le fichier ; remplace la ligne du 2026-12-19 sur le journal |
+| 2026-12-31 | L'IA explique seulement le problème, les étapes viennent toujours de la base ; rapport `schema_version: 5` ; `llama3.2:3b` comme modèle local par défaut | Un texte court est plus facile à contrôler et à lire, et une étape fausse ne peut plus venir de l'IA ; le modèle est plus petit (2 Go) ; remplace la ligne du 2026-12-04 sur le modèle |

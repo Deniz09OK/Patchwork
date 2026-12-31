@@ -1,4 +1,4 @@
-"""Rapport (schema_version 3, repris à l'identique en 4) : bloc ai, adaptation, v1 et v2 gelés.
+"""Rapport courant (schema_version 5) : bloc ai, adaptation, v1 et v2 gelés.
 
 Aucun vrai Ollama ni réseau : résultats d'adaptation construits à la main, ou produits par le vrai
 ``AdaptationService`` avec un fournisseur factice.
@@ -57,12 +57,8 @@ V2_SCHEMA_SHA256 = "4b17ddd5de02eab6d2329dac504789cfc91a040c3fd2eeedc3cd171db519
 ALL_CASES = {**cases.CASES, **cases.ACTIVE_CASES}
 SECRET = "S3cr3t-server-text-9.9.9"
 PROVIDER = "ollama"
-MODEL = "qwen3.5:4b-q4_K_M"
-ADAPTED = AdaptedText(
-    "Résumé adapté fictif.",
-    ("Première étape adaptée.", "Seconde étape adaptée."),
-    ("Note à relire.",),
-)
+MODEL = "llama3.2:3b"
+ADAPTED = AdaptedText("Explication fictive du défaut.")
 
 
 def build(name: str, ai: AIReportContext | None = None, **overrides: Any) -> Report:
@@ -80,7 +76,7 @@ def text(path: Path) -> str:
     return path.read_bytes().decode("utf-8").replace("\r\n", "\n")
 
 
-def validator(version: int = 4) -> Draft202012Validator:
+def validator(version: int = 5) -> Draft202012Validator:
     schema = json.loads(text(schema_path(version)))
     Draft202012Validator.check_schema(schema)
     return Draft202012Validator(schema)
@@ -151,12 +147,12 @@ def test_ai_goldens_and_rendered_reports_validate_against_the_current_schema(nam
 
 
 def test_the_published_current_schema_is_in_sync_with_the_model() -> None:
-    schema = json.loads(text(schema_path(4)))
+    schema = json.loads(text(schema_path(5)))
 
-    assert schema == json_schema(4) == json_schema()
-    assert text(schema_path(4)) == render_schema(4)
-    assert schema_path(4).name == "report-v4.schema.json"
-    assert schema["properties"]["schema_version"]["const"] == 4
+    assert schema == json_schema(5) == json_schema()
+    assert text(schema_path(5)) == render_schema(5)
+    assert schema_path(5).name == "report-v5.schema.json"
+    assert schema["properties"]["schema_version"]["const"] == 5
     assert schema["additionalProperties"] is False and "ai" in schema["required"]
 
 
@@ -173,7 +169,7 @@ def test_existing_v2_reports_still_load_validate_and_round_trip_unchanged(name: 
     loaded = load_report(document)
     assert isinstance(loaded, ReportV2) and not isinstance(loaded, Report)
     assert render_json(loaded) == golden  # lecture puis écriture : octet pour octet
-    assert not validator(4).is_valid(document)  # un rapport v2 n'est pas valide en v4
+    assert not validator(5).is_valid(document)  # un rapport v2 n'est pas valide en v5
     assert not validator(2).is_valid(data(build(name)))  # et inversement
 
 
@@ -218,7 +214,7 @@ def test_the_current_report_is_the_v2_report_plus_the_new_fields_and_nothing_els
         return value
 
     stripped = strip({key: item for key, item in v3.items() if key != "ai"})
-    assert stripped == {**translated(v2), "schema_version": 4}
+    assert stripped == {**translated(v2), "schema_version": 5}
     for item in remediations(v3):
         assert item["source"] == "kb"  # sans IA, la source reste celle de la base
 
@@ -230,7 +226,7 @@ def test_the_current_report_is_the_v2_report_plus_the_new_fields_and_nothing_els
 def test_a_report_without_ai_says_explicitly_that_ai_was_not_requested(name: str) -> None:
     document = data(build(name))
 
-    assert document["schema_version"] == 4
+    assert document["schema_version"] == 5
     assert document["ai"] == {
         "status": "not_requested",
         "provider": None,
@@ -295,16 +291,12 @@ def test_validated_texts_are_published_separately_and_the_kb_text_is_untouched()
         assert item["source"] == "kb+ai"
         assert item["adaptation"] == {
             "status": "adapted",
-            "text": {
-                "summary": ADAPTED.summary,
-                "steps": list(ADAPTED.steps),
-                "notes": list(ADAPTED.notes),
-            },
+            "text": {"summary": ADAPTED.summary},
             "from_cache": False,
             "fallback_reason": None,
             "warning": None,
         }
-        assert item["summary"] != ADAPTED.summary and ADAPTED.steps[0] not in item["steps"]
+        assert item["summary"] != ADAPTED.summary
     others = [item for item in remediations(document) if item not in eligible_ones(document)]
     assert others and all(item["adaptation"]["status"] == "not_eligible" for item in others)
     assert all(item["source"] == "kb" for item in others)
@@ -412,8 +404,6 @@ def test_active_mode_configuration_remediations_are_never_adapted() -> None:
 GOOD_TEXT = raw(
     {
         "summary": "Mettre à jour le composant concerné.",
-        "steps": ["Appliquer la mise à jour puis vérifier le service."],
-        "notes": ["Texte généré : à relire avant application."],
     }
 )
 HOSTILE_PROVIDERS = {
@@ -422,17 +412,13 @@ HOSTILE_PROVIDERS = {
         raw(
             {
                 "summary": f"La version {SECRET} corrige le défaut.",
-                "steps": ["Mettre à jour."],
-                "notes": [],
             }
         )
     ),
     "code": lambda: ScriptedProvider(
         raw(
             {
-                "summary": "Mettre à jour.",
-                "steps": [f"Lancer `curl {SECRET}` maintenant."],
-                "notes": [],
+                "summary": f"Lancer `curl {SECRET}` maintenant.",
             }
         )
     ),
@@ -548,15 +534,11 @@ FORGED: dict[str, tuple[Callable[[Remediation], AdaptationOutcome], type[Excepti
         ValidationError,
     ),
     "empty adapted summary": (
-        lambda r: AdaptationOutcome(r, AdaptedText("", ("x",), ()), None, None),
+        lambda r: AdaptationOutcome(r, AdaptedText(""), None, None),
         ValidationError,
     ),
     "oversized adapted summary": (
-        lambda r: AdaptationOutcome(r, AdaptedText("x" * 601, ("x",), ()), None, None),
-        ValidationError,
-    ),
-    "adapted without steps": (
-        lambda r: AdaptationOutcome(r, AdaptedText("Résumé.", (), ()), None, None),
+        lambda r: AdaptationOutcome(r, AdaptedText("x" * 601), None, None),
         ValidationError,
     ),
 }
@@ -585,7 +567,7 @@ def make_adapted(item: dict[str, Any]) -> None:
     item["source"] = "kb+ai"
     item["adaptation"] = {
         "status": "adapted",
-        "text": {"summary": "Résumé.", "steps": ["Étape."], "notes": []},
+        "text": {"summary": "Résumé."},
         "from_cache": False,
         "fallback_reason": None,
         "warning": None,
@@ -637,9 +619,7 @@ MUTATIONS: dict[str, tuple[str, Callable[[dict[str, Any]], None]]] = {
     ),
     "fallback with a text": (
         "ai_mixed",
-        lambda d: first_with(d, "fallback")["adaptation"].update(
-            text={"summary": "x", "steps": ["y"], "notes": []}
-        ),
+        lambda d: first_with(d, "fallback")["adaptation"].update(text={"summary": "x"}),
     ),
     "fallback with a cache flag": (
         "ai_mixed",
@@ -665,9 +645,7 @@ MUTATIONS: dict[str, tuple[str, Callable[[dict[str, Any]], None]]] = {
     ),
     "not eligible with a text": (
         "ai_mixed",
-        lambda d: first_with(d, "not_eligible")["adaptation"].update(
-            text={"summary": "x", "steps": ["y"], "notes": []}
-        ),
+        lambda d: first_with(d, "not_eligible")["adaptation"].update(text={"summary": "x"}),
     ),
     "not eligible with a warning": (
         "ai_mixed",
@@ -698,25 +676,17 @@ MUTATIONS: dict[str, tuple[str, Callable[[dict[str, Any]], None]]] = {
         "ai_mixed",
         lambda d: first_with(d, "adapted")["adaptation"]["text"].update(summary="x" * 601),
     ),
-    "empty step": (
+    "empty summary": (
         "ai_mixed",
-        lambda d: first_with(d, "adapted")["adaptation"]["text"].update(steps=[""]),
+        lambda d: first_with(d, "adapted")["adaptation"]["text"].update(summary=""),
     ),
-    "no step": (
+    "steps of the AI": (
         "ai_mixed",
-        lambda d: first_with(d, "adapted")["adaptation"]["text"].update(steps=[]),
+        lambda d: first_with(d, "adapted")["adaptation"]["text"].update(steps=["x"]),
     ),
-    "too many steps": (
+    "notes of the AI": (
         "ai_mixed",
-        lambda d: first_with(d, "adapted")["adaptation"]["text"].update(steps=["x"] * 9),
-    ),
-    "too many notes": (
-        "ai_mixed",
-        lambda d: first_with(d, "adapted")["adaptation"]["text"].update(notes=["x"] * 4),
-    ),
-    "step too long": (
-        "ai_mixed",
-        lambda d: first_with(d, "adapted")["adaptation"]["text"].update(steps=["x" * 401]),
+        lambda d: first_with(d, "adapted")["adaptation"]["text"].update(notes=[]),
     ),
     "ai missing": ("ai_mixed", lambda d: d.pop("ai")),
     "ai extra field": ("ai_mixed", lambda d: d["ai"].update(prompt="texte")),
@@ -780,7 +750,7 @@ def mutated(label: str) -> dict[str, Any]:
 
 
 @pytest.mark.parametrize("label", list(MUTATIONS))
-def test_the_model_rejects_every_incoherent_v3_report(label: str) -> None:
+def test_the_model_rejects_every_incoherent_report(label: str) -> None:
     broken = mutated(label)
 
     with pytest.raises(ValidationError):
@@ -790,7 +760,7 @@ def test_the_model_rejects_every_incoherent_v3_report(label: str) -> None:
 
 
 @pytest.mark.parametrize("label", [item for item in MUTATIONS if item not in MODEL_ONLY])
-def test_the_published_v3_schema_rejects_the_same_mutations(label: str) -> None:
+def test_the_published_schema_rejects_the_same_mutations(label: str) -> None:
     assert not validator().is_valid(mutated(label)), label
 
 

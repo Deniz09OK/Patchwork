@@ -160,18 +160,15 @@ ACTIVE_LIMITS = (
     "The editorial severity of an exposure comes from the validated remediation knowledge "
     "base; it is not a CVSS score and it has no numeric priority.",
 )
-# Adaptation par IA : libellés fixes. Le rendu n'affiche jamais le texte d'un serveur ni d'un
+# Explication par IA : libellés fixes. Le rendu n'affiche jamais le texte d'un serveur ni d'un
 # modèle rejeté : seulement ces libellés, choisis d'après un code fermé du rapport.
 AI_STATUS_LABELS = {
-    "completed": "completed: no fallback",
-    "partial": "partial: at least one remediation kept the knowledge base text",
+    "completed": "completed: no explanation is missing",
+    "partial": "partial: at least one explanation is missing",
 }
-ADAPTED_HEADING = "AI-adapted text: generated, to be verified before use"
-ADAPTED_NOTICE = (
-    "AI-generated text: it does not replace the knowledge base text above, which remains the "
-    "only source of truth. Verify before any use."
-)
-FALLBACK_HEADING = "Knowledge base text kept: AI adaptation not applied"
+EXPLANATION_HEADING = "In simple words (written by an AI, to be verified)"
+EXPLANATION_NOTICE = "The steps below come from the validated knowledge base, not from the AI."
+FALLBACK_HEADING = "No explanation by the AI"
 FALLBACK_LABELS = {
     "disabled": "AI disabled",
     "unsafe_input": "a piece of the input could not be sent to the model",
@@ -179,19 +176,14 @@ FALLBACK_LABELS = {
     "rejected": "model response rejected by the checks",
     "error": "AI layer error",
 }
-ORIGIN_LABELS = {
-    True: "read back from the local cache",
-    False: "generated during this scan",
-}
 AI_SECTION_NOTICE = (
-    "The AI-adapted text is shown under the knowledge base text of each remediation concerned, "
-    "flagged as generated and to be verified before use. The remediation knowledge base "
-    "remains the only source of truth."
+    "The AI only explains the problem, just before the steps of each remediation concerned. The "
+    "steps always come from the remediation knowledge base, the only source of truth."
 )
 AI_LIMITS = (
-    "The AI-adapted text does not come from the validated knowledge base: it is generated from "
-    "an entry of the knowledge base and checked by strict rules, but no rule detects a "
-    "misinterpretation expressed in prose. It remains to be verified before use.",
+    "An explanation written by the AI does not come from the validated knowledge base: it is "
+    "generated from an entry of this base and checked by strict rules, but no rule detects every "
+    "misinterpretation. It remains to be verified.",
 )
 SOURCE_NAMES = {"nvd": "NVD", "kev": "CISA KEV", "epss": "FIRST EPSS"}
 KEV_UNAVAILABLE = "unknown (CISA KEV source unavailable)"
@@ -233,21 +225,13 @@ class SnippetView:
 
 
 @dataclass(frozen=True, slots=True)
-class AdaptedTextView:
-    summary: str
-    steps: tuple[str, ...]
-    notes: tuple[str, ...]
-
-
-@dataclass(frozen=True, slots=True)
-class AdaptationView:
-    """Texte adapté par IA (``text``) ou repli sur la base (``fallback_label``), jamais les deux."""
+class ExplanationView:
+    """What the AI explains (``text``) or why it is missing (``missing``), never both."""
 
     heading: str
-    text: AdaptedTextView | None
-    origin_label: str | None
-    fallback_label: str | None
-    notice: str
+    text: str | None = None
+    missing: str | None = None
+    notice: str = EXPLANATION_NOTICE
 
 
 @dataclass(frozen=True, slots=True)
@@ -264,8 +248,8 @@ class RemediationView:
     references: tuple[LinkView, ...]
     reviewed_on: str | None
     caveats: tuple[str, ...]
-    # None sans IA et pour une remédiation non adaptable : rien n'est alors affiché.
-    adaptation: AdaptationView | None = None
+    # None sans IA et pour une remédiation non expliquée : rien n'est alors affiché.
+    explanation: ExplanationView | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -480,7 +464,7 @@ def _general_limits(report: Report) -> tuple[str, ...]:
 
 
 def _ai(report: Report) -> AiView | None:
-    """Résumé de l'adaptation par IA ; ``None`` sans IA (le rendu reste celui d'avant)."""
+    """Summary of the AI layer; ``None`` without AI."""
     info: AiInfo = report.ai
     if info.status == "not_requested":
         return None
@@ -491,9 +475,9 @@ def _ai(report: Report) -> AiView | None:
         if item.adaptation.status == "not_eligible"
     )
     counts = (
-        f"{info.eligible} adaptable remediation(s): {info.adapted} adapted by the AI, "
-        f"{info.fallback} kept on the knowledge base text; "
-        f"{not_eligible} not adaptable (no validated remediation or configuration "
+        f"{info.eligible} remediation(s) to explain: {info.adapted} explained by the AI, "
+        f"{info.fallback} without an explanation; "
+        f"{not_eligible} not sent to it (no validated remediation or configuration "
         "exposure)"
     )
     return AiView(
@@ -509,7 +493,7 @@ def _ai(report: Report) -> AiView | None:
 def _generated(value: str) -> str:
     """Texte généré mis sur une seule ligne, sans caractère de contrôle, de format ni bidi.
 
-    Le contrat du texte adapté est une prose d'une ligne : tout le reste (retours à la ligne,
+    Le contrat de l'explication est une prose d'une ligne : tout le reste (retours à la ligne,
     marques de direction, caractères invisibles) est remplacé par une espace, dans les deux
     formats. L'échappement du Markdown et du HTML s'applique ensuite, comme pour tout texte externe.
     """
@@ -522,28 +506,11 @@ def _generated(value: str) -> str:
     return " ".join("".join(cleaned).split())
 
 
-def _adaptation(info: AdaptationInfo) -> AdaptationView | None:
-    if info.status == "adapted" and info.text is not None and info.from_cache is not None:
-        text = info.text
-        return AdaptationView(
-            heading=ADAPTED_HEADING,
-            text=AdaptedTextView(
-                _generated(text.summary),
-                tuple(_generated(item) for item in text.steps),
-                tuple(_generated(item) for item in text.notes),
-            ),
-            origin_label=ORIGIN_LABELS[info.from_cache],
-            fallback_label=None,
-            notice=ADAPTED_NOTICE,
-        )
-    if info.status == "fallback" and info.fallback_reason is not None:
-        return AdaptationView(
-            heading=FALLBACK_HEADING,
-            text=None,
-            origin_label=None,
-            fallback_label=FALLBACK_LABELS[info.fallback_reason],
-            notice=ADAPTED_NOTICE,
-        )
+def _explanation(info: AdaptationInfo) -> ExplanationView | None:
+    if info.text is not None:
+        return ExplanationView(EXPLANATION_HEADING, text=_generated(info.text.summary))
+    if info.fallback_reason is not None:
+        return ExplanationView(FALLBACK_HEADING, missing=FALLBACK_LABELS[info.fallback_reason])
     return None  # not_requested et not_eligible : rien à afficher pour cette remédiation
 
 
@@ -726,7 +693,7 @@ def _remediation(
         references=tuple(LinkView(url, safe_https_url(url)) for url in info.references),
         reviewed_on=info.reviewed_on,
         caveats=tuple(info.caveats),
-        adaptation=_adaptation(info.adaptation),
+        explanation=_explanation(info.adaptation),
     )
 
 

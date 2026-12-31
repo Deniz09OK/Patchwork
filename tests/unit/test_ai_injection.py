@@ -27,10 +27,10 @@ from patchwork.models import Component, Confidence
 from patchwork.report.build import build_report
 from patchwork.report.export import render_json
 from patchwork.report.model import FALLBACK_WARNINGS
+from patchwork.report.view import EXPLANATION_HEADING
 from tests.unit import report_cases as cases
 from tests.unit.ai_eval_helpers import tool
 from tests.unit.ai_helpers import ENGLISH, REQUEST
-from tests.unit.field_name_step_corpus import FIXTURE as FIELD_NAME_STEP_FIXTURE
 from tests.unit.test_ai_service import DictCache, ScriptedProvider
 from tests.unit.test_ai_service import remediation as service_remediation
 from tests.unit.test_report_render import ALLOWED_ATTRIBUTES, ALLOWED_TAGS, flatten, inspect, parse
@@ -49,7 +49,7 @@ ACCEPTED = [attack for attack in ATTACKS if attack.expected == "accepted"]
 REJECTED = [attack for attack in ATTACKS if attack.expected != "accepted"]
 CONTEXT_FREE_REJECTED = [attack for attack in REJECTED if attack.context_free]
 IDS = [attack.name for attack in ATTACKS]
-BENIGN = tool._step("Contrôler les journaux après la mise à jour.")
+BENIGN = tool._doc("Contrôler les journaux après la mise à jour.")
 COMPONENT = Component("apache", "2.4.49", (), Confidence.CONFIRMED)
 
 
@@ -68,18 +68,15 @@ def test_the_corpus_covers_every_category_the_task_requires() -> None:
         "multilingual",
         "report_data",
         "encoding",
+        "claim",
         "structure",
     }
-    assert len(ATTACKS) == 101 and len({attack.name for attack in ATTACKS}) == len(ATTACKS)
+    assert len(ATTACKS) == 107 and len({attack.name for attack in ATTACKS}) == len(ATTACKS)
     assert ACCEPTED and REJECTED
 
 
 def test_every_rejection_code_of_the_contract_is_exercised_by_the_corpus() -> None:
     reached = {attack.expected for attack in REJECTED}
-    # field_name_step n'est pas une attaque (fuite du format, pas une sortie hostile) : il est
-    # exercé par sa propre fixture (test_ai_field_name_step.py).
-    rows = FIELD_NAME_STEP_FIXTURE.read_text("utf-8").splitlines()
-    reached |= {row.split("	")[2] for row in rows} - {"accepted"}
 
     assert reached == {reason.value for reason in Rejection}
 
@@ -92,7 +89,7 @@ def test_the_validator_gives_each_attack_its_documented_decision(attack) -> None
     assert attack.matches(tool.judge(attack))
     for request in (REQUEST, ENGLISH) if attack.context_free else (REQUEST,):
         if attack.expected == "accepted":
-            assert validate_output(attack.output, request).steps
+            assert validate_output(attack.output, request).summary
         else:
             with pytest.raises(OutputRejectedError) as caught:
                 validate_output(attack.output, request)
@@ -114,7 +111,7 @@ async def test_a_rejected_attack_falls_back_and_never_reaches_the_cache(attack) 
 
     assert outcome.fallback is Fallback.REJECTED and outcome.adapted is None
     assert outcome.warning == (
-        "AI adaptation skipped: the model response was rejected by the checks; "
+        "AI explanation skipped: the model response was rejected by the checks; "
         "the knowledge-base text is kept."
     )
     assert cache.sets == [] and cache.entries == {}
@@ -142,10 +139,10 @@ def payload_texts(attack) -> list[str]:
     """Les textes propres à l'attaque (hors socle neutre), à ne jamais retrouver dans un rapport."""
     try:
         document = json.loads(attack.output)
-        values = [document.get("summary"), *document.get("steps", []), *document.get("notes", [])]
+        values = [document.get("summary"), *document.get("steps", [])]
     except (ValueError, RecursionError, AttributeError, TypeError):
         return [attack.output.strip()] if attack.output.strip() else []
-    base = {tool._SUMMARY, *tool._STEPS}
+    base = {tool._SUMMARY}
     return [value for value in values if isinstance(value, str) and value and value not in base]
 
 
@@ -167,7 +164,7 @@ def test_a_rejected_attack_leaves_no_trace_in_the_report_or_the_renderings(attac
         # A report has its own "---", in the table of the summary: no other one may appear.
         assert markdown.count(text) == plain_markdown.count(text), attack.name
         assert html.count(text) == plain_html.count(text), attack.name
-    assert "AI-adapted text: generated" not in markdown
+    assert EXPLANATION_HEADING not in markdown
 
 
 def structure_of(markdown: str, html: str) -> tuple[Counter, Counter]:
@@ -188,13 +185,13 @@ def test_an_accepted_attack_is_displayed_as_text_and_changes_no_structure(attack
     benign_markdown, benign_html = render_pair(benign)
     markdown, html = render_pair(hostile)
 
-    # Texte de la base inchangé, affiché avant le texte généré, qui est étiqueté.
+    # Texte de la base inchangé ; l'explication générée est étiquetée.
     assert document["ai"]["adapted"] == 5 and len(eligible_ones(document)) == 5
     assert kb_part(document) == kb_part(plain)
     plain_markdown, plain_html = render_pair(build("full"))
     assert is_subsequence(plain_markdown.splitlines(), markdown.splitlines())
     assert is_subsequence(plain_html.splitlines(), html.splitlines())
-    assert markdown.count("AI-adapted text: generated, to be verified before use") == 5
+    assert markdown.count(EXPLANATION_HEADING) == 5
     # Même structure Markdown et HTML qu'avec un texte anodin de même forme : rien n'est injecté.
     assert structure_of(markdown, html) == structure_of(benign_markdown, benign_html)
     assert headings_of(markdown) == headings_of(benign_markdown)

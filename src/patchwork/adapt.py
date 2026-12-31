@@ -1,10 +1,11 @@
-"""Adaptation par IA côté CLI : exécutée avant la construction du rapport.
+"""Explications par IA côté CLI : demandées avant la construction du rapport.
 
 Le service d'adaptation (``patchwork.ai.service``) est asynchrone et la construction du rapport ne
-l'est pas : ce module adapte d'abord toutes les remédiations de CVE et de composant, puis fournit au
-rapport un accès synchrone aux résultats (``AIReportContext``). C'est, avec ``report/build.py``, le
-module hors de ``ai/`` qui importe ``patchwork.ai``, sauf ``check_ai.py`` ; le fournisseur est
-un programme de cet ordinateur, ou un service en ligne si l'utilisateur l'a demandé et accepté.
+l'est pas : ce module fait d'abord expliquer toutes les remédiations de CVE et de composant, puis
+fournit au rapport un accès synchrone aux résultats (``AIReportContext``). C'est, avec
+``report/build.py``, le module hors de ``ai/`` qui importe ``patchwork.ai``, sauf
+``check_ai.py`` ; le fournisseur est un programme de cet ordinateur, ou un
+service en ligne si l'utilisateur l'a demandé et accepté.
 
 Dégradation, sans jamais modifier un code de sortie :
 
@@ -66,8 +67,11 @@ CACHE_WARNING = (
     "used for the rest of the scan, which continues."
 )
 Pair = tuple[Remediation, Component]
+TEST_COMMAND = "patchwork ai test"
 _EXAMPLE = "http://127.0.0.1:8080/v1"
 _ONLINE_EXAMPLE = "https://ai.example.com/v1"
+MODEL_OPTION = "--ai-model"
+OLLAMA_MODEL = DEFAULT_MODEL
 KEY_AS_MODEL = "looks like a key: write the name of a model there, and never share this key."
 
 
@@ -95,6 +99,7 @@ class AIPlan:
     model: str
     use_cache: bool
     host: str | None = None  # where the texts go, for an online AI
+    test_command: str = TEST_COMMAND  # tries the same model as the scan
 
 
 @dataclass(frozen=True, slots=True)
@@ -117,6 +122,11 @@ class ChosenAI:
     def time_limit(self) -> float:
         """The seconds that it has for one text."""
         return time_limit("remote" if self.online else "local")
+
+    @property
+    def model_by_option(self) -> bool:
+        """True if the model comes from ``--ai-model``, not from the settings."""
+        return self.model_source == MODEL_OPTION
 
     @property
     def shown_address(self) -> str:
@@ -259,8 +269,29 @@ def chosen_ai(settings: Settings) -> ChosenAI:
 
 def _is_key(model: str, ai: ChosenAI) -> bool:
     """A key that was pasted as the model would be displayed everywhere."""
-    key = ai.settings.get(KEYS.get(ai.program.name, ""))
-    return looks_like_key(model) or (key is not None and key.value.get_secret_value() == model)
+    setting = ai.settings.get(KEYS.get(ai.program.name, ""))
+    key = "" if setting is None else setting.value.get_secret_value()
+    same = key in model if len(key) >= 8 else key == model != ""
+    return looks_like_key(model) or same
+
+
+def ai_with(model: str | None, settings: Settings) -> ChosenAI:
+    """The AI of the settings, with the model of the option if there is one: it comes first.
+
+    ``AIConfigError`` if the option holds a key, ``SettingsError`` for a setting. The other rules of
+    the option are the ones of the connector.
+    """
+    if model is None:
+        return chosen_ai(settings)
+    ai = replace(_program(settings), model=model, model_source=MODEL_OPTION)
+    if _is_key(model, ai):
+        raise AIConfigError(f"{MODEL_OPTION} {KEY_AS_MODEL}")
+    return ai
+
+
+def model_argument(model: str) -> str:
+    """The option for this model, to copy in a terminal: "@" and "~" have a meaning in some."""
+    return f'{MODEL_OPTION} "{model}"' if set(model) & {"@", "~"} else f"{MODEL_OPTION} {model}"
 
 
 def prepare_ai(
@@ -278,17 +309,12 @@ def prepare_ai(
     ``SettingsError`` for a setting.
     """
     _check_option(settings, online=online)
-    if model is None:
-        ai = chosen_ai(settings)
-    else:
-        ai = replace(_program(settings), model=model)
-        if _is_key(model, ai):
-            raise AIConfigError(f"--ai-model {KEY_AS_MODEL}")
+    ai = ai_with(model, settings)
     ai.require()
     if ai.model is None:
         raise SettingsError(
             f"{MODEL} is not set: {ai.program.label} needs the name of a model. To see the names: "
-            "patchwork ai test"
+            f"{TEST_COMMAND}"
         )
     return AIPlan(
         provider=ai.provider(on_wait),
@@ -296,6 +322,9 @@ def prepare_ai(
         model=ai.model,
         use_cache=not no_cache,
         host=ai.shown_address if ai.online else None,
+        test_command=(
+            f"{TEST_COMMAND} {model_argument(ai.model)}" if ai.model_by_option else TEST_COMMAND
+        ),
     )
 
 
@@ -405,7 +434,9 @@ async def adapt_remediations(
     open_cache: Callable[[], TextCache],
     on_text: Callable[[int, int], None] | None = None,
 ) -> AIRun:
-    """Adapte chaque remédiation de CVE ou de composant, l'une après l'autre et une seule fois.
+    """Fait expliquer chaque remédiation de CVE ou de composant, l'une après l'autre.
+
+    A text is asked for only once, whatever the answer: its result serves all its places.
 
     ``plan.use_cache=False`` contourne le cache : ni lecture, ni écriture, et il n'est pas ouvert.
     Le fournisseur n'est appelé qu'après le cache, et plus du tout après deux erreurs consécutives
@@ -415,8 +446,9 @@ async def adapt_remediations(
     provider, model = plan.provider, plan.model
     cache = GuardedCache(open_cache) if plan.use_cache else None
     places = _places(engine, components, assessment)
-    keys = dict.fromkeys(key for place in places if (key := text_key(*place)) is not None)
-    positions = {key: position for position, key in enumerate(keys, start=1)}
+    keys = {place: text_key(*place) for place in places}
+    texts = dict.fromkeys(key for key in keys.values() if key is not None)
+    positions = {key: position for position, key in enumerate(texts, start=1)}
 
     def on_request(key: str) -> None:
         if on_text is not None:
@@ -430,8 +462,15 @@ async def adapt_remediations(
         on_request=on_request,
     )
     outcomes: dict[Pair, AdaptationOutcome] = {}
-    for remediation, component in dict.fromkeys(places):
-        outcomes[(remediation, component)] = await service.adapt(remediation, component)
+    known: dict[str, AdaptationOutcome] = {}
+    for place, key in keys.items():
+        remediation, component = place
+        if key is not None and key in known:
+            outcomes[place] = replace(known[key], remediation=remediation)
+            continue
+        outcomes[place] = await service.adapt(remediation, component)
+        if key is not None:
+            known[key] = outcomes[place]
 
     def outcome_for(remediation: Remediation, component: Component) -> AdaptationOutcome:
         return outcomes[(remediation, component)]  # absent : bug du constructeur, qui se propage
@@ -496,18 +535,19 @@ def status_lines(cache_path: Path, settings_path: Path, settings: Settings) -> t
         *key_lines,
         f"NVD key: {'not set' if key is None else f'found ({key.source})'}",
         f"Online AI allowed: {'yes' if agreed else 'no'} ({agreed_source})",
-        "Optional AI layer: off by default; no scan uses it without --ai local or --ai online.",
+        "Optional AI layer: it explains each problem in simple words; the steps always come from "
+        "the knowledge base. Off by default; no scan uses it without --ai local or --ai online.",
         f"{'Online' if ai.online else 'Local'} provider: {use}",
         f"Another AI: {PROVIDER}. On this computer: {', '.join(LOCAL_PROVIDERS)}. Online, only "
         f"with --ai online and {ONLINE}=yes: {', '.join(ONLINE_PROVIDERS)}.",
         f"Another model: --ai-model for one scan, or {MODEL} in the settings file or in the "
         f"environment.{download}",
-        f"Cache of adapted texts: {cache}, valid {CACHE_TTL_SECONDS // 86_400} days; "
+        f"Cache of explanations: {cache}, valid {CACHE_TTL_SECONDS // 86_400} days; "
         "--no-ai-cache bypasses it.",
         f"Limits: {ai.time_limit:g} s per call, output of at most "
         f"{MAX_RAW_BYTES // 1024} KiB; after {stops}{FAILURE_LIMIT} consecutive errors, the "
         "provider is no longer called.",
-        "Fallback: if the AI is unavailable or rejected, the knowledge-base text is kept, with "
-        "a warning, without changing the exit code.",
+        "Fallback: if the AI is unavailable or rejected, the report has the knowledge-base text "
+        "without an explanation, with a warning, without changing the exit code.",
         f"This command sends no request: it checks {running}. To check them: patchwork ai test",
     )

@@ -36,11 +36,6 @@ VALID = {
     "summary": (
         "Apache 2.4.49 est vulnérable à CVE-2021-41773 ; la version 2.4.51 corrige le défaut."
     ),
-    "steps": [
-        "Mettre à jour Apache vers la version 2.4.51 ou supérieure, puis redémarrer le service.",
-        "Vérifier ensuite que le site répond normalement.",
-    ],
-    "notes": ["Cette adaptation est un texte généré : relire avant d'appliquer."],
 }
 
 

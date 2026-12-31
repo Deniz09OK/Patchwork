@@ -1,4 +1,4 @@
-"""Report schema_version 4: the frozen version 3, and what version 4 changes.
+"""Report schema_version 4, frozen: what it changed after version 3, frozen too.
 
 Version 3 is what 0.5.1 published: ``model_v3``, ``schemas/report-v3.schema.json`` and the reports
 of ``tests/fixtures/report/v3/``. None of it changes any more, and the reports it produced stay
@@ -22,19 +22,17 @@ import pytest
 from jsonschema import Draft202012Validator
 from pydantic import BaseModel, ValidationError
 
-from patchwork.report import model, model_v3
+from patchwork.report import model_v3, model_v4
 from patchwork.report.export import (
-    CURRENT_VERSION,
     MODELS,
-    UnsupportedSchemaVersionError,
     json_schema,
     load_report,
     render_json,
     render_schema,
     schema_path,
 )
-from patchwork.report.model import Report
 from patchwork.report.model_v3 import Report as ReportV3
+from patchwork.report.model_v4 import Report
 from tests.unit import test_report_v2 as v2_tests
 from tests.unit.french_text import looks_french
 from tests.unit.report_translations import (
@@ -45,14 +43,44 @@ from tests.unit.report_translations import (
     translated,
     with_fallbacks,
 )
-from tests.unit.test_report_v3 import MODEL_ONLY, MUTATIONS, base, mutated
+from tests.unit.test_report_v3 import MODEL_ONLY, MUTATIONS, base, first_with
 
 GOLDEN = Path(__file__).parent.parent / "fixtures" / "report"
 # SHA-256 (text normalized to LF) of the schema published by 0.5.1: it never changes.
 V3_SCHEMA_SHA256 = "5b9b74162b01a8df202471ae0929124a6965faae3a766dc339374f724647c0bd"
 NAMES = sorted(path.stem for path in (GOLDEN / "v3").glob("*.json"))
+FALLBACKS_V5 = {
+    english.replace("adaptation", "explanation"): english for english in FALLBACK_TEXTS.values()
+}
 WITH_FALLBACK = ["ai_fallback", "ai_mixed"]  # the reference reports that hold a fallback warning
 FRENCH_FALLBACKS = {english: french for french, english in FALLBACK_TEXTS.items()}
+
+
+def old_shape(document: dict[str, Any]) -> dict[str, Any]:
+    """A current document with what version 4 had: steps and notes of the AI, and its warnings."""
+    result = replaced(document, FALLBACKS_V5)
+    for item in (*result["components"], *result["findings"], *result["probes"]["results"]):
+        found = item["remediation"]
+        text_ = ((found or {}).get("adaptation") or {}).get("text")
+        if text_ is not None:
+            text_.setdefault("steps", ["Étape."])
+            text_.setdefault("notes", [])
+    return {**result, "schema_version": 4}
+
+
+def ai_text(document: dict[str, Any]) -> dict[str, Any]:
+    return first_with(document, "adapted")["adaptation"]["text"]
+
+
+# The mutations of the current version that have a meaning in the old ones, and the old fields.
+OLD_MUTATIONS = {
+    **{key: item for key, item in MUTATIONS.items() if not key.endswith("of the AI")},
+    "empty step": ("ai_mixed", lambda d: ai_text(d).update(steps=[""])),
+    "no step": ("ai_mixed", lambda d: ai_text(d).update(steps=[])),
+    "too many steps": ("ai_mixed", lambda d: ai_text(d).update(steps=["x"] * 9)),
+    "too many notes": ("ai_mixed", lambda d: ai_text(d).update(notes=["x"] * 4)),
+    "step too long": ("ai_mixed", lambda d: ai_text(d).update(steps=["x" * 401])),
+}
 
 
 def text(path: Path) -> str:
@@ -95,20 +123,8 @@ def differences(first: Any, second: Any, path: tuple[Any, ...] = ()) -> Iterator
 # --- The versions ---------------------------------------------------------------------------
 
 
-def test_the_current_version_is_4_and_every_version_stays_readable() -> None:
-    assert CURRENT_VERSION == 4
-    assert sorted(MODELS) == [1, 2, 3, 4]
+def test_the_versions_3_and_4_stay_readable() -> None:
     assert MODELS[3] is ReportV3 and MODELS[4] is Report
-    assert schema_path().name == "report-v4.schema.json"
-    assert [schema_path(version).name for version in (1, 2, 3, 4)] == [
-        f"report-v{version}.schema.json" for version in (1, 2, 3, 4)
-    ]
-
-
-@pytest.mark.parametrize("version", [0, 5, 99])
-def test_a_reader_refuses_a_version_that_does_not_exist(version: int) -> None:
-    with pytest.raises(UnsupportedSchemaVersionError, match=r"\(known versions: 1, 2, 3, 4\)"):
-        load_report({"schema_version": version})
 
 
 # --- Version 3 is frozen --------------------------------------------------------------------
@@ -124,9 +140,9 @@ def test_the_v3_schema_file_is_unchanged_and_in_sync_with_the_frozen_model() -> 
     assert "ai" in json.loads(raw_schema)["properties"]
 
 
-def test_there_is_a_v3_report_for_each_current_reference_report() -> None:
+def test_there_is_a_v3_report_for_each_v4_reference_report() -> None:
     assert len(NAMES) == 11
-    assert NAMES == sorted(path.stem for path in GOLDEN.glob("*.json"))
+    assert NAMES == sorted(path.stem for path in (GOLDEN / "v4").glob("*.json"))
 
 
 @pytest.mark.parametrize("name", NAMES)
@@ -145,26 +161,31 @@ def test_existing_v3_reports_still_load_validate_and_round_trip_unchanged(name: 
         Report.model_validate(document)
 
 
-@pytest.mark.parametrize("label", list(MUTATIONS))
+@pytest.mark.parametrize("label", list(OLD_MUTATIONS))
 def test_the_frozen_v3_model_and_schema_still_refuse_the_incoherent_v3_reports(label: str) -> None:
-    name, mutate = MUTATIONS[label]
-    sound = with_fallbacks({**base(name), "schema_version": 3}, FRENCH_FALLBACKS)
+    name, mutate = OLD_MUTATIONS[label]
+    sound_v4 = old_shape(base(name))
+    broken_v4 = copy.deepcopy(sound_v4)
+    mutate(broken_v4)
+    # A mutation writes the current shape and warnings: back to the old ones.
+    broken_v4 = old_shape(broken_v4)
+    sound = with_fallbacks({**sound_v4, "schema_version": 3}, FRENCH_FALLBACKS)
     broken = copy.deepcopy(sound)
     mutate(broken)
-    # The mutations write the current warnings: back to the French ones, without sorting again.
-    broken = replaced(broken, FRENCH_FALLBACKS)
+    broken = {**replaced(old_shape(broken), FRENCH_FALLBACKS), "schema_version": 3}
 
     # Without the mutation the report is accepted: only the incoherence can be the cause.
     assert type(load_report(sound)) is ReportV3 and validator(3).is_valid(sound)
     with pytest.raises(ValidationError) as old:
         ReportV3.model_validate(broken)
     with pytest.raises(ValidationError) as new:
-        Report.model_validate(mutated(label))
+        Report.model_validate(broken_v4)
     assert reasons(old.value) == reasons(new.value)  # same place, same rule in both versions
     with pytest.raises(ValidationError):
         load_report(broken)
+    assert type(load_report(sound_v4)) is Report and validator(4).is_valid(sound_v4)
     if label not in MODEL_ONLY:
-        assert not validator(3).is_valid(broken), label
+        assert not validator(3).is_valid(broken) and not validator(4).is_valid(broken_v4), label
 
 
 # The older mutations, on the probes, the ownership proof and the data quality: the frozen classes
@@ -194,11 +215,11 @@ def test_both_versions_refuse_the_older_incoherent_reports_for_the_same_reason(l
 
 
 @pytest.mark.parametrize("name", NAMES)
-def test_the_current_reference_report_is_the_v3_report_with_number_and_texts_changed(
+def test_the_v4_reference_report_is_the_v3_report_with_number_and_texts_changed(
     name: str,
 ) -> None:
     v3 = text(GOLDEN / "v3" / f"{name}.json")
-    v4 = text(GOLDEN / f"{name}.json")
+    v4 = text(GOLDEN / "v4" / f"{name}.json")
 
     expected = {
         **with_fallbacks(translated(json.loads(v3)), FALLBACK_TEXTS),
@@ -235,10 +256,10 @@ def test_a_v3_report_renumbered_to_4_is_a_valid_v4_report_with_the_same_content(
 
 
 def test_the_fixed_texts_of_both_versions_are_exactly_the_listed_ones() -> None:
-    assert list(model.FALLBACK_WARNINGS) == list(model_v3.FALLBACK_WARNINGS)
+    assert list(model_v4.FALLBACK_WARNINGS) == list(model_v3.FALLBACK_WARNINGS)
     assert {
         model_v3.FALLBACK_WARNINGS[reason]: english
-        for reason, english in model.FALLBACK_WARNINGS.items()
+        for reason, english in model_v4.FALLBACK_WARNINGS.items()
     } == FALLBACK_TEXTS
 
 
@@ -271,10 +292,10 @@ def test_version_3_refuses_the_english_warnings(name: str) -> None:
 
 @pytest.mark.parametrize(("french", "english"), list(FALLBACK_TEXTS.items()))
 def test_each_warning_is_accepted_by_its_own_version_only(french: str, english: str) -> None:
-    reason = next(key for key, value in model.FALLBACK_WARNINGS.items() if value == english)
+    reason = next(key for key, value in model_v4.FALLBACK_WARNINGS.items() if value == english)
     for own, other, module, version in (
         (french, english, model_v3, 3),
-        (english, french, model, 4),
+        (english, french, model_v4, 4),
     ):
         fields = {
             "status": "fallback", "text": None, "from_cache": None, "fallback_reason": reason,
@@ -357,7 +378,7 @@ def test_the_v4_schema_is_in_english_and_describes_the_same_blocks() -> None:
 def test_the_v4_schema_file_is_in_sync_with_the_model() -> None:
     raw_schema = text(schema_path(4))
 
-    assert json.loads(raw_schema) == json_schema(4) == json_schema()
+    assert json.loads(raw_schema) == json_schema(4)
     assert raw_schema == render_schema(4)
     assert json.loads(raw_schema)["properties"]["schema_version"]["const"] == 4
 
@@ -406,7 +427,7 @@ def test_both_versions_have_the_same_blocks_and_v4_has_no_block_of_v3() -> None:
     for name, block in V4_TREE.items():
         assert block.__module__ != model_v3.__name__, name
         # A block reused from an older version publishes no text at all.
-        assert block.__module__ == model.__name__ or block.__doc__ is None, name
+        assert block.__module__ == model_v4.__name__ or block.__doc__ is None, name
 
 
 @pytest.mark.parametrize("name", sorted(V3_TREE))
@@ -459,7 +480,7 @@ def code(item: Any) -> tuple[str, int]:
 )
 def test_the_validations_of_v4_are_those_of_v3_apart_from_their_wording(name: str) -> None:
     old = V3_TREE.get(name) or getattr(model_v3, name)
-    new = V4_TREE.get(name) or getattr(model, name)
+    new = V4_TREE.get(name) or getattr(model_v4, name)
     (before, count), (after, same_count) = code(old), code(new)
 
     if name == "Report":

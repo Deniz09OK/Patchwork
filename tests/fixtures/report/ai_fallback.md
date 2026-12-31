@@ -1,6 +1,6 @@
 # Patchwork report
 
-*Generated on 2026-12-05T10:00:00Z (UTC) by patchwork 0.1.0; report format v4.*
+*Generated on 2026-12-05T10:00:00Z (UTC) by patchwork 0.1.0; report format v5.*
 
 ## Data quality warnings
 
@@ -38,14 +38,14 @@ Components with CVEs, the most urgent first. The fixes that Patchwork knows are 
 - CISA KEV: fresh data
 - FIRST EPSS: fresh data
 
-## AI adaptation
+## AI explanations
 
-- State: partial: at least one remediation kept the knowledge base text
+- State: partial: at least one explanation is missing
 - Provider: `ollama`
-- Model: `qwen3.5:4b-q4_K_M`
-- Remediations: 5 adaptable remediation(s): 0 adapted by the AI, 5 kept on the knowledge base text; 4 not adaptable (no validated remediation or configuration exposure)
-- **Warning**: AI adaptation skipped: the AI provider is unavailable or returned an invalid response; the knowledge-base text is kept.
-- The AI-adapted text is shown under the knowledge base text of each remediation concerned, flagged as generated and to be verified before use. The remediation knowledge base remains the only source of truth.
+- Model: `llama3.2:3b`
+- Remediations: 5 remediation(s) to explain: 0 explained by the AI, 5 without an explanation; 4 not sent to it (no validated remediation or configuration exposure)
+- **Warning**: AI explanation skipped: the AI provider is unavailable or returned an invalid response; the knowledge-base text is kept.
+- The AI only explains the problem, just before the steps of each remediation concerned. The steps always come from the remediation knowledge base, the only source of truth.
 
 ## Detected components
 
@@ -73,6 +73,7 @@ Components with CVEs, the most urgent first. The fixes that Patchwork knows are 
 - Summary: Règle fictive jQuery liée à CVE-2026-0002.
 - Fixed version(s) according to the knowledge base: 3.5.0
 - Last review of the entry: 2026-12-01
+- **No explanation by the AI** (AI provider unavailable or invalid response).
 - Steps:
   1. Mettre à jour.
 - References:
@@ -80,8 +81,6 @@ Components with CVEs, the most urgent first. The fixes that Patchwork knows are 
 - Caveats:
   - The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.
   - Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.
-
-**Knowledge base text kept: AI adaptation not applied** (AI provider unavailable or invalid response).
 
 ### nginx 1.18.0
 
@@ -96,6 +95,7 @@ Components with CVEs, the most urgent first. The fixes that Patchwork knows are 
 - Summary: Règle fictive nginx liée à CVE-2026-0001.
 - Fixed version(s) according to the knowledge base: 1.20.1
 - Last review of the entry: 2026-12-01
+- **No explanation by the AI** (AI provider unavailable or invalid response).
 - Steps:
   1. Mettre à jour.
 - References:
@@ -104,8 +104,6 @@ Components with CVEs, the most urgent first. The fixes that Patchwork knows are 
   - The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.
   - Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.
   - Distributions can backport fixes without changing the version number: check the actual state of the installed package with the distribution.
-
-**Knowledge base text kept: AI adaptation not applied** (AI provider unavailable or invalid response).
 
 ### php (unknown version)
 
@@ -151,6 +149,7 @@ NVD can take weeks or months to link a recent CVE to a product: such a CVE can b
 - Summary: Entrée fictive de CVE.
 - Fixed version(s) according to the knowledge base: 1.20.1
 - Last review of the entry: 2026-12-01
+- **No explanation by the AI** (AI provider unavailable or invalid response).
 - Steps:
   1. Mettre à jour.
 - References:
@@ -158,8 +157,6 @@ NVD can take weeks or months to link a recent CVE to a product: such a CVE can b
 - Caveats:
   - The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.
   - Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.
-
-**Knowledge base text kept: AI adaptation not applied** (AI provider unavailable or invalid response).
 
 ### CVE-2026-0002 on jquery 3.4.1
 
@@ -177,6 +174,7 @@ NVD can take weeks or months to link a recent CVE to a product: such a CVE can b
 - Summary: Règle fictive jQuery liée à CVE-2026-0002.
 - Fixed version(s) according to the knowledge base: 3.5.0
 - Last review of the entry: 2026-12-01
+- **No explanation by the AI** (AI provider unavailable or invalid response).
 - Steps:
   1. Mettre à jour.
 - References:
@@ -184,8 +182,6 @@ NVD can take weeks or months to link a recent CVE to a product: such a CVE can b
 - Caveats:
   - The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.
   - Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.
-
-**Knowledge base text kept: AI adaptation not applied** (AI provider unavailable or invalid response).
 
 ### CVE-2099-0001 on jquery 3.4.1
 
@@ -203,6 +199,7 @@ NVD can take weeks or months to link a recent CVE to a product: such a CVE can b
 - Summary: Règle fictive jQuery liée à CVE-2026-0002.
 - Fixed version(s) according to the knowledge base: 3.5.0
 - Last review of the entry: 2026-12-01
+- **No explanation by the AI** (AI provider unavailable or invalid response).
 - Steps:
   1. Mettre à jour.
 - References:
@@ -211,8 +208,6 @@ NVD can take weeks or months to link a recent CVE to a product: such a CVE can b
   - This component rule does not cite CVE-2099-0001: the indicated version fixes the cited advisories (CVE-2026-0002) and does not guarantee that CVE-2099-0001 is fixed.
   - The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.
   - Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.
-
-**Knowledge base text kept: AI adaptation not applied** (AI provider unavailable or invalid response).
 
 ### CVE-2026-0003 on wordpress 5.8
 
@@ -247,4 +242,4 @@ NVD can take weeks or months to link a recent CVE to a product: such a CVE can b
 - A component remediation fixes the advisories it cites; it does not guarantee the absence of other vulnerabilities.
 - The priority combines KEV, EPSS and the CVSS score; it is not a risk score.
 - The remediations come from the validated knowledge base of the project, reviewed by humans; none is inferred or generated.
-- The AI-adapted text does not come from the validated knowledge base: it is generated from an entry of the knowledge base and checked by strict rules, but no rule detects a misinterpretation expressed in prose. It remains to be verified before use.
+- An explanation written by the AI does not come from the validated knowledge base: it is generated from an entry of this base and checked by strict rules, but no rule detects every misinterpretation. It remains to be verified.

@@ -1,6 +1,6 @@
 # Patchwork report
 
-*Generated on 2026-12-05T10:00:00Z (UTC) by patchwork 0.1.0; report format v4.*
+*Generated on 2026-12-05T10:00:00Z (UTC) by patchwork 0.1.0; report format v5.*
 
 ## Data quality warnings
 
@@ -38,13 +38,13 @@ Components with CVEs, the most urgent first. The fixes that Patchwork knows are 
 - CISA KEV: UNAVAILABLE
 - FIRST EPSS: fresh data
 
-## AI adaptation
+## AI explanations
 
-- State: completed: no fallback
+- State: completed: no explanation is missing
 - Provider: `ollama`
-- Model: `qwen3.5:4b-q4_K_M`
-- Remediations: 1 adaptable remediation(s): 1 adapted by the AI, 0 kept on the knowledge base text; 3 not adaptable (no validated remediation or configuration exposure)
-- The AI-adapted text is shown under the knowledge base text of each remediation concerned, flagged as generated and to be verified before use. The remediation knowledge base remains the only source of truth.
+- Model: `llama3.2:3b`
+- Remediations: 1 remediation(s) to explain: 1 explained by the AI, 0 without an explanation; 3 not sent to it (no validated remediation or configuration exposure)
+- The AI only explains the problem, just before the steps of each remediation concerned. The steps always come from the remediation knowledge base, the only source of truth.
 
 ## Detected components
 
@@ -91,6 +91,8 @@ NVD can take weeks or months to link a recent CVE to a product: such a CVE can b
 - Summary: \<script\>alert(1)\</script\> \`x\` \`\`\`\` y \`\`\` z
 - Fixed version(s) according to the knowledge base: 1.20.1
 - Last review of the entry: 2026-12-01
+- **In simple words (written by an AI, to be verified)**: \<script\>alert(1)\</script\> \<img src=x onerror=alert(1)\> \[clic\](javascript:alert(1)) \!\[i\](`https://evil.example/p.png)` \<`https://evil.example/auto>` `https://evil.example/bare` `www.evil.example` \# Faux titre --- - faux item \`\` \`\`\` \`\`\`\` \`fence\` \<b\>gras\</b\> \| a \| b \| \|---\|---\| \| x \| y \| 1. faux item 2. autre \</li\>\</ol\>\<h1\>Titre\</h1\> --- - liste imbriquée + autre liste 2) encore \> citation \*\*\* === \&amp; \&lt;b\&gt; inversé caché
+  *The steps below come from the validated knowledge base, not from the AI.*
 - Steps:
   1. \[lien\](javascript:alert(1))
   2. \<img src=x onerror=alert(1)\>
@@ -110,23 +112,6 @@ b
 - Caveats:
   - The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.
   - Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.
-
-**AI-adapted text: generated, to be verified before use**
-
-- Origin: generated during this scan
-- Summary: \<script\>alert(1)\</script\> \<img src=x onerror=alert(1)\> \[clic\](javascript:alert(1)) \!\[i\](`https://evil.example/p.png)` \<`https://evil.example/auto>` `https://evil.example/bare` `www.evil.example` \# Faux titre --- - faux item
-- Steps:
-  1. \`\` \`\`\` \`\`\`\` \`fence\` \<b\>gras\</b\>
-  2. \| a \| b \| \|---\|---\| \| x \| y \|
-  3. 1\. faux item 2. autre \</li\>\</ol\>\<h1\>Titre\</h1\>
-  4. \---
-  5. \- liste imbriquée
-  6. \+ autre liste
-  7. 2\) encore
-- Notes:
-  - \> citation \*\*\* ===
-  - \&amp; \&lt;b\&gt; inversé caché
-- AI-generated text: it does not replace the knowledge base text above, which remains the only source of truth. Verify before any use.
 
 ### CVE-2026-0667"\>\<script\>alert(1)\</script\> on \<script\>alert(1)\</script\> 1.0"\>\<img src=x onerror=alert(1)\>
 
@@ -159,4 +144,4 @@ b
 - A component remediation fixes the advisories it cites; it does not guarantee the absence of other vulnerabilities.
 - The priority combines KEV, EPSS and the CVSS score; it is not a risk score.
 - The remediations come from the validated knowledge base of the project, reviewed by humans; none is inferred or generated.
-- The AI-adapted text does not come from the validated knowledge base: it is generated from an entry of the knowledge base and checked by strict rules, but no rule detects a misinterpretation expressed in prose. It remains to be verified before use.
+- An explanation written by the AI does not come from the validated knowledge base: it is generated from an entry of this base and checked by strict rules, but no rule detects every misinterpretation. It remains to be verified.

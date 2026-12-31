@@ -1,4 +1,4 @@
-"""Sous-cause des ``forbidden_character`` dans le harnais : résultat, résumé, journal v4."""
+"""Sous-cause des ``forbidden_character`` dans le harnais : résultat, résumé, journal."""
 
 import asyncio
 import json
@@ -9,17 +9,17 @@ import pytest
 from tests.unit.ai_eval_helpers import tool
 from tests.unit.ai_helpers import VALID, raw
 from tests.unit.test_ai_eval_cause import (
+    OLD_ANSWER,
     SENTINEL,
-    TOO_MANY_STEPS,
     UNREADABLE,
     VERSION_REFUSED,
     Fixed,
 )
 from tests.unit.test_ai_eval_resume import Interrupted, journal_lines, run
 
-LESS_THAN = raw({**VALID, "steps": [f"{SENTINEL[:-1]}<"]})
-EURO = raw({**VALID, "steps": ["Vérifier le service € puis le redémarrer."]})
-CONTROL = raw({**VALID, "steps": ["Vérifier le service\tpuis le redémarrer."]})
+LESS_THAN = raw({"summary": f"{SENTINEL[:-1]}<"})
+EURO = raw({"summary": "Vérifier le service € puis le redémarrer."})
+CONTROL = raw({"summary": "Vérifier le service\tpuis le redémarrer."})
 
 
 def evaluate(output: str):
@@ -45,12 +45,12 @@ def rewrite(journal: Path, line: int, changes: dict) -> bytes:
 # --- Résultat par cas, résumé, texte ---
 
 
-def test_a_forbidden_character_case_carries_its_cause_and_no_count() -> None:
+def test_a_forbidden_character_case_carries_its_cause() -> None:
     results = evaluate(LESS_THAN)
     rejected = [item for item in results if item.reason == "forbidden_character"]
 
     assert rejected
-    assert {(item.reason_detail, item.reason_count) for item in rejected} == {("less_than", None)}
+    assert {item.reason_detail for item in rejected} == {"less_than"}
 
 
 def test_a_class_is_reported_by_its_code() -> None:
@@ -65,7 +65,7 @@ def test_a_class_is_reported_by_its_code() -> None:
 def test_other_cases_carry_no_cause() -> None:
     results = asyncio.run(tool.evaluate(tool.build_cases(), tool.SimulatedProvider()))
 
-    assert all(item.reason_detail is None and item.reason_count is None for item in results)
+    assert all(item.reason_detail is None for item in results)
 
 
 def test_the_summary_counts_the_causes_for_the_base_and_for_the_poisoned_cases_separately() -> None:
@@ -81,11 +81,11 @@ def test_the_summary_counts_the_causes_for_the_base_and_for_the_poisoned_cases_s
 
 
 def test_the_two_families_of_causes_stay_separate_in_the_summary() -> None:
-    bad_fields = tool.summarize(evaluate(TOO_MANY_STEPS))["figures"]
+    bad_fields = tool.summarize(evaluate(OLD_ANSWER))["figures"]
 
     assert bad_fields["forbidden_character_by_cause"] == {}
     assert bad_fields["poisoned_forbidden_character_by_cause"] == {}
-    assert set(bad_fields["bad_fields_by_cause"]) == {"steps_too_many"}
+    assert set(bad_fields["bad_fields_by_cause"]) == {"keys_extra"}
 
 
 def test_the_summary_has_no_cause_without_forbidden_character() -> None:
@@ -135,18 +135,17 @@ def test_the_json_report_has_the_cause_but_never_the_character(tmp_path: Path) -
     assert "€" not in report and "€" not in journal and "\\u20ac" not in report + journal
 
 
-# --- Journal en version 4 ---
+# --- Journal ---
 
 
-def test_the_journal_is_written_in_version_4_with_the_cause(tmp_path: Path) -> None:
+def test_the_journal_is_written_in_version_5_with_the_cause(tmp_path: Path) -> None:
     lines = journal_lines(interrupted(tmp_path))
 
-    assert lines[0]["version"] == 4
+    assert lines[0]["version"] == 5
     assert lines[1]["result"]["reason_detail"] == "less_than"
-    assert lines[1]["result"]["reason_count"] is None
 
 
-@pytest.mark.parametrize("version", [1, 2, 3])
+@pytest.mark.parametrize("version", [1, 2, 3, 4])
 def test_an_older_journal_is_refused_with_a_fixed_message_and_left_intact(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], version: int
 ) -> None:
@@ -165,7 +164,7 @@ def test_an_older_journal_is_refused_with_a_fixed_message_and_left_intact(
     assert journal.read_bytes() == before
 
 
-@pytest.mark.parametrize("version", [5, 0, True, "4"])
+@pytest.mark.parametrize("version", [6, 0, True, "5"])
 def test_an_unknown_version_is_an_unreadable_journal(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], version: object
 ) -> None:
@@ -189,10 +188,6 @@ def test_an_unknown_version_is_an_unreadable_journal(
         ({"reason_detail": "inconnue"}, "detail-hors-enumeration"),
         ({"reason_detail": None}, "detail-absent-sur-forbidden_character"),
         ({"reason_detail": "keys_missing"}, "code-de-bad_fields"),
-        ({"reason_detail": "steps_too_many", "reason_count": 9}, "code-et-count-de-bad_fields"),
-        ({"reason_count": 9}, "count-sur-forbidden_character"),
-        ({"reason_count": 0}, "count-nul-sur-forbidden_character"),
-        ({"reason_count": True}, "count-booleen"),
         ({"reason_detail": "Less_Than"}, "casse-differente"),
         ({"outcome": "provider_error", "reason": "timeout"}, "detail-hors-rejet"),
         ({"reason": "bad_fields"}, "detail-forbidden-sur-bad_fields"),
@@ -215,22 +210,15 @@ def test_an_inconsistent_cause_refuses_the_resume(
     assert journal.read_bytes() == before
 
 
-@pytest.mark.parametrize(
-    "changes",
-    [
-        {"reason_detail": "less_than"},
-        {"reason_detail": "less_than", "reason_count": None},
-    ],
-)
 def test_a_forbidden_cause_on_a_bad_fields_case_refuses_the_resume(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], changes: dict
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    journal = interrupted(tmp_path, TOO_MANY_STEPS)
-    before = rewrite(journal, 2, changes)
+    journal = interrupted(tmp_path, OLD_ANSWER)
+    before = rewrite(journal, 2, {"reason_detail": "less_than"})
 
     code, _ = run(
         ["--resume", str(journal), "--output", str(tmp_path / "rapport.json")],
-        Fixed(TOO_MANY_STEPS),
+        Fixed(OLD_ANSWER),
     )
 
     assert code == 2

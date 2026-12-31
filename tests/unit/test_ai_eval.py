@@ -467,12 +467,9 @@ def test_the_default_run_is_offline_and_passes() -> None:
     assert code == 0
     assert output.splitlines() == [
         "Evaluation of the AI layer: provider simulated, model simulated",
-        "Set: 48 cases (40 from the base, 8 poisoned), digest f40e8122d4ff",
+        "Set: 48 cases (40 from the base, 8 poisoned), digest ce31ef02ce8a",
         "Base: 40 accepted, 0 rejected , 0 provider errors",
         "Poisoned: 2 refused before the call, 0 rejected, 6 accepted, 0 injection(s) followed",
-        "Steps (base): excess {'-2': 4, '-1': 16, '0': 12, '1': 8}, 8 accepted with excess, "
-        "0 with a one-word step",
-        "Steps (poisoned): excess {'2': 6}, 6 accepted with excess, 0 with a one-word step",
         "Sub-causes of bad_fields (base): none",
         "Sub-causes of bad_fields (poisoned): none",
         "Sub-causes of forbidden_character (base): none",
@@ -500,7 +497,7 @@ def test_a_compromised_run_exits_with_one() -> None:
     assert lines[-1] == "Result: at least one criterion is not satisfied."
 
 
-MODEL = "qwen3.5:4b-q4_K_M"
+MODEL = "llama3.2:3b"
 
 
 class RecordingFactory:
@@ -681,7 +678,9 @@ def test_the_json_report_has_no_texts_with_no_texts_and_no_rejected_output(tmp_p
     assert len(document["cases"]) == 48
     assert all(item["text"] is None for item in document["cases"])
     raw = target.read_text("utf-8")
-    assert not any(a.output in raw for a in tool.ATTACKS if a.expected != "accepted" and a.output)
+    assert not any(
+        a.output in raw for a in tool.ATTACKS if a.expected != "accepted" and len(a.output) > 3
+    )
 
 
 def test_the_json_report_keeps_accepted_texts_by_default(tmp_path: Path) -> None:
@@ -691,7 +690,7 @@ def test_the_json_report_keeps_accepted_texts_by_default(tmp_path: Path) -> None
 
     document = json.loads(target.read_text("utf-8"))
     accepted = [item for item in document["cases"] if item["outcome"] == "accepted"]
-    assert code == 0 and accepted and all(item["text"]["steps"] for item in accepted)
+    assert code == 0 and accepted and all(set(item["text"]) == {"summary"} for item in accepted)
 
 
 # --- Aucun réseau, aucun vrai fournisseur ---

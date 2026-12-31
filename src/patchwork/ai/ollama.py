@@ -14,8 +14,8 @@ from patchwork.ai.programs import OLLAMA
 from patchwork.ai.types import Prompt
 
 DEFAULT_BASE_URL = "http://127.0.0.1:11434"
-# First model (docs/ai.md, section 5): official tag of the library of Ollama (Apache 2.0).
-DEFAULT_MODEL = "qwen3.5:4b-q4_K_M"
+# The only place where this name is written: official tag of the library of Ollama (2 GB).
+DEFAULT_MODEL = "llama3.2:3b"
 CHAT_PATH = "/api/chat"
 
 

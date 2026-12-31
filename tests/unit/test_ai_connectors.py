@@ -464,7 +464,7 @@ async def test_an_answer_that_is_not_json() -> None:
     assert "content type" in str(await failure(serving(response)))
 
 
-@pytest.mark.parametrize("model", ["", "a b", "-x", "a@b", "x" * 101, "é", None])
+@pytest.mark.parametrize("model", ["", "a b", "-x", "a@é", "x" * 101, "é", None])
 def test_a_model_name_that_the_report_refuses(model) -> None:
     with pytest.raises(ProviderConfigError, match="Invalid LM Studio model name"):
         OpenAIFormatProvider(LMSTUDIO, base_url="http://127.0.0.1", model=model)

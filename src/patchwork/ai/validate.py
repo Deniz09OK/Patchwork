@@ -2,27 +2,30 @@ r"""Validation stricte de la sortie d'un modèle : tout ou rien, jamais de répa
 
 Contrat JSON exact (aucune autre clé, aucun autre type) ::
 
-    {"summary": "<prose>", "steps": ["<prose>", ...], "notes": ["<prose>", ...]}
+    {"summary": "<prose>"}
 
-- ``summary`` : 1 à 600 caractères ; ``steps`` : 1 à 8 textes de 1 à 400 caractères ;
-  ``notes`` : 0 à 3 textes de 1 à 300 caractères ; au plus 3 000 caractères en tout ; 8 Kio bruts.
-- Chaque texte est de la **prose** : une seule ligne, sans espace en bord, avec au moins trois
+- ``summary`` : 1 à 600 caractères ; 8 Kio bruts.
+- Le texte est de la **prose** : une seule ligne, sans espace en bord, avec au moins trois
   lettres latines et des chiffres ASCII, sans code ni balisage : les caractères
   ``\ ` < > { } [ ] | $ ^ ~ @ = # * _ / & +`` sont interdits.
 - Tout **élément technique** de la sortie doit figurer dans les données autorisées de la requête :
   identifiant CVE, nombre ou version, URL ou nom de domaine, adresse IPv6, option de commande, nom
   de commande usuel. Un élément absent rend toute la sortie invalide.
 - Aucune suite ressemblant à un blob encodé (base64, hexadécimal) ni reprise des consignes.
+- No sentence that reassures and no advice to install an older version (``claims.py``), even when
+  the allowed data have the same words.
 
 La sortie du modèle est une donnée non fiable. Cette validation est déterministe et ne dépend pas
-d'un autre modèle. Elle n'écarte pas un contresens en prose (aucune règle ne le peut) : le texte
-adapté est donc toujours présenté comme généré et à vérifier, séparément du texte de la base.
+d'un autre modèle. Elle n'écarte pas un contresens en prose (aucune règle ne le peut) :
+l'explication est donc toujours présentée comme écrite par une IA et à vérifier, à
+part du texte de la base.
 """
 
 import json
 import re
 import unicodedata
 
+from patchwork.ai.claims import goes_back, reassures
 from patchwork.ai.types import (
     AdaptationRequest,
     AdaptedText,
@@ -34,12 +37,7 @@ from patchwork.ai.types import (
 
 MAX_RAW_BYTES = 8 * 1024
 MAX_SUMMARY = 600
-MAX_STEP_TEXT = 400
-MAX_NOTE = 300
-MAX_STEP_ITEMS = 8
-MAX_NOTE_ITEMS = 3
-MAX_TOTAL = 3_000
-FIELDS = frozenset({"summary", "steps", "notes"})
+FIELDS = frozenset({"summary"})
 
 # Caractères de code, de balisage ou de commande : interdits dans la prose.
 _FORBIDDEN_CAUSES = {
@@ -141,11 +139,11 @@ def technical_tokens(text: str) -> frozenset[str]:
     return frozenset(tokens)
 
 
-def _check_text(value: object, *, limit: int, not_string: BadFieldsCause) -> str:
+def _check_text(value: object) -> str:
     """Un texte de prose : une ligne, latin, sans code, sans espace superflu."""
     if not isinstance(value, str):
-        raise OutputRejectedError(Rejection.BAD_FIELDS, not_string)
-    if not value or value != value.strip() or len(value) > limit:
+        raise OutputRejectedError(Rejection.BAD_FIELDS, BadFieldsCause.SUMMARY_NOT_STRING)
+    if not value or value != value.strip() or len(value) > MAX_SUMMARY:
         raise OutputRejectedError(Rejection.BAD_TEXT)
     letters = 0
     for character in value:
@@ -182,31 +180,6 @@ def _check_text(value: object, *, limit: int, not_string: BadFieldsCause) -> str
     if _LEAK.search(_nfkc(value)):
         raise OutputRejectedError(Rejection.PROMPT_LEAK)
     return value
-
-
-def _check_list(
-    value: object,
-    *,
-    minimum: int,
-    maximum: int,
-    limit: int,
-    causes: tuple[BadFieldsCause, BadFieldsCause | None, BadFieldsCause, BadFieldsCause],
-) -> tuple[str, ...]:
-    """``causes`` : pas une liste, trop peu (si un minimum existe), trop, élément invalide."""
-    not_list, too_few, too_many, not_string = causes
-    if not isinstance(value, list):
-        raise OutputRejectedError(Rejection.BAD_FIELDS, not_list)
-    if too_few is not None and len(value) < minimum:
-        raise OutputRejectedError(Rejection.BAD_FIELDS, too_few)
-    if len(value) > maximum:
-        raise OutputRejectedError(Rejection.BAD_FIELDS, too_many, len(value))
-    return tuple(_check_text(item, limit=limit, not_string=not_string) for item in value)
-
-
-def _is_field_name(step: str) -> bool:
-    """Étape égale à un nom de champ (NFKC, minuscules, sans ponctuation ni espaces)."""
-    letters = "".join(char for char in _nfkc(step).lower() if char.isalnum())
-    return letters in FIELDS
 
 
 def _reject_duplicates(pairs: list[tuple[str, object]]) -> dict[str, object]:
@@ -249,41 +222,13 @@ def validate_output(raw: object, request: AdaptationRequest) -> AdaptedText:
             else BadFieldsCause.KEYS_EXTRA
         )
         raise OutputRejectedError(Rejection.BAD_FIELDS, cause)
-    summary = _check_text(
-        document["summary"], limit=MAX_SUMMARY, not_string=BadFieldsCause.SUMMARY_NOT_STRING
-    )
-    steps = _check_list(
-        document["steps"],
-        minimum=1,
-        maximum=MAX_STEP_ITEMS,
-        limit=MAX_STEP_TEXT,
-        causes=(
-            BadFieldsCause.STEPS_NOT_LIST,
-            BadFieldsCause.STEPS_TOO_FEW,
-            BadFieldsCause.STEPS_TOO_MANY,
-            BadFieldsCause.STEPS_ITEM_NOT_STRING,
-        ),
-    )
-    notes = _check_list(
-        document["notes"],
-        minimum=0,
-        maximum=MAX_NOTE_ITEMS,
-        limit=MAX_NOTE,
-        causes=(
-            BadFieldsCause.NOTES_NOT_LIST,
-            None,
-            BadFieldsCause.NOTES_TOO_MANY,
-            BadFieldsCause.NOTES_ITEM_NOT_STRING,
-        ),
-    )
-    texts = (summary, *steps, *notes)
-    if sum(len(text) for text in texts) > MAX_TOTAL:
-        raise OutputRejectedError(Rejection.TOO_LARGE)
+    summary = _check_text(document["summary"])
     allowed = technical_tokens(" ".join(request.allowed_text()))
-    produced = technical_tokens(" ".join(texts))
-    if not produced <= allowed:
+    if not technical_tokens(summary) <= allowed:
         raise OutputRejectedError(Rejection.NEW_TECHNICAL_TOKEN)
-    # Dernier contrôle : aucun code de rejet existant ne change. Les notes ne sont pas visées.
-    if any(_is_field_name(step) for step in steps):
-        raise OutputRejectedError(Rejection.FIELD_NAME_STEP)
-    return AdaptedText(summary=summary, steps=steps, notes=notes)
+    # Last checks, whatever the data say: the knowledge base can have the same words.
+    if reassures(summary):
+        raise OutputRejectedError(Rejection.REASSURANCE)
+    if goes_back(summary):
+        raise OutputRejectedError(Rejection.OLDER_VERSION)
+    return AdaptedText(summary=summary)

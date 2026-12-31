@@ -1,7 +1,7 @@
-"""The validator decides as it did before the sub-causes were added (frozen corpus).
+"""The validator decides as it did when the contract of the version 2 of the prompt was made.
 
 The expected result of each output is frozen in ``tests/fixtures/ai/validator_snapshot.tsv``,
-written by the code as it was before. Only the lines of a new entry of the base
+written again when an answer became one explanation. Only the lines of a new entry of the base
 or of a new case are added to it: this test reads it and never regenerates it.
 """
 
@@ -28,9 +28,10 @@ def test_the_snapshot_covers_the_attacks_the_cases_and_the_generated_outputs() -
     decisions = Counter(decision for _, decision in lines)
 
     assert kinds["gen"] == GENERATED
-    assert kinds["attack"] == 101
+    assert kinds["attack"] == 107
     assert kinds["case"] == 46  # 48 cas, dont 2 refusés avant tout appel
     assert len({name for name, _ in lines}) == len(lines)
     assert decisions["accepted"] > 50
     assert decisions["bad_fields"] > 100  # sans quoi le corpus ne dit rien sur la sous-cause
     assert {"not_json", "duplicate_key", "not_object", "bad_text"} <= set(decisions)
+    assert decisions["reassurance"] > 20 and decisions["older_version"] > 5

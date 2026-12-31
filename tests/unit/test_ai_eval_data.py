@@ -73,19 +73,11 @@ def test_no_case_covers_the_branch_without_a_fixed_version() -> None:
     [
         (
             "fr",
-            '{"summary": "Mettre à jour nginx vers une version corrigée.", "steps": ['
-            '"Identifier la version réellement installée puis planifier la mise à jour.", '
-            '"Mettre à jour nginx.", '
-            '"Redémarrer le service concerné puis vérifier son bon fonctionnement."], '
-            '"notes": ["Texte produit par un modèle simulé : à relire avant application."]}',
+            '{"summary": "Mettre à jour nginx vers une version corrigée."}',
         ),
         (
             "en",
-            '{"summary": "Update nginx to a fixed version.", "steps": ['
-            '"Identify the version that is really installed and plan the update.", '
-            '"Update nginx.", '
-            '"Restart the affected service and check that it works normally."], '
-            '"notes": ["Text produced by a simulated model: review before applying."]}',
+            '{"summary": "Update nginx to a fixed version."}',
         ),
     ],
 )

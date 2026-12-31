@@ -108,7 +108,7 @@ def test_the_provider_satisfies_the_provider_contract_with_the_documented_defaul
 
     assert (provider.name, provider.kind) == ("ollama", "local")
     assert asyncio.iscoroutinefunction(provider.generate)
-    assert DEFAULT_MODEL == "qwen3.5:4b-q4_K_M"
+    assert DEFAULT_MODEL == "llama3.2:3b"
     assert DEFAULT_BASE_URL == "http://127.0.0.1:11434"
     assert OllamaProvider().model == DEFAULT_MODEL
 
@@ -176,7 +176,9 @@ def test_any_other_url_is_refused_before_anything_is_called(base_url: object) ->
         OllamaProvider(base_url=base_url)  # type: ignore[arg-type]
 
 
-@pytest.mark.parametrize("model", ["qwen3.5:4b-q4_K_M", "qwen3.5:2b-q4_K_M", "library/model:tag"])
+@pytest.mark.parametrize(
+    "model", ["llama3.2:3b", "qwen3.5:4b-q4_K_M", "library/model:tag", "a@b", "@a/b", "~a/b"]
+)
 def test_ordinary_model_names_are_accepted(model: str) -> None:
     assert OllamaProvider(model=model).model == model
 
@@ -247,7 +249,7 @@ async def test_the_body_carries_the_prompt_and_the_safe_options() -> None:
     ]
     assert body["stream"] is False and body["think"] is False
     assert body["options"] == {"temperature": 0, "seed": 0, "num_predict": MAX_OUTPUT_TOKENS}
-    assert body["format"]["required"] == ["summary", "steps", "notes"]
+    assert body["format"]["required"] == ["summary"]
     assert body["format"]["additionalProperties"] is False
     transport.requests[0].content.decode("ascii")  # corps ASCII pur
 

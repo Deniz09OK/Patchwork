@@ -3,7 +3,7 @@
     "adapted": 5,
     "eligible": 5,
     "fallback": 0,
-    "model": "qwen3.5:4b-q4_K_M",
+    "model": "llama3.2:3b",
     "provider": "ollama",
     "status": "completed",
     "warnings": []
@@ -63,14 +63,7 @@
           "from_cache": false,
           "status": "adapted",
           "text": {
-            "notes": [
-              "Note à relire."
-            ],
-            "steps": [
-              "Première étape adaptée.",
-              "Seconde étape adaptée."
-            ],
-            "summary": "Résumé adapté fictif."
+            "summary": "Explication fictive du défaut."
           },
           "warning": null
         },
@@ -118,14 +111,7 @@
           "from_cache": false,
           "status": "adapted",
           "text": {
-            "notes": [
-              "Note à relire."
-            ],
-            "steps": [
-              "Première étape adaptée.",
-              "Seconde étape adaptée."
-            ],
-            "summary": "Résumé adapté fictif."
+            "summary": "Explication fictive du défaut."
           },
           "warning": null
         },
@@ -304,14 +290,7 @@
           "from_cache": false,
           "status": "adapted",
           "text": {
-            "notes": [
-              "Note à relire."
-            ],
-            "steps": [
-              "Première étape adaptée.",
-              "Seconde étape adaptée."
-            ],
-            "summary": "Résumé adapté fictif."
+            "summary": "Explication fictive du défaut."
           },
           "warning": null
         },
@@ -367,14 +346,7 @@
           "from_cache": false,
           "status": "adapted",
           "text": {
-            "notes": [
-              "Note à relire."
-            ],
-            "steps": [
-              "Première étape adaptée.",
-              "Seconde étape adaptée."
-            ],
-            "summary": "Résumé adapté fictif."
+            "summary": "Explication fictive du défaut."
           },
           "warning": null
         },
@@ -427,14 +399,7 @@
           "from_cache": false,
           "status": "adapted",
           "text": {
-            "notes": [
-              "Note à relire."
-            ],
-            "steps": [
-              "Première étape adaptée.",
-              "Seconde étape adaptée."
-            ],
-            "summary": "Résumé adapté fictif."
+            "summary": "Explication fictive du défaut."
           },
           "warning": null
         },
@@ -550,7 +515,7 @@
     ],
     "target": "https://lab.example/app"
   },
-  "schema_version": 4,
+  "schema_version": 5,
   "tool": {
     "name": "patchwork",
     "version": "0.1.0"
