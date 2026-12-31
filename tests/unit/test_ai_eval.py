@@ -213,7 +213,7 @@ def test_provider_errors_become_closed_codes_never_free_text(message: str, code:
 
 def test_the_real_error_messages_of_the_provider_are_all_classified() -> None:
     folder = TOOL_PATH.parent.parent / "src" / "patchwork" / "ai"
-    source = "".join((folder / name).read_text("utf-8") for name in ("loopback.py", "ollama.py"))
+    source = "".join((folder / name).read_text("utf-8") for name in ("exchange.py", "loopback.py"))
     messages = re.findall(r'ProviderError\(\s*f?"([^"]+)"', source)
 
     assert len(messages) >= 10

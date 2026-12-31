@@ -61,7 +61,8 @@ class ProviderProblem(StrEnum):
 
     UNREACHABLE = "unreachable"
     LATE = "late"
-    KEY = "key"  # the server asks for a key
+    KEY = "key"  # a local server asks for a key, or a service refuses the one it received
+    CUT = "cut"  # the model stopped at the length limit
     ANSWER = "answer"  # any other answer that cannot be used
 
 
@@ -69,7 +70,9 @@ class ProviderError(AIError):
     """Le fournisseur n'a pas pu répondre correctement (injoignable, délai, réponse invalide).
 
     Le message est fixe : il ne reprend jamais le texte du serveur, du prompt ni de la réponse.
-    L'appelant se replie sur le texte de la base. ``status`` is the HTTP code of a refusal.
+    L'appelant se replie sur le texte de la base. ``status`` is the HTTP code of a refusal,
+    ``retry_after`` the wait in seconds that the service asks for, and ``final`` says that another
+    request of the same scan would be refused too.
     """
 
     def __init__(
@@ -78,10 +81,14 @@ class ProviderError(AIError):
         *,
         problem: ProviderProblem = ProviderProblem.ANSWER,
         status: int | None = None,
+        retry_after: float | None = None,
+        final: bool = False,
     ) -> None:
         super().__init__(message)
         self.problem = problem
         self.status = status
+        self.retry_after = retry_after
+        self.final = final
 
 
 class Rejection(StrEnum):

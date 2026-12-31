@@ -8,7 +8,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from patchwork.ai import loopback
+from patchwork.ai import loopback, online
 from patchwork.settings import KNOWN_SETTINGS
 from tests.fakes import FAKE_AI_PORTS
 
@@ -40,9 +40,16 @@ class OnlyFakeAIServers(httpx.AsyncBaseTransport):
 
 @pytest.fixture(autouse=True)
 def no_real_ai(monkeypatch) -> Iterator[None]:
-    """An AI can run on this computer: every local connector is locked, and nothing else."""
+    """An AI can run on this computer, and a service can be online: every connector is locked, and
+    nothing else. The transport of the online one is never opened, so there is no DNS query either.
+    """
     opened = loopback.open_transport
     monkeypatch.setattr(loopback, "open_transport", lambda: OnlyFakeAIServers(opened()))
+
+    def refuse() -> httpx.AsyncBaseTransport:
+        raise AssertionError("no test may go online")
+
+    monkeypatch.setattr(online, "open_transport", refuse)
     yield
     FAKE_AI_PORTS.clear()
 

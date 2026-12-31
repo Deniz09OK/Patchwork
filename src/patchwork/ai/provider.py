@@ -14,7 +14,7 @@ ProviderKind = Literal["disabled", "local", "remote"]
 
 
 class AIProvider(Protocol):
-    """Contrat d'un fournisseur local ou distant (adaptateurs dans les PR suivantes)."""
+    """Contrat d'un fournisseur local (``openai_format.py``...) ou distant (``online.py``)."""
 
     name: str
     kind: ProviderKind

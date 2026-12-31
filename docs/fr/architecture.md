@@ -142,7 +142,7 @@ Patchwork/
 │   ├── __main__.py            # point d'entrée de la commande : terminal, Ctrl+C, erreurs inattendues (code 3)
 │   ├── active.py              # exécution des sondes du mode active-safe
 │   ├── addresses.py           # limites des adresses de la cible, pour recon/, fingerprint/ et report/
-│   ├── adapt.py               # adaptation IA locale des remédiations, avant la construction du rapport
+│   ├── adapt.py               # adaptation par IA des remédiations, avant la construction du rapport
 │   ├── check_ai.py            # un essai de l'IA choisie sur un exemple fixe : patchwork ai test
 │   ├── cli.py                 # application typer : commandes, options, codes de sortie
 │   ├── config.py              # réglages, valeurs par défaut, plafonds stricts
@@ -159,7 +159,7 @@ Patchwork/
 │   ├── exposure/              # interprétation locale des réponses de sondes (exposé, non exposé, non concluant)
 │   ├── cve/                   # clients NVD / KEV / EPSS, cache, correspondance CPE
 │   ├── remediation/           # chargeur de la base, schéma, matcher, validation
-│   ├── ai/                    # abstraction des fournisseurs (désactivé, programmes de cet ordinateur ; distant non implémenté)
+│   ├── ai/                    # abstraction des fournisseurs (désactivé, programmes de cet ordinateur, services en ligne)
 │   └── report/                # modèle du rapport (pydantic), moteurs de rendu + templates
 ├── knowledge/                 # base de remédiation (YAML), relue via des PR
 │   ├── cves/
@@ -425,7 +425,7 @@ confiance `confirmed` et la raison `signature_observed` ; `remediation` non null
 **Version 3.** Elle ajoute à la v2, sans modifier aucun
 champ existant, un bloc `ai` et, dans chaque remédiation, un bloc `adaptation` et une `source` `kb` ou `kb+ai`. Les
 statuts et champs sont décrits dans [`docs/fr/ai.md`](ai.md), section 11. Sans IA, `ai.status` vaut `not_requested` et toute
-remédiation a `adaptation.status: not_requested` : le CLI ne demande l'IA qu'avec `scan --ai local` (voir la section 6 quater), et elle
+remédiation a `adaptation.status: not_requested` : le CLI ne demande l'IA qu'avec `scan --ai local` ou `--ai online` (voir la section 6 quater), et elle
 est désactivée par défaut. Les rendus Markdown et HTML
 lisent ces blocs (section « AI adaptation » et bloc sous la remédiation, décrits dans `docs/fr/ai.md`, section 12) ; sans
 IA, leur sortie ne change pas.
@@ -549,13 +549,29 @@ renseignés).
   redirection n'est pas suivie. Toute autre redirection donne `inconclusive` : pour `/.git/HEAD` ou `/server-status`,
   vers une autre origine, de `/` vers lui-même, ou vers une adresse illisible.
 
-## 6 quater. Adaptation par IA locale dans le CLI
+## 6 quater. Adaptation par IA dans le CLI
 
-`scan --ai local` (avec `--format`) ajoute une étape entre la corrélation CVE et l'écriture des rapports : `adapt.py`
+`scan --ai local` ou `scan --ai online` (avec `--format`) ajoute une étape entre la corrélation CVE et l'écriture des rapports : `adapt.py`
 (avec `check_ai.py` et `report/build.py`, les seuls modules qui importent `patchwork.ai` ; `cli.py` ne l'importe pas)
 adapte chaque remédiation de CVE et de composant avec le service d'adaptation, l'une après l'autre, puis fournit les résultats à `build_report`
 (`AIReportContext`). Les réglages (modèle, `--no-ai-cache`) sont validés **avant le scan** (code `2` si le nom du modèle
 est invalide). Détails, dégradation et limites : [`docs/fr/ai.md`](ai.md), section 13.
+
+Les réglages disent quelle IA utiliser, et l'option doit aller avec eux (sinon code `2`) :
+
+- `--ai local` : un programme de cet ordinateur. `ai/loopback.py` n'ouvre de connexions que vers une adresse de loopback,
+  en HTTP, et n'envoie aucune clé.
+- `--ai online` : un service sur Internet, avec la clé de l'utilisateur. `ai/online.py` est le seul module de `ai/` qui peut
+  sortir de cet ordinateur : `https` seulement, certificat et nom toujours vérifiés, adresse fixe pour chaque service connu.
+- `ai/exchange.py` contient ce que les deux partagent : dernier contrôle de chaque requête, aucune redirection, aucun
+  proxy, limites de taille et de temps, lecture des réponses. Il n'ouvre lui-même aucune connexion.
+
+Rien ne part en ligne sans `PATCHWORK_AI_ONLINE=yes`, une clé et un modèle, contrôlés avant toute connexion, DNS compris.
+Le service reçoit le nom et la version d'un composant et le texte de sa correction, jamais l'adresse du site, ses pages ou
+le rapport. Seule la clé du service choisi est gardée en mémoire ; elle ne va qu'à ce service, dans l'en-tête
+`Authorization`, et n'est jamais affichée ni écrite. Le texte d'une erreur d'un service n'est jamais lu. Une clé refusée, un
+compte sans crédit ou une limite atteinte arrête les appels pour le reste du scan ; une attente courte demandée par le
+service (`Retry-After`) est respectée, 60 secondes au plus pour un texte et 5 minutes en tout.
 
 ## 7. Gestion des erreurs et journalisation
 

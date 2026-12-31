@@ -17,10 +17,23 @@ from patchwork.local_files import create_private_file, keep_private
 PROVIDER = "PATCHWORK_AI_PROVIDER"
 MODEL = "PATCHWORK_AI_MODEL"
 URL = "PATCHWORK_AI_URL"
+ONLINE = "PATCHWORK_AI_ONLINE"
 NVD_KEY = "NVD_API_KEY"
-KNOWN_SETTINGS = (PROVIDER, MODEL, URL, NVD_KEY)
 # The first one is the default.
-PROVIDERS = ("ollama", "lmstudio", "docker", "llamacpp", "vllm", "other")
+LOCAL_PROVIDERS = ("ollama", "lmstudio", "docker", "llamacpp", "vllm", "other")
+# Each online service, and the name of its key.
+KEYS = {
+    "groq": "GROQ_API_KEY",
+    "mistral": "MISTRAL_API_KEY",
+    "openrouter": "OPENROUTER_API_KEY",
+    "scaleway": "SCALEWAY_API_KEY",
+    "ovhcloud": "OVHCLOUD_API_KEY",
+    "openai": "OPENAI_API_KEY",
+    "other-online": "PATCHWORK_AI_KEY",
+}
+ONLINE_PROVIDERS = tuple(KEYS)
+PROVIDERS = LOCAL_PROVIDERS + ONLINE_PROVIDERS
+KNOWN_SETTINGS = (PROVIDER, MODEL, URL, ONLINE, *KEYS.values(), NVD_KEY)
 
 # Where a value comes from, as it is shown.
 ENVIRONMENT = "environment"
@@ -37,24 +50,54 @@ TEMPLATE = """\
 # This file can hold keys: never share it, never add it to Git.
 
 # --- AI (optional) ---
-# Patchwork only uses an AI when you add this to a scan: --ai local --format html
+# Patchwork only uses an AI when you ask for it in a scan:
+#   --ai local --format html     an AI of this computer: nothing leaves it
+#   --ai online --format html    an AI on the Internet: read "Online AI" below
 # To check your choice: patchwork ai test
 
-# The AI that adapts the text of the fixes. They are all free and run on this computer:
-#   ollama      https://ollama.com
-#   lmstudio    https://lmstudio.ai
-#   docker      Docker Model Runner, https://docs.docker.com/ai/model-runner/
-#   llamacpp    https://github.com/ggml-org/llama.cpp
-#   vllm        https://docs.vllm.ai
-#   other       another program with the same format as OpenAI: write its address below
+# The AI that adapts the text of the fixes.
+# On this computer, free:
+#   ollama        https://ollama.com
+#   lmstudio      https://lmstudio.ai
+#   docker        Docker Model Runner, https://docs.docker.com/ai/model-runner/
+#   llamacpp      https://github.com/ggml-org/llama.cpp
+#   vllm          https://docs.vllm.ai
+#   other         another program with the same format as OpenAI: write its address below
+# Online, with your own account and key:
+#   groq          free with limits, https://console.groq.com/keys
+#   mistral       free with limits, https://console.mistral.ai/api-keys
+#   openrouter    some free models, https://openrouter.ai/settings/keys
+#   scaleway      free at first, then paid, https://console.scaleway.com/iam/api-keys
+#   ovhcloud      paid, https://www.ovhcloud.com/en/public-cloud/ai-endpoints/
+#   openai        paid, https://platform.openai.com/api-keys
+#   other-online  another service with the same format as OpenAI: write its address below
 PATCHWORK_AI_PROVIDER=ollama
 
-# The model. Ollama has a default one; the other programs need a name.
+# The model. Ollama has a default one; the others need a name.
 # This command shows the names: patchwork ai test
 PATCHWORK_AI_MODEL=
 
-# Only if your program uses another address, for example http://127.0.0.1:8080/v1
+# Only for other, other-online, or a program that uses another address.
+# Examples: http://127.0.0.1:8080/v1 on this computer, https://ai.example.com/v1 online
 PATCHWORK_AI_URL=
+
+# --- Online AI ---
+# What Patchwork sends: the name and version of a component (for example nginx 1.18.0) and the
+# text of its fix. Never the address of the site, its pages or the report.
+# The service also sees your account and your IP address. It can keep the texts: read its rules.
+# With the free offer of Mistral, they can be used for training unless you refuse in your account.
+# To agree, write yes. Without it, nothing is sent.
+PATCHWORK_AI_ONLINE=no
+
+# Your keys. Patchwork sends a key only to its own service, and never shows it.
+GROQ_API_KEY=
+MISTRAL_API_KEY=
+OPENROUTER_API_KEY=
+SCALEWAY_API_KEY=
+OVHCLOUD_API_KEY=
+OPENAI_API_KEY=
+# The key of other-online
+PATCHWORK_AI_KEY=
 
 # --- NVD key (optional) ---
 # It makes the search for CVEs faster. It is free:
@@ -85,6 +128,7 @@ class Settings:
 
     file_found: bool = False
     values: Mapping[str, Setting] = field(default_factory=dict)
+    path: Path | None = field(default=None, compare=False)
 
     def get(self, name: str) -> Setting | None:
         return self.values.get(name)
@@ -99,9 +143,30 @@ class Settings:
             raise setting.refused(f"has an unknown value. Known values: {', '.join(PROVIDERS)}.")
         return provider, setting.source
 
+    def online_agreement(self) -> tuple[bool, str]:
+        """True if the user agrees to use an online AI, and the source of this choice."""
+        setting = self.get(ONLINE)
+        if setting is None:
+            return False, DEFAULT
+        answer = setting.value.get_secret_value()
+        if answer not in {"yes", "no"}:
+            raise setting.refused("has an unknown value. Write yes or no.")
+        return answer == "yes", setting.source
+
+    def place(self, name: str) -> str:
+        """Where to write a setting: a variable of the environment comes before the file."""
+        setting = self.get(name)
+        if setting is not None and setting.source == ENVIRONMENT:
+            return f"the environment variable {name}"
+        place = f"{name}, in {self.path}"
+        return place if self.file_found else f"{place} (to create it: patchwork ai setup)"
+
     def nvd_key(self) -> SecretStr | None:
-        """The key of the NVD, which goes in an HTTP header: visible ASCII characters only."""
-        setting = self.get(NVD_KEY)
+        return self.key(NVD_KEY)
+
+    def key(self, name: str) -> SecretStr | None:
+        """A key, which goes in an HTTP header: visible ASCII characters only."""
+        setting = self.get(name)
         if setting is None:
             return None
         if _VISIBLE_ASCII.fullmatch(setting.value.get_secret_value()) is None:
@@ -112,18 +177,25 @@ class Settings:
 def load_settings(path: Path, environment: Mapping[str, str]) -> Settings:
     """Reads the file, if there is one, and the variables that have the name of a setting.
 
+    Only the key of the chosen online service is kept: the other ones are left out.
     ``SettingsError`` if a line is refused, ``OSError`` if the file cannot be read.
     """
     content = _read(path)
     written = {} if content is None else _parse(content, path)
     values: dict[str, Setting] = {}
-    for name in KNOWN_SETTINGS:
+    for name in KNOWN_SETTINGS:  # the provider is the first one
+        if name in KEYS.values() and name != _key_of(values.get(PROVIDER)):
+            continue
         for source, found in ((ENVIRONMENT, environment), (SETTINGS_FILE, written)):
             value = found.get(name, "").strip()
             if value:
                 values[name] = Setting(name, SecretStr(value), source)
                 break
-    return Settings(file_found=content is not None, values=values)
+    return Settings(file_found=content is not None, values=values, path=path)
+
+
+def _key_of(provider: Setting | None) -> str | None:
+    return None if provider is None else KEYS.get(provider.value.get_secret_value())
 
 
 def create_settings_file(path: Path) -> bool:

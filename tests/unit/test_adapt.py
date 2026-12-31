@@ -303,4 +303,4 @@ def test_status_lines_describe_the_layer_and_send_nothing(tmp_path: Path) -> Non
     assert "(absent)" in absent and "(present)" in present
     for text in (absent, present):
         assert "off by default" in text and DEFAULT_MODEL in text
-        assert "30 days" in text and "Remote provider: not available" in text
+        assert "30 days" in text and "Online AI allowed: no (default)" in text

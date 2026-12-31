@@ -8,13 +8,14 @@ shown, except the names of the models that have the right format.
 import math
 from dataclasses import dataclass, replace
 from enum import StrEnum
-from pathlib import Path
 from time import perf_counter
 
-from patchwork.adapt import LocalAI, make_provider
-from patchwork.ai.loopback import is_model_name, is_online_model
+from patchwork.adapt import ChosenAI
+from patchwork.ai.exchange import CUT_ADVICE, is_model_name
+from patchwork.ai.loopback import LoopbackAddress, is_online_model
+from patchwork.ai.online import OnlineAddress, list_online_models
 from patchwork.ai.openai_format import list_models
-from patchwork.ai.programs import OLLAMA
+from patchwork.ai.programs import OLLAMA, Service
 from patchwork.ai.prompt import build_prompt
 from patchwork.ai.service import DEFAULT_TIMEOUT_SECONDS
 from patchwork.ai.types import (
@@ -26,9 +27,9 @@ from patchwork.ai.types import (
 from patchwork.ai.validate import MAX_RAW_BYTES, validate_output
 from patchwork.models import Component, Confidence
 from patchwork.remediation.engine import RemediationEngine
-from patchwork.settings import ENVIRONMENT, MODEL, URL
+from patchwork.settings import KEYS, MODEL, URL
 
-CHECK_TIMEOUT_SECONDS = 180.0
+CHECK_TIMEOUT_SECONDS = 180.0  # an online service has the limit of a scan
 LIST_TIMEOUT_SECONDS = 10.0
 MAX_NAMES = 20
 EXAMPLE = Component("nginx", "1.18.0", (), Confidence.CONFIRMED)
@@ -39,7 +40,7 @@ _KEPT = "A scan would keep the text of the knowledge base."
 
 class Verdict(StrEnum):
     WORKS = "works"
-    MODEL = "model"  # no model is chosen, or the server does not have it
+    SETTING = "setting"  # the model is missing or unknown, or the key is refused
     FAILED = "failed"
 
 
@@ -49,21 +50,26 @@ class CheckResult:
     lines: tuple[str, ...]
 
 
-async def check_ai(ai: LocalAI, engine: RemediationEngine, settings_path: Path) -> CheckResult:
+def time_limit(ai: ChosenAI) -> float:
+    return DEFAULT_TIMEOUT_SECONDS if ai.online else CHECK_TIMEOUT_SECONDS
+
+
+async def check_ai(ai: ChosenAI, engine: RemediationEngine) -> CheckResult:
     """Sends one request to the AI, and asks for the names of its models if this one is missing.
 
-    ``SettingsError`` if there is no address.
+    ``SettingsError`` if the address, the agreement or the key is missing.
     """
-    return await _Check(ai, engine, settings_path).run()
+    return await _Check(ai, engine).run()
 
 
 class _Check:
-    def __init__(self, ai: LocalAI, engine: RemediationEngine, settings_path: Path) -> None:
+    def __init__(self, ai: ChosenAI, engine: RemediationEngine) -> None:
+        ai.require()
         self._ai = ai
         self._label = ai.program.label
         self._engine = engine
-        self._settings_path = settings_path
-        self._address = ai.required_address()
+        self._place = ai.settings.place
+        self._limit = time_limit(ai)
 
     async def run(self) -> CheckResult:
         if self._ai.model is None:
@@ -71,13 +77,13 @@ class _Check:
         request = AdaptationRequest.from_remediation(
             self._engine.remediate_component(EXAMPLE), EXAMPLE
         )
-        provider = make_provider(self._ai.model, self._ai.program, str(self._address))
+        provider = self._ai.provider()  # it never waits: the user reads the delay
         start = perf_counter()
         try:
             text = await provider.generate(
                 build_prompt(request),
                 max_output_bytes=MAX_RAW_BYTES,
-                timeout_seconds=CHECK_TIMEOUT_SECONDS,
+                timeout_seconds=self._limit,
             )
         except ProviderError as error:
             return await self._refused(error, self._ai.model)
@@ -91,17 +97,18 @@ class _Check:
                 f"The model answered, but its text was refused. {error}",
                 f"{_KEPT} Run this command again, or choose another model.",
             )
+        mode = "online" if self._ai.online else "local"
         return CheckResult(
             Verdict.WORKS,
             (
                 f"It works: a text that passes the checks, in {max(1, int(elapsed))} second(s).",
-                "To use it, add this to a scan: --ai local --format html",
+                f"To use it, add this to a scan: --ai {mode} --format html",
             ),
         )
 
     async def _refused(self, error: ProviderError, model: str) -> CheckResult:
         if error.problem is ProviderProblem.LATE:
-            return self._late(f"No answer after {CHECK_TIMEOUT_SECONDS:g} seconds")
+            return self._late(f"No answer after {self._limit:g} seconds")
         if error.status in _MODEL_REFUSED:
             try:
                 names = await self._names()
@@ -109,15 +116,23 @@ class _Check:
                 pass  # the first error says more
             else:
                 if not any(self._same_model(name, model) for name in names):
-                    return self._choose(f"{self._label} does not have this model.", names, model)
+                    fact = f"{self._label} does not have this model."
+                    if self._ai.online and error.status == 404:
+                        fact = str(error)  # it can name another cause
+                    return self._choose(fact, names, model)
         return self._no_answer(error)
 
     def _no_answer(self, error: ProviderError) -> CheckResult:
         """What the error means, and what to do."""
+        program = self._ai.program
+        if error.problem is ProviderProblem.CUT:
+            return _failed(str(error), CUT_ADVICE)
+        if isinstance(program, Service):
+            return self._service_failure(error, program)
         if error.problem is ProviderProblem.UNREACHABLE:
             return _failed(
-                f"{self._label} does not answer at {self._address}.",
-                f"To start it: {self._ai.program.start}.",
+                f"{self._label} does not answer at {self._ai.shown_address}.",
+                f"To start it: {program.start}.",
                 f"If its address is different, write it in {self._place(URL)}.",
             )
         if error.problem is ProviderProblem.KEY:
@@ -127,16 +142,47 @@ class _Check:
             advice = f"If the address is wrong, write the right one in {self._place(URL)}."
         return _failed(str(error), advice)
 
+    def _service_failure(self, error: ProviderError, service: Service) -> CheckResult:
+        if error.problem is ProviderProblem.KEY:
+            page = f", or create another one: {service.keys_page}" if service.keys_page else ""
+            return CheckResult(
+                Verdict.SETTING,
+                (str(error), f"Check {self._place(KEYS[service.name])}{page}."),
+            )
+        if error.problem is ProviderProblem.UNREACHABLE:
+            address = "" if service.default_url else f" Check also {self._place(URL)}."
+            return _failed(
+                str(error),
+                "Check your Internet connection. Patchwork uses no proxy, and refuses a "
+                f"certificate that it cannot verify.{address}",
+            )
+        if error.status in {402, 403, 429, 503}:
+            return _failed(str(error), _KEPT)
+        return _failed(str(error), f"{_KEPT} Run this command again, or choose another model.")
+
     def _late(self, fact: str) -> CheckResult:
+        advice = (
+            "Run this command again. If it is still too slow, choose a smaller model."
+            if self._ai.online
+            else "Run this command again: the first answer is the slowest, because the model is "
+            "loading. If it is still too slow, choose a smaller model."
+        )
         return _failed(
             f"{fact}: a scan waits for {DEFAULT_TIMEOUT_SECONDS:g} seconds at most, then keeps the "
             "text of the knowledge base.",
-            "Run this command again: the first answer is the slowest, because the model is "
-            "loading. If it is still too slow, choose a smaller model.",
+            advice,
         )
 
     async def _names(self) -> tuple[str, ...]:
-        address = self._address
+        address, program = self._ai.address, self._ai.program
+        if isinstance(program, Service):
+            assert isinstance(address, OnlineAddress)
+            names = await list_online_models(
+                program, address, self._ai.key(), timeout_seconds=LIST_TIMEOUT_SECONDS
+            )
+            # The free models first, in the order of the service.
+            return tuple(sorted(names, key=lambda name: not name.endswith(":free")))
+        assert isinstance(address, LoopbackAddress)
         if self._ai.program is OLLAMA:  # it also gives its models in the format of OpenAI
             address = replace(address, path="/v1")
         return await list_models(address, label=self._label, timeout_seconds=LIST_TIMEOUT_SECONDS)
@@ -145,12 +191,17 @@ class _Check:
         try:
             names = await self._names()
         except ProviderError as error:
-            if error.problem in {ProviderProblem.UNREACHABLE, ProviderProblem.KEY}:
+            if (
+                error.problem in {ProviderProblem.UNREACHABLE, ProviderProblem.KEY}
+                or error.final
+                or error.retry_after is not None
+            ):
                 return self._no_answer(error)
             return CheckResult(
-                Verdict.MODEL,
+                Verdict.SETTING,
                 (
                     f"{fact} {self._label} did not give the names of its models.",
+                    *self._page(),
                     f"Write the name of a model in {self._place(MODEL)}.",
                 ),
             )
@@ -158,7 +209,7 @@ class _Check:
 
     def _choose(self, fact: str, names: tuple[str, ...], model: str | None) -> CheckResult:
         """The names of the server that a scan would accept: the other ones are only counted."""
-        accepted = [name for name in names if is_model_name(name) and not is_online_model(name)]
+        accepted = [name for name in names if self._accepted(name)]
         shown = accepted[:MAX_NAMES]
         others = len(names) - len(shown)
         lines = [fact]
@@ -174,20 +225,27 @@ class _Check:
             lines.append(f"{self._label} has no model yet: add one first.")
         if self._ai.program is OLLAMA and model is not None:
             lines.append(f"To install the model of your choice: ollama pull {model}")
-        return CheckResult(Verdict.MODEL, tuple(lines))
+        lines += self._page()
+        return CheckResult(Verdict.SETTING, tuple(lines))
+
+    def _accepted(self, name: str) -> bool:
+        return is_model_name(name) and (self._ai.online or not is_online_model(name))
+
+    def _page(self) -> list[str]:
+        program = self._ai.program
+        if not isinstance(program, Service):
+            return []
+        lines = [f"More about its models: {program.models_page}"] if program.models_page else []
+        if program.public_list:
+            lines.append(
+                f"{program.label} gives this list to everyone: it does not check your key."
+            )
+        return lines
 
     def _same_model(self, first: str, second: str) -> bool:
         if self._ai.program is not OLLAMA:
             return first == second
         return _with_tag(first) == _with_tag(second)
-
-    def _place(self, name: str) -> str:
-        """Where to write a setting: the environment, if it is there, comes before the file."""
-        source = self._ai.address_source if name == URL else self._ai.model_source
-        if source == ENVIRONMENT:
-            return f"the environment variable {name}"
-        place = f"{name}, in {self._settings_path}"
-        return place if self._ai.file_found else f"{place} (to create it: patchwork ai setup)"
 
 
 def _with_tag(name: str) -> str:

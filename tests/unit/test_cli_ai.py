@@ -165,7 +165,7 @@ def test_ai_without_a_report_format_is_refused_before_any_scan(scan, monkeypatch
     assert scan.collect_calls == 0
 
 
-@pytest.mark.parametrize("model", ["a b", "-x", "../x", "x" * 101, "é"])
+@pytest.mark.parametrize("model", ["a b", "-x", "../x", "x-" * 51, "é"])
 def test_an_invalid_model_name_is_refused_before_any_scan(scan, model) -> None:
     result = run("--ai-model", model)
 
@@ -174,7 +174,7 @@ def test_an_invalid_model_name_is_refused_before_any_scan(scan, model) -> None:
     assert scan.collect_calls == 0
 
 
-def test_only_the_local_provider_exists(scan) -> None:
+def test_the_name_of_a_service_is_not_a_value_of_the_option(scan) -> None:
     for remote in ("gemini", "openai", "remote"):
         result = runner.invoke(app, [*BASE, "--format", "json", "--ai", remote])
         assert result.exit_code == 2 and scan.collect_calls == 0
@@ -611,7 +611,7 @@ def test_ai_status_describes_the_layer_without_sending_any_request(monkeypatch) 
         "8 KiB",
         "2 consecutive errors",
         "knowledge-base text is kept",
-        "Remote provider: not available",
+        "Online AI allowed: no (default)",
         "sends no request",
     ):
         assert expected in result.stdout, expected

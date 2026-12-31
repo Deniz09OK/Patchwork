@@ -14,10 +14,8 @@ import pytest
 import patchwork.ai.openai_format as module
 from patchwork.adapt import make_provider
 from patchwork.ai import loopback
+from patchwork.ai.exchange import ENVELOPE_ALLOWANCE, MAX_OUTPUT_TOKENS, OUTPUT_SCHEMA
 from patchwork.ai.loopback import (
-    ENVELOPE_ALLOWANCE,
-    MAX_OUTPUT_TOKENS,
-    OUTPUT_SCHEMA,
     LoopbackAddress,
     LoopbackEndpoint,
     is_online_model,
@@ -360,6 +358,25 @@ async def test_one_more_try_without_reasoning_effort(status) -> None:
 
 
 @pytest.mark.asyncio
+async def test_the_accepted_form_is_kept_and_there_is_one_second_try() -> None:
+    refused, accepted = (400, {}, {}), (200, envelope("text"), {})
+    with FakeAIServer(refused, accepted, accepted) as server:
+        provider = make_provider(MODEL, LMSTUDIO, server.url)
+        assert [await generate(provider), await generate(provider)] == ["text", "text"]
+    with FakeAIServer(refused) as hopeless:
+        provider = make_provider(MODEL, LMSTUDIO, hopeless.url)
+        for _ in range(2):
+            with pytest.raises(ProviderError):
+                await generate(provider)
+
+    def full(requests) -> list[bool]:
+        return ["reasoning_effort" in json.loads(body) for _, _, _, body in requests]
+
+    assert full(server.requests) == [True, False, False]
+    assert full(hopeless.requests) == [True, False, True]
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("status", [404, 429, 500, 503])
 async def test_no_second_try_after_another_code(status) -> None:
     transport = serving(httpx.Response(status, json={"error": SECRET}))
@@ -552,13 +569,13 @@ def test_only_the_check_asks_for_the_names_of_the_models() -> None:
     users = [
         path.relative_to(package).as_posix()
         for path in sorted(package.rglob("*.py"))
-        if "list_models(" in path.read_text(encoding="utf-8")
+        if re.search(r"list_(online_)?models\(", path.read_text(encoding="utf-8"))
     ]
 
-    assert users == ["ai/openai_format.py", "check_ai.py"]
+    assert users == ["ai/online.py", "ai/openai_format.py", "check_ai.py"]
 
 
-def test_only_the_shared_module_opens_connections() -> None:
+def test_only_two_modules_open_connections() -> None:
     folder = Path(module.__file__).parent
     clients = [
         path.name
@@ -568,6 +585,7 @@ def test_only_the_shared_module_opens_connections() -> None:
         )
     ]
 
-    assert clients == ["loopback.py"]
+    assert clients == ["exchange.py", "loopback.py", "online.py"]  # the first one opens nothing
+    assert "HTTPTransport(" not in (folder / "exchange.py").read_text(encoding="utf-8")
     assert "patchwork.ai.loopback" in imported(Path(module.__file__))
     assert LoopbackEndpoint.__module__ == "patchwork.ai.loopback"
