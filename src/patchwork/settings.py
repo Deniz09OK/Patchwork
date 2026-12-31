@@ -29,6 +29,7 @@ KEYS = {
     "scaleway": "SCALEWAY_API_KEY",
     "ovhcloud": "OVHCLOUD_API_KEY",
     "openai": "OPENAI_API_KEY",
+    "anthropic": "ANTHROPIC_API_KEY",
     "other-online": "PATCHWORK_AI_KEY",
 }
 ONLINE_PROVIDERS = tuple(KEYS)
@@ -70,6 +71,7 @@ TEMPLATE = """\
 #   scaleway      free at first, then paid, https://console.scaleway.com/iam/api-keys
 #   ovhcloud      paid, https://www.ovhcloud.com/en/public-cloud/ai-endpoints/
 #   openai        paid, https://platform.openai.com/api-keys
+#   anthropic     Claude, paid, https://platform.claude.com/keys/api-keys
 #   other-online  another service with the same format as OpenAI: write its address below
 PATCHWORK_AI_PROVIDER=ollama
 
@@ -96,6 +98,7 @@ OPENROUTER_API_KEY=
 SCALEWAY_API_KEY=
 OVHCLOUD_API_KEY=
 OPENAI_API_KEY=
+ANTHROPIC_API_KEY=
 # The key of other-online
 PATCHWORK_AI_KEY=
 

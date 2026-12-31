@@ -18,6 +18,8 @@ from tests.unit.online_fakes import (
     HOSTS,
     MODEL,
     FakeService,
+    answer_of,
+    claude,
     service,
     settings_of,
     waits,
@@ -74,7 +76,7 @@ def written(folder) -> list[str]:
 
 def test_a_scan_with_each_service(scan, service: FakeService, tmp_path, name) -> None:
     write(settings_of(name))
-    service.will(OK)
+    service.will((200, answer_of(name, GOOD), {}))
 
     result = scan_online()
 
@@ -296,7 +298,7 @@ def test_a_local_scan_never_goes_online(scan, service: FakeService) -> None:
 
 def test_the_check_of_each_service(service: FakeService, name) -> None:
     write(settings_of(name))
-    service.will(OK)
+    service.will((200, answer_of(name, GOOD), {}))
 
     result = ai_test()
 
@@ -404,7 +406,7 @@ def test_a_strange_end_never_stops_a_scan(
     scan, service: FakeService, tmp_path, name, reason
 ) -> None:
     write(settings_of(name))
-    service.will((200, envelope(GOOD, finish_reason=reason), {}))
+    service.will((200, answer_of(name, GOOD, reason), {}))
 
     result = scan_online()
 
@@ -441,7 +443,7 @@ def test_no_list_of_models(service: FakeService, status) -> None:
 @pytest.mark.parametrize("model", ["a@b:1", "~vendor/latest"])
 def test_the_check_of_the_model_of_the_option(service: FakeService, name, model) -> None:
     write(settings_of(name, model="from-the-file"))
-    service.will(OK)
+    service.will((200, answer_of(name, GOOD), {}))
 
     result = ai_test("--ai-model", model)
 
@@ -474,6 +476,73 @@ def test_two_different_causes_give_one_hint(scan, service: FakeService) -> None:
     assert len(service.requests) == 2 and len(set(warnings)) == 3  # two causes, then given up
     assert result.stderr.count("To find out what to do: ") == 1
     assert "To find out what to do: patchwork ai test\n" in result.stderr
+
+
+# --- Claude ---
+
+
+def test_a_text_that_claude_refuses_does_not_stop_the_other_ones(
+    scan, service: FakeService, tmp_path
+) -> None:
+    write(settings_of("anthropic"))
+    refusal = (200, claude("S3cr3t-refusal", stop_reason="refusal"), {})
+    service.will(refusal, refusal, (200, claude(GOOD), {}))
+
+    result = scan_online()
+
+    data = document(tmp_path)["ai"]
+    texts = [json.dumps(body, sort_keys=True) for body in service.bodies]
+    assert result.exit_code == 0 and data["adapted"] > 0
+    assert len(texts) == len(set(texts)) > 2  # a refused text is not asked for again
+    assert result.stderr.count("Anthropic refused to explain a text") == 1
+    assert "no longer called" not in result.stderr
+    assert result.stderr.count("To find out what to do: patchwork ai test") == 1
+    assert "S3cr3t" not in result.output + "".join(written(tmp_path))
+
+
+def test_the_check_when_claude_refuses(service: FakeService) -> None:
+    write(settings_of("anthropic"))
+    service.will((200, claude("S3cr3t-refusal", stop_reason="refusal"), {}))
+
+    result = ai_test()
+
+    assert result.exit_code == 3 and len(service.requests) == 1
+    assert "Anthropic refused to explain a text: its safety rules" in result.stderr
+    assert "Another model can accept it." in result.stderr and "S3cr3t" not in result.output
+
+
+@pytest.mark.parametrize("model", [MODEL, ""])
+def test_the_check_names_the_causes_of_a_400(service: FakeService, model) -> None:
+    write(settings_of("anthropic", model=model))
+    service.will((400, {"error": {"message": "S3cr3t"}}, {}))
+
+    result = ai_test()
+
+    assert result.exit_code == 3 and "Anthropic answered HTTP 400." in result.stderr
+    for cause in ("limited to a single workspace", "a spend limit", "/keys/api-keys"):
+        assert cause in result.stderr
+    assert "S3cr3t" not in result.output and "workspace-id" not in result.output
+    assert ("A scan would show the text" in result.stderr) is bool(model)
+    # both forms of the question, and never the list: it cannot tell the cause
+    assert [r.method for r in service.requests] == (["POST", "POST"] if model else ["GET"])
+
+
+def test_the_check_when_claude_has_too_many_requests(service: FakeService) -> None:
+    write(settings_of("anthropic"))
+    service.will((529, {}, {}))
+
+    result = ai_test()
+
+    assert result.exit_code == 3 and "Anthropic is not available now (529)." in result.stderr
+
+
+def test_an_unknown_model_of_claude(service: FakeService) -> None:
+    write(settings_of("anthropic", model="claude-none"))
+    service.will((404, {}, {}), (200, {"data": [{"id": "claude-haiku-5-5"}]}, {}))
+
+    result = ai_test()
+
+    assert result.exit_code == 2 and "Suggested: claude-haiku-5-5" in result.stderr
 
 
 # --- ai status and the help ---

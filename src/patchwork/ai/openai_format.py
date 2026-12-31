@@ -58,7 +58,7 @@ class OpenAIFormat(ChatProvider):
 
         The form without these fields is kept for the next texts, unless it is refused too.
         """
-        simpler = {key: value for key, value in document.items() if key not in self.optional_fields}
+        simpler = self._without_optional(document)
         if self._simpler:
             return await super()._ask(simpler, cap=cap, timeout_seconds=timeout_seconds)
         try:
@@ -73,6 +73,9 @@ class OpenAIFormat(ChatProvider):
             if error.status in _FIELD_REFUSED:
                 self._simpler, self._hopeless = False, True
             raise
+
+    def _without_optional(self, document: dict[str, object]) -> dict[str, object]:
+        return {key: value for key, value in document.items() if key not in self.optional_fields}
 
     def _text(self, envelope: dict[str, Any]) -> str:
         choices = envelope.get("choices")

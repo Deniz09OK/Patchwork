@@ -574,7 +574,9 @@ The settings say which AI to use, and the option must agree with them (code `2` 
 - `--ai local`: a program of this computer. `ai/loopback.py` only opens connections to a loopback address, in HTTP, and
   sends no key.
 - `--ai online`: a service on the Internet, with the key of the user. `ai/online.py` is the only module of `ai/` that can
-  leave this computer: `https` only, certificate and name always verified, fixed address for each known service.
+  leave this computer: `https` only, certificate and name always verified, fixed address for each known service. All the
+  services have the format of OpenAI, except Claude: `ai/anthropic_format.py` writes its request and reads its answer, and
+  opens no connection. A text that Claude refuses to explain keeps the text of the base, and the scan goes on with the others.
 - `ai/exchange.py` holds what both share: last check of each request, no redirect, no proxy, limits of size and time,
   reading of the answers. It opens no connection itself.
 

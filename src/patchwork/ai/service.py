@@ -186,6 +186,9 @@ class AdaptationService:
             return _fallback(remediation, Fallback.REJECTED)
         except ProviderError as error:
             self.problems.setdefault(str(error), error)
+            if error.problem is ProviderProblem.REFUSAL:
+                self._failures = 0  # it answers: only this text is refused
+                return _fallback(remediation, Fallback.UNAVAILABLE)
             too_slow = error.problem is ProviderProblem.LATE and self._provider.kind != "remote"
             self._failures = FAILURE_LIMIT if error.final or too_slow else self._failures + 1
             return _fallback(remediation, Fallback.UNAVAILABLE)

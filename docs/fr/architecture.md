@@ -585,6 +585,8 @@ Les réglages disent quelle IA utiliser, et l'option doit aller avec eux (sinon 
   en HTTP, et n'envoie aucune clé.
 - `--ai online` : un service sur Internet, avec la clé de l'utilisateur. `ai/online.py` est le seul module de `ai/` qui peut
   sortir de cet ordinateur : `https` seulement, certificat et nom toujours vérifiés, adresse fixe pour chaque service connu.
+  Tous les services ont le format d'OpenAI, sauf Claude : `ai/anthropic_format.py` écrit sa requête et lit sa réponse, sans
+  ouvrir de connexion. Un texte que Claude refuse d'expliquer garde le texte de la base, et le scan continue avec les autres.
 - `ai/exchange.py` contient ce que les deux partagent : dernier contrôle de chaque requête, aucune redirection, aucun
   proxy, limites de taille et de temps, lecture des réponses. Il n'ouvre lui-même aucune connexion.
 

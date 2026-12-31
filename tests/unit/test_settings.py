@@ -112,7 +112,7 @@ def test_a_file_in_place_of_the_folder_means_that_there_is_no_settings_file(tmp_
 
 def test_the_values_are_the_programs_of_the_code() -> None:
     assert LOCAL_PROVIDERS == tuple(PROGRAMS) and ONLINE_PROVIDERS == tuple(SERVICES)
-    assert PROVIDERS == LOCAL_PROVIDERS + ONLINE_PROVIDERS and len(PROVIDERS) == 13
+    assert PROVIDERS == LOCAL_PROVIDERS + ONLINE_PROVIDERS and len(PROVIDERS) == 14
 
 
 def test_the_values_never_go_in_the_environment(path) -> None:
@@ -175,7 +175,7 @@ UNKNOWN = (
     "PATCHWORK_AI_PROVIDER, PATCHWORK_AI_MODEL, PATCHWORK_AI_URL, "
     "PATCHWORK_AI_ONLINE, GROQ_API_KEY, MISTRAL_API_KEY, "
     "OPENROUTER_API_KEY, SCALEWAY_API_KEY, OVHCLOUD_API_KEY, OPENAI_API_KEY, "
-    "PATCHWORK_AI_KEY, NVD_API_KEY."
+    "ANTHROPIC_API_KEY, PATCHWORK_AI_KEY, NVD_API_KEY."
 )
 UNCLOSED = "a quotation mark is not closed."
 AFTER = "text after the closing quotation mark. A note starts with a space and #."
@@ -230,7 +230,7 @@ def test_an_unknown_ai_is_refused_without_its_value(path) -> None:
     assert str(error.value) == (
         "PATCHWORK_AI_PROVIDER (settings file) has an unknown value. Known values: "
         "ollama, lmstudio, docker, llamacpp, vllm, other, groq, mistral, openrouter, scaleway, "
-        "ovhcloud, openai, other-online."
+        "ovhcloud, openai, anthropic, other-online."
     )
 
 

@@ -24,6 +24,7 @@ from pathlib import Path
 
 from pydantic import SecretStr
 
+from patchwork.ai.anthropic_format import AnthropicProvider
 from patchwork.ai.exchange import CUT_ADVICE, is_model_name, looks_like_key
 from patchwork.ai.loopback import ONLINE_MODEL, LoopbackAddress, is_online_model, parse_address
 from patchwork.ai.ollama import DEFAULT_MODEL, OllamaProvider
@@ -169,8 +170,9 @@ class ChosenAI:
         if isinstance(self.program, Program):
             return make_provider(self.model, self.program, str(self.address))
         assert isinstance(self.address, OnlineAddress)
+        connector = AnthropicProvider if self.program.own_format else OnlineProvider
         try:
-            return OnlineProvider(
+            return connector(
                 self.program,
                 address=self.address,
                 key=self.key(),
