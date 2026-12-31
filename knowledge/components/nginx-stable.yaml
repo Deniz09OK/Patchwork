@@ -8,8 +8,8 @@ affected:
 fixed_in: "1.30.9"
 backport_risk: true
 summary: >-
-  According to the security advisories of nginx.org, version 1.30.9 is not vulnerable to the CVEs that this rule
-  cites. The "info" level of this rule is not a CVSS score.
+  According to the security advisories of nginx.org, the versions before 1.30.9 have known vulnerabilities, which
+  version 1.30.9 fixes. The "info" level of this rule is not a CVSS score.
 steps:
   - "Identify the version actually installed (binary or package) and its origin (nginx.org or distribution)."
   - "If it comes from nginx.org (packages or sources), upgrade to 1.30.9 or later in the stable branch, or to 1.31.11 or later in the mainline branch."

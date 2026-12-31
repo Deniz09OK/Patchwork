@@ -188,6 +188,7 @@ def test_the_help_lists_the_ai_options_and_says_the_ai_is_off_by_default() -> No
         assert option in flat
     assert "Optional, off by default" in flat and "loopback only" in flat
     assert "the exit code is unchanged" in flat
+    assert f"then {DEFAULT_MODEL} for Ollama" in flat
 
 
 # --- IA activée et réussie ---
