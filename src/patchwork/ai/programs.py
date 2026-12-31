@@ -1,4 +1,7 @@
-"""The AI programs of this computer that a setting can name. Only data: nothing is contacted."""
+"""The AIs that a setting can name: the programs of this computer and the online services.
+
+Only data: nothing is contacted. The name of the key of each service is in ``settings.py``.
+"""
 
 from dataclasses import dataclass
 
@@ -48,3 +51,73 @@ _PROGRAMS = (
     ),
 )
 PROGRAMS = {program.name: program for program in _PROGRAMS}
+
+
+@dataclass(frozen=True, slots=True)
+class Service:
+    """An online service with the format of OpenAI, that the user has an account for."""
+
+    name: str  # value of the setting, also written in the report
+    label: str
+    default_url: str | None  # the only address of a known service: no setting changes it
+    keys_page: str | None = None
+    models_page: str | None = None
+    privacy_page: str | None = None
+    length_field: str = "max_completion_tokens"
+    reasoning_effort: str = "none"
+    refuses_storage: bool = False  # sends store=false
+    public_list: bool = False  # gives the names of its models even with a wrong key
+
+
+_SERVICES = (
+    Service(
+        "groq",
+        "Groq",
+        "https://api.groq.com/openai/v1",
+        "https://console.groq.com/keys",
+        "https://console.groq.com/docs/models",
+        reasoning_effort="low",  # its GPT-OSS models do not know "none"
+    ),
+    Service(
+        "mistral",
+        "Mistral",
+        "https://api.mistral.ai/v1",
+        "https://console.mistral.ai/api-keys",
+        "https://docs.mistral.ai/models",
+        length_field="max_tokens",
+    ),
+    Service(
+        "openrouter",
+        "OpenRouter",
+        "https://openrouter.ai/api/v1",
+        "https://openrouter.ai/settings/keys",
+        "https://openrouter.ai/models",
+        privacy_page="https://openrouter.ai/settings/privacy",
+        public_list=True,
+    ),
+    Service(
+        "scaleway",
+        "Scaleway",
+        "https://api.scaleway.ai/v1",
+        "https://console.scaleway.com/iam/api-keys",
+        "https://www.scaleway.com/en/docs/generative-apis/reference-content/supported-models/",
+    ),
+    Service(
+        "ovhcloud",
+        "OVHcloud",
+        "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1",
+        "https://www.ovhcloud.com/en/public-cloud/ai-endpoints/",
+        "https://www.ovhcloud.com/en/public-cloud/ai-endpoints/catalog/",
+        public_list=True,
+    ),
+    Service(
+        "openai",
+        "OpenAI",
+        "https://api.openai.com/v1",
+        "https://platform.openai.com/api-keys",
+        "https://developers.openai.com/api/docs/models",
+        refuses_storage=True,
+    ),
+    Service("other-online", "Other online service", None, length_field="max_tokens"),
+)
+SERVICES = {service.name: service for service in _SERVICES}

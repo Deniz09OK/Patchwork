@@ -111,16 +111,22 @@ def test_the_probe_module_has_no_free_form_request_api() -> None:
 
 def test_only_the_safety_package_opens_connections_to_the_target() -> None:
     allowed = {"safety", "cve", "cli.py"}  # cve : sources publiques ; cli : types d'erreurs httpx
-    # The only modules of ai/ that can use httpx, limited to the loopback: loopback.py sends the
-    # requests, the two connectors only name the type of the transport (test_ai_connectors.py).
-    loopback_modules = {"ai/loopback.py", "ai/ollama.py", "ai/openai_format.py"}
+    # The only modules of ai/ that can use httpx: none of them can reach the target. loopback.py is
+    # limited to this computer, online.py to the chosen service (test_ai_online.py).
+    ai_modules = {
+        "ai/exchange.py",
+        "ai/loopback.py",
+        "ai/ollama.py",
+        "ai/online.py",
+        "ai/openai_format.py",
+    }
     offenders = []
     for path in source_files():
         relative = path.relative_to(ROOT)
         top = relative.parts[0]
         if top in allowed or relative.name in allowed or relative.name == "__init__.py":
             continue
-        if relative.as_posix() in loopback_modules:
+        if relative.as_posix() in ai_modules:
             continue
         names = modules_of(path)
         if names & {"socket", "ssl", "urllib.request", "http.client", "requests", "aiohttp"}:

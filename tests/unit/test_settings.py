@@ -8,12 +8,16 @@ from pathlib import Path
 import pytest
 
 from patchwork import settings as module
-from patchwork.ai.programs import PROGRAMS
+from patchwork.ai.programs import PROGRAMS, SERVICES
 from patchwork.settings import (
+    KEYS,
     KNOWN_SETTINGS,
+    LOCAL_PROVIDERS,
     MAX_BYTES,
     MODEL,
     NVD_KEY,
+    ONLINE,
+    ONLINE_PROVIDERS,
     PROVIDER,
     PROVIDERS,
     Settings,
@@ -44,7 +48,7 @@ def value(settings: Settings, name: str) -> str | None:
 # --- Sources ---
 
 
-@pytest.mark.parametrize("name", KNOWN_SETTINGS)
+@pytest.mark.parametrize("name", [name for name in KNOWN_SETTINGS if name not in KEYS.values()])
 def test_the_environment_comes_before_the_file(path, name) -> None:
     content = f"{name}=from-file"
 
@@ -63,6 +67,36 @@ def test_an_empty_value_counts_as_absent(path, empty) -> None:
     assert load(path, f"{MODEL}={empty}\n{NVD_KEY}='{empty}'").values == {}
 
 
+@pytest.mark.parametrize("chosen", [*KEYS, "ollama", None, "unknown"])
+def test_only_the_key_of_the_chosen_service_is_kept(path, chosen) -> None:
+    written = {name: f"fake-{service}" for service, name in KEYS.items()}
+    if chosen is not None:
+        written[PROVIDER] = chosen
+    content = "\n".join(f"{name}={text}" for name, text in written.items())
+
+    for settings in (load(path, content), load(path, "", **written)):
+        kept = {name for name in KEYS.values() if settings.get(name) is not None}
+        assert kept == ({KEYS[chosen]} if chosen in KEYS else set())
+
+
+@pytest.mark.parametrize(
+    ("written", "expected"),
+    [("", (False, "default")), ("no", (False, "settings file")), ("yes", (True, "settings file"))],
+)
+def test_the_agreement(path, written, expected) -> None:
+    assert load(path, f"{ONLINE}={written}").online_agreement() == expected
+
+
+@pytest.mark.parametrize("written", ["Yes", "true", "1", MARKER])
+def test_any_other_agreement_is_refused(path, written) -> None:
+    with pytest.raises(SettingsError) as error:
+        load(path, f"{ONLINE}={written}").online_agreement()
+
+    assert str(error.value) == (
+        "PATCHWORK_AI_ONLINE (settings file) has an unknown value. Write yes or no."
+    )
+
+
 def test_without_a_file_or_a_variable_there_are_only_the_default_values(path) -> None:
     settings = load_settings(path, {"OTHER": "x"})
 
@@ -77,7 +111,8 @@ def test_a_file_in_place_of_the_folder_means_that_there_is_no_settings_file(tmp_
 
 
 def test_the_values_are_the_programs_of_the_code() -> None:
-    assert PROVIDERS == tuple(PROGRAMS)
+    assert LOCAL_PROVIDERS == tuple(PROGRAMS) and ONLINE_PROVIDERS == tuple(SERVICES)
+    assert PROVIDERS == LOCAL_PROVIDERS + ONLINE_PROVIDERS and len(PROVIDERS) == 13
 
 
 def test_the_values_never_go_in_the_environment(path) -> None:
@@ -137,7 +172,10 @@ def test_the_largest_file(path) -> None:
 
 UNKNOWN = (
     "unknown setting. Known settings: "
-    "PATCHWORK_AI_PROVIDER, PATCHWORK_AI_MODEL, PATCHWORK_AI_URL, NVD_API_KEY."
+    "PATCHWORK_AI_PROVIDER, PATCHWORK_AI_MODEL, PATCHWORK_AI_URL, "
+    "PATCHWORK_AI_ONLINE, GROQ_API_KEY, MISTRAL_API_KEY, "
+    "OPENROUTER_API_KEY, SCALEWAY_API_KEY, OVHCLOUD_API_KEY, OPENAI_API_KEY, "
+    "PATCHWORK_AI_KEY, NVD_API_KEY."
 )
 UNCLOSED = "a quotation mark is not closed."
 AFTER = "text after the closing quotation mark. A note starts with a space and #."
@@ -191,7 +229,8 @@ def test_an_unknown_ai_is_refused_without_its_value(path) -> None:
 
     assert str(error.value) == (
         "PATCHWORK_AI_PROVIDER (settings file) has an unknown value. Known values: "
-        "ollama, lmstudio, docker, llamacpp, vllm, other."
+        "ollama, lmstudio, docker, llamacpp, vllm, other, groq, mistral, openrouter, scaleway, "
+        "ovhcloud, openai, other-online."
     )
 
 
@@ -230,12 +269,12 @@ def test_the_created_file_is_accepted_and_holds_every_setting(path) -> None:
     settings = load_settings(path, {})
     names = re.findall(r"^(\w+)=", path.read_text(encoding="utf-8"), re.MULTILINE)
     assert tuple(names) == KNOWN_SETTINGS
-    assert set(settings.values) == {PROVIDER}  # the other ones are empty
+    assert set(settings.values) == {PROVIDER, ONLINE}  # the other ones are empty
     assert settings.provider() == ("ollama", "settings file")
 
 
 def test_the_created_file_describes_every_ai() -> None:
-    described = re.findall(r"^#   (\w+) {2,}\S", module.TEMPLATE, re.MULTILINE)
+    described = re.findall(r"^#   ([\w-]+) {2,}\S", module.TEMPLATE, re.MULTILINE)
 
     assert tuple(described) == PROVIDERS
 

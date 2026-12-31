@@ -19,11 +19,11 @@ from patchwork.adapt import (
     AIPlan,
     AIRun,
     adapt_remediations,
-    local_ai,
+    chosen_ai,
     prepare_ai,
     status_lines,
 )
-from patchwork.check_ai import CHECK_TIMEOUT_SECONDS, Verdict, check_ai
+from patchwork.check_ai import Verdict, check_ai, time_limit
 from patchwork.config import ScanLimits
 from patchwork.cve.cache import SQLiteCache
 from patchwork.cve.correlate import NotCompared, is_partial, not_compared
@@ -66,7 +66,8 @@ from patchwork.safety.ownership import (
 from patchwork.safety.policy import HostResolver, TargetPolicy
 from patchwork.safety.verification import PinnedResolver, VerificationRefused, verify_ownership
 from patchwork.settings import (
-    PROVIDERS,
+    LOCAL_PROVIDERS,
+    ONLINE_PROVIDERS,
     Settings,
     SettingsError,
     create_settings_file,
@@ -120,7 +121,7 @@ def main(
 
 ai_app = typer.Typer(
     name="ai",
-    help="Optional local AI layer (off by default).",
+    help="Optional AI layer (off by default).",
     no_args_is_help=True,
     pretty_exceptions_show_locals=False,
     context_settings={"help_option_names": ["-h", "--help"]},
@@ -130,7 +131,7 @@ app.add_typer(ai_app, name="ai")
 
 @ai_app.command("status")
 def ai_status() -> None:
-    """Show the settings and the state of the optional local AI layer. Sends no request."""
+    """Show the settings and the state of the optional AI layer. Sends no request."""
     settings = _load_settings()
     try:
         lines = status_lines(CACHE_PATH, SETTINGS_PATH, settings)
@@ -166,25 +167,25 @@ def ai_test() -> None:
     """Try the chosen AI once, with a fixed example. Scans nothing."""
     settings = _load_settings()
     try:
-        ai = local_ai(settings)
-        address = ai.required_address()
+        ai = chosen_ai(settings)
+        ai.require()
     except SettingsError as error:
         raise _usage_error(str(error)) from None
     engine = _load_engine()
     typer.echo(f"AI: {ai.program.label}")
-    typer.echo(f"Address: {address}")
+    typer.echo(f"Address: {ai.shown_address}")
     typer.echo(f"Model: {ai.model or 'not set'}")
     if ai.model is not None:
-        typer.echo(f"Waiting for its answer, {CHECK_TIMEOUT_SECONDS:g} seconds at most.", err=True)
-    result = asyncio.run(check_ai(ai, engine, SETTINGS_PATH))
+        typer.echo(f"Waiting for its answer, {time_limit(ai):g} seconds at most.", err=True)
+    result = asyncio.run(check_ai(ai, engine))
     if result.verdict is Verdict.WORKS:
         for line in result.lines:
             typer.echo(line)
         return
     for line in result.lines:
         typer.secho(line, err=True, fg=typer.colors.RED)
-    missing = result.verdict is Verdict.MODEL
-    raise typer.Exit(code=ExitCode.USAGE_ERROR if missing else ExitCode.EXECUTION_ERROR)
+    setting = result.verdict is Verdict.SETTING
+    raise typer.Exit(code=ExitCode.USAGE_ERROR if setting else ExitCode.EXECUTION_ERROR)
 
 
 def _load_settings() -> Settings:
@@ -373,9 +374,10 @@ class ScanMode(StrEnum):
 
 
 class AIChoice(StrEnum):
-    """Value of ``--ai``: only an AI of this computer. The settings say which one."""
+    """Value of ``--ai``. The settings say which AI, and must agree with this choice."""
 
     LOCAL = "local"
+    ONLINE = "online"
 
 
 class FailOn(StrEnum):
@@ -508,10 +510,13 @@ def scan(
         typer.Option(
             "--ai",
             help=(
-                "Optional, off by default. `local`: adapt the validated remediation text with an "
-                "AI of this computer (loopback only, nothing downloaded): PATCHWORK_AI_PROVIDER "
-                f"in the settings, one of {', '.join(PROVIDERS)}. Needs --format. The "
-                "generated text is shown separately, flagged as to be verified; if the AI is "
+                "Optional, off by default: adapt the validated remediation text with the AI of "
+                "PATCHWORK_AI_PROVIDER, in the settings. `local`: an AI of this computer "
+                f"(loopback only, nothing downloaded): {', '.join(LOCAL_PROVIDERS)}. `online`: a "
+                f"service on the Internet, with your key and your agreement in the settings: "
+                f"{', '.join(ONLINE_PROVIDERS)}; it receives the name and version of each "
+                "component and the text of its fix, never the address of the site. Needs --format. "
+                "The generated text is shown separately, flagged as to be verified; if the AI is "
                 "unavailable or rejected, the knowledge-base text is kept with a warning and the "
                 "exit code is unchanged."
             ),
@@ -522,8 +527,9 @@ def scan(
         typer.Option(
             "--ai-model",
             help=(
-                "With --ai local: name of the model (default: PATCHWORK_AI_MODEL in the "
-                "environment or in the settings file, then qwen3.5:4b-q4_K_M for Ollama)."
+                "With --ai: name of the model (default: PATCHWORK_AI_MODEL in the "
+                "environment or in the settings file, then qwen3.5:4b-q4_K_M for Ollama). Never "
+                "write a key here."
             ),
         ),
     ] = None,
@@ -531,7 +537,7 @@ def scan(
         bool,
         typer.Option(
             "--no-ai-cache",
-            help="With --ai local: do not read or write the 30-day cache of adapted texts.",
+            help="With --ai: do not read or write the 30-day cache of adapted texts.",
         ),
     ] = False,
 ) -> None:
@@ -817,11 +823,17 @@ def _nvd_key(settings: Settings) -> SecretStr | None:
 def _prepare_ai(
     choice: AIChoice | None, model: str | None, no_cache: bool, settings: Settings
 ) -> AIPlan | None:
-    """Valide l'IA locale AVANT le scan : aucune requête n'est envoyée ici."""
+    """Valide l'IA AVANT le scan : aucune requête n'est envoyée ici."""
     if choice is None:
         return None
     try:
-        return prepare_ai(model, no_cache=no_cache, settings=settings)
+        return prepare_ai(
+            model,
+            no_cache=no_cache,
+            settings=settings,
+            online=choice is AIChoice.ONLINE,
+            on_wait=lambda message: typer.echo(message, err=True),
+        )
     except SettingsError as error:
         raise _usage_error(str(error)) from None
     except AIConfigError as error:
@@ -834,15 +846,22 @@ def _adapt(
     components: tuple[Component, ...],
     assessment: CVEAssessment | None,
 ) -> AIRun:
-    """Adapte les remédiations avec l'IA locale, puis affiche le bilan et les avertissements fixes.
+    """Adapte les remédiations avec l'IA, puis affiche le bilan et les avertissements fixes.
 
     Les erreurs prévues de l'IA et du stockage du cache sont déjà converties en replis ; toute autre
     exception (erreur de programmation, annulation) se propage volontairement.
     """
-    typer.echo(
-        f"Local AI adaptation requested ({plan.label} on this computer, model {plan.model}).",
-        err=True,
-    )
+    if plan.host is None:
+        requested = (
+            f"Local AI adaptation requested ({plan.label} on this computer, model {plan.model})."
+        )
+    else:
+        requested = (
+            f"Online AI adaptation requested ({plan.label}, model {plan.model}): the name and "
+            f"version of each component and the text of its fix go to {plan.host}, never the "
+            "address of the site."
+        )
+    typer.echo(requested, err=True)
     run = asyncio.run(
         adapt_remediations(
             engine,
@@ -859,6 +878,14 @@ def _adapt(
     )
     for warning in run.warnings:
         typer.secho(f"Warning: {warning}", err=True, fg=typer.colors.YELLOW)
+    for problem in run.problems:
+        typer.secho(f"Warning: {problem}", err=True, fg=typer.colors.YELLOW)
+    if run.given_up and plan.host is not None:
+        typer.secho(
+            f"Warning: {plan.label} was no longer called for the rest of the scan.",
+            err=True,
+            fg=typer.colors.YELLOW,
+        )
     if run.cache_failed:
         typer.secho(f"Warning: {CACHE_WARNING}", err=True, fg=typer.colors.YELLOW)
     return run

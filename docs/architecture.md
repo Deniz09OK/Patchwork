@@ -139,7 +139,7 @@ Patchwork/
 │   ├── __main__.py            # entry point of the command: terminal, Ctrl+C, unexpected errors (code 3)
 │   ├── active.py              # execution of the active-safe mode probes
 │   ├── addresses.py           # limits of the addresses of the target, for recon/, fingerprint/ and report/
-│   ├── adapt.py               # local AI adaptation of the remediations, before the report is built
+│   ├── adapt.py               # AI adaptation of the remediations, before the report is built
 │   ├── check_ai.py            # one try of the chosen AI on a fixed example: patchwork ai test
 │   ├── cli.py                 # typer application: commands, options, exit codes
 │   ├── config.py              # settings, default values, strict ceilings
@@ -156,7 +156,7 @@ Patchwork/
 │   ├── exposure/              # local interpretation of probe responses (exposed, not exposed, inconclusive)
 │   ├── cve/                   # NVD / KEV / EPSS clients, cache, CPE matching
 │   ├── remediation/           # knowledge base loader, schema, matcher, validation
-│   ├── ai/                    # provider abstraction (disabled, programs of this computer; remote not implemented)
+│   ├── ai/                    # provider abstraction (disabled, programs of this computer, online services)
 │   └── report/                # model of the report (pydantic), renderers + templates
 ├── knowledge/                 # remediation knowledge base (YAML), reviewed through PRs
 │   ├── cves/
@@ -415,7 +415,7 @@ derived computations, by the schema): `exposed` if and only if a signature of th
 **Version 3.** It adds to v2, without changing any existing field, an
 `ai` block and, in each remediation, an `adaptation` block and a `source` of `kb` or `kb+ai`. The statuses and fields are
 described in [`docs/ai.md`](ai.md), section 11. Without AI, `ai.status` is `not_requested` and every remediation has
-`adaptation.status: not_requested`: the CLI only requests AI with `scan --ai local` (see section 6 quater), and it is off
+`adaptation.status: not_requested`: the CLI only requests AI with `scan --ai local` or `--ai online` (see section 6 quater), and it is off
 by default. The Markdown and HTML renderings read these blocks
 (« AI adaptation » section and block under the remediation, described in `docs/ai.md`, section 12); without AI, their
 output does not change.
@@ -540,13 +540,29 @@ mode filled).
   redirect is not followed. Every other redirect is `inconclusive`: for `/.git/HEAD` or `/server-status`, to another
   origin, from `/` to itself, or to an address that cannot be read.
 
-## 6 quater. Local AI adaptation in the CLI
+## 6 quater. AI adaptation in the CLI
 
-`scan --ai local` (with `--format`) adds a step between the CVE correlation and the writing of the reports: `adapt.py`
+`scan --ai local` or `scan --ai online` (with `--format`) adds a step between the CVE correlation and the writing of the reports: `adapt.py`
 (with `check_ai.py` and `report/build.py`, the only modules that import `patchwork.ai`; `cli.py` does not import it) adapts each CVE and
 component remediation with the adaptation service, one after the other, then provides the results to `build_report`
 (`AIReportContext`). The settings (model, `--no-ai-cache`) are validated **before the scan** (code `2` if the model name
 is invalid). Details, degradation and limits: [`docs/ai.md`](ai.md), section 13.
+
+The settings say which AI to use, and the option must agree with them (code `2` otherwise):
+
+- `--ai local`: a program of this computer. `ai/loopback.py` only opens connections to a loopback address, in HTTP, and
+  sends no key.
+- `--ai online`: a service on the Internet, with the key of the user. `ai/online.py` is the only module of `ai/` that can
+  leave this computer: `https` only, certificate and name always verified, fixed address for each known service.
+- `ai/exchange.py` holds what both share: last check of each request, no redirect, no proxy, limits of size and time,
+  reading of the answers. It opens no connection itself.
+
+Nothing goes online without `PATCHWORK_AI_ONLINE=yes`, a key and a model, checked before any connection, DNS included.
+The service receives the name and the version of a component and the text of its fix, never the address of the site, its
+pages or the report. Only the key of the chosen service is kept in memory; it goes to this service only, in the
+`Authorization` header, and is never displayed or written. The text of an error of a service is never read. A refused key,
+an account without credit or a reached limit stops the calls for the rest of the scan; a short wait that the service asks
+for (`Retry-After`) is respected, 60 seconds at most for a text and 5 minutes in total.
 
 ## 7. Error handling and logging
 

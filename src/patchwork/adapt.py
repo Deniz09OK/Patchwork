@@ -1,10 +1,10 @@
-"""Adaptation par IA locale côté CLI : exécutée avant la construction du rapport.
+"""Adaptation par IA côté CLI : exécutée avant la construction du rapport.
 
 Le service d'adaptation (``patchwork.ai.service``) est asynchrone et la construction du rapport ne
 l'est pas : ce module adapte d'abord toutes les remédiations de CVE et de composant, puis fournit au
 rapport un accès synchrone aux résultats (``AIReportContext``). C'est, avec ``report/build.py``, le
 module hors de ``ai/`` qui importe ``patchwork.ai``, sauf ``check_ai.py`` ; le fournisseur est
-toujours un programme de cet ordinateur, sur le loopback (aucun fournisseur distant).
+un programme de cet ordinateur, ou un service en ligne si l'utilisateur l'a demandé et accepté.
 
 Dégradation, sans jamais modifier un code de sortie :
 
@@ -21,16 +21,14 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from patchwork.ai.loopback import (
-    ONLINE_MODEL,
-    LoopbackAddress,
-    is_model_name,
-    is_online_model,
-    parse_address,
-)
+from pydantic import SecretStr
+
+from patchwork.ai.exchange import CUT_ADVICE, is_model_name, looks_like_key
+from patchwork.ai.loopback import ONLINE_MODEL, LoopbackAddress, is_online_model, parse_address
 from patchwork.ai.ollama import DEFAULT_MODEL, OllamaProvider
+from patchwork.ai.online import OnlineAddress, OnlineProvider, parse_online_address
 from patchwork.ai.openai_format import OpenAIFormatProvider
-from patchwork.ai.programs import OLLAMA, PROGRAMS, Program
+from patchwork.ai.programs import OLLAMA, PROGRAMS, SERVICES, Program, Service
 from patchwork.ai.provider import AIProvider
 from patchwork.ai.service import (
     CACHE_TTL_SECONDS,
@@ -40,7 +38,7 @@ from patchwork.ai.service import (
     AdaptationService,
     TextCache,
 )
-from patchwork.ai.types import ProviderConfigError
+from patchwork.ai.types import ProviderConfigError, ProviderProblem
 from patchwork.ai.validate import MAX_RAW_BYTES
 from patchwork.cve.service import CVEAssessment
 from patchwork.models import Component, Remediation
@@ -48,11 +46,15 @@ from patchwork.remediation.engine import RemediationEngine
 from patchwork.report.build import AIReportContext
 from patchwork.settings import (
     DEFAULT,
+    KEYS,
+    LOCAL_PROVIDERS,
     MODEL,
     NVD_KEY,
+    ONLINE,
+    ONLINE_PROVIDERS,
     PROVIDER,
-    PROVIDERS,
     URL,
+    Setting,
     Settings,
     SettingsError,
 )
@@ -60,11 +62,13 @@ from patchwork.settings import (
 # Erreurs de stockage prévues : rien d'autre n'est absorbé.
 STORAGE_ERRORS = (sqlite3.Error, OSError)
 CACHE_WARNING = (
-    "the local AI cache is unusable (it cannot be read or written): it is not "
+    "the local cache of the AI is unusable (it cannot be read or written): it is not "
     "used for the rest of the scan, which continues."
 )
 Pair = tuple[Remediation, Component]
-_URL_EXAMPLE = "http://127.0.0.1:8080/v1"
+_EXAMPLE = "http://127.0.0.1:8080/v1"
+_ONLINE_EXAMPLE = "https://ai.example.com/v1"
+KEY_AS_MODEL = "looks like a key: write the name of a model there, and never share this key."
 
 
 class AIConfigError(ValueError):
@@ -84,89 +88,224 @@ def make_provider(model: str, program: Program = OLLAMA, url: str | None = None)
 
 @dataclass(frozen=True, slots=True)
 class AIPlan:
-    """Réglages validés de l'IA locale, préparés avant le scan (aucune requête n'est envoyée)."""
+    """Réglages validés de l'IA, préparés avant le scan (aucune requête n'est envoyée)."""
 
     provider: AIProvider
     label: str
     model: str
     use_cache: bool
+    host: str | None = None  # where the texts go, for an online AI
 
 
 @dataclass(frozen=True, slots=True)
-class LocalAI:
+class ChosenAI:
     """The AI that the settings choose. ``None`` for what the user must still write."""
 
-    program: Program
+    program: Program | Service
     program_source: str
-    address: LoopbackAddress | None
+    address: LoopbackAddress | OnlineAddress | None
     address_source: str
-    file_found: bool
+    settings: Settings
     model: str | None = None
     model_source: str = DEFAULT
 
-    def required_address(self) -> LoopbackAddress:
+    @property
+    def online(self) -> bool:
+        return isinstance(self.program, Service)
+
+    @property
+    def shown_address(self) -> str:
+        """Only the host for an online AI: its path can hold the number of an account."""
+        return self.address.host if isinstance(self.address, OnlineAddress) else str(self.address)
+
+    def require(self) -> None:
+        """``SettingsError`` if the address, the agreement or the key is missing."""
+        name, label = self.program.name, self.program.label
         if self.address is None:
+            what, example = ("service", _ONLINE_EXAMPLE) if self.online else ("program", _EXAMPLE)
             raise SettingsError(
-                f"{URL} is not set: {PROVIDER}={self.program.name} needs the address of your "
-                f"program. Example: {_URL_EXAMPLE}."
+                f"{URL} is not set: {PROVIDER}={name} needs the address of your {what}. "
+                f"Example: {example}."
             )
-        return self.address
+        if not isinstance(self.program, Service):
+            return
+        if not self.settings.online_agreement()[0]:
+            raise SettingsError(
+                "Nothing was sent: an online AI needs your agreement.\n"
+                "What would leave this computer: the name and the version of each component that "
+                "is found, for example nginx 1.18.0, and the text of its fix in Patchwork.\n"
+                "What never leaves it: the address of the site, its pages, the report.\n"
+                f"Who would receive it: {label} ({self.shown_address}). It also sees your account "
+                "and your IP address, and can keep the texts: read its rules.\n"
+                f"To agree, write yes for {self.settings.place(ONLINE)}:\n{ONLINE}=yes"
+            )
+        if self.settings.key(KEYS[name]) is None:
+            page = self.program.keys_page
+            create = f"To create one: {page}\n" if page else ""
+            raise SettingsError(
+                f"{KEYS[name]} is not set: {label} needs your own key.\n{create}"
+                f"Write it in {self.settings.place(KEYS[name])}."
+            )
+
+    def provider(self, on_wait: Callable[[str], None] | None = None) -> AIProvider:
+        """The connector, once ``require`` accepts the settings and there is a model."""
+        self.require()
+        assert self.model is not None
+        if isinstance(self.program, Program):
+            return make_provider(self.model, self.program, str(self.address))
+        assert isinstance(self.address, OnlineAddress)
+        try:
+            return OnlineProvider(
+                self.program,
+                address=self.address,
+                key=self.key(),
+                model=self.model,
+                on_wait=on_wait,
+            )
+        except ProviderConfigError as error:
+            raise AIConfigError(str(error)) from None
+
+    def key(self) -> SecretStr:
+        """The key of an online service, that ``require`` has already found."""
+        key = self.settings.key(KEYS[self.program.name])
+        assert key is not None
+        return key
 
 
-def _program(settings: Settings) -> LocalAI:
-    """The program and its address, without the model."""
+def _program(settings: Settings) -> ChosenAI:
+    """The AI and its address, without the model."""
     name, source = settings.provider()
-    program = PROGRAMS[name]
     setting = settings.get(URL)
-    url = program.default_url if setting is None else setting.value.get_secret_value()
-    try:
-        address = None if url is None else parse_address(url, program)
-    except ProviderConfigError:
-        assert setting is not None  # the default addresses are valid
-        example = program.default_url or _URL_EXAMPLE
-        raise setting.refused(
-            f"is not an address of this computer that {program.label} can have. Example: {example}."
-        ) from None
-    return LocalAI(
-        program,
-        source,
-        address,
-        DEFAULT if setting is None else setting.source,
-        settings.file_found,
+    address: LoopbackAddress | OnlineAddress | None
+    program: Program | Service
+    if name in SERVICES:
+        program, address = _service(name, setting)
+    else:
+        program, address = _local_program(name, setting)
+    return ChosenAI(
+        program, source, address, DEFAULT if setting is None else setting.source, settings
     )
 
 
-def local_ai(settings: Settings) -> LocalAI:
+def _service(name: str, setting: Setting | None) -> tuple[Service, OnlineAddress | None]:
+    service = SERVICES[name]
+    if service.default_url is not None:
+        if setting is not None:  # the key must never go to another address
+            raise setting.refused(
+                f"cannot be used with {service.label}, whose address is fixed. Leave it empty, or "
+                f"choose {PROVIDER}=other-online."
+            )
+        return service, parse_online_address(service.default_url)
+    if setting is None:
+        return service, None
+    try:
+        return service, parse_online_address(setting.value.get_secret_value())
+    except ProviderConfigError:
+        raise setting.refused(
+            "is not the address of an online service: https, a domain name and a simple path. "
+            f"Example: {_ONLINE_EXAMPLE}."
+        ) from None
+
+
+def _local_program(name: str, setting: Setting | None) -> tuple[Program, LoopbackAddress | None]:
+    program = PROGRAMS[name]
+    if setting is None:
+        url = program.default_url
+        return program, None if url is None else parse_address(url, program)
+    url = setting.value.get_secret_value()
+    try:
+        return program, parse_address(url, program)
+    except ProviderConfigError:
+        if program is OLLAMA and (origin := _without_path(url)) is not None:
+            raise setting.refused(
+                f"has a path, and Ollama needs an address without one. Write {origin}"
+            ) from None
+        example = program.default_url or _EXAMPLE
+        raise setting.refused(
+            f"is not an address of this computer that {program.label} can have. Example: {example}."
+        ) from None
+
+
+def _without_path(url: str) -> str | None:
+    """The address of this computer without its path, or ``None`` if something else is wrong."""
+    try:
+        address = parse_address(url, PROGRAMS["other"])
+    except ProviderConfigError:
+        return None
+    return str(replace(address, path=""))
+
+
+def chosen_ai(settings: Settings) -> ChosenAI:
     """The AI, its address and its model; ``SettingsError`` if one of these settings is refused."""
     ai = _program(settings)
     setting = settings.get(MODEL)
     if setting is None:
         return replace(ai, model=DEFAULT_MODEL if ai.program is OLLAMA else None)
     model = setting.value.get_secret_value()
+    if _is_key(model, ai):
+        raise setting.refused(KEY_AS_MODEL)
     if not is_model_name(model):
-        raise setting.refused(f"is not a valid model name. Example: {DEFAULT_MODEL}.")
-    if is_online_model(model):
-        raise setting.refused(ONLINE_MODEL)
+        example = "" if ai.online else f" Example: {DEFAULT_MODEL}."
+        raise setting.refused(f"is not a valid model name.{example}")
+    if not ai.online and is_online_model(model):
+        raise setting.refused(f"names a model that {ONLINE_MODEL}")
     return replace(ai, model=model, model_source=setting.source)
 
 
-def prepare_ai(model: str | None, *, no_cache: bool, settings: Settings) -> AIPlan:
-    """Checks the settings of the local AI. ``model`` is the option, which comes first.
+def _is_key(model: str, ai: ChosenAI) -> bool:
+    """A key that was pasted as the model would be displayed everywhere."""
+    key = ai.settings.get(KEYS.get(ai.program.name, ""))
+    return looks_like_key(model) or (key is not None and key.value.get_secret_value() == model)
 
-    ``AIConfigError`` if the option is invalid, ``SettingsError`` for a setting.
+
+def prepare_ai(
+    model: str | None,
+    *,
+    no_cache: bool,
+    settings: Settings,
+    online: bool = False,
+    on_wait: Callable[[str], None] | None = None,
+) -> AIPlan:
+    """Checks the settings of the AI. ``model`` is the option, which comes first.
+
+    ``online`` is the choice of the scan: it must agree with the settings. ``on_wait`` displays the
+    waits that an online service asks for. ``AIConfigError`` if the option is invalid,
+    ``SettingsError`` for a setting.
     """
-    ai = local_ai(settings) if model is None else replace(_program(settings), model=model)
-    address = ai.required_address()
+    _check_option(settings, online=online)
+    if model is None:
+        ai = chosen_ai(settings)
+    else:
+        ai = replace(_program(settings), model=model)
+        if _is_key(model, ai):
+            raise AIConfigError(f"--ai-model {KEY_AS_MODEL}")
+    ai.require()
     if ai.model is None:
         raise SettingsError(
             f"{MODEL} is not set: {ai.program.label} needs the name of a model. To see the names: "
             "patchwork ai test"
         )
     return AIPlan(
-        provider=make_provider(ai.model, ai.program, str(address)),
+        provider=ai.provider(on_wait),
         label=ai.program.label,
         model=ai.model,
         use_cache=not no_cache,
+        host=ai.shown_address if ai.online else None,
+    )
+
+
+def _check_option(settings: Settings, *, online: bool) -> None:
+    name, source = settings.provider()
+    if (name in SERVICES) is online:
+        return
+    if online:
+        raise SettingsError(
+            f"{PROVIDER} ({source}) is {name}, an AI of this computer: use --ai local, or choose "
+            f"an online AI ({', '.join(ONLINE_PROVIDERS)})."
+        )
+    raise SettingsError(
+        f"{PROVIDER} ({source}) is {name}, an online AI: use --ai online. With --ai local, "
+        "nothing leaves this computer."
     )
 
 
@@ -228,6 +367,20 @@ class AIRun:
     # Avertissements de repli distincts et triés : textes fixes du service seulement.
     warnings: tuple[str, ...]
     cache_failed: bool
+    # Why some texts are missing, only for the screen: fixed messages of the connectors.
+    problems: tuple[str, ...] = ()
+    given_up: bool = False
+
+
+def _problems(service: AdaptationService, *, online: bool) -> tuple[str, ...]:
+    """Every problem of an online AI; for a local one, only a model that thinks for too long."""
+    found = []
+    for message, error in service.problems.items():
+        if error.problem is ProviderProblem.CUT:
+            found.append(f"{message} {CUT_ADVICE}")
+        elif online:
+            found.append(message)
+    return tuple(found)
 
 
 def _places(
@@ -276,6 +429,8 @@ async def adapt_remediations(
         fallback=sum(1 for item in results if item.warning is not None),
         warnings=tuple(sorted({item.warning for item in results if item.warning is not None})),
         cache_failed=cache.failed if cache is not None else False,
+        problems=_problems(service, online=provider.kind == "remote"),
+        given_up=service.given_up,
     )
 
 
@@ -284,9 +439,10 @@ def status_lines(cache_path: Path, settings_path: Path, settings: Settings) -> t
 
     ``SettingsError`` if a setting is refused, as during a scan. The key is never shown.
     """
-    ai = local_ai(settings)
+    ai = chosen_ai(settings)
     label = ai.program.label
-    address = "not set" if ai.address is None else f"{ai.address} ({ai.address_source})"
+    agreed, agreed_source = settings.online_agreement()
+    address = "not set" if ai.address is None else f"{ai.shown_address} ({ai.address_source})"
     model = (
         "not set (to see the names: patchwork ai test)"
         if ai.model is None
@@ -295,16 +451,35 @@ def status_lines(cache_path: Path, settings_path: Path, settings: Settings) -> t
     install = ' with "ollama pull"' if ai.program is OLLAMA else ""
     settings.nvd_key()  # refused here as during a scan
     key = settings.get(NVD_KEY)
+    key_lines: tuple[str, ...] = ()
+    if ai.online:
+        settings.key(KEYS[ai.program.name])
+        own_key = settings.get(KEYS[ai.program.name])
+        state = "not set" if own_key is None else f"found ({own_key.source})"
+        key_lines = (f"Key of {label}: {KEYS[ai.program.name]} {state}",)
+    use = (
+        f"{label}. The name and version of each component and the text of its fix go to it."
+        if ai.online
+        else f"{label}, on a loopback address only."
+    )
+    running = (
+        f"neither the key nor the model of {label}"
+        if ai.online
+        else f"neither that {label} is running nor that the model is installed"
+    )
     cache = f"{cache_path} ({'present' if cache_path.exists() else 'absent'})"
     return (
         f"Settings file: {settings_path} ({'found' if settings.file_found else 'not found'})",
         f"AI: {ai.program.name} ({ai.program_source})",
         f"Address: {address}",
         f"Model: {model}",
+        *key_lines,
         f"NVD key: {'not set' if key is None else f'found ({key.source})'}",
-        "Optional AI layer: off by default; no scan uses it without --ai local.",
-        f"Local provider: {label}, on a loopback address only.",
-        f"Another AI of this computer: {PROVIDER} ({', '.join(PROVIDERS)}).",
+        f"Online AI allowed: {'yes' if agreed else 'no'} ({agreed_source})",
+        "Optional AI layer: off by default; no scan uses it without --ai local or --ai online.",
+        f"{'Online' if ai.online else 'Local'} provider: {use}",
+        f"Another AI: {PROVIDER}. On this computer: {', '.join(LOCAL_PROVIDERS)}. Online, only "
+        f"with --ai online and {ONLINE}=yes: {', '.join(ONLINE_PROVIDERS)}.",
         f"Another model: --ai-model for one scan, or {MODEL} in the settings file or in the "
         f"environment. Patchwork never downloads a model: install it yourself{install}.",
         f"Cache of adapted texts: {cache}, valid {CACHE_TTL_SECONDS // 86_400} days; "
@@ -314,7 +489,5 @@ def status_lines(cache_path: Path, settings_path: Path, settings: Settings) -> t
         "no longer called.",
         "Fallback: if the AI is unavailable or rejected, the knowledge-base text is kept, with "
         "a warning, without changing the exit code.",
-        "Remote provider: not available.",
-        f"This command sends no request: it checks neither that {label} is running nor that the "
-        "model is installed. To check them: patchwork ai test",
+        f"This command sends no request: it checks {running}. To check them: patchwork ai test",
     )

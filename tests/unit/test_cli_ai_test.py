@@ -9,7 +9,7 @@ from patchwork import check_ai, cli
 from patchwork.ai.ollama import DEFAULT_MODEL
 from patchwork.ai.programs import OLLAMA, PROGRAMS
 from patchwork.cli import app
-from patchwork.settings import PROVIDERS, URL
+from patchwork.settings import LOCAL_PROVIDERS, ONLINE_PROVIDERS, URL
 from tests.fakes import FakeAIServer
 from tests.unit.test_ai_connectors import answer
 from tests.unit.test_cli_ai import GOOD, document, forbid_provider, scan
@@ -236,6 +236,13 @@ def test_the_limit_is_the_one_of_a_scan(monkeypatch, seconds, code) -> None:
     assert result.exit_code == code
 
 
+def test_a_model_that_thinks_for_too_long(program) -> None:
+    result, _ = check(program, (200, answer(program, "{", truncated=True), {}))
+
+    assert result.exit_code == 3
+    assert "This model thinks for too long: choose another one." in result.stderr
+
+
 def test_no_answer_at_all(program, monkeypatch) -> None:
     monkeypatch.setattr(check_ai, "CHECK_TIMEOUT_SECONDS", 0.1)
 
@@ -303,10 +310,15 @@ def test_an_address_that_is_not_this_computer(scan, monkeypatch, program, url) -
     assert scan.collect_calls == 0
 
 
-def test_a_path_is_refused_for_ollama_only(scan) -> None:
-    write(f"{URL}=http://127.0.0.1:11434/v1")
+@pytest.mark.parametrize("url", ["http://127.0.0.1:4321/v1", "http://localhost:4321/v1/"])
+def test_ollama_needs_an_address_without_a_path(scan, url) -> None:
+    write(f"{URL}={url}")
 
-    assert {result.exit_code for result in both()} == {2}
+    for result in both():
+        assert result.exit_code == 2 and result.stderr == (
+            "PATCHWORK_AI_URL (settings file) has a path, and Ollama needs an address without one. "
+            "Write http://127.0.0.1:4321\n"
+        )
 
 
 def test_another_program_needs_an_address(scan) -> None:
@@ -335,6 +347,7 @@ def test_a_scan_needs_a_model_except_with_ollama(scan, program) -> None:
 @pytest.mark.parametrize("model", ["gemma4:cloud", "gpt-oss:120b-cloud"])
 def test_a_model_of_the_servers_of_ollama(scan, program, model) -> None:
     reason = "runs on the servers of Ollama, not on this computer. Choose another model.\n"
+    named = f"names a model that {reason}"
     settings = f"PATCHWORK_AI_PROVIDER={program.name}\n{URL}=http://127.0.0.1:1\n"
     write(f"{settings}PATCHWORK_AI_MODEL={model}")
     refused = both()
@@ -343,7 +356,7 @@ def test_a_model_of_the_servers_of_ollama(scan, program, model) -> None:
 
     for result in refused:
         assert result.exit_code == 2
-        assert result.stderr == f"PATCHWORK_AI_MODEL (settings file) {reason}"
+        assert result.stderr == f"PATCHWORK_AI_MODEL (settings file) {named}"
     assert option.exit_code == 2 and option.stderr == f"AI setting refused: This model {reason}"
     assert scan.collect_calls == 0
 
@@ -384,8 +397,9 @@ def test_status_shows_what_is_missing_and_sends_nothing() -> None:
 
 
 def test_the_help_and_the_status_name_every_ai() -> None:
-    known = ", ".join(PROVIDERS)
+    described = one_line(runner.invoke(app, ["scan", "--help"]).output)
+    status = runner.invoke(app, ["ai", "status"]).stdout
 
-    assert known in one_line(runner.invoke(app, ["scan", "--help"]).output)
-    assert known in runner.invoke(app, ["ai", "status"]).stdout
+    for known in (", ".join(LOCAL_PROVIDERS), ", ".join(ONLINE_PROVIDERS)):
+        assert known in described and known in status
     assert " test Try the chosen AI" in one_line(runner.invoke(app, ["ai", "--help"]).output)

@@ -1,19 +1,15 @@
 """Connector of Ollama: its own API, on ``POST /api/chat`` only.
 
-The protections are in ``loopback.py``. Nothing is downloaded: this module never does a ``pull`` and
-calls no other entry point.
+The protections are in ``loopback.py`` and ``exchange.py``. Nothing is downloaded: this module never
+does a ``pull`` and calls no other entry point.
 """
 
 from typing import Any
 
 import httpx
 
-from patchwork.ai.loopback import (
-    OUTPUT_SCHEMA,
-    LoopbackProvider,
-    chat_messages,
-    invalid_response,
-)
+from patchwork.ai.exchange import OUTPUT_SCHEMA, ChatProvider, chat_messages, invalid_response
+from patchwork.ai.loopback import loopback_chat
 from patchwork.ai.programs import OLLAMA
 from patchwork.ai.types import Prompt
 
@@ -23,7 +19,7 @@ DEFAULT_MODEL = "qwen3.5:4b-q4_K_M"
 CHAT_PATH = "/api/chat"
 
 
-class OllamaProvider(LoopbackProvider):
+class OllamaProvider(ChatProvider):
     """Local provider: only talks to the HTTP API of Ollama, on the loopback."""
 
     def __init__(
@@ -34,7 +30,12 @@ class OllamaProvider(LoopbackProvider):
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         super().__init__(
-            OLLAMA, base_url=base_url, chat_path=CHAT_PATH, model=model, transport=transport
+            name=OLLAMA.name,
+            label=OLLAMA.label,
+            model=model,
+            chat=loopback_chat(
+                OLLAMA, base_url=base_url, path=CHAT_PATH, model=model, transport=transport
+            ),
         )
 
     def _document(self, prompt: Prompt, max_tokens: int) -> dict[str, object]:

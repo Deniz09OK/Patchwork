@@ -1,23 +1,23 @@
-"""Connector of the local programs that use the format of OpenAI: LM Studio, Docker Model Runner,
-llama.cpp, vLLM and others. No request goes to OpenAI: the protections are in ``loopback.py``.
+"""The format of OpenAI, for the local programs (LM Studio, Docker Model Runner, llama.cpp, vLLM and
+others) and for the online services, whose connection is in ``online.py``.
 
 Two requests exist, no other one: ``POST <address>/chat/completions``, and ``GET <address>/models``,
 which only ``patchwork ai test`` uses, to show the names of the models.
 """
 
-from typing import Any
+from typing import Any, ClassVar
 
 import httpx
 
-from patchwork.ai.loopback import (
+from patchwork.ai.exchange import (
     OUTPUT_SCHEMA,
-    LoopbackAddress,
-    LoopbackEndpoint,
-    LoopbackProvider,
+    ChatProvider,
+    Endpoint,
     chat_messages,
     invalid_response,
     read_object,
 )
+from patchwork.ai.loopback import LoopbackAddress, LoopbackEndpoint, loopback_chat
 from patchwork.ai.programs import Program
 from patchwork.ai.types import Prompt, ProviderError
 
@@ -28,20 +28,13 @@ MAX_LIST_BYTES = 1024 * 1024
 _FIELD_REFUSED = {400, 422}
 
 
-class OpenAIFormatProvider(LoopbackProvider):
-    """Local provider for every program with this format, on the loopback only."""
+class OpenAIFormat(ChatProvider):
+    """The bodies and the answers of this format."""
 
-    def __init__(
-        self,
-        program: Program,
-        *,
-        base_url: str,
-        model: str,
-        transport: httpx.AsyncBaseTransport | None = None,
-    ) -> None:
-        super().__init__(
-            program, base_url=base_url, chat_path=CHAT_PATH, model=model, transport=transport
-        )
+    #: The fields that the second try leaves out.
+    optional_fields: ClassVar[frozenset[str]] = frozenset({"reasoning_effort"})
+    _simpler = False  # these fields are left out
+    _hopeless = False  # the server refuses both forms: there is no other second try
 
     def _document(self, prompt: Prompt, max_tokens: int) -> dict[str, object]:
         return {
@@ -49,24 +42,37 @@ class OpenAIFormatProvider(LoopbackProvider):
             "messages": chat_messages(prompt),
             "stream": False,
             "temperature": 0,
-            "seed": 0,
-            "max_tokens": max_tokens,
             "response_format": {
                 "type": "json_schema",
                 "json_schema": {"name": "remediation", "strict": True, "schema": OUTPUT_SCHEMA},
             },
-            "reasoning_effort": "none",  # without it, some models think longer than the time limit
+            **self._own_fields(max_tokens),
         }
 
+    def _own_fields(self, max_tokens: int) -> dict[str, object]:
+        # Without reasoning_effort, some models think longer than the time limit.
+        return {"seed": 0, "max_tokens": max_tokens, "reasoning_effort": "none"}
+
     async def _ask(self, document: dict[str, object], *, cap: int, timeout_seconds: float) -> bytes:
-        """One more try without ``reasoning_effort`` after a refusal, in the same total time."""
+        """One more try without the optional fields after a refusal, in the same total time.
+
+        The form without these fields is kept for the next texts, unless it is refused too.
+        """
+        simpler = {key: value for key, value in document.items() if key not in self.optional_fields}
+        if self._simpler:
+            return await super()._ask(simpler, cap=cap, timeout_seconds=timeout_seconds)
         try:
             return await super()._ask(document, cap=cap, timeout_seconds=timeout_seconds)
         except ProviderError as error:
-            if error.status not in _FIELD_REFUSED:
+            if self._hopeless or error.status not in _FIELD_REFUSED:
                 raise
-        simpler = {key: value for key, value in document.items() if key != "reasoning_effort"}
-        return await super()._ask(simpler, cap=cap, timeout_seconds=timeout_seconds)
+        self._simpler = True
+        try:
+            return await super()._ask(simpler, cap=cap, timeout_seconds=timeout_seconds)
+        except ProviderError as error:
+            if error.status in _FIELD_REFUSED:
+                self._simpler, self._hopeless = False, True
+            raise
 
     def _text(self, envelope: dict[str, Any]) -> str:
         choices = envelope.get("choices")
@@ -82,16 +88,32 @@ class OpenAIFormatProvider(LoopbackProvider):
         return text  # reasoning, reasoning_content and any other field are ignored
 
 
-async def list_models(
-    address: LoopbackAddress,
-    *,
-    label: str,
-    timeout_seconds: float,
-    transport: httpx.AsyncBaseTransport | None = None,
+class OpenAIFormatProvider(OpenAIFormat):
+    """Local provider for every program with this format, on the loopback only."""
+
+    def __init__(
+        self,
+        program: Program,
+        *,
+        base_url: str,
+        model: str,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
+        super().__init__(
+            name=program.name,
+            label=program.label,
+            model=model,
+            chat=loopback_chat(
+                program, base_url=base_url, path=CHAT_PATH, model=model, transport=transport
+            ),
+        )
+
+
+async def read_models(
+    endpoint: Endpoint, *, label: str, cap: int, timeout_seconds: float
 ) -> tuple[str, ...]:
-    """The names that the server gives, once each. They are untrusted: check them before use."""
-    endpoint = LoopbackEndpoint(address, "GET", MODELS_PATH, label=label, transport=transport)
-    body = await endpoint.send(None, cap=MAX_LIST_BYTES, timeout_seconds=timeout_seconds)
+    """The names that a server gives, once each. They are untrusted: check them before use."""
+    body = await endpoint.send(None, cap=cap, timeout_seconds=timeout_seconds)
     entries = read_object(body, label).get("data")
     if entries is None:
         entries = []  # Ollama without a model
@@ -99,3 +121,17 @@ async def list_models(
         raise invalid_response(label)
     names = [entry.get("id") for entry in entries if isinstance(entry, dict)]
     return tuple(dict.fromkeys(name for name in names if isinstance(name, str)))
+
+
+async def list_models(
+    address: LoopbackAddress,
+    *,
+    label: str,
+    timeout_seconds: float,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> tuple[str, ...]:
+    """The names of the models of a local program."""
+    endpoint = LoopbackEndpoint(address, "GET", MODELS_PATH, label=label, transport=transport)
+    return await read_models(
+        endpoint, label=label, cap=MAX_LIST_BYTES, timeout_seconds=timeout_seconds
+    )

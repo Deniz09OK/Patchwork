@@ -17,7 +17,8 @@ entrée lue est **revalidée** contre la requête : une entrée corrompue ou fal
 lecture, pas un résultat. Le cache est contourné (ni lu, ni écrit) avec ``use_cache=False``.
 
 Après ``FAILURE_LIMIT`` erreurs consécutives du fournisseur, il n'est plus appelé pour le reste de
-la vie du service : un serveur absent ou trop lent ne coûte pas un délai par résultat.
+la vie du service : un serveur absent ou trop lent ne coûte pas un délai par résultat. An error that
+is ``final`` (a refused key, no credit left...) has the same effect the first time.
 """
 
 import hashlib
@@ -113,6 +114,13 @@ class AdaptationService:
         self._timeout_seconds = timeout_seconds
         self._max_output_bytes = max_output_bytes
         self._failures = 0
+        # The errors of the provider, without repetition: fixed messages only.
+        self.problems: dict[str, ProviderError] = {}
+
+    @property
+    def given_up(self) -> bool:
+        """True if the provider is no longer called."""
+        return self._failures >= FAILURE_LIMIT
 
     async def adapt(
         self,
@@ -139,7 +147,7 @@ class AdaptationService:
         cached = self._read(key, request)
         if cached is not None:
             return AdaptationOutcome(remediation, cached, None, None, from_cache=True)
-        if self._failures >= FAILURE_LIMIT:
+        if self.given_up:
             return _fallback(remediation, Fallback.UNAVAILABLE)
 
         try:
@@ -154,8 +162,9 @@ class AdaptationService:
         except OutputRejectedError:
             self._failures = 0  # le fournisseur a répondu : c'est le texte qui est refusé
             return _fallback(remediation, Fallback.REJECTED)
-        except ProviderError:
-            self._failures += 1
+        except ProviderError as error:
+            self.problems.setdefault(str(error), error)
+            self._failures = FAILURE_LIMIT if error.final else self._failures + 1
             return _fallback(remediation, Fallback.UNAVAILABLE)
         except AIError:
             return _fallback(remediation, Fallback.ERROR)

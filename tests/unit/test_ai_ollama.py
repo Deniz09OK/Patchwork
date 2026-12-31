@@ -15,11 +15,11 @@ from pathlib import Path
 import httpx
 import pytest
 
+import patchwork.ai.exchange as exchange_module
 import patchwork.ai.loopback as loopback_module
 import patchwork.ai.ollama as ollama_module
+from patchwork.ai.exchange import ENVELOPE_ALLOWANCE, MAX_OUTPUT_TOKENS
 from patchwork.ai.loopback import (
-    ENVELOPE_ALLOWANCE,
-    MAX_OUTPUT_TOKENS,
     LoopbackAddress,
     LoopbackGuard,
     parse_address,
@@ -751,9 +751,11 @@ async def test_a_real_closed_port_is_reported_as_unreachable() -> None:
 # --- Isolation statique ---
 
 SOURCE = Path(ollama_module.__file__)
-SHARED = Path(loopback_module.__file__)
+SHARED = Path(exchange_module.__file__)
+LOOPBACK = Path(loopback_module.__file__)
 ALLOWED_EXTERNAL = {
     "abc",
+    "collections",
     "ssl",
     "asyncio",
     "dataclasses",
@@ -777,12 +779,13 @@ def imported(path: Path) -> set[str]:
 
 
 def test_the_provider_imports_only_httpx_and_the_standard_helpers_it_needs() -> None:
-    modules = imported(SOURCE) | imported(SHARED)
+    modules = imported(SOURCE) | imported(SHARED) | imported(LOOPBACK)
 
     external = {name.split(".")[0] for name in modules if not name.startswith("patchwork")}
     assert external <= ALLOWED_EXTERNAL
     internal = {name for name in modules if name.startswith("patchwork")}
     assert internal == {
+        "patchwork.ai.exchange",
         "patchwork.ai.loopback",
         "patchwork.ai.programs",
         "patchwork.ai.provider",
@@ -800,6 +803,6 @@ def test_the_provider_only_knows_the_chat_endpoint_and_never_pulls_a_model() -> 
     assert code.count("/api/") == 1
     for endpoint in ("pull", "create", "push", "delete", "copy", "generate", "show", "tags"):
         assert f"/api/{endpoint}" not in code
-    shared = SHARED.read_text(encoding="utf-8")
+    shared = SHARED.read_text(encoding="utf-8") + LOOPBACK.read_text(encoding="utf-8")
     assert "follow_redirects=False" in shared and "trust_env=True" not in shared
     assert "/api/" not in shared

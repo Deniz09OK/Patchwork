@@ -203,9 +203,10 @@ def imports(path: Path) -> set[str]:
     return found
 
 
-# Closed list: loopback.py is the only module that sends a request, and the two connectors that use
-# it only name the type of the transport (test_ai_connectors.py). The others have no network.
-NETWORK_MODULES = ["loopback.py", "ollama.py", "openai_format.py"]
+# Closed list: loopback.py and online.py are the only modules that open a connection, and only
+# online.py can leave this computer (test_ai_connectors.py, test_ai_online.py). exchange.py uses the
+# connection that it receives, and the two connectors only name its type.
+NETWORK_MODULES = ["exchange.py", "loopback.py", "ollama.py", "online.py", "openai_format.py"]
 
 
 @pytest.mark.parametrize(

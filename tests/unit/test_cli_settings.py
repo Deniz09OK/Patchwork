@@ -15,7 +15,7 @@ from patchwork.__main__ import main
 from patchwork.ai.ollama import DEFAULT_MODEL
 from patchwork.cli import app
 from patchwork.cve.service import CVEService
-from patchwork.settings import KNOWN_SETTINGS, TEMPLATE
+from patchwork.settings import KNOWN_SETTINGS, PROVIDERS, TEMPLATE
 from tests.fakes import RecordingTransport, no_sleep, nvd_page
 from tests.unit.test_ai_service import ScriptedProvider
 from tests.unit.test_cli_ai import GOOD, Provider
@@ -93,7 +93,7 @@ def test_a_refused_line_gives_code_2_before_any_request(scan, arguments) -> None
     assert (result.exit_code, scan.collect_calls) == (2, 0)
     assert result.stderr == (
         f"Settings file {path}, line 2: unknown setting. Known settings: "
-        "PATCHWORK_AI_PROVIDER, PATCHWORK_AI_MODEL, PATCHWORK_AI_URL, NVD_API_KEY.\n"
+        f"{', '.join(KNOWN_SETTINGS)}.\n"
     )
 
 
@@ -111,7 +111,7 @@ def test_a_file_that_cannot_be_read_gives_code_3(scan, arguments) -> None:
 REFUSED = {
     "PATCHWORK_AI_PROVIDER": (
         AI,
-        "has an unknown value. Known values: ollama, lmstudio, docker, llamacpp, vllm, other.",
+        f"has an unknown value. Known values: {', '.join(PROVIDERS)}.",
     ),
     "PATCHWORK_AI_URL": (
         AI,
