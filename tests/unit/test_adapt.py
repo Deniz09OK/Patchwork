@@ -187,7 +187,7 @@ def assessment_and_components() -> tuple[CVEAssessment, tuple[Component, ...]]:
 
 def adapt(provider, *, no_cache: bool = False, cache: DictCache | None = None):
     assessment, components = assessment_and_components()
-    plan = AIPlan(provider=provider, model=DEFAULT_MODEL, use_cache=not no_cache)
+    plan = AIPlan(provider, "Ollama", DEFAULT_MODEL, use_cache=not no_cache)
     return asyncio.run(
         adapt_remediations(
             cases.engine(),
@@ -214,7 +214,7 @@ def test_a_remediation_published_twice_is_adapted_once_and_counted_twice(works: 
     provider = ScriptedProvider(GOOD if works else ProviderError("x"))
     assessment, components = assessment_and_components()
     twice = replace(assessment, findings=assessment.findings * 2)  # as two CVEs of one entry
-    plan = AIPlan(provider=provider, model=DEFAULT_MODEL, use_cache=False)
+    plan = AIPlan(provider, "Ollama", DEFAULT_MODEL, use_cache=False)
 
     run = asyncio.run(
         adapt_remediations(cases.engine(), components, twice, plan=plan, open_cache=DictCache)
@@ -254,7 +254,7 @@ def test_bypassing_the_cache_never_opens_it() -> None:
         return DictCache()
 
     assessment, components = assessment_and_components()
-    plan = AIPlan(provider=ScriptedProvider(GOOD), model=DEFAULT_MODEL, use_cache=False)
+    plan = AIPlan(ScriptedProvider(GOOD), "Ollama", DEFAULT_MODEL, use_cache=False)
     run = asyncio.run(
         adapt_remediations(cases.engine(), components, assessment, plan=plan, open_cache=open_cache)
     )
@@ -267,7 +267,7 @@ def test_a_cache_failure_is_reported_in_the_run() -> None:
         raise sqlite3.OperationalError("locked")
 
     assessment, components = assessment_and_components()
-    plan = AIPlan(provider=ScriptedProvider(GOOD), model=DEFAULT_MODEL, use_cache=True)
+    plan = AIPlan(ScriptedProvider(GOOD), "Ollama", DEFAULT_MODEL, use_cache=True)
 
     run = asyncio.run(
         adapt_remediations(cases.engine(), components, assessment, plan=plan, open_cache=open_cache)
@@ -279,7 +279,7 @@ def test_a_cache_failure_is_reported_in_the_run() -> None:
 
 def test_without_a_cve_assessment_only_the_components_are_adapted() -> None:
     provider = ScriptedProvider(GOOD)
-    plan = AIPlan(provider=provider, model=DEFAULT_MODEL, use_cache=False)
+    plan = AIPlan(provider, "Ollama", DEFAULT_MODEL, use_cache=False)
 
     run = asyncio.run(
         adapt_remediations(

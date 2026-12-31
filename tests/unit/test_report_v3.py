@@ -828,8 +828,20 @@ def test_only_the_report_builder_and_the_cli_adapter_import_the_ai_package() -> 
     # local et exécute le service. Aucun autre module, ni cli.py lui-même, n'importe patchwork.ai.
     assert importers == {
         "adapt.py": {
+            "patchwork.ai.loopback",
             "patchwork.ai.ollama",
+            "patchwork.ai.openai_format",
+            "patchwork.ai.programs",
             "patchwork.ai.provider",
+            "patchwork.ai.service",
+            "patchwork.ai.types",
+            "patchwork.ai.validate",
+        },
+        "check_ai.py": {
+            "patchwork.ai.loopback",
+            "patchwork.ai.openai_format",
+            "patchwork.ai.programs",
+            "patchwork.ai.prompt",
             "patchwork.ai.service",
             "patchwork.ai.types",
             "patchwork.ai.validate",

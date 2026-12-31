@@ -140,6 +140,7 @@ Patchwork/
 │   ├── active.py              # execution of the active-safe mode probes
 │   ├── addresses.py           # limits of the addresses of the target, for recon/, fingerprint/ and report/
 │   ├── adapt.py               # local AI adaptation of the remediations, before the report is built
+│   ├── check_ai.py            # one try of the chosen AI on a fixed example: patchwork ai test
 │   ├── cli.py                 # typer application: commands, options, exit codes
 │   ├── config.py              # settings, default values, strict ceilings
 │   ├── distributions.py       # versions that come from the package of a Linux distribution, and their warning
@@ -155,7 +156,7 @@ Patchwork/
 │   ├── exposure/              # local interpretation of probe responses (exposed, not exposed, inconclusive)
 │   ├── cve/                   # NVD / KEV / EPSS clients, cache, CPE matching
 │   ├── remediation/           # knowledge base loader, schema, matcher, validation
-│   ├── ai/                    # provider abstraction (disabled, local Ollama; remote not implemented)
+│   ├── ai/                    # provider abstraction (disabled, programs of this computer; remote not implemented)
 │   └── report/                # model of the report (pydantic), renderers + templates
 ├── knowledge/                 # remediation knowledge base (YAML), reviewed through PRs
 │   ├── cves/
@@ -171,8 +172,8 @@ Basic rules: one responsibility per module; the steps exchange typed data (see s
 the target goes through `safety/`.
 
 The `cve/` clients only contact the fixed, declared HTTPS origins of NVD, CISA KEV and FIRST EPSS. The `ai/` providers
-are disabled by default and limited to the chosen provider; Ollama is limited to loopback. A URL discovered in a
-response from the target can never become the origin of an external request.
+are disabled by default and limited to the chosen provider; the local programs are limited to loopback. A URL discovered in
+a response from the target can never become the origin of an external request.
 
 ## 4. Main data models
 
@@ -542,7 +543,7 @@ mode filled).
 ## 6 quater. Local AI adaptation in the CLI
 
 `scan --ai local` (with `--format`) adds a step between the CVE correlation and the writing of the reports: `adapt.py`
-(the only module, with `report/build.py`, that imports `patchwork.ai`; `cli.py` does not import it) adapts each CVE and
+(with `check_ai.py` and `report/build.py`, the only modules that import `patchwork.ai`; `cli.py` does not import it) adapts each CVE and
 component remediation with the adaptation service, one after the other, then provides the results to `build_report`
 (`AIReportContext`). The settings (model, `--no-ai-cache`) are validated **before the scan** (code `2` if the model name
 is invalid). Details, degradation and limits: [`docs/ai.md`](ai.md), section 13.

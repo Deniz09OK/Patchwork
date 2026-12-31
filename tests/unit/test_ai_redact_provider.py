@@ -203,14 +203,14 @@ def imports(path: Path) -> set[str]:
     return found
 
 
-# ollama.py est le seul module du paquet qui touche au réseau (loopback) ; ses propres garde-fous
-# sont testés dans test_ai_ollama.py. Tous les autres modules restent sans capacité réseau.
-NETWORK_MODULE = "ollama.py"
+# Closed list: loopback.py is the only module that sends a request, and the two connectors that use
+# it only name the type of the transport (test_ai_connectors.py). The others have no network.
+NETWORK_MODULES = ["loopback.py", "ollama.py", "openai_format.py"]
 
 
 @pytest.mark.parametrize(
     "path",
-    [path for path in sorted(ROOT.glob("*.py")) if path.name != NETWORK_MODULE],
+    [path for path in sorted(ROOT.glob("*.py")) if path.name not in NETWORK_MODULES],
     ids=lambda path: path.name,
 )
 def test_the_ai_foundations_import_no_network_file_or_cache_module(path: Path) -> None:
@@ -221,14 +221,14 @@ def test_the_ai_foundations_import_no_network_file_or_cache_module(path: Path) -
     assert all(name.startswith(("patchwork.ai", "patchwork.models")) for name in internal)
 
 
-def test_only_the_loopback_provider_module_may_reach_the_network() -> None:
+def test_only_the_loopback_modules_may_reach_the_network() -> None:
     with_network = [
         path.name
         for path in sorted(ROOT.glob("*.py"))
         if {"httpx", "socket"} & {name.split(".")[0] for name in imports(path)}
     ]
 
-    assert with_network == [NETWORK_MODULE]
+    assert with_network == NETWORK_MODULES
 
 
 def test_only_the_report_builder_and_the_cli_adapter_import_the_ai_package() -> None:
@@ -243,7 +243,7 @@ def test_only_the_report_builder_and_the_cli_adapter_import_the_ai_package() -> 
     # La construction du rapport (schéma v3) lit des résultats du service d'adaptation, et
     # adapt.py (orchestration côté CLI) les produit ; cli.py n'importe jamais le paquet lui-même
     # (voir test_report_v3.py et test_cli_ai.py).
-    assert importers == ["adapt.py", "report/build.py"]
+    assert importers == ["adapt.py", "check_ai.py", "report/build.py"]
 
 
 # --- Base réelle : aucune entrée n'est refusée à tort ---

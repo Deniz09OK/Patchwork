@@ -143,6 +143,7 @@ Patchwork/
 │   ├── active.py              # exécution des sondes du mode active-safe
 │   ├── addresses.py           # limites des adresses de la cible, pour recon/, fingerprint/ et report/
 │   ├── adapt.py               # adaptation IA locale des remédiations, avant la construction du rapport
+│   ├── check_ai.py            # un essai de l'IA choisie sur un exemple fixe : patchwork ai test
 │   ├── cli.py                 # application typer : commandes, options, codes de sortie
 │   ├── config.py              # réglages, valeurs par défaut, plafonds stricts
 │   ├── distributions.py       # versions venues du paquet d'une distribution Linux, et leur avertissement
@@ -158,7 +159,7 @@ Patchwork/
 │   ├── exposure/              # interprétation locale des réponses de sondes (exposé, non exposé, non concluant)
 │   ├── cve/                   # clients NVD / KEV / EPSS, cache, correspondance CPE
 │   ├── remediation/           # chargeur de la base, schéma, matcher, validation
-│   ├── ai/                    # abstraction des fournisseurs (désactivé, Ollama local ; distant non implémenté)
+│   ├── ai/                    # abstraction des fournisseurs (désactivé, programmes de cet ordinateur ; distant non implémenté)
 │   └── report/                # modèle du rapport (pydantic), moteurs de rendu + templates
 ├── knowledge/                 # base de remédiation (YAML), relue via des PR
 │   ├── cves/
@@ -174,7 +175,7 @@ Règles de base : une responsabilité par module ; les étapes échangent des do
 trafic destiné à la cible passe par `safety/`.
 
 Les clients de `cve/` contactent uniquement les origines HTTPS fixes et déclarées de NVD, CISA KEV et FIRST EPSS. Les
-fournisseurs de `ai/` sont désactivés par défaut et limités au fournisseur choisi ; Ollama est limité à loopback. Une
+fournisseurs de `ai/` sont désactivés par défaut et limités au fournisseur choisi ; les programmes locaux sont limités à loopback. Une
 URL découverte dans une réponse de la cible ne peut jamais devenir l'origine d'une requête externe.
 
 ## 4. Modèles de données principaux
@@ -551,8 +552,8 @@ renseignés).
 ## 6 quater. Adaptation par IA locale dans le CLI
 
 `scan --ai local` (avec `--format`) ajoute une étape entre la corrélation CVE et l'écriture des rapports : `adapt.py`
-(seul module, avec `report/build.py`, qui importe `patchwork.ai` ; `cli.py` ne l'importe pas) adapte chaque remédiation
-de CVE et de composant avec le service d'adaptation, l'une après l'autre, puis fournit les résultats à `build_report`
+(avec `check_ai.py` et `report/build.py`, les seuls modules qui importent `patchwork.ai` ; `cli.py` ne l'importe pas)
+adapte chaque remédiation de CVE et de composant avec le service d'adaptation, l'une après l'autre, puis fournit les résultats à `build_report`
 (`AIReportContext`). Les réglages (modèle, `--no-ai-cache`) sont validés **avant le scan** (code `2` si le nom du modèle
 est invalide). Détails, dégradation et limites : [`docs/fr/ai.md`](ai.md), section 13.
 

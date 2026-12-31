@@ -19,9 +19,11 @@ from patchwork.adapt import (
     AIPlan,
     AIRun,
     adapt_remediations,
+    local_ai,
     prepare_ai,
     status_lines,
 )
+from patchwork.check_ai import CHECK_TIMEOUT_SECONDS, Verdict, check_ai
 from patchwork.config import ScanLimits
 from patchwork.cve.cache import SQLiteCache
 from patchwork.cve.correlate import NotCompared, is_partial, not_compared
@@ -63,7 +65,13 @@ from patchwork.safety.ownership import (
 )
 from patchwork.safety.policy import HostResolver, TargetPolicy
 from patchwork.safety.verification import PinnedResolver, VerificationRefused, verify_ownership
-from patchwork.settings import Settings, SettingsError, create_settings_file, load_settings
+from patchwork.settings import (
+    PROVIDERS,
+    Settings,
+    SettingsError,
+    create_settings_file,
+    load_settings,
+)
 
 CACHE_PATH = Path.home() / ".patchwork" / "cache.sqlite3"
 CHALLENGE_PATH = Path.home() / ".patchwork" / "challenges.json"
@@ -151,6 +159,32 @@ def ai_setup() -> None:
     typer.echo("Open it, fill in what you need, then save it:")
     typer.echo(f'  {"notepad" if os.name == "nt" else "nano"} "{SETTINGS_PATH}"')
     typer.echo("To check it: patchwork ai status")
+
+
+@ai_app.command("test")
+def ai_test() -> None:
+    """Try the chosen AI once, with a fixed example. Scans nothing."""
+    settings = _load_settings()
+    try:
+        ai = local_ai(settings)
+        address = ai.required_address()
+    except SettingsError as error:
+        raise _usage_error(str(error)) from None
+    engine = _load_engine()
+    typer.echo(f"AI: {ai.program.label}")
+    typer.echo(f"Address: {address}")
+    typer.echo(f"Model: {ai.model or 'not set'}")
+    if ai.model is not None:
+        typer.echo(f"Waiting for its answer, {CHECK_TIMEOUT_SECONDS:g} seconds at most.", err=True)
+    result = asyncio.run(check_ai(ai, engine, SETTINGS_PATH))
+    if result.verdict is Verdict.WORKS:
+        for line in result.lines:
+            typer.echo(line)
+        return
+    for line in result.lines:
+        typer.secho(line, err=True, fg=typer.colors.RED)
+    missing = result.verdict is Verdict.MODEL
+    raise typer.Exit(code=ExitCode.USAGE_ERROR if missing else ExitCode.EXECUTION_ERROR)
 
 
 def _load_settings() -> Settings:
@@ -339,7 +373,7 @@ class ScanMode(StrEnum):
 
 
 class AIChoice(StrEnum):
-    """Fournisseur d'IA de ``--ai`` : seul le local (Ollama, loopback) existe pour l'instant."""
+    """Value of ``--ai``: only an AI of this computer. The settings say which one."""
 
     LOCAL = "local"
 
@@ -474,8 +508,9 @@ def scan(
         typer.Option(
             "--ai",
             help=(
-                "Optional, off by default. `local`: adapt the validated remediation text with a "
-                "local Ollama model (loopback only, nothing downloaded). Needs --format. The "
+                "Optional, off by default. `local`: adapt the validated remediation text with an "
+                "AI of this computer (loopback only, nothing downloaded): PATCHWORK_AI_PROVIDER "
+                f"in the settings, one of {', '.join(PROVIDERS)}. Needs --format. The "
                 "generated text is shown separately, flagged as to be verified; if the AI is "
                 "unavailable or rejected, the knowledge-base text is kept with a warning and the "
                 "exit code is unchanged."
@@ -487,8 +522,8 @@ def scan(
         typer.Option(
             "--ai-model",
             help=(
-                "With --ai local: Ollama model name (default: PATCHWORK_AI_MODEL in the "
-                "environment or in the settings file, then qwen3.5:4b-q4_K_M)."
+                "With --ai local: name of the model (default: PATCHWORK_AI_MODEL in the "
+                "environment or in the settings file, then qwen3.5:4b-q4_K_M for Ollama)."
             ),
         ),
     ] = None,
@@ -719,12 +754,15 @@ def _prepare_reports(
         plan = prepare(formats, Path(".") if output is None else output, force=force)
     except ReportOutputError as error:
         raise _usage_error(str(error)) from None
+    return plan, _load_engine()
+
+
+def _load_engine() -> RemediationEngine:
     try:
-        engine = RemediationEngine.from_knowledge_base()
+        return RemediationEngine.from_knowledge_base()
     except KnowledgeBaseError as error:
         typer.secho(f"Unusable remediation knowledge base: {error}", err=True, fg=typer.colors.RED)
         raise typer.Exit(code=ExitCode.EXECUTION_ERROR) from None
-    return plan, engine
 
 
 def _write_reports(
@@ -802,7 +840,7 @@ def _adapt(
     exception (erreur de programmation, annulation) se propage volontairement.
     """
     typer.echo(
-        f"Local AI adaptation requested (Ollama on loopback, model {plan.model}).",
+        f"Local AI adaptation requested ({plan.label} on this computer, model {plan.model}).",
         err=True,
     )
     run = asyncio.run(
