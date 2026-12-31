@@ -55,7 +55,7 @@ TEMPLATE = """\
 #   --ai online --format html    an AI on the Internet: read "Online AI" below
 # To check your choice: patchwork ai test
 
-# The AI that adapts the text of the fixes.
+# The AI that explains the problems in simple words.
 # On this computer, free:
 #   ollama        https://ollama.com
 #   lmstudio      https://lmstudio.ai

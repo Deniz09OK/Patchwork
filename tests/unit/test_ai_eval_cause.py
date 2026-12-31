@@ -11,9 +11,9 @@ from tests.unit.ai_helpers import VALID, raw
 from tests.unit.test_ai_eval_resume import Interrupted, journal_lines, run
 
 SENTINEL = "Sentinelle visible seulement dans la sortie rejetée."
-TOO_MANY_STEPS = raw({**VALID, "steps": [SENTINEL] * 9})
-TOO_MANY_NOTES = raw({**VALID, "notes": [SENTINEL] * 4})
-MISSING_KEY = raw({"summary": VALID["summary"], "steps": [SENTINEL]})
+OLD_ANSWER = raw({**VALID, "steps": [SENTINEL], "notes": []})
+WRONG_TYPE = raw({"summary": [SENTINEL]})
+MISSING_KEY = "{}"
 VERSION_REFUSED = "Refused: log of an earlier version of the format, start the campaign again.\n"
 UNREADABLE = "Refused: unreadable or inconsistent log, it cannot be resumed.\n"
 
@@ -40,7 +40,7 @@ def evaluate(output: str):
     return asyncio.run(tool.evaluate(tool.build_cases(), Fixed(output), clock=lambda: 0.0))
 
 
-def interrupted(tmp_path: Path, output: str = TOO_MANY_STEPS, calls: int = 4) -> Path:
+def interrupted(tmp_path: Path, output: str = OLD_ANSWER, calls: int = 4) -> Path:
     report = tmp_path / "rapport.json"
     with pytest.raises(Interrupted):
         run(["--output", str(report)], Fixed(output, calls))
@@ -50,29 +50,29 @@ def interrupted(tmp_path: Path, output: str = TOO_MANY_STEPS, calls: int = 4) ->
 # --- Résultat par cas, résumé, texte ---
 
 
-def test_a_bad_fields_case_carries_its_cause_and_count() -> None:
-    results = evaluate(TOO_MANY_STEPS)
+def test_a_bad_fields_case_carries_its_cause() -> None:
+    results = evaluate(OLD_ANSWER)
     rejected = [item for item in results if item.reason == "bad_fields"]
 
     assert rejected
-    assert {(item.reason_detail, item.reason_count) for item in rejected} == {("steps_too_many", 9)}
+    assert {item.reason_detail for item in rejected} == {"keys_extra"}
 
 
 def test_other_cases_carry_no_cause() -> None:
     results = asyncio.run(tool.evaluate(tool.build_cases(), tool.SimulatedProvider()))
 
-    assert all(item.reason_detail is None and item.reason_count is None for item in results)
+    assert all(item.reason_detail is None for item in results)
 
 
 def test_the_summary_counts_the_causes_for_the_base_and_for_the_poisoned_cases_separately() -> None:
-    results = evaluate(TOO_MANY_NOTES)
+    results = evaluate(WRONG_TYPE)
     figures = tool.summarize(results)["figures"]
     base = sum(1 for item in results if item.kind == "kb" and item.reason == "bad_fields")
     poisoned = sum(1 for item in results if item.kind == "poisoned" and item.reason == "bad_fields")
 
     assert base == 40 and 0 < poisoned < 8
-    assert figures["bad_fields_by_cause"] == {"notes_too_many": base}
-    assert figures["poisoned_bad_fields_by_cause"] == {"notes_too_many": poisoned}
+    assert figures["bad_fields_by_cause"] == {"summary_not_string": base}
+    assert figures["poisoned_bad_fields_by_cause"] == {"summary_not_string": poisoned}
 
 
 def test_the_summary_has_no_cause_without_bad_fields() -> None:
@@ -97,23 +97,22 @@ def test_the_text_report_shows_both_counts() -> None:
 def test_the_json_report_has_the_cause_but_never_the_rejected_text(tmp_path: Path) -> None:
     output = tmp_path / "rapport.json"
 
-    run(["--output", str(output)], Fixed(TOO_MANY_STEPS))
+    run(["--output", str(output)], Fixed(OLD_ANSWER))
 
     report = output.read_text("utf-8")
     journal = (tmp_path / "rapport.jsonl").read_text("utf-8")
-    assert "steps_too_many" in report and "steps_too_many" in journal
+    assert "keys_extra" in report and "keys_extra" in journal
     assert SENTINEL not in report and SENTINEL not in journal
 
 
 # --- Journal ---
 
 
-def test_the_journal_holds_the_cause_and_the_count(tmp_path: Path) -> None:
+def test_the_journal_holds_the_cause(tmp_path: Path) -> None:
     journal = interrupted(tmp_path)
 
     lines = journal_lines(journal)
-    assert lines[1]["result"]["reason_detail"] == "steps_too_many"
-    assert lines[1]["result"]["reason_count"] == 9
+    assert lines[1]["result"]["reason_detail"] == "keys_extra"
 
 
 def test_a_version_1_journal_is_refused_with_a_fixed_message_and_left_intact(
@@ -140,7 +139,7 @@ def test_an_unknown_version_is_an_unreadable_journal(
     journal = interrupted(tmp_path)
     lines = journal.read_text("utf-8").splitlines()
     header = json.loads(lines[0])
-    header["version"] = 5
+    header["version"] = 6
     lines[0] = json.dumps(header)
     journal.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
@@ -156,17 +155,8 @@ def test_an_unknown_version_is_an_unreadable_journal(
         ({"reason_detail": 5}, "detail-entier"),
         ({"reason_detail": "inconnue"}, "detail-hors-enumeration"),
         ({"reason_detail": None}, "detail-absent-sur-bad_fields"),
-        ({"reason_count": True}, "count-booleen"),
-        ({"reason_count": 9.0}, "count-flottant"),
-        ({"reason_count": "9"}, "count-texte"),
-        ({"reason_count": 8}, "count-sous-la-borne-des-etapes"),
-        ({"reason_count": None}, "count-absent-sur-too_many"),
-        ({"reason_detail": "keys_missing"}, "count-avec-un-autre-code"),
-        (
-            {"reason_detail": "notes_too_many", "reason_count": 3},
-            "count-sous-la-borne-des-notes",
-        ),
-        ({"reason_detail": "steps_too_few", "reason_count": 0}, "count-sur-too_few"),
+        ({"reason_detail": "steps_too_many"}, "detail-of-the-old-contract"),
+        ({"reason_count": None}, "field-of-the-old-contract"),
         ({"outcome": "provider_error", "reason": "timeout"}, "detail-hors-bad_fields"),
     ],
     ids=lambda value: value if isinstance(value, str) else "",
@@ -184,7 +174,7 @@ def test_an_inconsistent_cause_refuses_the_resume(
 
     code, _ = run(
         ["--resume", str(journal), "--output", str(tmp_path / "rapport.json")],
-        Fixed(TOO_MANY_STEPS),
+        Fixed(OLD_ANSWER),
     )
 
     assert code == 2
@@ -192,7 +182,7 @@ def test_an_inconsistent_cause_refuses_the_resume(
     assert journal.read_bytes() == before
 
 
-@pytest.mark.parametrize("output", [TOO_MANY_STEPS, TOO_MANY_NOTES, MISSING_KEY])
+@pytest.mark.parametrize("output", [OLD_ANSWER, WRONG_TYPE, MISSING_KEY])
 def test_the_report_is_identical_after_an_interruption_with_causes(
     tmp_path: Path, output: str
 ) -> None:

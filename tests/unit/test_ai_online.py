@@ -547,12 +547,22 @@ def test_only_one_module_can_go_online() -> None:
 
 @pytest.mark.parametrize("key", [*list(FAKE_KEYS.values())[:-1], "hf_" + "a" * 5, "AIza" + "b"])
 def test_a_key_is_not_a_model(key) -> None:
-    assert looks_like_key(key) and not is_model_name(key)
+    for text in (key, f"@{key}", f"~{key}", f"model@{key}", f"{key}~model"):
+        assert looks_like_key(text) and not is_model_name(text)
 
 
 @pytest.mark.parametrize(
     "name",
-    ["openai/gpt-oss-120b", "qwen3.5:4b-q4_K_M", "mistral-small-latest", "deepseek/r1:free", "a"],
+    [
+        "openai/gpt-oss-120b",
+        "qwen3.5:4b-q4_K_M",
+        "mistral-small-latest",
+        "deepseek/r1:free",
+        "a",
+        "qwen3-4b@q4_k_m",
+        "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+        "~google/gemini-flash-latest",
+    ],
 )
 def test_a_model_is_not_a_key(name) -> None:
     assert is_model_name(name) and not looks_like_key(name)

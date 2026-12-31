@@ -42,7 +42,7 @@ thead th { background: var(--card); overflow-wrap: normal; }
 <body>
 <header>
 <h1>Patchwork report</h1>
-<p class="muted">Generated on 2026-12-05T10:00:00Z (UTC) by patchwork 0.1.0; report format v4.</p>
+<p class="muted">Generated on 2026-12-05T10:00:00Z (UTC) by patchwork 0.1.0; report format v5.</p>
 </header>
 <main>
 <section aria-labelledby="warnings">
@@ -63,14 +63,14 @@ thead th { background: var(--card); overflow-wrap: normal; }
 </dl>
 </section>
 <section aria-labelledby="ai">
-<h2 id="ai">AI adaptation</h2>
+<h2 id="ai">AI explanations</h2>
 <dl>
-<dt>State</dt><dd>completed: no fallback</dd>
+<dt>State</dt><dd>completed: no explanation is missing</dd>
 <dt>Provider</dt><dd><code>ollama</code></dd>
-<dt>Model</dt><dd><code>qwen3.5:4b-q4_K_M</code></dd>
-<dt>Remediations</dt><dd>0 adaptable remediation(s): 0 adapted by the AI, 0 kept on the knowledge base text; 1 not adaptable (no validated remediation or configuration exposure)</dd>
+<dt>Model</dt><dd><code>llama3.2:3b</code></dd>
+<dt>Remediations</dt><dd>0 remediation(s) to explain: 0 explained by the AI, 0 without an explanation; 1 not sent to it (no validated remediation or configuration exposure)</dd>
 </dl>
-<p class="muted">The AI-adapted text is shown under the knowledge base text of each remediation concerned, flagged as generated and to be verified before use. The remediation knowledge base remains the only source of truth.</p>
+<p class="muted">The AI only explains the problem, just before the steps of each remediation concerned. The steps always come from the remediation knowledge base, the only source of truth.</p>
 </section>
 <section aria-labelledby="components">
 <h2 id="components">Detected components</h2>
@@ -101,7 +101,7 @@ thead th { background: var(--card); overflow-wrap: normal; }
 <li>A component remediation fixes the advisories it cites; it does not guarantee the absence of other vulnerabilities.</li>
 <li>The priority combines KEV, EPSS and the CVSS score; it is not a risk score.</li>
 <li>The remediations come from the validated knowledge base of the project, reviewed by humans; none is inferred or generated.</li>
-<li>The AI-adapted text does not come from the validated knowledge base: it is generated from an entry of the knowledge base and checked by strict rules, but no rule detects a misinterpretation expressed in prose. It remains to be verified before use.</li>
+<li>An explanation written by the AI does not come from the validated knowledge base: it is generated from an entry of this base and checked by strict rules, but no rule detects every misinterpretation. It remains to be verified.</li>
 </ul>
 </section>
 </main>

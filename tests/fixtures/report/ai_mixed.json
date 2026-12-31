@@ -3,12 +3,12 @@
     "adapted": 1,
     "eligible": 5,
     "fallback": 4,
-    "model": "qwen3.5:4b-q4_K_M",
+    "model": "llama3.2:3b",
     "provider": "ollama",
     "status": "partial",
     "warnings": [
-      "AI adaptation skipped: the AI provider is unavailable or returned an invalid response; the knowledge-base text is kept.",
-      "AI adaptation skipped: the model response was rejected by the checks; the knowledge-base text is kept."
+      "AI explanation skipped: the AI provider is unavailable or returned an invalid response; the knowledge-base text is kept.",
+      "AI explanation skipped: the model response was rejected by the checks; the knowledge-base text is kept."
     ]
   },
   "components": [
@@ -66,7 +66,7 @@
           "from_cache": null,
           "status": "fallback",
           "text": null,
-          "warning": "AI adaptation skipped: the AI provider is unavailable or returned an invalid response; the knowledge-base text is kept."
+          "warning": "AI explanation skipped: the AI provider is unavailable or returned an invalid response; the knowledge-base text is kept."
         },
         "caveats": [
           "The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.",
@@ -112,7 +112,7 @@
           "from_cache": null,
           "status": "fallback",
           "text": null,
-          "warning": "AI adaptation skipped: the model response was rejected by the checks; the knowledge-base text is kept."
+          "warning": "AI explanation skipped: the model response was rejected by the checks; the knowledge-base text is kept."
         },
         "caveats": [
           "The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.",
@@ -289,14 +289,7 @@
           "from_cache": true,
           "status": "adapted",
           "text": {
-            "notes": [
-              "Note à relire."
-            ],
-            "steps": [
-              "Première étape adaptée.",
-              "Seconde étape adaptée."
-            ],
-            "summary": "Résumé adapté fictif."
+            "summary": "Explication fictive du défaut."
           },
           "warning": null
         },
@@ -352,7 +345,7 @@
           "from_cache": null,
           "status": "fallback",
           "text": null,
-          "warning": "AI adaptation skipped: the AI provider is unavailable or returned an invalid response; the knowledge-base text is kept."
+          "warning": "AI explanation skipped: the AI provider is unavailable or returned an invalid response; the knowledge-base text is kept."
         },
         "caveats": [
           "The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.",
@@ -403,7 +396,7 @@
           "from_cache": null,
           "status": "fallback",
           "text": null,
-          "warning": "AI adaptation skipped: the AI provider is unavailable or returned an invalid response; the knowledge-base text is kept."
+          "warning": "AI explanation skipped: the AI provider is unavailable or returned an invalid response; the knowledge-base text is kept."
         },
         "caveats": [
           "This component rule does not cite CVE-2099-0001: the indicated version fixes the cited advisories (CVE-2026-0002) and does not guarantee that CVE-2099-0001 is fixed.",
@@ -517,7 +510,7 @@
     ],
     "target": "https://lab.example/app"
   },
-  "schema_version": 4,
+  "schema_version": 5,
   "tool": {
     "name": "patchwork",
     "version": "0.1.0"

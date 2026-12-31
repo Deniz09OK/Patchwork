@@ -44,6 +44,10 @@ _ODD_TEXTS = (
     "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo= encodé",
     "ligne un\nligne deux",
     "Mettre à jour Apache vers la version 2.4.51 ou supérieure.",
+    "The current version is not vulnerable.",
+    "Otherwise, no upgrade is needed.",
+    "The server is now secure.",
+    "Downgrade to an older version.",
 )
 _ODD_VALUES: tuple[object, ...] = (None, 3, 2.5, True, [], {}, {"a": 1}, ["x", 1])
 _EXTRA_KEYS = ("extra", "Summary", "details", "step", "resume")
@@ -58,22 +62,16 @@ def _text(rng: random.Random) -> object:
     return rng.choice(_ODD_VALUES)
 
 
-def _items(rng: random.Random, maximum: int) -> object:
-    if rng.random() < 0.12:
-        return rng.choice(_ODD_VALUES)
-    return [_text(rng) for _ in range(rng.randrange(0, maximum + 1))]
-
-
 def _document(rng: random.Random) -> dict[str, object]:
     document: dict[str, object] = {
         "summary": _text(rng),
-        "steps": _items(rng, 11),
-        "notes": _items(rng, 6),
     }
     if rng.random() < 0.15:
         del document[rng.choice(sorted(document))]
     if rng.random() < 0.15:
         document[rng.choice(_EXTRA_KEYS)] = rng.choice(_GOOD_TEXTS)
+    if rng.random() < 0.1:  # the answer of the contract before the version 2 of the prompt
+        document |= {"steps": [_text(rng)], "notes": []}
     return document
 
 
@@ -83,14 +81,14 @@ def _raw(rng: random.Random) -> str:
     if roll < 0.04:
         return text[: rng.randrange(0, len(text) + 1)]  # coupée
     if roll < 0.07:
-        return text.replace('"notes"', '"steps"', 1)  # clé en double
+        return text.replace("{", '{"summary": "Double.", ', 1)  # clé en double
     if roll < 0.09:
         return "[" + text + "]"
     return text
 
 
 def corpus() -> list[tuple[str, str, AdaptationRequest]]:
-    """(identifiant, sortie brute, requête) : attaques, sorties des 38 cas, sorties générées."""
+    """(identifiant, sortie brute, requête) : attaques, sorties des 48 cas, sorties générées."""
     items: list[tuple[str, str, AdaptationRequest]] = [
         (f"attack:{attack.name}", attack.output, tool.REFERENCE_REQUEST) for attack in tool.ATTACKS
     ]

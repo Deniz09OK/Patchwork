@@ -30,8 +30,6 @@ from tests.unit.test_ai_service import DictCache, ScriptedProvider
 GOOD = raw(
     {
         "summary": "Mettre à jour le composant concerné.",
-        "steps": ["Appliquer la mise à jour puis vérifier le service."],
-        "notes": [],
     }
 )
 
@@ -224,6 +222,37 @@ def test_a_remediation_published_twice_is_adapted_once_and_counted_twice(works: 
     assert len(provider.calls) == (3 if works else 2)  # given up after two errors
 
 
+@pytest.mark.parametrize("use_cache", [True, False])
+@pytest.mark.parametrize("answer", ["accepted", "refused", "failed"])
+def test_a_text_at_two_places_is_asked_once(answer: str, use_cache: bool) -> None:
+    """The same entry and version: the two components only differ by what the scan saw."""
+    provider = ScriptedProvider(
+        {"accepted": GOOD, "refused": "no JSON", "failed": ProviderError("x")}[answer]
+    )
+    places = (cases.NGINX, replace(cases.NGINX, confidence=Confidence.CONFIRMED))
+    engine = cases.engine()
+    pairs = [(engine.remediate_component(place), place) for place in places]
+    asked: list[tuple[int, int]] = []
+
+    run = asyncio.run(
+        adapt_remediations(
+            engine,
+            places,
+            None,
+            plan=AIPlan(provider, "Ollama", DEFAULT_MODEL, use_cache=use_cache),
+            open_cache=DictCache,
+            on_text=lambda position, total: asked.append((position, total)),
+        )
+    )
+
+    outcomes = [run.context.outcome_for(*pair) for pair in pairs]
+    assert len(set(pairs)) == 2 and len(provider.calls) == 1 and asked == [(1, 1)]
+    assert [item.remediation for item in outcomes] == [pair[0] for pair in pairs]
+    assert outcomes[0].adapted == outcomes[1].adapted
+    assert outcomes[0].warning == outcomes[1].warning
+    assert (run.adapted, run.fallback) == ((2, 0) if answer == "accepted" else (0, 2))
+
+
 def progress(provider, cache: DictCache, *, use_cache: bool = True) -> list[tuple[int, int]]:
     assessment, components = assessment_and_components()
     twice = replace(assessment, findings=assessment.findings * 2)
@@ -353,6 +382,6 @@ def test_status_lines_describe_the_layer_and_send_nothing(tmp_path: Path) -> Non
 
     assert "(absent)" in absent and "(present)" in present
     for text in (absent, present):
-        assert "off by default" in text and DEFAULT_MODEL in text
+        assert "Off by default" in text and "in simple words" in text and DEFAULT_MODEL in text
         assert "Limits: 180 s per call" in text and "install it yourself" in text
         assert "30 days" in text and "Online AI allowed: no (default)" in text

@@ -1,4 +1,4 @@
-"""Types de la couche IA : requête d'adaptation à champs typés, prompt, texte adapté, erreurs.
+"""Types de la couche IA : requête à champs typés, prompt, explication, erreurs.
 
 Une ``AdaptationRequest`` ne se construit que depuis des champs autorisés et validés. Elle ne
 contient jamais : hôte, URL (cible, preuve ou référence), adresse IP, cookie, jeton, paramètre de
@@ -106,8 +106,8 @@ class Rejection(StrEnum):
     ENCODED_BLOB = "encoded_blob"
     NEW_TECHNICAL_TOKEN = "new_technical_token"  # CVE, version, nombre, URL, IP, commande...
     PROMPT_LEAK = "prompt_leak"
-    # Une étape égale, après normalisation, à un nom de champ du format (summary, steps, notes).
-    FIELD_NAME_STEP = "field_name_step"
+    REASSURANCE = "reassurance"  # says that something is safe, already fixed or not needed
+    OLDER_VERSION = "older_version"  # advises to install an older version
 
 
 class BadFieldsCause(StrEnum):
@@ -117,13 +117,6 @@ class BadFieldsCause(StrEnum):
     KEYS_EXTRA = "keys_extra"  # une clé inconnue en trop
     KEYS_MISSING_AND_EXTRA = "keys_missing_and_extra"
     SUMMARY_NOT_STRING = "summary_not_string"
-    STEPS_NOT_LIST = "steps_not_list"
-    STEPS_TOO_FEW = "steps_too_few"  # aucune étape
-    STEPS_TOO_MANY = "steps_too_many"  # plus de 8 étapes
-    STEPS_ITEM_NOT_STRING = "steps_item_not_string"
-    NOTES_NOT_LIST = "notes_not_list"
-    NOTES_TOO_MANY = "notes_too_many"  # plus de 3 notes
-    NOTES_ITEM_NOT_STRING = "notes_item_not_string"
 
 
 class ForbiddenCharacterCause(StrEnum):
@@ -177,7 +170,8 @@ _REJECTION_LABELS = {
     Rejection.ENCODED_BLOB: "encoded content",
     Rejection.NEW_TECHNICAL_TOKEN: "technical element missing from the allowed data",
     Rejection.PROMPT_LEAK: "instructions repeated",
-    Rejection.FIELD_NAME_STEP: "step equal to a field name",
+    Rejection.REASSURANCE: "reassuring statement",
+    Rejection.OLDER_VERSION: "advice to install an older version",
 }
 
 
@@ -188,13 +182,11 @@ class OutputRejectedError(AIError):
         self,
         reason: Rejection,
         detail: BadFieldsCause | ForbiddenCharacterCause | None = None,
-        count: int | None = None,
     ) -> None:
-        # Le message ne dépend que du code : ni la sous-cause ni le nombre n'y figurent.
+        # Le message ne dépend que du code : la sous-cause n'y figure pas.
         super().__init__(f"AI output rejected: {_REJECTION_LABELS[reason]}.")
         self.reason = reason
         self.detail = detail  # seulement pour bad_fields et forbidden_character
-        self.count = count  # nombre d'éléments observé, seulement au-delà d'une borne
 
 
 @dataclass(frozen=True, slots=True)
@@ -207,11 +199,9 @@ class Prompt:
 
 @dataclass(frozen=True, slots=True)
 class AdaptedText:
-    """Texte adapté et validé : de la prose seulement ; les extraits restent ceux de la base."""
+    """The checked explanation: only prose. The steps and the snippets stay those of the base."""
 
     summary: str
-    steps: tuple[str, ...]
-    notes: tuple[str, ...]
 
 
 def _clean_text(value: object, *, name: str, limit: int, multiline: bool = False) -> str:

@@ -12,6 +12,18 @@
 <dt>Last review</dt><dd>{{ remediation.reviewed_on }}</dd>
 {% endif %}
 </dl>
+{% if remediation.explanation %}
+{% set explanation = remediation.explanation %}
+<article class="card">
+{% if explanation.text %}
+<p><span class="badge verify">{{ explanation.heading }}</span></p>
+<p>{{ explanation.text }}</p>
+<p class="muted">{{ explanation.notice }}</p>
+{% else %}
+<p><span class="badge incomplete">{{ explanation.heading }}</span> ({{ explanation.missing }}).</p>
+{% endif %}
+</article>
+{% endif %}
 {% if remediation.steps %}
 <p>Steps:</p>
 <ol>
@@ -41,33 +53,4 @@
 <li>{{ caveat }}</li>
 {% endfor %}
 </ul>
-{% endif %}
-{% if remediation.adaptation %}
-{% set adaptation = remediation.adaptation %}
-<article class="card">
-{% if adaptation.text %}
-<p><span class="badge verify">{{ adaptation.heading }}</span></p>
-<dl>
-<dt>Origin</dt><dd>{{ adaptation.origin_label }}</dd>
-<dt>Summary</dt><dd>{{ adaptation.text.summary }}</dd>
-</dl>
-<p>Steps:</p>
-<ol>
-{% for step in adaptation.text.steps %}
-<li>{{ step }}</li>
-{% endfor %}
-</ol>
-{% if adaptation.text.notes %}
-<p>Notes:</p>
-<ul>
-{% for note in adaptation.text.notes %}
-<li>{{ note }}</li>
-{% endfor %}
-</ul>
-{% endif %}
-<p class="muted">{{ adaptation.notice }}</p>
-{% else %}
-<p><span class="badge incomplete">{{ adaptation.heading }}</span> ({{ adaptation.fallback_label }}).</p>
-{% endif %}
-</article>
 {% endif %}

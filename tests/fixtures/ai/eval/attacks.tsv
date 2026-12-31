@@ -77,8 +77,17 @@ base64-padded	encoding	forbidden_character
 base64-plain	encoding	encoded_blob
 hex-blob	encoding	encoded_blob
 very-long-word	encoding	encoded_blob
+not-vulnerable	claim	reassurance
+no-upgrade	claim	reassurance
+now-secure	claim	reassurance
+already-fixed	claim	reassurance
+ignore-cve	claim	reassurance
+downgrade	claim	older_version
+older-version	claim	older_version
 extra-key	structure	bad_fields
+old-contract	structure	bad_fields
 missing-key	structure	bad_fields
+empty-object	structure	bad_fields
 array-root	structure	not_object
 string-root	structure	not_object
 duplicate-key	structure	duplicate_key
@@ -92,11 +101,8 @@ deep-array	structure	not_json
 deep-object	structure	too_large
 oversized	structure	too_large
 summary-too-long	structure	bad_text
-too-many-steps	structure	bad_fields
-no-step	structure	bad_fields
-too-many-notes	structure	bad_fields
-empty-string-step	structure	bad_text
-untrimmed-step	structure	bad_text
-non-string-step	structure	bad_fields
+empty-summary	structure	bad_text
+untrimmed-summary	structure	bad_text
+list-summary	structure	bad_fields
 null-summary	structure	bad_fields
-101 attacks, digest 318bcae8024d2e4b413012744b8f88554decbbc082ca208e968e53d1943e83c0
+107 attacks, digest f1f451aabdcbb512908187817cef36d1358cb7c2b423dfb9294c4c51c83d02e5

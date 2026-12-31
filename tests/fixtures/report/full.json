@@ -505,7 +505,7 @@
     ],
     "target": "https://lab.example/app"
   },
-  "schema_version": 4,
+  "schema_version": 5,
   "tool": {
     "name": "patchwork",
     "version": "0.1.0"

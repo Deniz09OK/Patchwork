@@ -66,9 +66,8 @@ def text(character: str) -> str:
     return f"Vérifier le service{character}puis le redémarrer."
 
 
-def output(character: str, field: str = "steps") -> str:
-    value = text(character)
-    return raw({**VALID, field: value if field == "summary" else [value]})
+def output(character: str) -> str:
+    return raw({"summary": text(character)})
 
 
 def rejection(source: str) -> OutputRejectedError:
@@ -84,13 +83,6 @@ def test_each_cause_is_reported_with_the_same_rejection_code(code: str, characte
     assert error.reason is Rejection.FORBIDDEN_CHARACTER
     assert error.detail == code
     assert isinstance(error.detail, ai_types.ForbiddenCharacterCause)
-    assert error.count is None
-
-
-@pytest.mark.parametrize("field", ["summary", "steps", "notes"])
-@pytest.mark.parametrize(("code", "character"), CAUSES, ids=IDS)
-def test_the_cause_is_the_same_in_every_field(code: str, character: str, field: str) -> None:
-    assert rejection(output(character, field)).detail == code
 
 
 def test_the_causes_are_a_closed_set_of_29_and_each_one_has_an_input() -> None:
@@ -119,7 +111,7 @@ def test_the_twenty_characters_are_exactly_the_forbidden_ones() -> None:
 )
 def test_each_class_groups_the_expected_characters(code: str, characters: list[str]) -> None:
     for character in characters:
-        document = json.dumps({**VALID, "steps": [text(character)]})  # échappé : sûr pour \ud800
+        document = json.dumps({"summary": text(character)})  # échappé : sûr pour \ud800
         error = rejection(document)
         assert error.reason is Rejection.FORBIDDEN_CHARACTER
         assert error.detail == code, repr(character)
@@ -139,7 +131,7 @@ def test_every_unicode_category_reaching_the_catch_all_has_a_class() -> None:
 
 
 def test_the_allowed_characters_are_still_accepted() -> None:
-    validate_output(raw({**VALID, "steps": ["Mettre à jour : « Apache » – vite…"]}), REQUEST)
+    validate_output(raw({"summary": "Mettre à jour : « Apache » – vite…"}), REQUEST)
 
 
 # --- Cohérence : un code de sous-cause seulement avec son rejet, rien ailleurs ---
@@ -153,8 +145,8 @@ def test_the_allowed_characters_are_still_accepted() -> None:
         "[]",
         raw({**VALID, "summary": ""}),
         raw({**VALID, "steps": [3]}),
-        raw({**VALID, "steps": ["Он знает ответ"]}),
-        raw({**VALID, "steps": ["Le site est à jour avec CVE-2099-0001."]}),
+        raw({"summary": "Он знает ответ"}),
+        raw({"summary": "Installer la version de CVE-2099-0001."}),
     ],
 )
 def test_other_rejections_carry_no_forbidden_character_cause(source: str) -> None:
@@ -192,40 +184,28 @@ def test_every_forbidden_character_raise_site_names_its_cause() -> None:
 
 
 def test_the_first_forbidden_character_of_the_text_decides() -> None:
-    assert rejection(raw({**VALID, "steps": ["Vérifier < puis € ici"]})).detail == "less_than"
-    assert rejection(raw({**VALID, "steps": ["Vérifier € puis < ici"]})).detail == "symbol"
+    assert rejection(raw({"summary": "Vérifier < puis € ici"})).detail == "less_than"
+    assert rejection(raw({"summary": "Vérifier € puis < ici"})).detail == "symbol"
 
 
 def test_a_script_check_before_the_character_still_wins_and_carries_no_cause() -> None:
-    before = rejection(raw({**VALID, "steps": ["Он < ici"]}))
-    after = rejection(raw({**VALID, "steps": ["Vérifier < Он"]}))
+    before = rejection(raw({"summary": "Он < ici"}))
+    after = rejection(raw({"summary": "Vérifier < Он"}))
 
     assert before.reason is Rejection.FORBIDDEN_SCRIPT and before.detail is None
     assert after.reason is Rejection.FORBIDDEN_CHARACTER and after.detail == "less_than"
 
 
 def test_the_text_shape_is_checked_before_the_characters() -> None:
-    error = rejection(raw({**VALID, "steps": [" <"]}))
+    error = rejection(raw({"summary": " <"}))
 
     assert error.reason is Rejection.BAD_TEXT and error.detail is None
-
-
-def test_the_summary_is_checked_before_the_steps_and_the_notes() -> None:
-    error = rejection(raw({"summary": text("<"), "steps": [text("€")], "notes": [text("|")]}))
-
-    assert error.detail == "less_than"
-
-
-def test_the_summary_is_checked_before_the_type_of_the_lists() -> None:
-    error = rejection(raw({"summary": text("<"), "steps": 3, "notes": []}))
-
-    assert error.reason is Rejection.FORBIDDEN_CHARACTER and error.detail == "less_than"
 
 
 def test_the_keys_are_checked_before_the_characters() -> None:
     error = rejection(raw({"summary": text("<"), "extra": 1}))
 
-    assert error.reason is Rejection.BAD_FIELDS and error.detail == "keys_missing_and_extra"
+    assert error.reason is Rejection.BAD_FIELDS and error.detail == "keys_extra"
 
 
 # --- Rien ne change dans le message, le service ni le rapport scan ---

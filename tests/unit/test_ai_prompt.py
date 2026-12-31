@@ -84,7 +84,7 @@ def test_the_data_document_contains_exactly_the_authorised_fields() -> None:
     data = payload_of(build_prompt(ENGLISH).user)
 
     assert data == {
-        "schema": 1,
+        "schema": 2,
         "language": "en",
         "platform": "debian",
         "component": {"name": "nginx", "version": None},

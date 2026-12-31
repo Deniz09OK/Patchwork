@@ -42,7 +42,7 @@ thead th { background: var(--card); overflow-wrap: normal; }
 <body>
 <header>
 <h1>Patchwork report</h1>
-<p class="muted">Generated on 2026-12-05T10:00:00Z (UTC) by patchwork 0.1.0; report format v4.</p>
+<p class="muted">Generated on 2026-12-05T10:00:00Z (UTC) by patchwork 0.1.0; report format v5.</p>
 </header>
 <main>
 <section aria-labelledby="warnings">
@@ -89,17 +89,17 @@ thead th { background: var(--card); overflow-wrap: normal; }
 </ul>
 </section>
 <section aria-labelledby="ai">
-<h2 id="ai">AI adaptation</h2>
+<h2 id="ai">AI explanations</h2>
 <dl>
-<dt>State</dt><dd>partial: at least one remediation kept the knowledge base text</dd>
+<dt>State</dt><dd>partial: at least one explanation is missing</dd>
 <dt>Provider</dt><dd><code>ollama</code></dd>
-<dt>Model</dt><dd><code>qwen3.5:4b-q4_K_M</code></dd>
-<dt>Remediations</dt><dd>5 adaptable remediation(s): 0 adapted by the AI, 5 kept on the knowledge base text; 4 not adaptable (no validated remediation or configuration exposure)</dd>
+<dt>Model</dt><dd><code>llama3.2:3b</code></dd>
+<dt>Remediations</dt><dd>5 remediation(s) to explain: 0 explained by the AI, 5 without an explanation; 4 not sent to it (no validated remediation or configuration exposure)</dd>
 </dl>
 <ul class="alerts">
-<li><strong>Warning</strong>: AI adaptation skipped: the AI provider is unavailable or returned an invalid response; the knowledge-base text is kept.</li>
+<li><strong>Warning</strong>: AI explanation skipped: the AI provider is unavailable or returned an invalid response; the knowledge-base text is kept.</li>
 </ul>
-<p class="muted">The AI-adapted text is shown under the knowledge base text of each remediation concerned, flagged as generated and to be verified before use. The remediation knowledge base remains the only source of truth.</p>
+<p class="muted">The AI only explains the problem, just before the steps of each remediation concerned. The steps always come from the remediation knowledge base, the only source of truth.</p>
 </section>
 <section aria-labelledby="components">
 <h2 id="components">Detected components</h2>
@@ -133,6 +133,9 @@ thead th { background: var(--card); overflow-wrap: normal; }
 <dt>Fixed version(s) according to the knowledge base</dt><dd>3.5.0</dd>
 <dt>Last review</dt><dd>2026-12-01</dd>
 </dl>
+<article class="card">
+<p><span class="badge incomplete">No explanation by the AI</span> (AI provider unavailable or invalid response).</p>
+</article>
 <p>Steps:</p>
 <ol>
 <li>Mettre à jour.</li>
@@ -146,9 +149,6 @@ thead th { background: var(--card); overflow-wrap: normal; }
 <li>The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.</li>
 <li>Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.</li>
 </ul>
-<article class="card">
-<p><span class="badge incomplete">Knowledge base text kept: AI adaptation not applied</span> (AI provider unavailable or invalid response).</p>
-</article>
 </article>
 <article class="card">
 <h3>nginx 1.18.0</h3>
@@ -167,6 +167,9 @@ thead th { background: var(--card); overflow-wrap: normal; }
 <dt>Fixed version(s) according to the knowledge base</dt><dd>1.20.1</dd>
 <dt>Last review</dt><dd>2026-12-01</dd>
 </dl>
+<article class="card">
+<p><span class="badge incomplete">No explanation by the AI</span> (AI provider unavailable or invalid response).</p>
+</article>
 <p>Steps:</p>
 <ol>
 <li>Mettre à jour.</li>
@@ -181,9 +184,6 @@ thead th { background: var(--card); overflow-wrap: normal; }
 <li>Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.</li>
 <li>Distributions can backport fixes without changing the version number: check the actual state of the installed package with the distribution.</li>
 </ul>
-<article class="card">
-<p><span class="badge incomplete">Knowledge base text kept: AI adaptation not applied</span> (AI provider unavailable or invalid response).</p>
-</article>
 </article>
 <article class="card">
 <h3>php (unknown version)</h3>
@@ -237,6 +237,9 @@ thead th { background: var(--card); overflow-wrap: normal; }
 <dt>Fixed version(s) according to the knowledge base</dt><dd>1.20.1</dd>
 <dt>Last review</dt><dd>2026-12-01</dd>
 </dl>
+<article class="card">
+<p><span class="badge incomplete">No explanation by the AI</span> (AI provider unavailable or invalid response).</p>
+</article>
 <p>Steps:</p>
 <ol>
 <li>Mettre à jour.</li>
@@ -250,9 +253,6 @@ thead th { background: var(--card); overflow-wrap: normal; }
 <li>The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.</li>
 <li>Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.</li>
 </ul>
-<article class="card">
-<p><span class="badge incomplete">Knowledge base text kept: AI adaptation not applied</span> (AI provider unavailable or invalid response).</p>
-</article>
 </article>
 <article class="card">
 <h3>CVE-2026-0002 on jquery 3.4.1</h3>
@@ -272,6 +272,9 @@ thead th { background: var(--card); overflow-wrap: normal; }
 <dt>Fixed version(s) according to the knowledge base</dt><dd>3.5.0</dd>
 <dt>Last review</dt><dd>2026-12-01</dd>
 </dl>
+<article class="card">
+<p><span class="badge incomplete">No explanation by the AI</span> (AI provider unavailable or invalid response).</p>
+</article>
 <p>Steps:</p>
 <ol>
 <li>Mettre à jour.</li>
@@ -285,9 +288,6 @@ thead th { background: var(--card); overflow-wrap: normal; }
 <li>The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.</li>
 <li>Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.</li>
 </ul>
-<article class="card">
-<p><span class="badge incomplete">Knowledge base text kept: AI adaptation not applied</span> (AI provider unavailable or invalid response).</p>
-</article>
 </article>
 <article class="card">
 <h3>CVE-2099-0001 on jquery 3.4.1</h3>
@@ -307,6 +307,9 @@ thead th { background: var(--card); overflow-wrap: normal; }
 <dt>Fixed version(s) according to the knowledge base</dt><dd>3.5.0</dd>
 <dt>Last review</dt><dd>2026-12-01</dd>
 </dl>
+<article class="card">
+<p><span class="badge incomplete">No explanation by the AI</span> (AI provider unavailable or invalid response).</p>
+</article>
 <p>Steps:</p>
 <ol>
 <li>Mettre à jour.</li>
@@ -321,9 +324,6 @@ thead th { background: var(--card); overflow-wrap: normal; }
 <li>The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.</li>
 <li>Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.</li>
 </ul>
-<article class="card">
-<p><span class="badge incomplete">Knowledge base text kept: AI adaptation not applied</span> (AI provider unavailable or invalid response).</p>
-</article>
 </article>
 <article class="card">
 <h3>CVE-2026-0003 on wordpress 5.8</h3>
@@ -366,7 +366,7 @@ thead th { background: var(--card); overflow-wrap: normal; }
 <li>A component remediation fixes the advisories it cites; it does not guarantee the absence of other vulnerabilities.</li>
 <li>The priority combines KEV, EPSS and the CVSS score; it is not a risk score.</li>
 <li>The remediations come from the validated knowledge base of the project, reviewed by humans; none is inferred or generated.</li>
-<li>The AI-adapted text does not come from the validated knowledge base: it is generated from an entry of the knowledge base and checked by strict rules, but no rule detects a misinterpretation expressed in prose. It remains to be verified before use.</li>
+<li>An explanation written by the AI does not come from the validated knowledge base: it is generated from an entry of this base and checked by strict rules, but no rule detects every misinterpretation. It remains to be verified.</li>
 </ul>
 </section>
 </main>

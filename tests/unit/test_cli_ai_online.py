@@ -52,8 +52,8 @@ def scan_online(*arguments: str, formats: tuple[str, ...] = ("json", "markdown",
     return run_scan("--ai", "online", *arguments, formats=formats, ai=False)
 
 
-def ai_test():
-    return runner.invoke(app, ["ai", "test"])
+def ai_test(*arguments: str):
+    return runner.invoke(app, ["ai", "test", *arguments])
 
 
 def no_key(*texts: str) -> None:
@@ -81,7 +81,7 @@ def test_a_scan_with_each_service(scan, service: FakeService, tmp_path, name) ->
     assert result.exit_code == 0, result.output
     label = SERVICES[name].label
     assert (
-        f"Online AI adaptation requested ({label}, model {MODEL}): the name and version of each "
+        f"Online AI explanations requested ({label}, model {MODEL}): the name and version of each "
         f"component and the text of its fix go to {HOSTS[name]}, never the address of the site."
     ) in result.stderr
     data = document(tmp_path)
@@ -130,7 +130,7 @@ def test_a_failure_keeps_the_text_of_the_base(
 ) -> None:
     status, headers = FAILURES[case]
     key = FAKE_KEYS["groq"]
-    body = envelope(GOOD.replace("Appliquer", key)) if status == 200 else {"error": f"bad {key}"}
+    body = envelope(GOOD.replace("Mettre", key)) if status == 200 else {"error": f"bad {key}"}
     write(settings_of("groq"))
     service.will((status, body, {**headers, "X-Key": key}))
     run_scan(ai=False)
@@ -284,7 +284,7 @@ def test_a_local_scan_never_goes_online(scan, service: FakeService) -> None:
         write(settings_of("vllm", PATCHWORK_AI_URL=server.url))
         result = run_scan()
 
-    assert result.exit_code == 0 and "Local AI adaptation requested" in result.stderr
+    assert result.exit_code == 0 and "Local AI explanations requested" in result.stderr
     assert server.requests and service.requests == []
     for _, _, headers, body in server.requests:
         assert "authorization" not in headers
@@ -305,7 +305,7 @@ def test_the_check_of_each_service(service: FakeService, name) -> None:
         f"AI: {SERVICES[name].label}",
         f"Address: {HOSTS[name]}",
         f"Model: {MODEL}",
-        "It works: a text that passes the checks, in 1 second(s).",
+        "It works: an explanation that passes the checks, in 1 second(s).",
         "To use it, add this to a scan: --ai online --format html",
     ]
     assert result.stderr == "Waiting for its answer, 60 seconds at most.\n"
@@ -340,7 +340,7 @@ def test_the_check_of_a_service_that_refuses(
     assert len(service.requests) == 1 and waits == []
     waits_in_a_scan = "A scan would wait for this time, then try once more."
     assert (waits_in_a_scan in result.stderr) is (headers == {"Retry-After": "20"})
-    assert ("A scan would keep the text" in result.stderr) is (
+    assert ("A scan would show the text" in result.stderr) is (
         status != 401 and waits_in_a_scan not in result.stderr
     )
     if status == 401:
@@ -438,6 +438,44 @@ def test_no_list_of_models(service: FakeService, status) -> None:
         assert "https://console.groq.com/docs/models" in result.stderr
 
 
+@pytest.mark.parametrize("model", ["a@b:1", "~vendor/latest"])
+def test_the_check_of_the_model_of_the_option(service: FakeService, name, model) -> None:
+    write(settings_of(name, model="from-the-file"))
+    service.will(OK)
+
+    result = ai_test("--ai-model", model)
+
+    assert result.exit_code == 0, result.output
+    assert result.stdout.splitlines()[2] == f"Model: {model}"
+    assert result.stdout.splitlines()[-1] == (
+        f'To use it, add this to a scan: --ai online --ai-model "{model}" --format html'
+    )
+    assert json.loads(service.requests[0].content)["model"] == model
+
+
+def test_a_key_given_as_the_model_of_the_check(service: FakeService, name) -> None:
+    write(settings_of(name))
+    for key in (FAKE_KEYS[name], f"@{FAKE_KEYS[name]}", f"a~{FAKE_KEYS[name]}"):
+        result = ai_test("--ai-model", key)
+
+        assert result.exit_code == 2 and result.stdout == ""
+        assert result.stderr.startswith("AI setting refused: ")
+        no_key(result.output)
+    assert service.requests == []
+
+
+def test_two_different_causes_give_one_hint(scan, service: FakeService) -> None:
+    write(settings_of("groq"))
+    service.will((500, {}, {}), (200, {"choices": 3}, {}))
+
+    result = scan_online()
+
+    warnings = [line for line in result.stderr.splitlines() if line.startswith("Warning: Groq")]
+    assert len(service.requests) == 2 and len(set(warnings)) == 3  # two causes, then given up
+    assert result.stderr.count("To find out what to do: ") == 1
+    assert "To find out what to do: patchwork ai test\n" in result.stderr
+
+
 # --- ai status and the help ---
 
 
@@ -448,6 +486,8 @@ def test_the_status_of_each_service(service: FakeService, name) -> None:
     missing = runner.invoke(app, ["ai", "status"])
 
     assert "Limits: 60 s per call" in found.stdout and "install" not in found.stdout
+    assert "after 2 consecutive errors, the provider" in found.stdout
+    assert "too late" not in found.stdout  # a rule of the AIs of this computer only
     label = SERVICES[name].label
     assert found.exit_code == missing.exit_code == 0
     assert "Online AI allowed: yes (settings file)" in found.stdout
@@ -476,7 +516,7 @@ def test_the_help_describes_the_online_ai() -> None:
     assert "key" not in json.dumps([p for p in text.split() if p.startswith("--")])
 
 
-@pytest.mark.parametrize("model", ["a b", "-x", "../x"])
+@pytest.mark.parametrize("model", ["a b", "-x", "../x", "/x", "a\\b"])
 def test_an_invalid_model_name(scan, service: FakeService, model) -> None:
     write(settings_of("groq"))
 

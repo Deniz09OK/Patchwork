@@ -5,7 +5,7 @@ Sortie déterministe : clés triées, indentation de 2 espaces, UTF-8 sans BOM, 
 the two other formats.
 
 Un lecteur choisit le schéma d'après ``schema_version`` (``schemas/report-v<N>.schema.json``) et
-refuse toute version inconnue : ``load_report`` le fait pour les versions 1 à 4.
+refuse toute version inconnue : ``load_report`` le fait pour les versions 1 à 5.
 """
 
 import json
@@ -16,19 +16,20 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from patchwork.report import model, model_v1, model_v2, model_v3
+from patchwork.report import model, model_v1, model_v2, model_v3, model_v4
 from patchwork.report.sanitize import remove_controls
 from patchwork.safety.catalog import MAX_PROBE_REQUESTS
 
 SCHEMA_DIALECT = "https://json-schema.org/draft/2020-12/schema"
 SCHEMA_DIRECTORY = Path(__file__).parent / "schemas"
-CURRENT_VERSION = 4
+CURRENT_VERSION = 5
 # Modèle de lecture de chaque version publiée ; toute autre valeur est refusée.
 MODELS: dict[int, type[BaseModel]] = {
     1: model_v1.Report,
     2: model_v2.Report,
     3: model_v3.Report,
-    4: model.Report,
+    4: model_v4.Report,
+    5: model.Report,
 }
 
 
@@ -380,7 +381,9 @@ def json_schema(version: int = CURRENT_VERSION) -> dict[str, Any]:
         return _protocol_schema(model_v2.Report, 2)
     if version == 3:
         return _schema_with_ai(model_v3.Report, 3, model_v3.FALLBACK_WARNINGS)
-    return _schema_with_ai(model.Report, 4, model.FALLBACK_WARNINGS)
+    if version == 4:
+        return _schema_with_ai(model_v4.Report, 4, model_v4.FALLBACK_WARNINGS)
+    return _schema_with_ai(model.Report, 5, model.FALLBACK_WARNINGS)
 
 
 def render_schema(version: int = CURRENT_VERSION) -> str:
@@ -392,7 +395,7 @@ def schema_path(version: int = CURRENT_VERSION) -> Path:
 
 
 def main(arguments: Sequence[str] = ()) -> int:
-    """Affiche le schéma publié (version 4 par défaut ; ``1``, ``2`` ou ``3`` pour un ancien)."""
+    """Affiche le schéma publié (version 5 par défaut ; ``1`` à ``4`` pour un ancien)."""
     version = int(arguments[0]) if arguments else CURRENT_VERSION
     sys.stdout.buffer.write(render_schema(version).encode("utf-8"))
     return 0

@@ -15,11 +15,12 @@ from patchwork import __version__
 from patchwork.active import ProbeRun, run_probes
 from patchwork.adapt import (
     CACHE_WARNING,
+    OLLAMA_MODEL,
     AIConfigError,
     AIPlan,
     AIRun,
     adapt_remediations,
-    chosen_ai,
+    ai_with,
     prepare_ai,
     status_lines,
 )
@@ -163,14 +164,29 @@ def ai_setup() -> None:
 
 
 @ai_app.command("test")
-def ai_test() -> None:
+def ai_test(
+    ai_model: Annotated[
+        str | None,
+        typer.Option(
+            "--ai-model",
+            help=(
+                "Name of the model to try, as in a scan (default: the one of the settings). Never "
+                "write a key here."
+            ),
+        ),
+    ] = None,
+) -> None:
     """Try the chosen AI once, with a fixed example. Scans nothing."""
     settings = _load_settings()
     try:
-        ai = chosen_ai(settings)
+        ai = ai_with(ai_model, settings)
         ai.require()
+        if ai.model is not None:
+            ai.provider()  # refuses an invalid name before it is displayed
     except SettingsError as error:
         raise _usage_error(str(error)) from None
+    except AIConfigError as error:
+        raise _usage_error(f"AI setting refused: {error}") from None
     engine = _load_engine()
     typer.echo(f"AI: {ai.program.label}")
     typer.echo(f"Address: {ai.shown_address}")
@@ -510,15 +526,15 @@ def scan(
         typer.Option(
             "--ai",
             help=(
-                "Optional, off by default: adapt the validated remediation text with the AI of "
+                "Optional, off by default: explain each problem in simple words, with the AI of "
                 "PATCHWORK_AI_PROVIDER, in the settings. `local`: an AI of this computer "
                 f"(loopback only, nothing downloaded): {', '.join(LOCAL_PROVIDERS)}. `online`: a "
                 f"service on the Internet, with your key and your agreement in the settings: "
                 f"{', '.join(ONLINE_PROVIDERS)}; it receives the name and version of each "
                 "component and the text of its fix, never the address of the site. Needs --format. "
-                "The generated text is shown separately, flagged as to be verified; if the AI is "
-                "unavailable or rejected, the knowledge-base text is kept with a warning and the "
-                "exit code is unchanged."
+                "The explanation is flagged as to be verified, and the steps always come from the "
+                "knowledge base; if the AI is unavailable or rejected, there is a warning instead "
+                "of the explanation and the exit code is unchanged."
             ),
         ),
     ] = None,
@@ -528,7 +544,7 @@ def scan(
             "--ai-model",
             help=(
                 "With --ai: name of the model (default: PATCHWORK_AI_MODEL in the "
-                "environment or in the settings file, then qwen3.5:4b-q4_K_M for Ollama). Never "
+                f"environment or in the settings file, then {OLLAMA_MODEL} for Ollama). Never "
                 "write a key here."
             ),
         ),
@@ -537,7 +553,7 @@ def scan(
         bool,
         typer.Option(
             "--no-ai-cache",
-            help="With --ai: do not read or write the 30-day cache of adapted texts.",
+            help="With --ai: do not read or write the 30-day cache of explanations.",
         ),
     ] = False,
 ) -> None:
@@ -563,7 +579,7 @@ def scan(
         raise _usage_error("--ai-model and --no-ai-cache only make sense with --ai.")
     if ai is not None and not report_formats:
         raise _usage_error(
-            "--ai only makes sense with --format: the adapted text only appears in the reports."
+            "--ai only makes sense with --format: the explanations only appear in the reports."
         )
     # Only read when the scan needs them, and checked before any request.
     settings = _load_settings() if ai is not None or check_cve else Settings()
@@ -682,7 +698,7 @@ def scan(
                 "The CVEs were not checked: add --check-cve to look for known vulnerabilities."
             )
 
-    # L'adaptation par IA n'a lieu qu'à la demande et n'influence jamais le code de sortie : un
+    # L'explication par IA n'a lieu qu'à la demande et n'influence jamais le code de sortie : un
     # repli (IA indisponible, lente, rejetée, cache en panne) n'est qu'un avertissement.
     ai_run: AIRun | None = None
     if plan is not None and engine is not None and ai_plan is not None:
@@ -846,18 +862,18 @@ def _adapt(
     components: tuple[Component, ...],
     assessment: CVEAssessment | None,
 ) -> AIRun:
-    """Adapte les remédiations avec l'IA, puis affiche le bilan et les avertissements fixes.
+    """Fait expliquer les remédiations par l'IA, puis affiche le bilan et les avertissements fixes.
 
     Les erreurs prévues de l'IA et du stockage du cache sont déjà converties en replis ; toute autre
     exception (erreur de programmation, annulation) se propage volontairement.
     """
     if plan.host is None:
         requested = (
-            f"Local AI adaptation requested ({plan.label} on this computer, model {plan.model})."
+            f"Local AI explanations requested ({plan.label} on this computer, model {plan.model})."
         )
     else:
         requested = (
-            f"Online AI adaptation requested ({plan.label}, model {plan.model}): the name and "
+            f"Online AI explanations requested ({plan.label}, model {plan.model}): the name and "
             f"version of each component and the text of its fix go to {plan.host}, never the "
             "address of the site."
         )
@@ -870,13 +886,13 @@ def _adapt(
             plan=plan,
             open_cache=lambda: SQLiteCache(CACHE_PATH),
             on_text=lambda position, total: typer.echo(
-                f"AI adaptation: text {position} of {total}.", err=True
+                f"AI explanation: text {position} of {total}.", err=True
             ),
         )
     )
     typer.echo(
-        f"AI adaptation: {run.adapted} remediation(s) adapted, {run.fallback} kept as "
-        "knowledge-base text.",
+        f"AI explanations: {run.adapted} remediation(s) explained, {run.fallback} without an "
+        "explanation.",
         err=True,
     )
     for warning in run.warnings:
@@ -892,7 +908,7 @@ def _adapt(
     if run.cache_failed:
         typer.secho(f"Warning: {CACHE_WARNING}", err=True, fg=typer.colors.YELLOW)
     if run.problems:  # the AI itself failed: a text that the checks refuse is not a problem
-        typer.echo("To find out what to do: patchwork ai test", err=True)
+        typer.echo(f"To find out what to do: {plan.test_command}", err=True)
     return run
 
 

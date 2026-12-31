@@ -24,6 +24,7 @@ __all__ = ["scan"]  # a fixture
 runner = CliRunner()
 MODEL = "model:1b"
 SECRET = "S3cr3t-server-text"
+KEPT = "A scan would show the text of the knowledge base, without an explanation."
 RESULT = "To use it, add this to a scan: --ai local --format html"
 
 
@@ -36,14 +37,14 @@ def models(*names: object) -> tuple[int, object, dict]:
     return 200, {"object": "list", "data": [{"id": name} for name in names]}, {}
 
 
-def check(program, *answers, model: str = MODEL, delay: float = 0):
+def check(program, *answers, model: str = MODEL, delay: float = 0, options: tuple[str, ...] = ()):
     """Runs the command with a settings file that names a fake server."""
     with FakeAIServer(*answers, delay=delay) as server:
         write(
             f"PATCHWORK_AI_PROVIDER={program.name}\nPATCHWORK_AI_MODEL={model}\n"
             f"PATCHWORK_AI_URL={server.url}\n"
         )
-        result = runner.invoke(app, ["ai", "test"])
+        result = runner.invoke(app, ["ai", "test", *options])
     assert SECRET not in result.output
     return result, server
 
@@ -67,7 +68,7 @@ def test_an_ai_that_works(program) -> None:
         f"AI: {program.label}",
         f"Address: {server.url}{program.path}",
         f"Model: {MODEL}",
-        "It works: a text that passes the checks, in 1 second(s).",
+        "It works: an explanation that passes the checks, in 1 second(s).",
         RESULT,
     ]
     assert result.stderr == "Waiting for its answer, 180 seconds at most.\n"
@@ -132,7 +133,7 @@ def test_the_names_are_shown_when_the_server_does_not_have_the_model(program, st
 
 def test_only_the_names_that_a_scan_accepts_are_shown() -> None:
     names = [f"m{number}" for number in range(25)]
-    bad = [SECRET + "\x1b[31m", "a@b", "/home/x.gguf", "gemma4:cloud", ""]
+    bad = [SECRET + "\x1b[31m", "a b", "/home/x.gguf", "gemma4:cloud", ""]
 
     result, _ = check(PROGRAMS["vllm"], models(*bad, *names), model="")
 
@@ -145,7 +146,7 @@ def test_only_the_names_that_a_scan_accepts_are_shown() -> None:
     ("found", "expected"),
     [
         ((), "vLLM has no model yet: add one first."),
-        (("a@b",), "Its 1 model(s) have a name that Patchwork does not accept."),
+        (("a b",), "Its 1 model(s) have a name that Patchwork does not accept."),
     ],
 )
 def test_a_server_without_a_usable_name(found, expected) -> None:
@@ -198,6 +199,57 @@ def test_the_place_of_the_setting_is_the_one_that_counts(monkeypatch) -> None:
     assert f"in {cli.SETTINGS_PATH} (to create it: patchwork ai setup)." in without_file.stderr
 
 
+# --- The model of the option ---
+
+
+def test_the_model_of_the_option_is_the_one_that_is_tried(program, monkeypatch) -> None:
+    monkeypatch.setenv("PATCHWORK_AI_MODEL", "environment:1b")
+    result, server = check(
+        program, (200, answer(program, GOOD), {}), options=("--ai-model", "option:2b")
+    )
+
+    assert result.exit_code == 0, result.output
+    assert json.loads(server.requests[0][3])["model"] == "option:2b"
+    assert result.stdout.splitlines()[2] == "Model: option:2b"
+    assert result.stdout.splitlines()[-1] == (
+        "To use it, add this to a scan: --ai local --ai-model option:2b --format html"
+    )
+
+
+def test_the_advice_is_about_the_option_when_it_is_used(program) -> None:
+    result, _ = check(program, (404, {}, {}), models("a:1b"), options=("--ai-model", "option:2b"))
+
+    assert result.exit_code == 2
+    assert "Give one of these names to --ai-model." in result.stderr
+    assert "PATCHWORK_AI_MODEL" not in result.stderr
+    assert str(cli.SETTINGS_PATH) not in result.stderr
+    assert ("ollama pull option:2b" in result.stderr) is (program is OLLAMA)
+
+
+@pytest.mark.parametrize("model", ["", "a b", "/x", "-x", "x:cloud", "sk-" + "a1B2" * 12])
+def test_a_refused_model_name_is_never_tried_nor_displayed(scan, program, model) -> None:
+    result, server = check(program, options=("--ai-model", model))
+    scanned = scan_with_ai("--ai-model", model)
+
+    assert result.exit_code == scanned.exit_code == 2
+    assert server.requests == [] and result.stdout == "" and scan.collect_calls == 0
+    assert result.stderr == scanned.stderr  # same rules, same words as in a scan
+    assert result.stderr.startswith("AI setting refused: ")
+    assert model == "" or model not in result.output
+
+
+@pytest.mark.parametrize(
+    ("model", "written"), [("option:2b", "option:2b"), ("q@k", '"q@k"'), ("~a/b", '"~a/b"')]
+)
+def test_the_hint_of_a_scan_names_the_model_of_the_option(scan, program, model, written) -> None:
+    with FakeAIServer((500, {}, {})) as server:
+        write(f"PATCHWORK_AI_PROVIDER={program.name}\n{URL}={server.url}")
+        result = scan_with_ai("--ai-model", model)
+
+    hints = [line for line in result.stderr.splitlines() if HINT in line]
+    assert result.exit_code == 0 and hints == [f"{HINT} --ai-model {written}"]
+
+
 # --- It fails ---
 
 
@@ -226,7 +278,7 @@ def test_a_slow_answer_works_with_a_warning(program, monkeypatch, model) -> None
 
     assert result.exit_code == 0
     assert result.stdout.splitlines()[-3:] == [
-        "It works: a text that passes the checks, in 174 second(s).",
+        "It works: an explanation that passes the checks, in 174 second(s).",
         "The first answer is the slowest, because the model is loading. If the next ones are as "
         "slow, a scan can take several minutes: a smaller model would be faster.",
         RESULT,
@@ -256,20 +308,17 @@ def test_no_answer_at_all(program, monkeypatch) -> None:
     result, _ = check(program, (200, answer(program, GOOD), {}), delay=0.5)
 
     assert result.exit_code == 3 and "Run this command again" in result.stderr
-    assert (
-        "No answer after 0.1 seconds. A scan would keep the text of the knowledge base."
-        in result.stderr
-    )
+    assert f"No answer after 0.1 seconds. {KEPT}" in result.stderr
 
 
 def test_a_text_that_the_checks_refuse(program) -> None:
-    text = json.dumps({"summary": f"Run {SECRET}", "steps": ["curl http://evil"], "notes": []})
+    text = json.dumps({"summary": f"Run {SECRET} curl http://evil"})
 
     result, _ = check(program, (200, answer(program, text), {}))
 
     assert result.exit_code == 3
-    assert "its text was refused. AI output rejected: " in result.stderr
-    assert "A scan would keep the text of the knowledge base." in result.stderr
+    assert "its explanation was refused. AI output rejected: " in result.stderr
+    assert KEPT in result.stderr
 
 
 @pytest.mark.parametrize("model", [MODEL, "x:2b"])
@@ -384,7 +433,7 @@ def test_a_scan_uses_the_chosen_program(scan, tmp_path, program) -> None:
     assert result.exit_code == 0, result.output
     assert (ai["provider"], ai["model"], ai["fallback"]) == (program.name, MODEL, 0)
     assert (
-        f"Local AI adaptation requested ({program.label} on this computer, model {MODEL})."
+        f"Local AI explanations requested ({program.label} on this computer, model {MODEL})."
         in result.stderr
     )
     assert set(server.lines) == {chat_line(program)}
@@ -447,7 +496,7 @@ def test_a_program_that_is_too_slow_is_called_once(scan, monkeypatch, program) -
     result, server = failing_scan(scan, program, (200, answer(program, GOOD), {}), delay=0.4)
 
     assert len(server.requests) == 1
-    assert result.stderr.count("AI adaptation: text ") == 1
+    assert result.stderr.count("AI explanation: text ") == 1
     assert f"Warning: {program.label} did not answer within the time limit." in result.stderr
 
 

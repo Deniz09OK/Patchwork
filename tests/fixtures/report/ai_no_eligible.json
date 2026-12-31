@@ -3,7 +3,7 @@
     "adapted": 0,
     "eligible": 0,
     "fallback": 0,
-    "model": "qwen3.5:4b-q4_K_M",
+    "model": "llama3.2:3b",
     "provider": "ollama",
     "status": "completed",
     "warnings": []
@@ -113,7 +113,7 @@
     "pages_not_explored": [],
     "target": "https://lab.example/"
   },
-  "schema_version": 4,
+  "schema_version": 5,
   "tool": {
     "name": "patchwork",
     "version": "0.1.0"

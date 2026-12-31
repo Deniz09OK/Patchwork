@@ -1,9 +1,9 @@
-"""Service d'adaptation : adapte une remédiation validée ou conserve le texte de la base.
+"""Asks the AI to explain a validated remediation, or keeps the text of the base alone.
 
 Le service ne produit jamais de remédiation : il reçoit une ``Remediation`` de la base (CVE ou
-composant seulement) et renvoie un ``AdaptationOutcome`` qui la contient **inchangée** ; le texte
-adapté, quand il existe, est à part (``adapted``) et n'est jamais fusionné dans la remédiation. Il
-n'ajoute donc ni code, ni extrait, ni fait au résultat validé.
+composant seulement) et renvoie un ``AdaptationOutcome`` qui la contient **inchangée** ;
+l'explication, quand elle existe, est à part (``adapted``) et n'est jamais fusionnée dans
+la remédiation. Il n'ajoute donc ni code, ni extrait, ni fait au résultat validé.
 
 Repli sur le texte de la base (``adapted`` vaut ``None``, avec un avertissement, sans effet sur un
 code de sortie) quand l'IA est désactivée, quand le fournisseur est indisponible ou lent, quand sa
@@ -218,5 +218,5 @@ class AdaptationService:
 def _fallback(remediation: Remediation, reason: Fallback) -> AdaptationOutcome:
     if reason is Fallback.NOT_ELIGIBLE:
         return AdaptationOutcome(remediation, None, reason, None)
-    warning = f"AI adaptation skipped: {_WARNINGS[reason]}; the knowledge-base text is kept."
+    warning = f"AI explanation skipped: {_WARNINGS[reason]}; the knowledge-base text is kept."
     return AdaptationOutcome(remediation, None, reason, warning)

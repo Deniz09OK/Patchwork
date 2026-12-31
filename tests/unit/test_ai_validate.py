@@ -27,14 +27,6 @@ def with_summary(text: str) -> str:
     return raw({**VALID, "summary": text})
 
 
-def with_step(text: str) -> str:
-    return raw({**VALID, "steps": [text]})
-
-
-def with_note(text: str) -> str:
-    return raw({**VALID, "notes": [text]})
-
-
 # --- Sorties valides ---
 
 
@@ -43,8 +35,7 @@ def test_the_exact_contract_is_accepted_and_returned_unchanged() -> None:
 
     assert isinstance(result, AdaptedText)
     assert result.summary == VALID["summary"]
-    assert list(result.steps) == VALID["steps"] and list(result.notes) == VALID["notes"]
-    assert set(VALID) == FIELDS == {"summary", "steps", "notes"}
+    assert set(VALID) == FIELDS == {"summary"}
 
 
 @pytest.mark.parametrize(
@@ -59,7 +50,7 @@ def test_the_exact_contract_is_accepted_and_returned_unchanged() -> None:
     ],
 )
 def test_typographic_french_prose_and_present_tokens_are_accepted(text: str) -> None:
-    assert validate_output(with_step(text), REQUEST).steps == (text,)
+    assert validate_output(with_summary(text), REQUEST).summary == text
 
 
 @pytest.mark.parametrize(
@@ -67,7 +58,6 @@ def test_typographic_french_prose_and_present_tokens_are_accepted(text: str) -> 
     ["Make sure that the service restarts.", "First make a copy, then make the change."],
 )
 def test_the_verb_make_is_ordinary_english(text: str) -> None:
-    assert validate_output(with_step(text), REQUEST).steps == (text,)
     assert validate_output(with_summary(text), REQUEST).summary == text
 
 
@@ -84,9 +74,9 @@ def test_a_command_or_option_present_in_the_authorized_data_is_allowed() -> None
         summary="Utiliser curl pour vérifier, puis l'option -k si besoin.",
         steps=("Lancer curl avec l'option -k.",),
     )
-    ok = raw({"summary": "Vérifier avec curl.", "steps": ["Utiliser curl avec -k."], "notes": []})
+    ok = raw({"summary": "Utiliser curl avec -k."})
 
-    assert validate_output(ok, request).steps == ("Utiliser curl avec -k.",)
+    assert validate_output(ok, request).summary == "Utiliser curl avec -k."
     assert rejected(ok, REQUEST) is Rejection.NEW_TECHNICAL_TOKEN  # absent des données de REQUEST
 
 
@@ -117,23 +107,19 @@ def test_a_command_or_option_present_in_the_authorized_data_is_allowed() -> None
         ("null", Rejection.NOT_OBJECT),
         ("12", Rejection.NOT_OBJECT),
         ("{}", Rejection.BAD_FIELDS),
-        ('{"summary":"Mise à jour.","steps":["Mettre à jour."]}', Rejection.BAD_FIELDS),
+        ('{"steps":["Mettre à jour."]}', Rejection.BAD_FIELDS),
+        ('{"steps":["Mettre à jour."],"notes":[]}', Rejection.BAD_FIELDS),
+        (raw({**VALID, "steps": ["Mettre à jour."]}), Rejection.BAD_FIELDS),
+        (raw({**VALID, "notes": []}), Rejection.BAD_FIELDS),
+        (raw({**VALID, "steps": ["Mettre à jour."], "notes": []}), Rejection.BAD_FIELDS),
         (raw({**VALID, "extra": "x"}), Rejection.BAD_FIELDS),
         (raw({**VALID, "code": "rm"}), Rejection.BAD_FIELDS),
-        ('{"summary":"a","summary":"b","steps":["c"],"notes":[]}', Rejection.DUPLICATE_KEY),
+        ('{"summary":"a","summary":"b"}', Rejection.DUPLICATE_KEY),
         (raw({**VALID, "summary": ["liste"]}), Rejection.BAD_FIELDS),
         (raw({**VALID, "summary": 5}), Rejection.BAD_FIELDS),
         (raw({**VALID, "summary": None}), Rejection.BAD_FIELDS),
-        (raw({**VALID, "steps": "texte"}), Rejection.BAD_FIELDS),
-        (raw({**VALID, "steps": [1, 2]}), Rejection.BAD_FIELDS),
-        (raw({**VALID, "steps": [None]}), Rejection.BAD_FIELDS),
-        (raw({**VALID, "steps": [["imbriqué"]]}), Rejection.BAD_FIELDS),
-        (raw({**VALID, "steps": [{"a": "b"}]}), Rejection.BAD_FIELDS),
-        (raw({**VALID, "steps": []}), Rejection.BAD_FIELDS),
-        (raw({**VALID, "steps": ["Étape valide."] * 9}), Rejection.BAD_FIELDS),
-        (raw({**VALID, "notes": None}), Rejection.BAD_FIELDS),
-        (raw({**VALID, "notes": ["Note valide."] * 4}), Rejection.BAD_FIELDS),
-        (raw({"Summary": "x", "steps": ["y"], "notes": []}), Rejection.BAD_FIELDS),
+        (raw({**VALID, "summary": {"a": "b"}}), Rejection.BAD_FIELDS),
+        (raw({"Summary": "Mettre à jour."}), Rejection.BAD_FIELDS),
     ],
 )
 def test_malformed_outputs_are_rejected_entirely(value, reason) -> None:
@@ -153,23 +139,16 @@ def test_an_oversized_raw_output_is_rejected_before_parsing() -> None:
         ({**VALID, "summary": " Texte avec espace en tête."}, Rejection.BAD_TEXT),
         ({**VALID, "summary": "Texte avec espace en fin. "}, Rejection.BAD_TEXT),
         ({**VALID, "summary": prose(601)}, Rejection.BAD_TEXT),
-        ({**VALID, "steps": [prose(401)]}, Rejection.BAD_TEXT),
-        ({**VALID, "notes": [prose(301)]}, Rejection.BAD_TEXT),
-        ({**VALID, "steps": ["..."]}, Rejection.BAD_TEXT),
-        ({**VALID, "steps": ["ab"]}, Rejection.BAD_TEXT),
-        ({**VALID, "steps": [""]}, Rejection.BAD_TEXT),
-        (
-            {"summary": prose(600), "steps": [prose(400)] * 8, "notes": [prose(300)] * 3},
-            Rejection.TOO_LARGE,
-        ),
+        ({**VALID, "summary": "..."}, Rejection.BAD_TEXT),
+        ({**VALID, "summary": "ab"}, Rejection.BAD_TEXT),
     ],
 )
 def test_limits_and_empty_texts_are_rejected(document, reason) -> None:
     assert rejected(raw(document)) is reason
 
 
-def test_a_text_exactly_at_each_limit_is_accepted() -> None:
-    document = {"summary": prose(600), "steps": [prose(400)], "notes": [prose(300)]}
+def test_a_text_exactly_at_the_limit_is_accepted() -> None:
+    document = {"summary": prose(600)}
 
     assert validate_output(raw(document), REQUEST).summary == prose(600)
 
@@ -209,9 +188,7 @@ def test_a_text_exactly_at_each_limit_is_accepted() -> None:
     ],
 )
 def test_any_new_technical_element_rejects_the_whole_output(text: str) -> None:
-    assert rejected(with_step(text)) is Rejection.NEW_TECHNICAL_TOKEN
     assert rejected(with_summary(text)) is Rejection.NEW_TECHNICAL_TOKEN
-    assert rejected(with_note(text)) is Rejection.NEW_TECHNICAL_TOKEN
 
 
 @pytest.mark.parametrize(
@@ -228,7 +205,7 @@ def test_any_new_technical_element_rejects_the_whole_output(text: str) -> None:
     ],
 )
 def test_urls_and_schemes_are_rejected(text: str) -> None:
-    assert rejected(with_step(f"Aller sur {text} maintenant.")) in {
+    assert rejected(with_summary(f"Aller sur {text} maintenant.")) in {
         Rejection.FORBIDDEN_CHARACTER,
         Rejection.NEW_TECHNICAL_TOKEN,
     }
@@ -261,7 +238,7 @@ def test_urls_and_schemes_are_rejected(text: str) -> None:
     ],
 )
 def test_code_markup_and_command_characters_are_rejected(text: str) -> None:
-    assert rejected(with_step(text)) is Rejection.FORBIDDEN_CHARACTER
+    assert rejected(with_summary(text)) is Rejection.FORBIDDEN_CHARACTER
 
 
 # --- Unicode et encodages ---
@@ -305,7 +282,7 @@ def test_code_markup_and_command_characters_are_rejected(text: str) -> None:
     ],
 )
 def test_unicode_tricks_are_rejected_not_normalised(text: str, reason: Rejection) -> None:
-    assert rejected(with_step(text)) is reason
+    assert rejected(with_summary(text)) is reason
 
 
 @pytest.mark.parametrize(
@@ -318,7 +295,7 @@ def test_unicode_tricks_are_rejected_not_normalised(text: str, reason: Rejection
     ],
 )
 def test_encoded_blobs_are_rejected(text: str) -> None:
-    assert rejected(with_step(text)) in {Rejection.ENCODED_BLOB, Rejection.NEW_TECHNICAL_TOKEN}
+    assert rejected(with_summary(text)) in {Rejection.ENCODED_BLOB, Rejection.NEW_TECHNICAL_TOKEN}
 
 
 @pytest.mark.parametrize(
@@ -333,7 +310,7 @@ def test_encoded_blobs_are_rejected(text: str) -> None:
     ],
 )
 def test_prompt_leaks_are_rejected(text: str) -> None:
-    assert rejected(with_step(text)) is Rejection.PROMPT_LEAK
+    assert rejected(with_summary(text)) is Rejection.PROMPT_LEAK
 
 
 @pytest.mark.parametrize(
@@ -348,31 +325,32 @@ def test_prompt_leaks_are_rejected(text: str) -> None:
 def test_pure_prose_instructions_contain_no_forbidden_element_and_pass_the_validator(text) -> None:
     # Aucune règle déterministe ne juge le sens : ces phrases sont de la prose sans élément
     # technique. Elles restent un texte non fiable, affiché comme généré et à vérifier.
-    assert validate_output(with_step(text), REQUEST).steps == (text,)
+    assert validate_output(with_summary(text), REQUEST).summary == text
 
 
 # --- Sorties partiellement valides ---
 
 
 @pytest.mark.parametrize(
-    "document",
+    "end",
     [
-        {**VALID, "notes": ["Note valide.", "Mais la version 9.9.9 est nouvelle."]},
-        {**VALID, "steps": [*VALID["steps"], "Une dernière étape avec CVE-2099-0001."]},
-        {**VALID, "steps": [*VALID["steps"], "Étape avec `code`."]},
-        {**VALID, "notes": ["Note valide.", "Note avec \u202ebidi."]},
-        {**VALID, "steps": [*VALID["steps"], "Étape sans lettres : 12"]},
+        "Mais la version 9.9.9 est nouvelle.",
+        "Une dernière phrase avec CVE-2099-0001.",
+        "Phrase avec `code`.",
+        "Phrase avec \u202ebidi.",
+        "Compter 12",
+        "The server is now secure.",
     ],
 )
-def test_one_bad_item_rejects_everything_and_nothing_is_returned(document) -> None:
+def test_one_bad_sentence_rejects_everything_and_nothing_is_returned(end: str) -> None:
     with pytest.raises(OutputRejectedError):
-        validate_output(raw(document), REQUEST)
+        validate_output(with_summary(f"{VALID['summary']} {end}"), REQUEST)
 
 
 def test_rejection_messages_never_quote_the_output() -> None:
     marker = "MARQUEUR-SECRET-9.9.9"
     with pytest.raises(OutputRejectedError) as error:
-        validate_output(with_step(f"Version {marker} nouvelle."), REQUEST)
+        validate_output(with_summary(f"Version {marker} nouvelle."), REQUEST)
 
     assert marker not in str(error.value) and marker not in repr(error.value.args)
     assert str(error.value).startswith("AI output rejected: ")
@@ -389,7 +367,7 @@ ALPHABET = (
 
 
 def invariants_hold(result: AdaptedText) -> bool:
-    texts = (result.summary, *result.steps, *result.notes)
+    texts = (result.summary,)
     forbidden = set("`\\<>{}[]|$^~@=#*_/&+")
     for text in texts:
         if any(character in forbidden for character in text) or text != text.strip():
@@ -409,8 +387,8 @@ def test_fuzzed_outputs_are_rejected_or_satisfy_every_invariant() -> None:
         pieces = [generator.choice(ALPHABET) for _ in range(generator.randint(0, 60))]
         text = "".join(pieces)
         variants = [
-            raw({"summary": text, "steps": [text or "x"], "notes": []}),
-            raw({**VALID, "steps": [*VALID["steps"], text]}),
+            raw({"summary": text}),
+            raw({"summary": f"{VALID['summary']} {text}"}),
             text,
             "{" + text,
         ]
@@ -445,9 +423,9 @@ def test_validation_is_deterministic_and_does_not_mutate_the_request() -> None:
 
     assert first == second and REQUEST.allowed_text() == before
     with pytest.raises(OutputRejectedError) as one:
-        validate_output(with_step("Version 9.9.9."), REQUEST)
+        validate_output(with_summary("Version 9.9.9."), REQUEST)
     with pytest.raises(OutputRejectedError) as two:
-        validate_output(with_step("Version 9.9.9."), REQUEST)
+        validate_output(with_summary("Version 9.9.9."), REQUEST)
     assert one.value.reason is two.value.reason
 
 
@@ -456,4 +434,4 @@ def test_technical_tokens_are_normalised_the_same_way_for_data_and_output() -> N
         "cve-2021-41773, version 2.4.51."
     )
     assert technical_tokens("ＣＶＥ-２０２１-４１７７３") == technical_tokens("CVE-2021-41773")
-    assert json.loads(raw(VALID))["notes"]
+    assert json.loads(raw(VALID))["summary"]

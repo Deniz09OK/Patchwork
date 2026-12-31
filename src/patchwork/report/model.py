@@ -1,19 +1,23 @@
-"""Common report model (schema_version 4), the current version.
+"""Common report model (schema_version 5), the current version.
 
 Version policy: any change to the structure (a field added, removed or renamed, a change of type
 or of meaning) increments ``schema_version`` and publishes a new ``schemas/report-vN.schema.json``
 file. The old schemas stay published and unchanged: a report of version N stays valid against
-``report-vN.schema.json``. The models of versions 1, 2 and 3 are frozen in ``model_v1``,
-``model_v2`` and ``model_v3``. A reader chooses the schema from ``schema_version`` and must refuse
+``report-vN.schema.json``. The models of versions 1 to 4 are frozen in ``model_v1`` to
+``model_v4``. A reader chooses the schema from ``schema_version`` and must refuse
 an unknown version (see ``export.load_report``).
 
-Version 4 has the structure of version 3: the same blocks, fields, types, constraints and
-validations. Three things differ besides the number: the descriptions of the published schema, the
-validation messages and the five fixed fallback warnings (``FALLBACK_WARNINGS``) are in English.
-A version 3 report that contains a fallback warning is therefore not valid once renumbered to 4.
+Version 5 has the blocks of version 4, except for what follows:
 
-The blocks without any text come from ``model_v1`` and ``model_v2``; the others, and the blocks that
-contain them, are declared here (a test compares them with the frozen ones). The knowledge base
+- ``adaptation.text`` only has ``summary``: the AI explains the problem, and the steps are always
+  the ones of the knowledge base;
+- the name of a model can also contain ``@`` and ``~``, as LM Studio, Cloudflare and OpenRouter do;
+- the five fixed fallback warnings (``FALLBACK_WARNINGS``) say "explanation".
+
+A report without AI only has another number.
+
+The unchanged blocks come from ``model_v1``, ``model_v2`` and ``model_v4``; the ones that contain a
+remediation, a model name or a warning are declared here. The knowledge base
 text (``summary``, ``steps``, ``snippets``...) is **never modified** by the adaptation: the
 generated text only lives in ``adaptation.text``, flagged as to be verified. A rejected text, a
 provider error or a server message never appears in the report: only a closed fallback code and a
@@ -48,14 +52,19 @@ from patchwork.report.model_v2 import (
     PROBE_ORDER,
     REASONS_BY_OUTCOME,
     SIGNATURES_BY_PROBE,
-    Fingerprint,
-    Origin,
     OutcomeName,
     ProbeName,
     ProbePath,
     ReasonName,
     ScanInfo,
     SignatureName,
+)
+from patchwork.report.model_v4 import (
+    CvssInfo,
+    DataQuality,
+    EditorialSeverity,
+    OwnershipInfo,
+    ProbeQuality,
 )
 from patchwork.safety.catalog import MAX_PROBE_REQUESTS, PROBE_PATHS, ProbeId
 
@@ -97,7 +106,7 @@ __all__ = [
 FallbackReason = Literal["disabled", "unsafe_input", "unavailable", "rejected", "error"]
 AdaptationStatus = Literal["not_requested", "not_eligible", "adapted", "fallback"]
 Provider = Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]{0,39}$")]
-ModelName = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}$")]
+ModelName = Annotated[str, Field(pattern=r"^[A-Za-z0-9@~][A-Za-z0-9._:/@~-]{0,99}$")]
 
 # Fallback warnings: fixed texts, identical to those of the adaptation service (checked by a test).
 # The report accepts no other text: nothing that a server or a model returns can enter it.
@@ -109,107 +118,40 @@ _FALLBACK_CAUSES: dict[str, str] = {
     "error": "the AI layer reported an error",
 }
 FALLBACK_WARNINGS: dict[str, str] = {
-    reason: f"AI adaptation skipped: {cause}; the knowledge-base text is kept."
+    reason: f"AI explanation skipped: {cause}; the knowledge-base text is kept."
     for reason, cause in _FALLBACK_CAUSES.items()
 }
 
-# Same bounds as the validator of the model output (docs/ai.md, section 8).
+# Same bound as the validator of the model output (docs/ai.md, section 8).
 MAX_ADAPTED_SUMMARY = 600
-MAX_ADAPTED_STEP = 400
-MAX_ADAPTED_NOTE = 300
-MAX_ADAPTED_STEPS = 8
-MAX_ADAPTED_NOTES = 3
-
-
-class CvssInfo(_Model):
-    """CVSS base score and its qualitative level (never an editorial severity)."""
-
-    base_score: float
-    rating: Literal["none", "low", "medium", "high", "critical"]
-
-
-class OwnershipInfo(_Model):
-    """Proof of ownership of the target, required before any active probe.
-
-    ``not_requested``: passive mode, no proof requested. ``verified``: token published
-    (``well-known`` file or ``meta`` tag). ``loopback_exempt``: loopback target, proof waived
-    without a challenge. Neither the token, nor its hash, nor the published content appear in the
-    report; ``challenge_fingerprint`` (12 characters) only identifies the challenge.
-    """
-
-    status: Literal["not_requested", "verified", "loopback_exempt"]
-    method: Literal["well-known", "meta", "loopback"] | None
-    origin: Origin | None
-    verified_at: Timestamp | None
-    expires_at: Timestamp | None
-    challenge_fingerprint: Fingerprint | None
-
-    @model_validator(mode="after")
-    def _coherent(self) -> Self:
-        values = (self.method, self.origin, self.verified_at, self.expires_at)
-        if self.status == "not_requested":
-            if any(item is not None for item in (*values, self.challenge_fingerprint)):
-                raise ValueError("ownership not_requested: all the fields must be null")
-            return self
-        if any(item is None for item in values):
-            raise ValueError("ownership: method, origin and dates are required")
-        if self.status == "verified" and (
-            self.method not in {"well-known", "meta"} or self.challenge_fingerprint is None
-        ):
-            raise ValueError(
-                "ownership verified: well-known or meta method and fingerprint required"
-            )
-        if self.status == "loopback_exempt" and (
-            self.method != "loopback" or self.challenge_fingerprint is not None
-        ):
-            raise ValueError("ownership loopback_exempt: loopback method, without fingerprint")
-        if self.verified_at and self.expires_at and self.expires_at < self.verified_at:
-            raise ValueError("ownership: expiry earlier than the verification")
-        return self
-
-
-class EditorialSeverity(_Model):
-    """Editorial rating taken from the knowledge base entry: it is not a CVSS score."""
-
-    level: Literal["info", "low", "medium", "high", "critical"]
-    basis: Literal["knowledge-base"]
-    entry_id: str
 
 
 class AdaptedTextInfo(_Model):
-    """Text generated by the AI and validated, **to be verified before use**.
+    """Explanation written by the AI and checked, **to be verified**.
 
     Prose only: never code, a snippet, a link or a version that is missing from the knowledge base
-    entry. It neither replaces nor completes the knowledge base text, which stays in the
-    remediation.
+    entry. It explains the problem in simple words: the steps are the ones of the remediation.
     """
 
     summary: Annotated[str, Field(min_length=1, max_length=MAX_ADAPTED_SUMMARY)]
-    steps: Annotated[
-        list[Annotated[str, Field(min_length=1, max_length=MAX_ADAPTED_STEP)]],
-        Field(min_length=1, max_length=MAX_ADAPTED_STEPS),
-    ]
-    notes: Annotated[
-        list[Annotated[str, Field(min_length=1, max_length=MAX_ADAPTED_NOTE)]],
-        Field(max_length=MAX_ADAPTED_NOTES),
-    ]
 
 
 class AdaptationInfo(_Model):
-    """Result of the AI adaptation of a remediation.
+    """Result of the AI explanation of a remediation.
 
     - ``not_requested``: the AI is not used in this report;
     - ``not_eligible``: the AI is used, but this remediation is not an available CVE or component
       remediation (no remediation, or configuration exposure);
-    - ``adapted``: text generated and validated in ``text``; ``from_cache`` tells whether it comes
+    - ``adapted``: the explanation is in ``text``; ``from_cache`` tells whether it comes
       from the local cache;
-    - ``fallback``: the knowledge base text is kept; ``fallback_reason`` is a closed code and
-      ``warning`` a fixed text. No provider message and no rejected text is published.
+    - ``fallback``: there is no explanation, only the knowledge base text; ``fallback_reason`` is a
+      closed code and ``warning`` a fixed text. No provider message and no rejected text is
+      published.
     """
 
     status: AdaptationStatus
     text: AdaptedTextInfo | None
-    # null except for an adapted text.
+    # null except with an explanation.
     from_cache: bool | None
     fallback_reason: FallbackReason | None
     warning: str | None
@@ -242,14 +184,14 @@ NOT_REQUESTED = AdaptationInfo(
 
 
 class RemediationInfo(_Model):
-    """Remediation from the validated knowledge base, possibly with an adapted text.
+    """Remediation from the validated knowledge base, possibly with an explanation.
 
     ``match``: ``cve``, ``component``, ``config`` (exposure observed by a probe) or ``none``.
     ``relation``: ``direct`` (entry of the CVE, rule that cites this CVE, or entry of the probe),
     ``indirect`` (component rule that does not cite this CVE: to be verified), ``component``
     (remediation of a component, without a CVE) or ``none`` (no validated remediation yet).
-    ``source``: ``kb`` (knowledge base text only) or ``kb+ai`` (the knowledge base, plus an adapted
-    text in ``adaptation.text``). The fields for the text, the snippets, the versions and the
+    ``source``: ``kb`` (knowledge base text only) or ``kb+ai`` (the knowledge base, plus an
+    explanation in ``adaptation.text``). The fields for the text, the snippets, the versions and the
     references are **those of the knowledge base, unchanged**, whatever the state of the adaptation.
     """
 
@@ -272,7 +214,7 @@ class RemediationInfo(_Model):
 
     @property
     def eligible(self) -> bool:
-        """Only the available CVE and component remediations can be adapted."""
+        """Only the available CVE and component remediations can be explained."""
         return self.status == "available" and self.match in {"cve", "component"}
 
     @model_validator(mode="after")
@@ -394,30 +336,6 @@ class ProbesInfo(_Model):
         return self
 
 
-class ProbeQuality(_Model):
-    """Quality of the probes; everything is null (or empty) if they were not requested."""
-
-    requested: bool
-    # True if the three probes have a conclusion (exposed or not_exposed).
-    complete: bool | None
-    # True if the global request budget was exhausted.
-    budget_exhausted: bool | None
-    # True if rate limiting, repeated errors or the duration stopped the probes.
-    halted: bool | None
-    not_run: list[ProbeName]
-    errors: list[ProbeName]
-    inconclusive: list[ProbeName]
-
-
-class DataQuality(_Model):
-    """What is missing or partial in this report, by data source."""
-
-    crawl_complete: bool
-    # null if the CVE correlation was not requested.
-    cve_complete: bool | None
-    probes: ProbeQuality
-
-
 def probe_quality(probes: ProbesInfo) -> ProbeQuality:
     """Compute the quality of the probes from their results (never entered by hand)."""
     if probes.status == "not_requested":
@@ -450,9 +368,9 @@ class AiInfo(_Model):
     """Use of the AI in this report; everything is null (or empty) if it is not requested.
 
     ``not_requested``: no AI, all the remediations are those of the knowledge base. Otherwise
-    ``completed`` (each eligible remediation has an adapted text) or ``partial`` (at least one
-    fallback to the knowledge base text). The counts and the warnings are **computed** from the
-    remediations of the report, never entered by hand. A fallback is neither a scan error nor
+    ``completed`` (each eligible remediation has an explanation) or ``partial`` (at least one
+    fallback to the knowledge base text alone). The counts and the warnings are **computed** from
+    the remediations of the report, never entered by hand. A fallback is neither a scan error nor
     missing data: the knowledge base text is complete and remains the source of truth.
     """
 
@@ -528,10 +446,10 @@ def ai_info(
     )
 
 
-# No docstring on purpose: it would become the "description" of the published schema, which version
-# 3 does not have.
+# No docstring on purpose: it would become the "description" of the published schema, which the
+# older versions do not have.
 class Report(_Model):
-    schema_version: Literal[4]
+    schema_version: Literal[5]
     generated_at: Timestamp
     tool: ToolInfo
     scan: ScanInfo

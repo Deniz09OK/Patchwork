@@ -28,8 +28,11 @@ MAX_OUTPUT_TOKENS = 2_048
 MAX_ESCAPE_FACTOR = 6
 ENVELOPE_ALLOWANCE = 4_096
 
-_MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}", re.ASCII)
-# The usual forms of a key, for the whole text: no real name of a model has one of them.
+# "@" and "~": the names of LM Studio, Cloudflare and OpenRouter have them, even at the start.
+_MODEL = re.compile(r"[A-Za-z0-9@~][A-Za-z0-9._:/@~-]{0,99}", re.ASCII)
+_SEPARATORS = re.compile(r"[@~]")
+# The usual forms of a key, for the whole text or for what "@" or "~" separates: no real name of a
+# model has one of them.
 _KEY = re.compile(
     r"(?i)(?:gsk_|sk-|hf_|xai-|AIza|eyJ).*"
     r"|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
@@ -41,19 +44,17 @@ _DEFAULT_PORTS = {"http": 80, "https": 443}
 # The only format that is asked of a model, whatever the program.
 OUTPUT_SCHEMA = {
     "type": "object",
-    "properties": {
-        "summary": {"type": "string"},
-        "steps": {"type": "array", "items": {"type": "string"}},
-        "notes": {"type": "array", "items": {"type": "string"}},
-    },
-    "required": ["summary", "steps", "notes"],
+    "properties": {"summary": {"type": "string"}},
+    "required": ["summary"],
     "additionalProperties": False,
 }
 
 
 def looks_like_key(text: object) -> bool:
     """Says whether a text has the form of a key: it must then never be displayed."""
-    return isinstance(text, str) and _KEY.fullmatch(text) is not None
+    return isinstance(text, str) and any(
+        _KEY.fullmatch(part) is not None for part in (text, *_SEPARATORS.split(text))
+    )
 
 
 def is_model_name(name: object) -> bool:

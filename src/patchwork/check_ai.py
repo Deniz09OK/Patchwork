@@ -9,7 +9,7 @@ from dataclasses import dataclass, replace
 from enum import StrEnum
 from time import perf_counter
 
-from patchwork.adapt import ChosenAI
+from patchwork.adapt import MODEL_OPTION, ChosenAI, model_argument
 from patchwork.ai.exchange import CUT_ADVICE, is_model_name
 from patchwork.ai.loopback import LoopbackAddress, is_online_model
 from patchwork.ai.online import OnlineAddress, list_online_models
@@ -33,7 +33,7 @@ MAX_NAMES = 20
 EXAMPLE = Component("nginx", "1.18.0", (), Confidence.CONFIRMED)
 # With one of these codes, the server may not have the model.
 _MODEL_REFUSED = {400, 404, 422}
-_KEPT = "A scan would keep the text of the knowledge base."
+_KEPT = "A scan would show the text of the knowledge base, without an explanation."
 
 
 class Verdict(StrEnum):
@@ -85,10 +85,11 @@ class _Check:
             validate_output(text, request)
         except OutputRejectedError as error:
             return _failed(
-                f"The model answered, but its text was refused. {error}",
+                f"The model answered, but its explanation was refused. {error}",
                 f"{_KEPT} Run this command again, or choose another model.",
             )
         mode = "online" if self._ai.online else "local"
+        option = f" {model_argument(self._ai.model)}" if self._ai.model_by_option else ""
         slow = (
             "The first answer is the slowest, because the model is loading. If the next ones are "
             "as slow, a scan can take several minutes: a smaller model would be faster.",
@@ -96,9 +97,10 @@ class _Check:
         return CheckResult(
             Verdict.WORKS,
             (
-                f"It works: a text that passes the checks, in {max(1, int(elapsed))} second(s).",
+                "It works: an explanation that passes the checks, in "
+                f"{max(1, int(elapsed))} second(s).",
                 *(slow if elapsed > SLOW_SECONDS and not self._ai.online else ()),
-                f"To use it, add this to a scan: --ai {mode} --format html",
+                f"To use it, add this to a scan: --ai {mode}{option} --format html",
             ),
         )
 
@@ -224,7 +226,11 @@ class _Check:
             lines += [f"  {name}" for name in shown]
             if others:
                 lines.append(f"  and {others} other(s)")
-            lines.append(f"Write one of these names in {self._place(MODEL)}.")
+            lines.append(
+                f"Give one of these names to {MODEL_OPTION}."
+                if self._ai.model_by_option
+                else f"Write one of these names in {self._place(MODEL)}."
+            )
         elif others:
             lines.append(f"Its {others} model(s) have a name that Patchwork does not accept.")
         else:
