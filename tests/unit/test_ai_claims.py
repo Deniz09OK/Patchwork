@@ -96,6 +96,18 @@ ORDINARY = [
 # The installed version is 1.18.0: each sentence comes after a correct one.
 FLAW = "The installed version 1.18.0 of nginx is vulnerable to a memory overwrite. "
 REASSURING_AFTER_THE_FLAW = [
+    "The flaw does not apply to version 1.18.0.",
+    "This does not apply to your site.",
+    "We'll see this flaw again.",
+    "We\u2019ve checked the server.",
+    "We're on version 1.18.0.",
+    "Let's look at it another day.",
+    "The flaw is fixed in v1.18.0.",
+    "The flaw was corrected in nginx (v1.18.0).",
+    "Version 1.18.0 is recommended.",
+    "The installed version is more recent.",
+    "The update is not for you.",
+    "Keep version 1.18.0.",
     "The flaw does not affect version 1.18.0.",
     "The installed version doesn't have this flaw.",
     "Version 1.18.0 is not listed as vulnerable.",
@@ -210,6 +222,19 @@ REASSURING_AFTER_THE_FLAW = [
 ]
 # What a good explanation says, with the installed version.
 EXPLANATIONS = [
+    (
+        "1.12.4",
+        "jQuery 1.12.4 has a flaw of moderate severity that lets an attacker run code in a page. "
+        "Upgrade to 3.5.0 or later.",
+    ),
+    (
+        "1.18.0",
+        "nginx 1.18.0 is not the latest version and has known vulnerabilities. Upgrade to 1.30.9.",
+    ),
+    ("1.18.0", "nginx 1.18.0 is not recent, so attackers know its flaws. Upgrade to 1.30.9."),
+    ("1.18.0", "Version 1.18.0 is not the latest one, it has known vulnerabilities."),
+    ("1.1.1", "The flaw is fixed in version 1.101."),
+    ("1.18.0", "The flaw is fixed in v1.30.9. The outlet's server runs v1.18.0."),
     (
         "8.4.2",
         "Drupal 8.4.2 has a critical flaw that lets an attacker run their own code on the "
@@ -650,6 +675,14 @@ def test_a_model_can_repeat_the_summary_of_a_server_rule(entry: str) -> None:
 
     assert "have known vulnerabilities, which version" in summary
     assert not reassures(summary, "1.31.5") and not goes_back(summary)
+
+
+def test_a_model_can_repeat_the_summary_of_every_known_flaw() -> None:
+    paths = sorted((KNOWLEDGE / "cves").glob("*.yaml"))
+    summaries = {path.name: yaml.safe_load(path.read_text("utf-8"))["summary"] for path in paths}
+
+    assert "cve-2021-23017.yaml" in summaries
+    assert not [name for name, summary in summaries.items() if reassures(summary)]
 
 
 def test_the_check_stays_fast_on_a_text_made_to_slow_it_down() -> None:

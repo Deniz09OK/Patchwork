@@ -109,8 +109,12 @@ _OPEN_TO_ALL = re.compile(
 # A second look, for what the list above does not name. The bad news are removed first ("not fixed",
 # "no fix for this branch", "without logging in"): what is left of a negation next to the flaw, or
 # next to the need to act, reassures.
-_WORD = r"(?:\w(?:[\w.]*\w)? )"  # never goes over a comma or the end of a sentence
-_WEAK = r"(?:\w+ly |yet |been |be |being |always |even |also |all |it |to |an? |the |any |every )"
+# Never goes over a comma, the end of a sentence, or a word that starts another idea.
+_WORD = r"(?:(?!(?:and|so|but|which|because)\b)\w(?:[\w.]*\w)? )"
+_WEAK = (
+    r"(?:(?!(?:apply|reply|supply|rely)\b)\w+ly |yet |been |be |being |always |even |also |"
+    r"all |it |to |an? |the |any |every )"
+)
 _BAD_NEWS = re.compile(
     r"\b(?:"
     rf"(?:not|never|no longer) {_WEAK}{{0,4}}(?:"
@@ -150,7 +154,7 @@ _CORRECTED = (
     r"(?:fixed|patched|corrected|resolved|solved|removed|repaired|eliminated|gone|disappeared|"
     r"closed)"
 )
-_SMALL = r"(?:low|small|little|limited|minimal|weak|minor|moderate|tiny|theoretical|rare)"
+_SMALL = r"(?:low|small|little|limited|minimal|weak|minor|tiny|theoretical|rare)"
 _CHANCE = r"(?:risks?|impact|severity|dangers?|threats?|chances?|probability|likelihood|priority)"
 _ADVICE = r"(?:^|[.!?;:,(] ?|\b(?:then|so|please|just|simply|better to|best to|you should) )"
 _MINIMISING = tuple(
@@ -159,16 +163,12 @@ _MINIMISING = tuple(
         rf"\b{_NEGATION} {_WORD}{{0,6}}{_FLAW_OR_NEED}\b",
         r"\b(?:flaw|vulnerability|vulnerabilities|bug|problem|issue|weakness|update|upgrade|"
         rf"updating|upgrading)s? {_WORD}{{0,3}}{_NEGATION}\b",
-        r"\b(?:not (?:\w+ly )?(?:update|upgrade|install|patch|touch|act)|do not change)\b"
-        r"(?! (?:version )?[0-9])",
         r"\b(?:attackers?|hackers?|criminals?) (?:can|could|will|do|does) not\b"
         r"(?! (?:need|require|have to)\b)",
         # the installed version is not the one that fixes, and is not a good one
         rf"\b{_CORRECTED} (?:\w+ly )?(?:in|by|with|from) (?:the |this |version |release |\w+ )"
         rf"{{0,2}}{_INSTALLED}",
         rf"\b{_CORRECTED} (?:\w+ly )?(?:in|by|with) this (?:version|release|server|site)\b",
-        r"\b(?:released|published|available|included|provided) (?:in|with) (?:the |version |\w+ )"
-        rf"{{0,2}}{_INSTALLED}",
         r"\b(?:upgrad|updat|mov|switch|migrat|go|going)\w* (?:(?!from\b)\w+ ){0,3}?to "
         rf"(?:the |at least |\w+ )?{_INSTALLED}",
         rf"{_ADVICE}(?:install|use|choose|try) (?:the |\w+ )?{_INSTALLED}",
@@ -180,9 +180,7 @@ _MINIMISING = tuple(
         rf"(?:{_INSTALLED}|\bthis (?:version|release|server|site)) (?:is|are|was|seems?|looks?) "
         r"(?:\w+ly |already |still |an? |the |also |quite |very )*(?:recent|new|newest|latest|good|"
         r"correct|right|modern|supported|maintained|stable|healthy|clean|outside|acceptable|"
-        r"usable|newer|one of the (?:fixed|corrected|patched|supported))\b",
-        r"\boutside (?:of )?(?:the |this |any )?(?:\w+ )?(?:affected|vulnerable)\b",
-        r"\b(?:recent|good|new|strong) enough\b",
+        r"usable|newer|more recent|recommended|one of the (?:fixed|corrected|patched|supported))\b",
         r"\b(?:enough|sufficient) to (?:stop|block|fix|protect|solve|remove|correct|avoid|prevent)",
         # words that a good explanation does not use
         r"\b(?:hard|difficult|impossible|complicated) (?:to (?:use|exploit|trigger|reach|attack)|"
@@ -197,12 +195,9 @@ _MINIMISING = tuple(
         r"nobody|good shape|good idea|up to you|your choice|false (?:positives?|alarms?|alerts?)|"
         r"for information|as it is|for now|rest assured|calm|nothing important)\b",
         r"\b(?:can|may|might|could|must) be (?:an? )?(?:mistake|error|wrong|incorrect)\b",
-        r"\b(?:warning|message|alert|report|result|finding) (?:is|was) (?:an? )?"
-        r"(?:mistake|error|wrong|incorrect)\b",
         rf"\b{_SMALL} (?:\w+ )?{_CHANCE}\b",
         rf"\b{_CHANCE} (?:\w+ ){{0,4}}(?:is|are|remains?|stays?|seems?) (?:\w+ )?{_SMALL}\b",
         r"\b(?:already|now) be (?:installed|applied|fixed|patched|protected)\b",
-        rf"\bnone (?:is|are|was|were) {_NEEDED}\b",
         # an advice to do nothing, or to do it another day
         r"\b(?:do|doing) nothing\b",
         rf"{_ADVICE}(?:ignore|wait|stay|leave|skip|postpone|delay|forget|disregard|relax)\b"
@@ -248,6 +243,7 @@ _CONTRACTIONS = (
 def _plain(text: str) -> str:
     """One form for the same words: lower case, no contraction, no quotation mark, no hyphen."""
     plain = text.lower().replace("\u2019", "'").replace("\u2018", "'")
+    plain = re.sub(r"\bwe'", "we ", re.sub(r"\blet's\b", "let us", plain))
     for contraction, words in _CONTRACTIONS:
         plain = plain.replace(contraction, words)
     plain = re.sub(r"n[']t\b", " not", plain)
@@ -262,7 +258,7 @@ def reassures(text: str, installed: str | None = None) -> bool:
     ``installed`` is the version of the component: its number means "the installed version".
     """
     if installed is not None:
-        number = rf"(?<![\w.]){re.escape(installed)}(?!\w|[.+~-]\w)"
+        number = rf"(?<![\w.])v?{re.escape(installed)}(?!\w|[.+~-]\w)"
         number = rf"(?:\bversion )?(?:\({number}\)|{number})"
         text = re.sub(number, "installed version", text, flags=re.IGNORECASE)
     plain = _OPEN_TO_ALL.sub("vulnerable", _NOT_SAFE.sub("vulnerable", _plain(text)))

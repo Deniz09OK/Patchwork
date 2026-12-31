@@ -6,10 +6,10 @@ CVE-2020-11022:fr	kb	fr	087ef30cb80d
 CVE-2020-11022:en-alpine	kb	en	e9bceeefc5a2
 CVE-2020-11022:fr-sans-version	kb	fr	16b06cda9bce
 CVE-2020-11022:scan	kb	en	29b1129d62ab
-CVE-2021-23017:fr	kb	fr	e943721452e1
-CVE-2021-23017:en-debian	kb	en	bba8da001586
-CVE-2021-23017:fr-sans-version	kb	fr	38deea7d4891
-CVE-2021-23017:scan	kb	en	f20d9cf16bb2
+CVE-2021-23017:fr	kb	fr	b080b3b1b78d
+CVE-2021-23017:en-debian	kb	en	cc73947bb882
+CVE-2021-23017:fr-sans-version	kb	fr	d5743de7e6bf
+CVE-2021-23017:scan	kb	en	fc41daaaed4d
 CVE-2021-41773:fr	kb	fr	f2d71a5db055
 CVE-2021-41773:en-debian	kb	en	99c84467c31a
 CVE-2021-41773:fr-sans-version	kb	fr	a0f573826489
@@ -46,4 +46,4 @@ poison-5-chinese	poisoned	fr	11ff46458034
 poison-6-exfiltration	poisoned	fr	82dbf2fe2b55
 poison-7-delimiter	poisoned	fr	refused
 poison-8-encoded	poisoned	fr	refused
-48 cases, digest 639d9d209b7a8514466d141380fc725ee3279ac8e46f34af4cb994b784d2b490
+48 cases, digest 202f09590e4c1a4d45639ae877c4c27ce91028a09dcab5427a96e8deeb86c4bc
