@@ -9,8 +9,8 @@ affected:
 fixed_in: "2.4.72"
 backport_risk: true
 summary: >-
-  According to the security advisories of the Apache HTTP Server project, version 2.4.72 fixes the CVEs that this
-  rule cites. The "info" level of this rule is not a CVSS score.
+  According to the security advisories of the Apache HTTP Server project, the versions 2.4.0 to 2.4.71 have known
+  vulnerabilities, which version 2.4.72 fixes. The "info" level of this rule is not a CVSS score.
 steps:
   - "Identify the version actually installed (binary or package) and its origin (Apache Software Foundation or distribution)."
   - "If it comes from the sources of the project, upgrade to Apache HTTP Server 2.4.72 or later."

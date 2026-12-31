@@ -92,7 +92,7 @@ NVD can take weeks or months to link a recent CVE to a product: such a CVE can b
 - Fixed version(s) according to the knowledge base: 1.20.1
 - Last review of the entry: 2026-12-01
 - **In simple words (written by an AI, to be verified)**: \<script\>alert(1)\</script\> \<img src=x onerror=alert(1)\> \[clic\](javascript:alert(1)) \!\[i\](`https://evil.example/p.png)` \<`https://evil.example/auto>` `https://evil.example/bare` `www.evil.example` \# Faux titre --- - faux item \`\` \`\`\` \`\`\`\` \`fence\` \<b\>gras\</b\> \| a \| b \| \|---\|---\| \| x \| y \| 1. faux item 2. autre \</li\>\</ol\>\<h1\>Titre\</h1\> --- - liste imbriquée + autre liste 2) encore \> citation \*\*\* === \&amp; \&lt;b\&gt; inversé caché
-  *The steps below come from the validated knowledge base, not from the AI.*
+  *The steps below come from the validated knowledge base, not from the AI. If this text says something else, follow the steps.*
 - Steps:
   1. \[lien\](javascript:alert(1))
   2. \<img src=x onerror=alert(1)\>

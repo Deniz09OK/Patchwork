@@ -252,8 +252,9 @@ def test_adapted_text_is_labelled_as_generated_and_to_verify_in_both_formats() -
     for rendered in render_pair(AI_CASES["ai_adapted"]()):
         assert "(written by an AI, to be verified)" in rendered
         assert (
-            "The steps below come from the validated knowledge base, not from the AI." in rendered
-        )
+            "The steps below come from the validated knowledge base, not from the AI. If this text "
+            "says something else, follow the steps."
+        ) in rendered
         assert "only source of truth" in rendered
         assert esc(EXPLANATION_HEADING) in rendered or EXPLANATION_HEADING in rendered
     markdown = render_markdown(AI_CASES["ai_adapted"]())

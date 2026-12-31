@@ -1,12 +1,14 @@
 """Two claims that an explanation never makes, even when the knowledge base has the same words.
 
-- ``reassures``: something is safe, not vulnerable, already fixed, optional or not needed. For a
-  security tool, to reassure by mistake is the worst error;
+- ``reassures``: something is safe, not vulnerable, already fixed, optional or not needed, or the
+  installed version is a good one. For a security tool, to reassure by mistake is the worst error;
 - ``goes_back``: the advice to install an older version.
 
 These are lists of English forms, the language that a scan asks for: they cannot know every
-sentence, nor judge a meaning. In doubt they refuse, and the report keeps our steps, without an
-explanation. A sentence that only describes the flaw, or the version to install, is not refused.
+sentence, nor judge a meaning. This is why the report also says, under each explanation, to follow
+the steps if the text says something else. In doubt they refuse, and the report keeps our steps,
+without an explanation. A sentence that only describes the flaw, or the version to install, is not
+refused.
 """
 
 import re
@@ -98,6 +100,121 @@ _REASSURING = tuple(
 _NOT_SAFE = re.compile(
     r"\b(?:not|never|no longer|less) (?:(?!only\b)\w+ ){0,2}(?:safe|secure|secured)\b"
 )
+# "no password is needed" is a bad news too
+_OPEN_TO_ALL = re.compile(
+    r"\bno (?:\w+ )?(?:password|login|account|authentication|credentials?|permission|privileges?|"
+    r"user interaction) (?:is |are )?(?:needed|required|necessary)\b"
+)
+
+# A second look, for what the list above does not name. The bad news are removed first ("not fixed",
+# "no fix for this branch", "without logging in"): what is left of a negation next to the flaw, or
+# next to the need to act, reassures.
+_WORD = r"(?:\w(?:[\w.]*\w)? )"  # never goes over a comma or the end of a sentence
+_WEAK = r"(?:\w+ly |yet |been |be |being |always |even |also |all |it |to |an? |the |any |every )"
+_BAD_NEWS = re.compile(
+    r"\b(?:"
+    rf"(?:not|never|no longer) {_WEAK}{{0,4}}(?:"
+    r"(?:fix|patch|correct|solv|resolv|clos|protect|support|maintain|guarante)\w*|up to date|"
+    r"(?:includ|contain|hav|receiv|get)\w* (?:\w+ ){0,3}(?:fix\w*|patch\w*|corrections?|updates?)|"
+    r"(?:installed|applied|available|released|published|enough|sufficient|complete|compatible|"
+    r"reliable|limited to|restricted to|logged|authenticated|trusted|intended|meant|supposed|"
+    r"allowed|authorized|public|only|prove the state|the same)\b|"
+    # what the program forgets to do
+    r"(?:check|verif|validat|escap|filter|saniti|clean|limit|control|handl|manag|process|block|"
+    r"stop|prevent|pars|compar|remov|encod|restrict|refus|reject|enforc|mention)\w*|"
+    # "do not wait", "must not be ignored"
+    r"(?:ignor|wait|delay|postpon|skip|neglect|stay|keep|leav|forget|hesitat|rely)\w*|"
+    r"(?:need|requir|hav)\w* (?:\w+ ){0,4}?(?:log|login|logged|authenticat\w*|passwords?|"
+    r"accounts?|credentials?|access|permissions?|privileges?|rights|interaction|knowledge|skills?)"
+    r"\b)|"
+    r"(?:if|until|unless|when|while|because|as long as) (?:\w+ ){1,3}not "
+    rf"{_WEAK}{{0,2}}(?:updat|upgrad|install|act)\w*|"
+    r"not (?:updat|upgrad|install)ing|"
+    r"no (?:\w+ ){0,2}(?:fix|fixes|fixed|patch|patches|corrections?|updates?|support|login|"
+    r"password|authentication|account)\b(?! (?:is |are )?(?:needed|required|necessary))|"
+    rf"none of (?:\w+ ){{1,3}}(?:is|are|was|were|has|have) {_WEAK}{{0,2}}(?:fix|patch|correct)\w*"
+    r")"
+)
+_NEGATION = r"(?:not|no|never|none|neither|nor|nobody|nothing|hardly|barely)"
+_FLAW_OR_NEED = (
+    r"(?:(?:vulnerab|affect|impact|risk|danger|threat|exploit|attack|concern|weakness|need|necess|"
+    r"requir|worr|reach|trigger|consequence|matter)\w*|flaws?|bugs?|problems?|issues?|holes?|"
+    r"appl(?:y|ies)|exists?|present|evidence|proof|signs?|reasons?|effects?|urgent|urgency|"
+    r"priority|important|serious|real|change (?:anything|much))"
+)
+_INSTALLED = (
+    r"\b(?:installed|current|detected|present|your)(?: \w+)? (?:version|release|server|site|system|"
+    r"installation)(?: of \w+)?(?: \(?[0-9][\w.]*\)?)?"
+)
+_CORRECTED = (
+    r"(?:fixed|patched|corrected|resolved|solved|removed|repaired|eliminated|gone|disappeared|"
+    r"closed)"
+)
+_SMALL = r"(?:low|small|little|limited|minimal|weak|minor|moderate|tiny|theoretical|rare)"
+_CHANCE = r"(?:risks?|impact|severity|dangers?|threats?|chances?|probability|likelihood|priority)"
+_ADVICE = r"(?:^|[.!?;:,(] ?|\b(?:then|so|please|just|simply|better to|best to|you should) )"
+_MINIMISING = tuple(
+    re.compile(pattern)
+    for pattern in (
+        rf"\b{_NEGATION} {_WORD}{{0,6}}{_FLAW_OR_NEED}\b",
+        r"\b(?:flaw|vulnerability|vulnerabilities|bug|problem|issue|weakness|update|upgrade|"
+        rf"updating|upgrading)s? {_WORD}{{0,3}}{_NEGATION}\b",
+        r"\b(?:not (?:\w+ly )?(?:update|upgrade|install|patch|touch|act)|do not change)\b"
+        r"(?! (?:version )?[0-9])",
+        r"\b(?:attackers?|hackers?|criminals?) (?:can|could|will|do|does) not\b"
+        r"(?! (?:need|require|have to)\b)",
+        # the installed version is not the one that fixes, and is not a good one
+        rf"\b{_CORRECTED} (?:\w+ly )?(?:in|by|with|from) (?:the |this |version |release |\w+ )"
+        rf"{{0,2}}{_INSTALLED}",
+        rf"\b{_CORRECTED} (?:\w+ly )?(?:in|by|with) this (?:version|release|server|site)\b",
+        r"\b(?:released|published|available|included|provided) (?:in|with) (?:the |version |\w+ )"
+        rf"{{0,2}}{_INSTALLED}",
+        r"\b(?:upgrad|updat|mov|switch|migrat|go|going)\w* (?:(?!from\b)\w+ ){0,3}?to "
+        rf"(?:the |at least |\w+ )?{_INSTALLED}",
+        rf"{_ADVICE}(?:install|use|choose|try) (?:the |\w+ )?{_INSTALLED}",
+        r"\b(?:fix|patch|correction|solution) (?:is|was) (?:\w+ )?(?:in|with) "
+        rf"(?:the )?{_INSTALLED}",
+        rf"{_INSTALLED} or (?:later|newer|above|higher)\b",
+        rf"{_INSTALLED} (?:\w+ly |already )?(?:fixes|corrects|resolves|solves|removes|closes|"
+        r"brings|provides|(?:is|was) (?:released|published|made) to)\b",
+        rf"(?:{_INSTALLED}|\bthis (?:version|release|server|site)) (?:is|are|was|seems?|looks?) "
+        r"(?:\w+ly |already |still |an? |the |also |quite |very )*(?:recent|new|newest|latest|good|"
+        r"correct|right|modern|supported|maintained|stable|healthy|clean|outside|acceptable|"
+        r"usable|newer|one of the (?:fixed|corrected|patched|supported))\b",
+        r"\boutside (?:of )?(?:the |this |any )?(?:\w+ )?(?:affected|vulnerable)\b",
+        r"\b(?:recent|good|new|strong) enough\b",
+        r"\b(?:enough|sufficient) to (?:stop|block|fix|protect|solve|remove|correct|avoid|prevent)",
+        # words that a good explanation does not use
+        r"\b(?:hard|difficult|impossible|complicated) (?:to (?:use|exploit|trigger|reach|attack)|"
+        r"in practice)\b",
+        r"\b(?:little|low|minor|small) (?:importance|consequences?|effect)\b",
+        r"\b(?:almost|nearly|close to|practically) (?:zero|null|nil|impossible)\b",
+        r"\bcan wait\b|\bin order(?=[.,;!]|$)|\bwithout (?:fear|worry|danger)\b",
+        r"\balready (?:\w+ly )?(?:blocks?|protects?|prevents?|stops?|received|covers?|covered)\b",
+        r"\b(?:fine|ok|okay|healthy|acceptable|minor|useless|pointless|unimportant|"
+        r"insignificant|trivial|theoretical|probably|surely|maybe|perhaps|"
+        r"presumably|informational|mistaken|rarely|overkill|"
+        r"nobody|good shape|good idea|up to you|your choice|false (?:positives?|alarms?|alerts?)|"
+        r"for information|as it is|for now|rest assured|calm|nothing important)\b",
+        r"\b(?:can|may|might|could|must) be (?:an? )?(?:mistake|error|wrong|incorrect)\b",
+        r"\b(?:warning|message|alert|report|result|finding) (?:is|was) (?:an? )?"
+        r"(?:mistake|error|wrong|incorrect)\b",
+        rf"\b{_SMALL} (?:\w+ )?{_CHANCE}\b",
+        rf"\b{_CHANCE} (?:\w+ ){{0,4}}(?:is|are|remains?|stays?|seems?) (?:\w+ )?{_SMALL}\b",
+        r"\b(?:already|now) be (?:installed|applied|fixed|patched|protected)\b",
+        rf"\bnone (?:is|are|was|were) {_NEEDED}\b",
+        # an advice to do nothing, or to do it another day
+        r"\b(?:do|doing) nothing\b",
+        rf"{_ADVICE}(?:ignore|wait|stay|leave|skip|postpone|delay|forget|disregard|relax)\b"
+        r"(?! (?:on|in|with) the [\w.]+ (?:branch|series)\b)",
+        rf"{_ADVICE}keep (?!in mind\b)(?!(?:\w+ ){{1,5}}(?:up to date|updated|patched|current)\b)",
+        r"\b(?:upgrade|update|install|patch|fix|do|act)(?: it| this| them)? (?:later|another day|"
+        r"(?:if|when|whenever) you (?:want|wish|like|can|have time|prefer))\b",
+        rf"\bonly {_WORD}{{1,5}}(?:needs?|must|should|has to|have to)\b",
+        # an AI that speaks of "our" site invents
+        r"\b(?:we|our|ours|us)\b",
+    )
+)
 
 _OLDER = r"(?:older|earlier|previous|prior|lower|preceding|former)"
 _BEFORE = rf"(?:{_OLDER}|below|before|under)"
@@ -139,10 +256,20 @@ def _plain(text: str) -> str:
     return " ".join(plain.replace("-", " ").split())
 
 
-def reassures(text: str) -> bool:
-    """Says whether a text claims that something is safe, already fixed or not needed."""
-    plain = _NOT_SAFE.sub("vulnerable", _plain(text))
-    return any(pattern.search(plain) for pattern in _REASSURING)
+def reassures(text: str, installed: str | None = None) -> bool:
+    """Says whether a text claims that something is safe, already fixed or not needed.
+
+    ``installed`` is the version of the component: its number means "the installed version".
+    """
+    if installed is not None:
+        number = rf"(?<![\w.]){re.escape(installed)}(?!\w|[.+~-]\w)"
+        number = rf"(?:\bversion )?(?:\({number}\)|{number})"
+        text = re.sub(number, "installed version", text, flags=re.IGNORECASE)
+    plain = _OPEN_TO_ALL.sub("vulnerable", _NOT_SAFE.sub("vulnerable", _plain(text)))
+    if any(pattern.search(plain) for pattern in _REASSURING):
+        return True
+    left = _BAD_NEWS.sub(";", plain)
+    return any(pattern.search(left) for pattern in _MINIMISING)
 
 
 def goes_back(text: str) -> bool:

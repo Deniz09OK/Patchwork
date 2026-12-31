@@ -564,7 +564,10 @@ The AI receives the text of the base, steps included, and answers with one key, 
 The steps of the report always come from the base. `ai/validate.py` refuses an answer with another key, and every text that
 adds a technical element to the data. `ai/claims.py` holds two more checks, which refuse a sentence even if the base has the
 same words: a sentence that reassures (not affected, no update needed, already fixed) and the advice to install an older
-version. They read English, the only language that a scan asks for. In doubt they refuse: the report then has the text of the base.
+version. The number of the installed version is known: the text never says that this version is fixed, recent or the one to
+install. These checks read English, the only language that a scan asks for. In doubt they refuse: the report then has the text
+of the base. No list can know every sentence, so each explanation ends with a fixed line of the report: the steps come from the
+base, and they are what to follow if the text says something else.
 
 In a scan, a same text is asked for only once, whatever the answer is and even with `--no-ai-cache`: an accepted, refused or
 failed text serves all the places that have the same data.

@@ -227,7 +227,7 @@ def validate_output(raw: object, request: AdaptationRequest) -> AdaptedText:
     if not technical_tokens(summary) <= allowed:
         raise OutputRejectedError(Rejection.NEW_TECHNICAL_TOKEN)
     # Last checks, whatever the data say: the knowledge base can have the same words.
-    if reassures(summary):
+    if reassures(summary, request.version):
         raise OutputRejectedError(Rejection.REASSURANCE)
     if goes_back(summary):
         raise OutputRejectedError(Rejection.OLDER_VERSION)

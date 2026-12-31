@@ -167,7 +167,10 @@ AI_STATUS_LABELS = {
     "partial": "partial: at least one explanation is missing",
 }
 EXPLANATION_HEADING = "In simple words (written by an AI, to be verified)"
-EXPLANATION_NOTICE = "The steps below come from the validated knowledge base, not from the AI."
+EXPLANATION_NOTICE = (
+    "The steps below come from the validated knowledge base, not from the AI. If this text says "
+    "something else, follow the steps."
+)
 FALLBACK_HEADING = "No explanation by the AI"
 FALLBACK_LABELS = {
     "disabled": "AI disabled",
