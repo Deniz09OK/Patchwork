@@ -16,6 +16,10 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
 - Add Groq, Mistral, OpenRouter and other online services (#157)
 - Give local AI more time, show its progress and suggest online models (#158)
 
+### Changed
+
+- **Breaking**: Explain each problem in simple words, keep the steps of the knowledge base (#159)
+
 ## [0.7.1] - 2026-12-29
 
 ### Added
