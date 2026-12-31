@@ -6,7 +6,7 @@ import pytest
 from pydantic import SecretStr
 
 from patchwork.ai.anthropic_format import AnthropicProvider
-from patchwork.ai.exchange import MAX_OUTPUT_TOKENS, OUTPUT_SCHEMA
+from patchwork.ai.exchange import OUTPUT_SCHEMA
 from patchwork.ai.online import list_online_models, parse_online_address
 from patchwork.ai.programs import SERVICES
 from patchwork.ai.types import ProviderError, ProviderProblem
@@ -46,7 +46,7 @@ async def test_the_exact_request(service: FakeService) -> None:
     assert service.bodies == [
         {
             "model": "claude-haiku-5-5",
-            "max_tokens": MAX_OUTPUT_TOKENS,
+            "max_tokens": 4096,
             "system": "the rules",
             "messages": [{"role": "user", "content": "the text"}],
             "output_config": {"effort": "low", "format": FORMAT},

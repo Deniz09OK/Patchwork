@@ -203,6 +203,7 @@ class ChatProvider(ABC):
     """Base of the connectors: each one only writes the body and finds the text of the answer."""
 
     kind: ProviderKind = "local"
+    max_output_tokens = MAX_OUTPUT_TOKENS
 
     def __init__(self, *, name: str, label: str, model: str, chat: Endpoint) -> None:
         if not is_model_name(model):
@@ -225,7 +226,7 @@ class ChatProvider(ABC):
             or timeout_seconds <= 0
         ):
             raise ProviderConfigError("Invalid output or timeout limits.")
-        document = self._document(prompt, min(max_output_bytes, MAX_OUTPUT_TOKENS))
+        document = self._document(prompt, min(max_output_bytes, self.max_output_tokens))
         cap = MAX_ESCAPE_FACTOR * max_output_bytes + ENVELOPE_ALLOWANCE
         try:
             async with asyncio.timeout(timeout_seconds):  # in total, whatever the connector sends

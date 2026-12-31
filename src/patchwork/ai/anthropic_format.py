@@ -6,13 +6,17 @@ refusals and the waits are the ones of ``online.py``, as for every online servic
 
 from typing import Any
 
-from patchwork.ai.exchange import OUTPUT_SCHEMA, invalid_response
+from patchwork.ai.exchange import MAX_OUTPUT_TOKENS, OUTPUT_SCHEMA, invalid_response
 from patchwork.ai.online import OnlineProvider
 from patchwork.ai.types import Prompt, ProviderError, ProviderProblem
 
 
 class AnthropicProvider(OnlineProvider):
     """``POST /messages``: the instructions have their own field, and there is no temperature."""
+
+    # Claude thinks before it answers, and this counts in the limit: twice the one of the other AIs
+    # avoids a cut answer. It costs nothing as long as it is not reached.
+    max_output_tokens = 2 * MAX_OUTPUT_TOKENS
 
     def _document(self, prompt: Prompt, max_tokens: int) -> dict[str, object]:
         return {

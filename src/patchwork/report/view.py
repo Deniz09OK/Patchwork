@@ -175,7 +175,7 @@ FALLBACK_HEADING = "No explanation by the AI"
 FALLBACK_LABELS = {
     "disabled": "AI disabled",
     "unsafe_input": "a piece of the input could not be sent to the model",
-    "unavailable": "AI provider unavailable or invalid response",
+    "unavailable": "the AI gave no usable answer",
     "rejected": "model response rejected by the checks",
     "error": "AI layer error",
 }

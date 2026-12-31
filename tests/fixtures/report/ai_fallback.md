@@ -73,7 +73,7 @@ Components with CVEs, the most urgent first. The fixes that Patchwork knows are 
 - Summary: Règle fictive jQuery liée à CVE-2026-0002.
 - Fixed version(s) according to the knowledge base: 3.5.0
 - Last review of the entry: 2026-12-01
-- **No explanation by the AI** (AI provider unavailable or invalid response).
+- **No explanation by the AI** (the AI gave no usable answer).
 - Steps:
   1. Mettre à jour.
 - References:
@@ -95,7 +95,7 @@ Components with CVEs, the most urgent first. The fixes that Patchwork knows are 
 - Summary: Règle fictive nginx liée à CVE-2026-0001.
 - Fixed version(s) according to the knowledge base: 1.20.1
 - Last review of the entry: 2026-12-01
-- **No explanation by the AI** (AI provider unavailable or invalid response).
+- **No explanation by the AI** (the AI gave no usable answer).
 - Steps:
   1. Mettre à jour.
 - References:
@@ -149,7 +149,7 @@ NVD can take weeks or months to link a recent CVE to a product: such a CVE can b
 - Summary: Entrée fictive de CVE.
 - Fixed version(s) according to the knowledge base: 1.20.1
 - Last review of the entry: 2026-12-01
-- **No explanation by the AI** (AI provider unavailable or invalid response).
+- **No explanation by the AI** (the AI gave no usable answer).
 - Steps:
   1. Mettre à jour.
 - References:
@@ -174,7 +174,7 @@ NVD can take weeks or months to link a recent CVE to a product: such a CVE can b
 - Summary: Règle fictive jQuery liée à CVE-2026-0002.
 - Fixed version(s) according to the knowledge base: 3.5.0
 - Last review of the entry: 2026-12-01
-- **No explanation by the AI** (AI provider unavailable or invalid response).
+- **No explanation by the AI** (the AI gave no usable answer).
 - Steps:
   1. Mettre à jour.
 - References:
@@ -199,7 +199,7 @@ NVD can take weeks or months to link a recent CVE to a product: such a CVE can b
 - Summary: Règle fictive jQuery liée à CVE-2026-0002.
 - Fixed version(s) according to the knowledge base: 3.5.0
 - Last review of the entry: 2026-12-01
-- **No explanation by the AI** (AI provider unavailable or invalid response).
+- **No explanation by the AI** (the AI gave no usable answer).
 - Steps:
   1. Mettre à jour.
 - References:
