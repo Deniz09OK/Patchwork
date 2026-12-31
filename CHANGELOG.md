@@ -20,6 +20,10 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
 
 - **Breaking**: Explain each problem in simple words, keep the steps of the knowledge base (#159)
 
+### Fixed
+
+- Keep a wrong explanation from reassuring the reader (#160)
+
 ## [0.7.1] - 2026-12-29
 
 ### Added
