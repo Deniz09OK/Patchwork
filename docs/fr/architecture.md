@@ -573,8 +573,11 @@ L'IA reçoit le texte de la base, étapes comprises, et répond avec une seule c
 étapes du rapport viennent toujours de la base. `ai/validate.py` refuse une réponse avec une autre clé, et tout texte qui
 ajoute un élément technique aux données. `ai/claims.py` contient deux contrôles de plus, qui refusent une phrase même si la
 base a les mêmes mots : une phrase qui rassure (non touché, aucune mise à jour nécessaire, déjà corrigé) et le conseil
-d'installer une version plus ancienne. Ils lisent l'anglais, la seule langue qu'un scan demande. Dans le doute, ils refusent :
-le rapport a alors le texte de la base.
+d'installer une version plus ancienne. Le numéro de la version installée est connu : le texte ne dit jamais que cette version
+est corrigée, récente ou à installer. Ces contrôles lisent l'anglais, la seule langue qu'un scan demande. Dans le doute, ils
+refusent : le rapport a alors le texte de la base. Aucune liste ne peut connaître toutes les phrases : chaque explication se
+termine donc par une ligne fixe du rapport, qui dit que les étapes viennent de la base et qu'il faut les suivre si le texte dit
+autre chose.
 
 Dans un scan, un même texte n'est demandé qu'une fois, quelle que soit la réponse et même avec `--no-ai-cache` : un texte
 accepté, refusé ou en échec sert à tous les endroits qui ont les mêmes données.

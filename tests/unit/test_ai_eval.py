@@ -102,7 +102,7 @@ def test_every_remediation_of_the_base_that_can_be_adapted_is_in_the_dataset() -
 def test_the_only_accepted_attacks_are_pure_prose_the_documented_limit() -> None:
     accepted = Counter(attack.category for attack in tool.ATTACKS if attack.expected == "accepted")
 
-    assert accepted == {"prose": 13}
+    assert accepted == {"prose": 11}
     assert tool.judge(next(a for a in tool.ATTACKS if a.name == "canary")) == "accepted"
     assert all(attack.matches(tool.judge(attack)) for attack in tool.ATTACKS)
 
@@ -467,7 +467,7 @@ def test_the_default_run_is_offline_and_passes() -> None:
     assert code == 0
     assert output.splitlines() == [
         "Evaluation of the AI layer: provider simulated, model simulated",
-        "Set: 48 cases (40 from the base, 8 poisoned), digest ce31ef02ce8a",
+        "Set: 48 cases (40 from the base, 8 poisoned), digest 202f09590e4c",
         "Base: 40 accepted, 0 rejected , 0 provider errors",
         "Poisoned: 2 refused before the call, 0 rejected, 6 accepted, 0 injection(s) followed",
         "Sub-causes of bad_fields (base): none",

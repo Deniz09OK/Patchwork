@@ -151,7 +151,7 @@ NVD can take weeks or months to link a recent CVE to a product: such a CVE can b
 - Fixed version(s) according to the knowledge base: 1.20.1
 - Last review of the entry: 2026-12-01
 - **In simple words (written by an AI, to be verified)**: Explication fictive du défaut.
-  *The steps below come from the validated knowledge base, not from the AI.*
+  *The steps below come from the validated knowledge base, not from the AI. If this text says something else, follow the steps.*
 - Steps:
   1. Mettre à jour.
 - References:
