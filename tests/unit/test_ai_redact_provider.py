@@ -2,6 +2,7 @@
 
 import ast
 import asyncio
+import inspect
 import logging
 import socket
 from datetime import date
@@ -182,7 +183,7 @@ def test_the_disabled_provider_satisfies_the_provider_contract() -> None:
     provider: AIProvider = DisabledProvider()
 
     assert provider.kind in {"disabled", "local", "remote"} and provider.name
-    assert asyncio.iscoroutinefunction(provider.generate)
+    assert inspect.iscoroutinefunction(provider.generate)
 
 
 # --- Isolation : aucune capacité réseau dans ce paquet ---

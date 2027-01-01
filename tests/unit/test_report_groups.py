@@ -24,6 +24,7 @@ from tests.unit.test_report_v3 import AI_CASES, UPDATE, build, text, validator
 GOLDEN = Path(__file__).parent.parent / "fixtures" / "report"
 REFERENCES = sorted(path.stem for path in GOLDEN.glob("*.json"))
 TITLE = "Known vulnerabilities (CVE)"
+OTHER = "CVE-2026-2001"
 Card = tuple[str, str, list[str]]  # title, text before the list, one text for each CVE
 
 
@@ -300,6 +301,22 @@ def test_another_confidence_has_its_own_card() -> None:
         ("probable", 2),
         ("confirmed", 1),
     ]
+
+
+def test_two_products_with_the_same_version_and_no_fix_have_their_own_cards() -> None:
+    report = build("grouped")
+    findings = list(report.findings)
+    first, second = (i for i, item in enumerate(findings) if item.id in ("CVE-2026-2002", OTHER))
+    product = findings[second].component.model_copy(update={"name": "redis"})
+    summary = findings[second].remediation.summary.replace("php", "redis")
+    fix = findings[second].remediation.model_copy(update={"summary": summary})
+    findings[second] = findings[second].model_copy(
+        update={"component": product, "remediation": fix}
+    )
+    cards = build_view(report.model_copy(update={"findings": findings})).cve_cards
+
+    titles = [card.heading for card in cards if "7.2.10" in card.heading]
+    assert titles[:2] == [f"{findings[first].id} on php 7.2.10", f"{OTHER} on redis 7.2.10"]
 
 
 def test_an_unknown_text_without_a_remediation_is_not_replaced() -> None:

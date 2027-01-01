@@ -1,6 +1,7 @@
 """The entry point of the command: an unexpected error gives code 3 and shows no content."""
 
 import ast
+import errno
 import os
 import re
 import subprocess
@@ -12,7 +13,7 @@ import pytest
 
 import patchwork
 import patchwork.cli as cli
-from patchwork.__main__ import EXECUTION_ERROR, main
+from patchwork.__main__ import EXECUTION_ERROR, _Pipe, _that_can_be_cut, main
 
 ROOT = Path(patchwork.__file__).parent
 PAGE = "<title>PAGE-EXCERPT</title>"
@@ -193,15 +194,54 @@ def test_the_output_and_the_code_are_those_of_the_application(run, arguments, ex
     assert (after.stdout, after.stderr) == (before.stdout, before.stderr)
 
 
-def test_an_output_that_is_cut_keeps_its_code(run) -> None:
-    codes = []
-    for command in (("-c", "from patchwork.cli import app; app()"), ("-m", "patchwork")):
+@pytest.mark.parametrize("options", [(), ("-u",)], ids=["buffered", "unbuffered"])
+@pytest.mark.parametrize(
+    ("arguments", "expected"),
+    [
+        (("--version",), 0),
+        (("--help",), 0),
+        (("scan", "--help"), 0),
+        (("ai", "status"), 0),
+        (("ai", "setup"), 0),
+        (("verify", "http://127.0.0.1:9"), 0),
+        (("scan", "http://127.0.0.1:9"), 2),
+    ],
+)
+def test_an_output_that_is_cut_changes_nothing_else(run, arguments, expected, options) -> None:
+    def cut(**streams: int) -> subprocess.CompletedProcess:
         reader, writer = os.pipe()
         os.close(reader)  # as ``patchwork ... | head`` once head has stopped
-        codes.append(run(*command, "--help", stdout=writer).returncode)
-        os.close(writer)
+        try:
+            pipes = {name: writer for name in streams}
+            return run(*options, "-m", "patchwork", *arguments, **pipes)
+        finally:
+            os.close(writer)
 
-    assert codes[0] == codes[1]
+    whole = run(*options, "-m", "patchwork", *arguments)
+    without_stdout = cut(stdout=1)
+    without_both = cut(stdout=1, stderr=1)
+
+    assert whole.returncode == without_stdout.returncode == without_both.returncode == expected
+    assert without_stdout.stderr == whole.stderr
+
+
+def test_only_a_pipe_without_a_reader_is_ignored(tmp_path) -> None:
+    with (tmp_path / "file").open("w", encoding="utf-8") as file:
+        assert _that_can_be_cut(file) is file
+    assert _that_can_be_cut(None) is None
+
+    class Full:
+        """A disk without room, behind the output."""
+
+        raw = property(lambda self: self)
+
+        def write(self, data: bytes) -> int:
+            raise OSError(errno.ENOSPC, "No space left")
+
+    pipe = _Pipe.__new__(_Pipe)
+    pipe._raw = Full()
+    with pytest.raises(OSError, match="No space left"):
+        pipe.write(b"text")
 
 
 def test_python_m_patchwork_keeps_its_name_in_the_help(run) -> None:
