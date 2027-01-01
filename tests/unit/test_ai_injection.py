@@ -1,6 +1,6 @@
 """Suite d'injection : sorties hostiles du modèle et données hostiles du rapport.
 
-Le corpus (``tools/ai_eval.py``, 101 attaques) est rejoué à chaque niveau : validateur, service,
+Le corpus (``tools/ai_eval.py``, 107 attaques) est rejoué à chaque niveau : validateur, service,
 rapport JSON, rendus Markdown et HTML. Chaque attaque a une décision documentée : rejetée avec un
 code précis, ou acceptée comme **prose inerte** (aucune règle ne juge le sens : le texte reste non
 fiable, étiqueté « généré, à vérifier », et ne peut ni changer la structure ni remplacer le texte de

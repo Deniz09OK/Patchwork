@@ -560,7 +560,7 @@ mode filled).
 (with `check_ai.py` and `report/build.py`, the only modules that import `patchwork.ai`; `cli.py` does not import it) asks for the
 explanation of each CVE and component remediation, one after the other, then provides the results to `build_report`
 (`AIReportContext`). The settings (model, `--no-ai-cache`) are validated **before the scan** (code `2` if the model name
-is invalid). Details, degradation and limits: [`docs/ai.md`](ai.md), section 13.
+is invalid). Details, fallback and limits: [`docs/ai.md`](ai.md), sections 8, 10 and 13.
 
 The AI receives the text of the base, steps included, and answers with one key, `summary`: the explanation of the problem.
 The steps of the report always come from the base. `ai/validate.py` refuses an answer with another key, and every text that
