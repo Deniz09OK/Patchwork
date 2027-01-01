@@ -26,6 +26,7 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
 
 - Keep a wrong explanation from reassuring the reader (#160)
 - Write the reports even when the output is cut (#163)
+- Say that Mistral is paid in the settings file (#166)
 
 ## [0.7.1] - 2026-12-29
 
