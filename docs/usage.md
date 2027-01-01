@@ -146,7 +146,8 @@ reconnaissance failed or the CVE step crashed. Status messages are printed on th
 unchanged.
 
 If the program that reads the output stops before the end, for example `head`, the scan still goes to its end: the
-reports are written, and the exit code is the same.
+reports are written, and the exit code is the same. There is one exception: in Windows PowerShell 5.1,
+`| Select-Object -First` stops Patchwork itself, and the reports are not written. PowerShell 7 lets it finish.
 
 An unexpected error exits with `3` in every command, and the reports may then be missing. The error output gives the
 type of the error and where it happened (file, line, function), but not its message, which can quote a response of the
