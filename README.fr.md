@@ -52,8 +52,8 @@ Une CVE trouvée par version est à vérifier : ce n'est pas une preuve.
   correctif (version cible, extrait de configuration).
 - Rapport : Markdown / HTML / JSON avec sévérité, priorité, preuve, niveau de confiance et, quand la base en
   contient un, le correctif.
-- Couche IA optionnelle (désactivée par défaut, locale en priorité) pour adapter un correctif validé au contexte de
-  l'utilisateur. Voir [`docs/fr/ai.md`](docs/fr/ai.md).
+- IA facultative, éteinte par défaut, sur votre PC ou en ligne : elle explique chaque problème avec des mots simples, et
+  n'écrit jamais les étapes de la correction. Voir [`docs/fr/ai-setup.md`](docs/fr/ai-setup.md).
 
 ## Ce que l'outil ne fait volontairement pas
 
@@ -109,7 +109,8 @@ PyPI. La commande et le paquet Python gardent leur nom, `patchwork`.
 
 - **Mise à jour** : `pipx upgrade patchwork-scan`, ou `uv tool upgrade patchwork-scan`.
 - **Désinstallation** : `pipx uninstall patchwork-scan`, ou `uv tool uninstall patchwork-scan`. Le dossier
-  `~/.patchwork` reste, avec le cache et les défis de propriété : supprimez-le à la main.
+  `~/.patchwork` reste, avec le cache, les défis de propriété et le fichier de réglages, qui peut contenir vos clés :
+  supprimez-le à la main.
 - **Sans l'installer** : avec `uv`, écrivez `uvx patchwork-scan` au lieu de `patchwork` dans n'importe quelle commande.
 
 ## Premier scan
@@ -161,9 +162,22 @@ change rien sur le site.
 | Badge rouge, « No validated remediation yet » | La base n'a pas encore de correction : voir les avis de l'éditeur. |
 | Badge gris, « No CVE found for this version », « Not compared with the CVEs » ou « CVEs not checked » | Aucune CVE n'a été trouvée pour cette version, le composant n'a pas été comparé, ou les CVE n'ont pas été vérifiées. |
 
-Une seule mise à jour corrige souvent beaucoup de CVE.
+Une seule mise à jour corrige souvent beaucoup de CVE : les CVE d'un composant qui ont la même correction sont dans une
+seule fiche, et son badge dit alors « these CVEs » (ces CVE).
 
 NVD met parfois des semaines ou des mois à relier une CVE récente à un produit : les plus récentes peuvent manquer.
+
+## Expliquer les problèmes avec une IA (facultatif)
+
+Une IA peut expliquer chaque problème en une ou deux phrases simples. Elle n'écrit jamais les étapes de la correction.
+Le plus simple est [Ollama](https://ollama.com) : c'est gratuit, et rien ne sort de votre ordinateur.
+
+```
+ollama pull llama3.2:3b
+patchwork scan https://votre-site.example --i-am-authorized --check-cve --ai local --format html
+```
+
+Le [guide pas à pas](docs/fr/ai-setup.md) explique tout, avec les autres programmes et les services en ligne.
 
 ## Ce que Patchwork sait corriger aujourd'hui
 
@@ -201,18 +215,19 @@ Le code de sortie est `0` pour un scan complet, `1` si un seuil comme `--fail-on
 refusée avant le scan, `3` après une erreur ou si le résultat est partiel, et `130` après `Ctrl+C`.
 
 Le reste est dans [`docs/fr/usage.md`](docs/fr/usage.md) : chaque code de sortie en détail, les limites de la recherche
-des CVE, la preuve de propriété et le mode `active-safe`, les fichiers des rapports, le scan sans réseau et l'IA locale.
+des CVE, la preuve de propriété et le mode `active-safe`, les fichiers des rapports, le scan sans réseau et l'IA.
 
 ## Documentation
 
 | Document | Contenu |
 |---|---|
 | [`docs/fr/usage.md`](docs/fr/usage.md) | Commandes, options et codes de sortie en détail |
+| [`docs/fr/ai-setup.md`](docs/fr/ai-setup.md) | Choisir et installer une IA, pas à pas |
 | [`docs/fr/scope.md`](docs/fr/scope.md) | Ce qui est dans le périmètre ou non, limites, feuille de route |
 | [`docs/fr/ethics-and-legal.md`](docs/fr/ethics-and-legal.md) | Modèle d'autorisation et garde-fous de sécurité |
 | [`docs/fr/architecture.md`](docs/fr/architecture.md) | Pipeline, arborescence, modèles de données, stack |
 | [`docs/fr/testing.md`](docs/fr/testing.md) | Stratégie de test et cibles de test légales |
-| [`docs/fr/ai.md`](docs/fr/ai.md) | Couche IA optionnelle et politique de confidentialité |
+| [`docs/fr/ai.md`](docs/fr/ai.md) | Comment marche la partie IA, pour les développeurs |
 | [`CONTRIBUTING.fr.md`](CONTRIBUTING.fr.md) | Workflow, conventions de commit et de PR |
 | [`SECURITY.fr.md`](SECURITY.fr.md) | Signaler une vulnérabilité de Patchwork lui-même |
 

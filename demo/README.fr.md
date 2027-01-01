@@ -151,8 +151,8 @@ docker builder prune
 - **NVD sans clé d'API** est limité à 5 requêtes par 30 secondes : Patchwork attend au moins 6 secondes entre
   deux requêtes NVD. Un premier scan avec `--check-cve` prend donc environ 20 secondes. Les suivants prennent 5 à
   10 secondes, car les réponses sont mises en cache 24 heures dans `~/.patchwork/cache.sqlite3`. Le démarrage de
-  l'outil seul prend quelques secondes sous Windows. Une clé d'API est facultative : Patchwork la lit dans la
-  variable d'environnement `NVD_API_KEY`. Elle ne va jamais dans ce dossier.
+  l'outil seul prend quelques secondes sous Windows. Une clé d'API est facultative : Patchwork lit `NVD_API_KEY` dans
+  l'environnement ou dans son fichier de réglages. Elle ne va jamais dans ce dossier.
 - **Les résultats changent.** NVD, CISA KEV et FIRST EPSS évoluent chaque jour : de nouvelles CVE apparaissent
   et les scores bougent. Ne vous attendez pas aux mêmes chiffres qu'une capture d'écran.
 - **Windows.** `demo/.gitattributes` force les fins de ligne LF pour les fichiers du laboratoire : un simple

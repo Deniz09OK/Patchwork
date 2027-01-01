@@ -39,9 +39,10 @@ message gives the reason and, for a redirect, the origin to scan.
 
 The `--check-cve` option adds the correlation of recognized versions with NVD, CISA KEV and FIRST EPSS. It only contacts
 these public services (never the target) and uses the local cache `~/.patchwork/cache.sqlite3`, valid for 24 h. An
-optional NVD key can be provided with the `NVD_API_KEY` environment variable. A match remains **probable**: it does not
-prove exploitability and must be confirmed on a target that you are authorized to test. NVD knows nginx under two names:
-without a key, each version of nginx takes about 6 seconds more.
+optional NVD key can be provided with `NVD_API_KEY`, in the environment or in the settings file that
+`patchwork ai setup` creates. A match remains **probable**: it does not prove exploitability and must be confirmed on a
+target that you are authorized to test. NVD knows nginx under two names: without a key, each version of nginx takes
+about 6 seconds more.
 
 Patchwork detects 100 technologies, but only 8 technologies are compared with the CVEs: nginx, Apache, PHP, Python,
 Express, WordPress, Drupal and jQuery. The terminal and the reports name each component that was not compared, with the
@@ -114,8 +115,8 @@ patchwork scan https://lab.example --i-am-authorized --check-cve --format json -
 ```
 
 The files have fixed names, unrelated to the target: `patchwork-report.json`, `patchwork-report.md` and
-`patchwork-report.html`. The JSON uses the `schema_version: 4` format and follows the published schema
-`src/patchwork/report/schemas/report-v4.schema.json` (the v1, v2 and v3 schemas remain published, unchanged, for older
+`patchwork-report.html`. The JSON uses the `schema_version: 5` format and follows the published schema
+`src/patchwork/report/schemas/report-v5.schema.json` (the schemas v1 to v4 remain published, unchanged, for older
 reports); the HTML is a standalone page with no script or external resource. No file is overwritten without `--force`
 (the check is done before the scan, for all the requested formats). Each file is written atomically: a report is never
 half-written and no temporary file remains after a failure. `--output` refuses a folder located inside Patchwork's code
@@ -144,6 +145,9 @@ document the degraded state: unavailable or stale sources, components not evalua
 reconnaissance failed or the CVE step crashed. Status messages are printed on the error output; the standard output is
 unchanged.
 
+If the program that reads the output stops before the end, for example `head`, the scan still goes to its end: the
+reports are written, and the exit code is the same.
+
 An unexpected error exits with `3` in every command, and the reports may then be missing. The error output gives the
 type of the error and where it happened (file, line, function), but not its message, which can quote a response of the
 target. The environment variable `PATCHWORK_DEBUG=1` shows the full trace, without the local variables and with the
@@ -166,28 +170,40 @@ control characters escaped: read it before you share it. Any other value has no 
   it. If another program is using the cache, the message says to try again later: do not delete it.
 - A cached response dated in the future, for example after the clock of the computer was wrong, counts as stale.
 
-## Adaptation by local AI (optional)
+## Explain the problems with an AI (optional)
 
-AI is **disabled by default**: with no option, the behavior and outputs do not change (`ai: not_requested` in the JSON).
-To have the text of CVE and component remediations adapted by a local model (Ollama on a loopback address, never a
-remote provider):
+To choose an AI and set it up step by step, read the [guide](ai-setup.md). This part is the reference of the options.
+
+The AI is **off by default**: without an option, no AI is called and the JSON says `ai: not_requested`. With it, the
+Markdown and HTML reports show a short explanation just above the steps of each fix, and the JSON has it too. The steps
+always come from the knowledge base.
 
 ```
-patchwork scan https://lab.example --i-am-authorized --check-cve --format markdown --format html --ai local
-patchwork scan https://lab.example --i-am-authorized --format json --ai local --ai-model qwen3.5:2b-q4_K_M --no-ai-cache
-patchwork ai status
+patchwork scan https://lab.example --i-am-authorized --check-cve --format html --ai local
+patchwork scan https://lab.example --i-am-authorized --check-cve --format html --ai online
+patchwork scan https://lab.example --i-am-authorized --format json --ai local --ai-model qwen3.5:2b --no-ai-cache
 ```
 
-- **Without a graphics card, expect no adapted text**: each answer is limited to 60 seconds, and a processor alone
-  usually needs more. The scan then keeps the text of the knowledge base.
-- Patchwork never downloads or installs a model: install it yourself (`ollama pull qwen3.5:4b-q4_K_M`, about 3.3 GB).
-- `--ai local` requires `--format` (the adapted text only appears in the reports). `--ai-model` (default
-  `qwen3.5:4b-q4_K_M`) and `--no-ai-cache` (neither reads nor writes the 30-day cache) only make sense with `--ai`.
-- The text from the knowledge base remains unchanged and is displayed first; the adapted text is separate, flagged as
-  **generated and to be verified before applying**.
-- **Degradation with no effect on the exit code**: AI unavailable, slow or response rejected -> the text from the
-  knowledge base is kept, with a fixed warning (never the prompt, the response or a message from the server); cache
-  failure (locked file, disk) -> warning, the cache is no longer used and the scan continues. Codes `0`, `1`, `2` and `3`
-  keep their meaning.
-- `patchwork ai status` describes the configuration (provider, default model, cache, limits) **without sending any
-  request**: it verifies neither that Ollama is running nor that the model is installed.
+| Option of `scan` | Effect |
+|---|---|
+| `--ai local` | uses the program of this computer that `PATCHWORK_AI_PROVIDER` names, Ollama by default. Nothing leaves the computer |
+| `--ai online` | uses the online service that `PATCHWORK_AI_PROVIDER` names. It needs `PATCHWORK_AI_ONLINE=yes`, a model and a key |
+| `--ai-model NAME` | the model, for this scan only. Without it: `PATCHWORK_AI_MODEL`, then `llama3.2:3b` for Ollama. The other programs and services have no default model |
+| `--no-ai-cache` | neither reads nor writes the explanations kept for 30 days in `~/.patchwork/cache.sqlite3` |
+
+`--ai` needs `--format`, because the explanations are only in the reports. `--ai-model` and `--no-ai-cache` need `--ai`.
+Patchwork never downloads a model.
+
+| Command | What it does | Exit code |
+|---|---|---|
+| `patchwork ai setup` | creates the settings file `~/.patchwork/.env`, and never changes one that exists | `0`, or `3` if the file cannot be written |
+| `patchwork ai status` | shows the settings in use and where each one comes from, never a key. Sends no request | `0`, or `2` if a setting is wrong |
+| `patchwork ai test` | asks the AI for the explanation of an example, never about a site. Also accepts `--ai-model` | `0` if it works, `2` if something is to be changed in the settings, `3` if the AI does not answer or its text is refused |
+
+A setting can be in the settings file or in an environment variable with the same name, which wins over the file.
+
+**The AI never changes the exit code of a scan.** A wrong setting gives the code `2`, before the scan. After that, if
+the AI is missing, too slow or refused by the checks, the scan goes on: the report keeps the text of the knowledge base,
+with a warning, and the codes `0`, `1`, `2` and `3` keep their meaning. An AI of this computer has 180 seconds for each
+text, an online one 60. An AI of this computer that is late once, or any AI after two errors in a row, is not called
+again during the scan.

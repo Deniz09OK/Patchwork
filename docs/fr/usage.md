@@ -41,7 +41,8 @@ rapports sont quand même écrits : le message donne la raison et, pour une redi
 
 L'option `--check-cve` ajoute la corrélation des versions reconnues avec NVD, CISA KEV et FIRST EPSS. Elle contacte
 uniquement ces services publics (jamais la cible) et utilise le cache local `~/.patchwork/cache.sqlite3`, valable 24 h.
-Une clé NVD facultative peut être fournie avec la variable d'environnement `NVD_API_KEY`. Une correspondance reste
+Une clé NVD facultative peut être fournie avec `NVD_API_KEY`, dans l'environnement ou dans le fichier de réglages que
+`patchwork ai setup` crée. Une correspondance reste
 **probable** : elle ne prouve pas l'exploitabilité et doit être confirmée sur une cible que vous êtes autorisé à tester.
 NVD connaît nginx sous deux noms : sans clé, chaque version de nginx prend environ 6 secondes de plus.
 
@@ -65,8 +66,8 @@ elle touche. Ces CVE passent après toutes les autres, et le terminal et les rap
 ## Défi de propriété (préparation du mode active-safe)
 
 `patchwork verify https://lab.example` crée un défi local de 24 h et affiche comment publier le jeton (fichier
-`/.well-known/patchwork-verify.txt` ou balise `<meta name="patchwork-verify">`). La commande ne fait **aucune requête** :
-elle prépare seulement le défi. Le jeton n'est affiché qu'une fois et seul son SHA-256 est conservé dans
+`/.well-known/patchwork-verify.txt` ou balise `<meta name="patchwork-verify">`). La commande ne fait **aucune
+requête** : elle prépare seulement le défi. Le jeton n'est affiché qu'une fois et seul son SHA-256 est conservé dans
 `~/.patchwork/challenges.json` ; sous Windows, les droits restrictifs du fichier ne sont pas garantis.
 
 Une fois le jeton publié, `patchwork verify https://lab.example --check --i-am-authorized` vérifie la publication
@@ -80,8 +81,9 @@ et n'envoie aucune requête. Les redirections ne sont jamais suivies. La command
 ## Mode actif (`--mode active-safe`)
 
 `--mode passive` (défaut) n'envoie que des requêtes GET et HEAD ordinaires et ne contacte jamais le catalogue de sondes.
-`--mode active-safe` ajoute **trois sondes en lecture seule** : `GET /.git/HEAD`, `GET /server-status` et `GET /` (listing
-de répertoire), sans paramètre et sans redirection suivie. Il exige `--i-am-authorized` et une preuve de propriété.
+`--mode active-safe` ajoute **trois sondes en lecture seule** : `GET /.git/HEAD`, `GET /server-status` et `GET /`
+(listing de répertoire), sans paramètre et sans redirection suivie. Il exige `--i-am-authorized` et une preuve de
+propriété.
 
 Ci-dessous, la première commande crée le défi et affiche le jeton, à publier sur la cible. La deuxième est facultative :
 elle vérifie la publication. La troisième lance le scan actif et écrit les rapports.
@@ -118,8 +120,8 @@ patchwork scan https://lab.example --i-am-authorized --check-cve --format json -
 ```
 
 Les fichiers ont des noms fixes, sans lien avec la cible : `patchwork-report.json`, `patchwork-report.md` et
-`patchwork-report.html`. Le JSON est au format `schema_version: 4` et suit le schéma publié
-`src/patchwork/report/schemas/report-v4.schema.json` (les schémas v1, v2 et v3 restent publiés, inchangés, pour les
+`patchwork-report.html`. Le JSON est au format `schema_version: 5` et suit le schéma publié
+`src/patchwork/report/schemas/report-v5.schema.json` (les schémas v1 à v4 restent publiés, inchangés, pour les
 anciens rapports) ; le HTML est une page autonome sans script ni ressource externe. Aucun fichier n'est écrasé sans
 `--force` (la vérification se fait avant le scan, pour l'ensemble des formats demandés). Chaque fichier est écrit de
 façon atomique : un rapport n'est jamais à moitié écrit et aucun fichier temporaire ne subsiste après un échec.
@@ -143,11 +145,14 @@ jamais compté non plus. Le score est celui de CVSS v3.1, sinon v3.0, v4.0 ou v2
 | `3` | erreur d'exécution, **prévue ou non**, **ou résultat partiel** : reconnaissance impossible, **page de départ en erreur (HTTP 400 ou plus)**, aucune page explorée, exploration interrompue ou partielle, données NVD absentes ou incomplètes, cache illisible, écriture d'un rapport impossible, **cible injoignable pendant la vérification, sonde interrompue, non lancée, en erreur ou non concluante** |
 | `130` | arrêt par `Ctrl+C` : une ligne le dit |
 
-Les codes se résolvent dans cet ordre : `2` avant le scan, puis `3` l'emporte sur `1`, puis `1`, puis `0`. Un scan partiel
-sort donc en `3` même si un seuil est atteint. Les rapports sont tout de même écrits dans ce cas (ils documentent
-l'état dégradé : sources indisponibles ou périmées, composants non évalués, pages non explorées), sauf si la
+Les codes se résolvent dans cet ordre : `2` avant le scan, puis `3` l'emporte sur `1`, puis `1`, puis `0`. Un scan
+partiel sort donc en `3` même si un seuil est atteint. Les rapports sont tout de même écrits dans ce cas (ils
+documentent l'état dégradé : sources indisponibles ou périmées, composants non évalués, pages non explorées), sauf si la
 reconnaissance a échoué ou si l'étape CVE a planté. Les messages d'état sont affichés sur la sortie d'erreur ; la sortie
 standard reste inchangée.
+
+Si le programme qui lit la sortie s'arrête avant la fin, par exemple `head`, le scan va quand même jusqu'au bout : les
+rapports sont écrits, et le code de sortie est le même.
 
 Une erreur inattendue sort en `3` dans toutes les commandes, et les rapports peuvent alors manquer. La sortie d'erreur
 donne le type de l'erreur et l'endroit où elle s'est produite (fichier, ligne, fonction), mais pas son message, qui peut
@@ -169,34 +174,47 @@ sans effet.
   `No applicable CVE was found`.
 - Hors ligne, un cache encore frais suffit. Un cache périmé n'est utilisé que si vous le demandez avec
   `--allow-stale-cache` ; il est alors signalé par un avertissement et par un marqueur sur chaque résultat.
-- Un fichier de cache corrompu produit un message clair et le code de sortie `3` ; supprimez `~/.patchwork/cache.sqlite3`
-  pour le recréer. Si un autre programme utilise le cache, le message dit de réessayer plus tard : ne le supprimez pas.
+- Un fichier de cache corrompu produit un message clair et le code de sortie `3` ; supprimez
+  `~/.patchwork/cache.sqlite3` pour le recréer. Si un autre programme utilise le cache, le message dit de réessayer plus
+  tard : ne le supprimez pas.
 - Une réponse du cache datée du futur, par exemple parce que l'horloge de l'ordinateur était fausse, compte comme
   périmée.
 
-## Adaptation par IA locale (optionnelle)
+## Expliquer les problèmes avec une IA (facultatif)
 
-L'IA est **désactivée par défaut** : sans option, le comportement et les sorties ne changent pas (`ai: not_requested` dans
-le JSON). Pour faire adapter le texte des remédiations de CVE et de composant par un modèle local (Ollama sur une adresse
-de bouclage, jamais de fournisseur distant) :
+Pour choisir une IA et l'installer pas à pas, lisez le [guide](ai-setup.md). Cette partie est la référence des options.
+
+L'IA est **éteinte par défaut** : sans option, aucune IA n'est appelée et le JSON dit `ai: not_requested`. Avec elle,
+les rapports Markdown et HTML montrent une courte explication juste au-dessus des étapes de chaque correction, et le
+JSON la contient aussi. Les étapes viennent toujours de la base de connaissances.
 
 ```
-patchwork scan https://lab.example --i-am-authorized --check-cve --format markdown --format html --ai local
-patchwork scan https://lab.example --i-am-authorized --format json --ai local --ai-model qwen3.5:2b-q4_K_M --no-ai-cache
-patchwork ai status
+patchwork scan https://lab.example --i-am-authorized --check-cve --format html --ai local
+patchwork scan https://lab.example --i-am-authorized --check-cve --format html --ai online
+patchwork scan https://lab.example --i-am-authorized --format json --ai local --ai-model qwen3.5:2b --no-ai-cache
 ```
 
-- **Sans carte graphique, n'attendez aucun texte adapté** : chaque réponse est limitée à 60 secondes, et un processeur
-  seul en demande en général plus. Le scan garde alors le texte de la base de connaissances.
-- Patchwork ne télécharge ni n'installe jamais de modèle : installez-le vous-même (`ollama pull qwen3.5:4b-q4_K_M`,
-  environ 3,3 Go).
-- `--ai local` exige `--format` (le texte adapté n'apparaît que dans les rapports). `--ai-model` (défaut
-  `qwen3.5:4b-q4_K_M`) et `--no-ai-cache` (ni lecture ni écriture du cache de 30 jours) n'ont de sens qu'avec `--ai`.
-- Le texte de la base reste inchangé et affiché en premier ; le texte adapté est séparé, signalé comme **généré et à
-  vérifier avant application**.
-- **Dégradation sans effet sur le code de sortie** : IA indisponible, lente ou réponse rejetée -> le texte de la base est
-  conservé, avec un avertissement fixe (jamais le prompt, la réponse ni un message du serveur) ; cache en panne (fichier
-  verrouillé, disque) -> avertissement, le cache n'est plus utilisé et le scan continue. Les codes `0`, `1`, `2` et `3`
-  gardent leur sens.
-- `patchwork ai status` décrit la configuration (fournisseur, modèle par défaut, cache, limites) **sans envoyer de
-  requête** : il ne vérifie ni qu'Ollama tourne ni que le modèle est installé.
+| Option de `scan` | Effet |
+|---|---|
+| `--ai local` | utilise le programme de cet ordinateur que `PATCHWORK_AI_PROVIDER` nomme, Ollama par défaut. Rien ne sort de l'ordinateur |
+| `--ai online` | utilise le service en ligne que `PATCHWORK_AI_PROVIDER` nomme. Il faut `PATCHWORK_AI_ONLINE=yes`, un modèle et une clé |
+| `--ai-model NOM` | le modèle, pour ce scan seulement. Sans elle : `PATCHWORK_AI_MODEL`, puis `llama3.2:3b` pour Ollama. Les autres programmes et services n'ont pas de modèle par défaut |
+| `--no-ai-cache` | ne lit ni n'écrit les explications gardées 30 jours dans `~/.patchwork/cache.sqlite3` |
+
+`--ai` demande `--format`, car les explications sont seulement dans les rapports. `--ai-model` et `--no-ai-cache`
+demandent `--ai`. Patchwork ne télécharge jamais de modèle.
+
+| Commande | Ce qu'elle fait | Code de sortie |
+|---|---|---|
+| `patchwork ai setup` | crée le fichier de réglages `~/.patchwork/.env`, et ne change jamais un fichier qui existe | `0`, ou `3` si le fichier ne peut pas être écrit |
+| `patchwork ai status` | montre les réglages utilisés et d'où vient chacun, jamais une clé. N'envoie aucune requête | `0`, ou `2` si un réglage est faux |
+| `patchwork ai test` | demande à l'IA d'expliquer un exemple, jamais un site. Accepte aussi `--ai-model` | `0` si ça marche, `2` si quelque chose est à changer dans les réglages, `3` si l'IA ne répond pas ou si son texte est refusé |
+
+Un réglage peut être dans le fichier de réglages ou dans une variable d'environnement du même nom, qui passe avant le
+fichier.
+
+**L'IA ne change jamais le code de sortie d'un scan.** Un réglage faux donne le code `2`, avant le scan. Ensuite, si
+l'IA est absente, trop lente ou refusée par les contrôles, le scan continue : le rapport garde le texte de la base de
+connaissances, avec un avertissement, et les codes `0`, `1`, `2` et `3` gardent leur sens. Une IA de cet ordinateur a
+180 secondes pour chaque texte, une IA en ligne 60. Une IA de cet ordinateur en retard une fois, ou toute IA après deux
+erreurs de suite, n'est plus appelée pendant le scan.

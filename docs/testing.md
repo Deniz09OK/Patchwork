@@ -68,9 +68,9 @@ run against `127.0.0.1`.
   `test_cli_verify_check.py` (exit codes, authorization) and `tests/integration/test_verification_local.py` (real local
   HTTP servers, including a redirect to a second server that must never be contacted).
 - Active probes: `tests/unit/test_probes.py` (catalog, expired or wrong proof, pinned addresses without DNS, redirects,
-  4 KiB ceiling, budget of 12, 429/503, repeated errors, nothing on disk), `test_probe_isolation.py` (static analysis: no
-  module imports the probes, the passive crawler cannot reach them) and `tests/integration/test_active_probes_local.py`
-  (real local servers, passive scan without probes).
+  4 KiB ceiling, budget of 12, 429/503, repeated errors, nothing on disk), `test_probe_isolation.py` (static analysis:
+  no module imports the probes, the passive crawler cannot reach them) and
+  `tests/integration/test_active_probes_local.py` (real local servers, passive scan without probes).
 - Probe interpretation: `tests/unit/test_exposure_interpret.py` (realistic positive responses, soft-404, documentation
   pages, text without structure, hostile HTML, truncation at every position with hostile continuations, character sets,
   absence of content in the results and in the logs, all the states); static analysis checks that the module cannot
@@ -116,20 +116,21 @@ run against `127.0.0.1`.
   safeguards were also verified by mutation (see the PR). The Markdown and HTML renderings are also there (`*.md`,
   `*.html`); the tests parse the HTML (allowed elements and attributes, CSP, links) and the Markdown (CommonMark
   parsing: no HTML, no image, no unvalidated link, expected headings) with a hostile scenario.
-  `tests/unit/test_report_render_ai.py` covers the renderings with AI (reference files `ai_*.md` and `ai_*.html`,
-  including `ai_hostile`: without AI nothing is added, the knowledge base text is unchanged and displayed before the
-  adapted text, the `AI-adapted text: generated, to be verified before use` label, fallback, mixed report, remediations
-  that cannot be adapted, no rejected text or server message, hostile adapted text escaped in both formats, consistency
-  with the JSON, same HTML safeguards); the safeguards were verified by mutation. Section 7 says how to regenerate the
-  reference files. The current schema (v4) is regenerated with
-  `uv run python -m patchwork.report.export > src/patchwork/report/schemas/report-v4.schema.json` (v1, v2 and v3 are
-  never regenerated).
-- Local AI in the CLI (M6, step 6): `tests/unit/test_cli_ai.py` (options and validation before the scan, without an AI
-  option nothing changes, successful AI, fallback for unavailable, timeout, connection refused, server error, rejected
-  or hostile response, stop after two errors, cache used, bypassed or failing on opening, on reading and on writing,
-  unexpected errors and cancellation that propagate, exit codes 0, 1, 2 and 3 identical with and without AI,
-  `ai status`) and `tests/unit/test_adapt.py` (protected cache, counts, settings). The provider is replaced by a double or
-  by the real `OllamaProvider` on a fake transport: no real Ollama, no network; the safeguards were verified by mutation.
+  `tests/unit/test_report_v5.py` checks that v4 is frozen, and lists the differences between v4 and v5, field by field.
+  `tests/unit/test_report_groups.py` covers the cards that group the CVEs with the same fix (`grouped.*`,
+  `ai_grouped.*`). `tests/unit/test_report_render_ai.py` covers the renderings with AI (reference files `ai_*.md` and
+  `ai_*.html`, including `ai_hostile`): without AI nothing is added, the steps of the knowledge base never change, the
+  explanation is just above them with its title and the sentence that says to follow the steps, no refused text or
+  server message, a hostile text escaped in both formats, and the same content as the JSON. Section 7 says how to
+  regenerate the reference files. The current schema (v5) is regenerated with
+  `uv run python -m patchwork.report.export > src/patchwork/report/schemas/report-v5.schema.json` (v1 to v4 are never
+  regenerated).
+- AI in the commands: `tests/unit/test_cli_ai.py` (an AI of this computer in a scan: options checked before the scan,
+  nothing changes without the option, AI missing, late or refused, cache used, bypassed or broken, same exit codes with
+  and without AI), `test_cli_ai_online.py` (`--ai online`: agreement, key, model, and what is sent),
+  `test_cli_ai_test.py` (`patchwork ai test`: each message and each exit code), `test_adapt.py` (cache, counts,
+  settings) and `test_settings.py` (the settings file, its errors, and the keys that are never shown). No real AI: a
+  simulated provider, or a fake server on `127.0.0.1`.
 - Active scan: `tests/integration/test_scan_active_local.py` (real local lab: passive by default without probes, active
   without authorization or proof, wrong token, expired challenge, well-known and meta proofs, loopback exempt, private
   non-loopback refused, three exposures, redirect to a second target never contacted, 429/503, 500 error, priority of
@@ -140,21 +141,18 @@ run against `127.0.0.1`.
   `test_tag_workflow.py` (static analysis: `main` only, dry run by default, permissions, never moving or deleting a tag,
   a release only as a draft) and `test_tag_workflow_run.py` (the scripts that create the tag and the draft really run,
   in temporary Git repositories, with a fake `gh`: no network, no real tag or release).
-- AI layer (foundations): `tests/unit/test_ai_validate.py` (JSON contract, limits, added technical elements, Unicode,
-  encodings, partially valid outputs, fuzz and properties), `test_ai_prompt.py` (reference files `tests/fixtures/ai/`,
-  injections in every field, imitated delimiters, secrets), `test_ai_redact_provider.py` (masking, logs, errors,
-  provider disabled without network, isolation, all the entries of the knowledge base). No real provider.
-- Ollama provider (M6, step 2): `tests/unit/test_ai_ollama.py` (base URLs refused outside loopback, model names, request
-  sent, network failures, timeouts, statuses, redirects, invalid envelopes, responses too large, transport lock, static
-  isolation). Fake transport, plus a few trials with a fake HTTP server started on `127.0.0.1` by the test (proxy
-  ignored, no DNS resolution, redirect to a second server never followed, closed port). No real Ollama is contacted and
-  no model is downloaded; `ai/` stays at 100% of lines and branches.
-- Adaptation service (M6, step 3): `tests/unit/test_ai_service.py` (nominal adaptation, non-eligible remediations, AI
-  disabled, provider in error, hostile or invalid outputs rejected, real `OllamaProvider` on a fake transport,
-  unexpected errors that propagate, cache: write, read, key, bypass, corrupted or forged entries, expiry at 30 days
-  with the real `SQLiteCache` and a controlled clock, stop after consecutive failures, static isolation of the module).
-  No network and no Ollama; the safeguards were also verified by mutation (see the PR). `ai/` stays at 100% of lines and
-  branches.
+- AI layer, its checks: `tests/unit/test_ai_validate.py` (contract of the answer, limits, added technical elements,
+  Unicode, encodings, fuzz and properties), `test_ai_claims.py` (sentences that reassure or advise an older version),
+  `test_ai_validator_snapshot.py` (frozen decisions), `test_ai_prompt.py` (reference files of `tests/fixtures/ai/`,
+  injections in every field, secrets) and `test_ai_redact_provider.py` (masking, logs, isolation of the network, all the
+  entries of the knowledge base).
+- AI layer, its connections: `tests/unit/test_ai_ollama.py` (addresses refused outside this computer, failures, time
+  limits, redirects, answers too large), `test_ai_connectors.py` (the other programs of this computer),
+  `test_ai_online.py` (the online services: fixed addresses, certificate, key, refusals, waits) and
+  `test_ai_anthropic.py` (the format of Claude). The servers are fake: no real AI is contacted, no model is downloaded
+  and no key is needed.
+- AI layer, its service: `tests/unit/test_ai_service.py` (AI in error, refused texts, unexpected errors that propagate,
+  cache of 30 days with a controlled clock, stop after repeated errors). `ai/` stays at 100% of lines and branches.
 - Versions and release: `tests/unit/test_release.py` (major, minor and patch computation, invalid versions, duplicates,
   editing of `pyproject.toml` and of the changelog, notes of a GitHub release), `test_release_workflow.py` (static
   analysis of the workflow) and `test_version_consistency.py` (a single source of version); the installed wheel prints
