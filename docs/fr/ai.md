@@ -67,9 +67,9 @@ async def generate(
 Un fournisseur a un `name` et un `kind` (`disabled`, `local` ou `remote`). Il reçoit un prompt déjà construit, et rend
 le texte brut du modèle. S'il ne peut pas, il lève `ProviderError`, avec un message fixe.
 
-Les connecteurs demandent le schéma JSON de la section 8 et une température de 0. Ils limitent la réponse à 2 048
-tokens, ou 4 096 pour Claude. Si un serveur au format d'OpenAI refuse une requête avec le code 400 ou 422, un deuxième
-essai enlève les champs facultatifs, dans le même temps total.
+Les connecteurs demandent le schéma JSON de la section 8 et une température de 0, sauf celui de Claude, qui n'envoie pas
+de température. Ils limitent la réponse à 2 048 tokens, ou 4 096 pour Claude. Si un serveur au format d'OpenAI refuse
+une requête avec le code 400 ou 422, un deuxième essai enlève les champs facultatifs, dans le même temps total.
 
 Pour ajouter un programme ou un service au format d'OpenAI, ajoutez une ligne à `ai/programs.py` et son nom à
 `settings.py`.

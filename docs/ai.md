@@ -65,9 +65,9 @@ async def generate(
 A provider has a `name` and a `kind` (`disabled`, `local` or `remote`). It receives a prompt that is already built, and
 returns the raw text of the model. It raises `ProviderError`, with a fixed message, if it cannot.
 
-The connectors ask for the JSON schema of section 8 and for a temperature of 0. They limit the answer to 2,048 tokens,
-or 4,096 for Claude. If a server of the OpenAI format refuses a request with the code 400 or 422, one more try leaves
-out the optional fields, in the same total time.
+The connectors ask for the JSON schema of section 8 and for a temperature of 0, except the one of Claude, which sends no
+temperature. They limit the answer to 2,048 tokens, or 4,096 for Claude. If a server of the OpenAI format refuses a
+request with the code 400 or 422, one more try leaves out the optional fields, in the same total time.
 
 To add a program or a service with the format of OpenAI, add a line to `ai/programs.py` and its name to `settings.py`.
 
