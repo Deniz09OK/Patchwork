@@ -24,7 +24,7 @@ from patchwork.ai.loopback import (
 from patchwork.ai.openai_format import MAX_LIST_BYTES, OpenAIFormatProvider, list_models
 from patchwork.ai.programs import OLLAMA, PROGRAMS
 from patchwork.ai.types import ProviderConfigError, ProviderError, ProviderProblem
-from tests.fakes import FakeAIServer
+from tests.fakes import FakeAIServer, stopped_ai_server
 from tests.unit.test_ai_ollama import (
     PROMPT,
     SECRET,
@@ -173,11 +173,11 @@ async def test_an_unknown_model(program) -> None:
 
 @pytest.mark.asyncio
 async def test_a_stopped_server(program) -> None:
-    with FakeAIServer((200, {}, {})) as server:
-        pass
-
-    with pytest.raises(ProviderError, match="is unreachable on the loopback") as caught:
-        await generate(make_provider(MODEL, program, server.url))
+    with (
+        stopped_ai_server() as url,
+        pytest.raises(ProviderError, match="is unreachable on the loopback") as caught,
+    ):
+        await generate(make_provider(MODEL, program, url))
 
     assert caught.value.problem is ProviderProblem.UNREACHABLE
 

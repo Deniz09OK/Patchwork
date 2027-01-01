@@ -1,7 +1,9 @@
 import json
+import socket
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from html.parser import HTMLParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from socketserver import TCPServer
@@ -99,6 +101,19 @@ class FakeAIServer:
     def __exit__(self, *arguments: object) -> None:
         self._server.shutdown()
         self._server.server_close()
+
+
+@contextmanager
+def stopped_ai_server() -> Iterator[str]:
+    """The address of an AI server that is stopped: it refuses every connection.
+
+    The port stays taken without listening, so that no other program can answer on it.
+    """
+    with socket.socket() as taken:
+        taken.bind(("127.0.0.1", 0))
+        port = int(taken.getsockname()[1])
+        FAKE_AI_PORTS.add(port)
+        yield f"http://127.0.0.1:{port}"
 
 
 def nvd_page(

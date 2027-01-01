@@ -12,7 +12,7 @@ from patchwork.ai.programs import OLLAMA, PROGRAMS
 from patchwork.cli import app
 from patchwork.models import Severity
 from patchwork.settings import LOCAL_PROVIDERS, ONLINE_PROVIDERS, URL
-from tests.fakes import FakeAIServer
+from tests.fakes import FakeAIServer, stopped_ai_server
 from tests.unit.test_ai_connectors import answer
 from tests.unit.test_cli_ai import GOOD, document, forbid_provider, scan
 from tests.unit.test_cli_ai import run as scan_with_ai
@@ -255,15 +255,13 @@ def test_the_hint_of_a_scan_names_the_model_of_the_option(scan, program, model, 
 
 @pytest.mark.parametrize("model", [MODEL, ""])
 def test_a_server_that_is_stopped(program, model) -> None:
-    with FakeAIServer(models()) as server:
-        pass
-    write(f"PATCHWORK_AI_PROVIDER={program.name}\nPATCHWORK_AI_MODEL={model}\n{URL}={server.url}\n")
-
-    result = runner.invoke(app, ["ai", "test"])
+    with stopped_ai_server() as url:
+        write(f"PATCHWORK_AI_PROVIDER={program.name}\nPATCHWORK_AI_MODEL={model}\n{URL}={url}\n")
+        result = runner.invoke(app, ["ai", "test"])
 
     assert result.exit_code == 3
     assert result.stderr.splitlines()[-3:] == [
-        f"{program.label} does not answer at {server.url}{program.path}.",
+        f"{program.label} does not answer at {url}{program.path}.",
         f"To start it: {program.start}.",
         f"If its address is different, write it in PATCHWORK_AI_URL, in {cli.SETTINGS_PATH}.",
     ]
@@ -479,11 +477,9 @@ def test_a_scan_says_why_the_program_failed(scan, program, status, cause) -> Non
 
 
 def test_a_scan_with_a_program_that_is_closed(scan, tmp_path, program) -> None:
-    with FakeAIServer(models()) as server:
-        pass
-    write(f"PATCHWORK_AI_PROVIDER={program.name}\nPATCHWORK_AI_MODEL={MODEL}\n{URL}={server.url}")
-
-    result = scan_with_ai()
+    with stopped_ai_server() as url:
+        write(f"PATCHWORK_AI_PROVIDER={program.name}\nPATCHWORK_AI_MODEL={MODEL}\n{URL}={url}")
+        result = scan_with_ai()
 
     assert result.exit_code == 0 and document(tmp_path)["ai"]["adapted"] == 0
     assert f"Warning: {program.label} is unreachable on the loopback." in result.stderr
