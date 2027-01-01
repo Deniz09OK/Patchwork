@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; style-src &#39;sha256-dgUKb3jTDoywHUQ0t/sgzbPTtBrcunwlYtmyjJG1qbE=&#39;; img-src &#39;none&#39;; script-src &#39;none&#39;; connect-src &#39;none&#39;; font-src &#39;none&#39;; frame-src &#39;none&#39;; object-src &#39;none&#39;; base-uri &#39;none&#39;; form-action &#39;none&#39;">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Patchwork report: https://lab.example/</title>
+<style>
+:root { color-scheme: light dark; --background: #ffffff; --text: #1b1f24; --muted: #57606a; --border: #d0d7de; --card: #f6f8fa; --alert: #9a6700; --alert-background: #fff8c5; --danger: #cf222e; --ok: #1a7f37; }
+@media (prefers-color-scheme: dark) { :root { --background: #0d1117; --text: #e6edf3; --muted: #9198a1; --border: #30363d; --card: #161b22; --alert: #d29922; --alert-background: #272115; --danger: #ff7b72; --ok: #3fb950; } }
+* { box-sizing: border-box; }
+body { margin: 0 auto; max-width: 62rem; padding: 1.5rem 1rem 3rem; background: var(--background); color: var(--text); font: 16px/1.55 system-ui, sans-serif; }
+h1, h2, h3 { line-height: 1.25; }
+h2 { margin-top: 2.2rem; padding-bottom: .3rem; border-bottom: 1px solid var(--border); }
+code, pre { font-family: ui-monospace, monospace; font-size: .9em; overflow-wrap: anywhere; }
+pre { padding: .8rem; background: var(--card); border: 1px solid var(--border); border-radius: 6px; overflow-x: auto; white-space: pre-wrap; }
+a { color: inherit; text-decoration: underline; }
+.muted { color: var(--muted); }
+.alerts { padding: .6rem 1rem .6rem 2.2rem; background: var(--alert-background); border: 1px solid var(--alert); border-radius: 6px; }
+.alerts li { margin: .3rem 0; }
+.card { margin: 1rem 0; padding: .8rem 1rem; background: var(--card); border: 1px solid var(--border); border-radius: 6px; }
+.card h3 { margin-top: 0; }
+.cves > li { margin: .8rem 0; overflow-wrap: anywhere; }
+.cves p, .cves ul { margin: .2rem 0; }
+.badge { display: inline-block; padding: 0 .5rem; border: 1px solid var(--border); border-radius: 1rem; font-size: .85em; }
+.verify, .stale, .unavailable, .incomplete { border-color: var(--alert); color: var(--alert); font-weight: 600; }
+.direct { border-color: var(--ok); color: var(--ok); }
+.indirect { border-color: var(--alert); color: var(--alert); font-weight: 600; }
+.none { border-color: var(--danger); color: var(--danger); }
+.neutral { color: var(--muted); }
+.probe-exposed, .exploited { border-color: var(--danger); color: var(--danger); font-weight: 600; }
+.probe-not_exposed { border-color: var(--ok); color: var(--ok); }
+.probe-inconclusive, .probe-error { border-color: var(--alert); color: var(--alert); font-weight: 600; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: .2rem 1rem; margin: .5rem 0; }
+dt { color: var(--muted); }
+dd { margin: 0; overflow-wrap: anywhere; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: .35rem .6rem; border: 1px solid var(--border); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+thead th { background: var(--card); overflow-wrap: normal; }
+@media (max-width: 40rem) { dl { grid-template-columns: 1fr; } table { font-size: .8em; } th, td { padding: .3rem; } }
+</style>
+</head>
+<body>
+<header>
+<h1>Patchwork report</h1>
+<p class="muted">Generated on 2026-12-05T10:00:00Z (UTC) by patchwork 0.1.0; report format v5.</p>
+</header>
+<main>
+<section aria-labelledby="warnings">
+<h2 id="warnings">Data quality warnings</h2>
+<ul class="alerts">
+<li><strong>Warning</strong>: 6 result(s) to be verified manually: confidence is possible or remediation is indirect.</li>
+<li><strong>Warning</strong>: 3 result(s) without a validated remediation in the knowledge base: none is inferred.</li>
+</ul>
+</section>
+<section aria-labelledby="first">
+<h2 id="first">What to do first</h2>
+<p>Components with CVEs, the most urgent first. The fixes that Patchwork knows are in &#34;Detected components&#34; and &#34;Known vulnerabilities (CVE)&#34; below.</p>
+<table>
+<thead>
+<tr><th scope="col">Component</th><th scope="col">CVEs</th><th scope="col">Actively exploited (KEV)</th><th scope="col">Fixed version</th><th scope="col">CVEs with a remediation</th></tr>
+</thead>
+<tbody>
+<tr><th scope="row">apache 2.4.38</th><td>8</td><td>1</td><td>2.4.60</td><td>6 of 8</td></tr>
+<tr><th scope="row">php 7.2.10</th><td>3</td><td>0</td><td>unknown to Patchwork</td><td>0 of 3</td></tr>
+<tr><th scope="row">apache 2.4.39</th><td>1</td><td>0</td><td>2.4.60</td><td>1 of 1</td></tr>
+</tbody>
+</table>
+</section>
+<section aria-labelledby="summary">
+<h2 id="summary">Scan summary</h2>
+<dl>
+<dt>Target</dt><dd><code>https://lab.example/</code></dd>
+<dt>Mode</dt><dd>passive (ordinary GET and HEAD requests)</dd>
+<dt>Pages explored</dt><dd>1</dd>
+<dt>Proof of ownership</dt><dd>not requested (passive mode)</dd>
+<dt>Active probes</dt><dd>not requested (passive mode): no conclusion is drawn from their absence</dd>
+<dt>Limits</dt><dd>2 request(s) per second, 2 simultaneous connection(s); 25 page(s) at most, depth 2; timeout per request 10 s without receiving data, 30 s in total, scan duration 300 s, response limited to 2 MiB; non-public addresses refused</dd>
+</dl>
+</section>
+<section aria-labelledby="sources">
+<h2 id="sources">Data sources</h2>
+<ul>
+<li><span class="badge fresh">NVD: fresh data</span></li>
+<li><span class="badge fresh">CISA KEV: fresh data</span></li>
+<li><span class="badge fresh">FIRST EPSS: fresh data</span></li>
+</ul>
+</section>
+<section aria-labelledby="components">
+<h2 id="components">Detected components</h2>
+<article class="card">
+<h3>apache 2.4.38</h3>
+<dl>
+<dt>Detection confidence</dt><dd>probable</dd>
+<dt>CVE correlation</dt><dd>CVEs assessed</dd>
+</dl>
+<p><span class="badge component">Remediation for this component</span></p>
+<dl>
+<dt>Remediation</dt><dd>Vulnérabilité fictive</dd>
+<dt>Summary</dt><dd>Fictional rule of Apache.</dd>
+<dt>Fixed version(s) according to the knowledge base</dt><dd>2.4.60</dd>
+<dt>Last review</dt><dd>2026-12-01</dd>
+</dl>
+<p>Steps:</p>
+<ol>
+<li>Mettre à jour.</li>
+</ol>
+<p>References:</p>
+<ul>
+<li><a href="https://example.com/advisory" rel="noopener noreferrer">https://example.com/advisory</a></li>
+</ul>
+<p>Caveats:</p>
+<ul>
+<li>The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.</li>
+<li>Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.</li>
+<li>Distributions can backport fixes without changing the version number: check the actual state of the installed package with the distribution.</li>
+</ul>
+</article>
+<article class="card">
+<h3>apache 2.4.39</h3>
+<dl>
+<dt>Detection confidence</dt><dd>probable</dd>
+<dt>CVE correlation</dt><dd>CVEs assessed</dd>
+</dl>
+<p><span class="badge component">Remediation for this component</span></p>
+<dl>
+<dt>Remediation</dt><dd>Vulnérabilité fictive</dd>
+<dt>Summary</dt><dd>Fictional rule of Apache.</dd>
+<dt>Fixed version(s) according to the knowledge base</dt><dd>2.4.60</dd>
+<dt>Last review</dt><dd>2026-12-01</dd>
+</dl>
+<p>Steps:</p>
+<ol>
+<li>Mettre à jour.</li>
+</ol>
+<p>References:</p>
+<ul>
+<li><a href="https://example.com/advisory" rel="noopener noreferrer">https://example.com/advisory</a></li>
+</ul>
+<p>Caveats:</p>
+<ul>
+<li>The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.</li>
+<li>Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.</li>
+<li>Distributions can backport fixes without changing the version number: check the actual state of the installed package with the distribution.</li>
+</ul>
+</article>
+<article class="card">
+<h3>php 7.2.10</h3>
+<dl>
+<dt>Detection confidence</dt><dd>probable</dd>
+<dt>CVE correlation</dt><dd>CVEs assessed</dd>
+</dl>
+<p><span class="badge none">No validated remediation yet</span></p>
+<p>No validated remediation yet in the knowledge base for php 7.2.10. No remediation is deduced or invented: consult the advisories of the project or of the vendor.</p>
+</article>
+</section>
+<section aria-labelledby="cve">
+<h2 id="cve">Known vulnerabilities (CVE)</h2>
+<p class="muted">NVD can take weeks or months to link a recent CVE to a product: such a CVE can be missing here, even if it is already public.</p>
+<article class="card">
+<h3>3 CVEs on apache 2.4.38 with the same remediation</h3>
+<dl>
+<dt>Confidence</dt><dd>probable</dd>
+</dl>
+<p><span class="badge direct">Remediation that covers these CVEs</span></p>
+<dl>
+<dt>Remediation</dt><dd>Vulnérabilité fictive</dd>
+<dt>Summary</dt><dd>Fictional rule of Apache.</dd>
+<dt>Fixed version(s) according to the knowledge base</dt><dd>2.4.60</dd>
+<dt>Last review</dt><dd>2026-12-01</dd>
+</dl>
+<p>Steps:</p>
+<ol>
+<li>Mettre à jour.</li>
+</ol>
+<p>References:</p>
+<ul>
+<li><a href="https://example.com/advisory" rel="noopener noreferrer">https://example.com/advisory</a></li>
+</ul>
+<p>Caveats:</p>
+<ul>
+<li>The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.</li>
+<li>Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.</li>
+<li>Distributions can backport fixes without changing the version number: check the actual state of the installed package with the distribution.</li>
+</ul>
+<p>CVEs, the most urgent first:</p>
+<ul class="cves">
+<li>
+<p><a href="https://nvd.nist.gov/vuln/detail/CVE-2026-1002" rel="noopener noreferrer">CVE-2026-1002</a> <span class="badge exploited">actively exploited</span></p>
+<p>CVSS score: 9.8 (CVSS level: high); EPSS: 0.100; KEV: yes, actively exploited (CISA KEV catalog); priority: 10900</p>
+<p>Description fictive de CVE-2026-1002.</p>
+</li>
+<li>
+<p><a href="https://nvd.nist.gov/vuln/detail/CVE-2026-1001" rel="noopener noreferrer">CVE-2026-1001</a></p>
+<p>CVSS score: 7.5 (CVSS level: high); EPSS: 0.100; KEV: not listed; priority: 700</p>
+<p>&lt;b&gt;x&lt;/b&gt; &lt;/li&gt;&lt;/ul&gt;&lt;h2&gt;Title&lt;/h2&gt; [a](javascript:alert(1)) [CVE-2026-1001] | a | b |
+|---|---|
+| c | d |
+# Title
+- [CVE-2026-9999](https://evil.example/)
+
+### Card
+1. one</p>
+</li>
+<li>
+<p><a href="https://nvd.nist.gov/vuln/detail/CVE-2026-1003" rel="noopener noreferrer">CVE-2026-1003</a></p>
+<p>no CVSS score; EPSS: 0.100; KEV: not listed; priority: 0</p>
+<p>Description fictive de CVE-2026-1003.</p>
+</li>
+</ul>
+</article>
+<article class="card">
+<h3>2 CVEs on php 7.2.10 without a validated remediation</h3>
+<dl>
+<dt>Confidence</dt><dd>probable</dd>
+</dl>
+<p><span class="badge none">No validated remediation yet</span></p>
+<p>No validated remediation yet in the knowledge base for these CVEs on php 7.2.10. No remediation is deduced or invented: consult the advisories of the project or of the vendor.</p>
+<p>CVEs, the most urgent first:</p>
+<ul class="cves">
+<li>
+<p><a href="https://nvd.nist.gov/vuln/detail/CVE-2026-2002" rel="noopener noreferrer">CVE-2026-2002</a></p>
+<p>CVSS score: 8.1 (CVSS level: high); EPSS: 0.100; KEV: not listed; priority: 800</p>
+<p>Description fictive de CVE-2026-2002.</p>
+</li>
+<li>
+<p><a href="https://nvd.nist.gov/vuln/detail/CVE-2026-2001" rel="noopener noreferrer">CVE-2026-2001</a></p>
+<p>CVSS score: 5.0 (CVSS level: high); EPSS: 0.100; KEV: not listed; priority: 500</p>
+<p>&lt;b&gt;x&lt;/b&gt; &lt;/li&gt;&lt;/ul&gt;&lt;h2&gt;Title&lt;/h2&gt; [a](javascript:alert(1)) [CVE-2026-1001] | a | b |
+|---|---|
+| c | d |
+# Title
+- [CVE-2026-9999](https://evil.example/)
+
+### Card
+1. one</p>
+</li>
+</ul>
+</article>
+<article class="card">
+<h3>CVE-2026-1001 on apache 2.4.39</h3>
+<dl>
+<dt>Confidence</dt><dd>probable</dd>
+</dl>
+<p><span class="badge direct">Remediation that covers this CVE</span></p>
+<dl>
+<dt>Remediation</dt><dd>Vulnérabilité fictive</dd>
+<dt>Summary</dt><dd>Fictional rule of Apache.</dd>
+<dt>Fixed version(s) according to the knowledge base</dt><dd>2.4.60</dd>
+<dt>Last review</dt><dd>2026-12-01</dd>
+</dl>
+<p>Steps:</p>
+<ol>
+<li>Mettre à jour.</li>
+</ol>
+<p>References:</p>
+<ul>
+<li><a href="https://example.com/advisory" rel="noopener noreferrer">https://example.com/advisory</a></li>
+</ul>
+<p>Caveats:</p>
+<ul>
+<li>The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.</li>
+<li>Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.</li>
+<li>Distributions can backport fixes without changing the version number: check the actual state of the installed package with the distribution.</li>
+</ul>
+<p>CVE:</p>
+<ul class="cves">
+<li>
+<p><a href="https://nvd.nist.gov/vuln/detail/CVE-2026-1001" rel="noopener noreferrer">CVE-2026-1001</a></p>
+<p>CVSS score: 7.5 (CVSS level: high); EPSS: 0.100; KEV: not listed; priority: 700</p>
+<p>&lt;b&gt;x&lt;/b&gt; &lt;/li&gt;&lt;/ul&gt;&lt;h2&gt;Title&lt;/h2&gt; [a](javascript:alert(1)) [CVE-2026-1001] | a | b |
+|---|---|
+| c | d |
+# Title
+- [CVE-2026-9999](https://evil.example/)
+
+### Card
+1. one</p>
+</li>
+</ul>
+</article>
+<article class="card">
+<h3>2 CVEs on apache 2.4.38 with the same remediation</h3>
+<dl>
+<dt>Confidence</dt><dd>probable</dd>
+</dl>
+<p><span class="badge indirect">Indirect remediation: component rule that does not cite these CVEs, to be verified</span> <span class="badge verify">to be verified manually</span></p>
+<dl>
+<dt>Remediation</dt><dd>Vulnérabilité fictive</dd>
+<dt>Summary</dt><dd>Fictional rule of Apache.</dd>
+<dt>Fixed version(s) according to the knowledge base</dt><dd>2.4.60</dd>
+<dt>Last review</dt><dd>2026-12-01</dd>
+</dl>
+<p>Steps:</p>
+<ol>
+<li>Mettre à jour.</li>
+</ol>
+<p>References:</p>
+<ul>
+<li><a href="https://example.com/advisory" rel="noopener noreferrer">https://example.com/advisory</a></li>
+</ul>
+<p>Caveats:</p>
+<ul>
+<li>The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.</li>
+<li>Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.</li>
+<li>Distributions can backport fixes without changing the version number: check the actual state of the installed package with the distribution.</li>
+</ul>
+<p>CVEs, the most urgent first:</p>
+<ul class="cves">
+<li>
+<p><a href="https://nvd.nist.gov/vuln/detail/CVE-2099-1002" rel="noopener noreferrer">CVE-2099-1002</a></p>
+<p>CVSS score: 6.1 (CVSS level: high); EPSS: 0.100; KEV: not listed; priority: 600</p>
+<p>Description fictive de CVE-2099-1002.</p>
+<ul>
+<li>This component rule does not cite CVE-2099-1002: the indicated version fixes the cited advisories (6 CVEs) and does not guarantee that CVE-2099-1002 is fixed.</li>
+</ul>
+</li>
+<li>
+<p><a href="https://nvd.nist.gov/vuln/detail/CVE-2099-1001" rel="noopener noreferrer">CVE-2099-1001</a></p>
+<p>CVSS score: 4.0 (CVSS level: high); EPSS: 0.100; KEV: not listed; priority: 400</p>
+<p>Description fictive de CVE-2099-1001.</p>
+<ul>
+<li>This component rule does not cite CVE-2099-1001: the indicated version fixes the cited advisories (6 CVEs) and does not guarantee that CVE-2099-1001 is fixed.</li>
+</ul>
+</li>
+</ul>
+</article>
+<article class="card">
+<h3>3 CVEs on apache 2.4.38 with the same remediation</h3>
+<dl>
+<dt>Confidence</dt><dd>possible (to be verified manually)</dd>
+</dl>
+<p><span class="badge direct">Remediation that covers these CVEs</span> <span class="badge verify">to be verified manually</span></p>
+<dl>
+<dt>Remediation</dt><dd>Vulnérabilité fictive</dd>
+<dt>Summary</dt><dd>Fictional rule of Apache.</dd>
+<dt>Fixed version(s) according to the knowledge base</dt><dd>2.4.60</dd>
+<dt>Last review</dt><dd>2026-12-01</dd>
+</dl>
+<p>Steps:</p>
+<ol>
+<li>Mettre à jour.</li>
+</ol>
+<p>References:</p>
+<ul>
+<li><a href="https://example.com/advisory" rel="noopener noreferrer">https://example.com/advisory</a></li>
+</ul>
+<p>Caveats:</p>
+<ul>
+<li>To be verified manually before applying: the detection or the correlation is rated only as possible.</li>
+<li>The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.</li>
+<li>Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.</li>
+<li>Distributions can backport fixes without changing the version number: check the actual state of the installed package with the distribution.</li>
+</ul>
+<p>CVEs, the most urgent first:</p>
+<ul class="cves">
+<li>
+<p><a href="https://nvd.nist.gov/vuln/detail/CVE-2026-1004" rel="noopener noreferrer">CVE-2026-1004</a></p>
+<p>CVSS score: 9.0 (CVSS level: high); EPSS: 0.100; KEV: not listed; priority: 300</p>
+<p>Description fictive de CVE-2026-1004.</p>
+<ul>
+<li>NVD limits this CVE to an operating system that Patchwork does not detect: windows.</li>
+</ul>
+</li>
+<li>
+<p><a href="https://nvd.nist.gov/vuln/detail/CVE-2026-1006" rel="noopener noreferrer">CVE-2026-1006</a></p>
+<p>CVSS score: 8.0 (CVSS level: high); EPSS: 0.100; KEV: not listed; priority: 200</p>
+<p>Description fictive de CVE-2026-1006.</p>
+<ul>
+<li>NVD limits this CVE to an operating system that Patchwork does not detect: windows.</li>
+<li>NVD does not say which versions of apache this CVE affects.</li>
+</ul>
+</li>
+<li>
+<p><a href="https://nvd.nist.gov/vuln/detail/CVE-2026-1005" rel="noopener noreferrer">CVE-2026-1005</a></p>
+<p>CVSS score: 7.0 (CVSS level: high); EPSS: 0.100; KEV: not listed; priority: 100</p>
+<p>Description fictive de CVE-2026-1005.</p>
+<ul>
+<li>NVD does not say which versions of apache this CVE affects.</li>
+</ul>
+</li>
+</ul>
+</article>
+<article class="card">
+<h3>CVE-2026-2003 on php 7.2.10</h3>
+<dl>
+<dt>Confidence</dt><dd>possible (to be verified manually)</dd>
+</dl>
+<p><span class="badge none">No validated remediation yet</span> <span class="badge verify">to be verified manually</span></p>
+<p>No validated remediation yet in the knowledge base for CVE-2026-2003 on php 7.2.10. No remediation is deduced or invented: consult the advisories of the project or of the vendor.</p>
+<p>Caveats:</p>
+<ul>
+<li>To be verified manually before applying: the detection or the correlation is rated only as possible.</li>
+</ul>
+<p>CVE:</p>
+<ul class="cves">
+<li>
+<p><a href="https://nvd.nist.gov/vuln/detail/CVE-2026-2003" rel="noopener noreferrer">CVE-2026-2003</a></p>
+<p>CVSS score: 5.0 (CVSS level: high); EPSS: 0.100; KEV: not listed; priority: 50</p>
+<p>Description fictive de CVE-2026-2003.</p>
+<ul>
+<li>NVD limits this CVE to an operating system that Patchwork does not detect: windows.</li>
+</ul>
+</li>
+</ul>
+</article>
+</section>
+<section aria-labelledby="limits">
+<h2 id="limits">Limits of this report</h2>
+<ul>
+<li>The CVEs come from NVD, which links some of them to a product weeks or months after their publication: the most recent ones can be missing.</li>
+<li>A match by version is &#34;probable&#34;: it does not prove exploitability.</li>
+<li>A fixed version that is shown does not prove that the fix is installed: distributions can backport fixes without changing the version number, and Patchwork does not check the installed fixes.</li>
+<li>A component remediation fixes the advisories it cites; it does not guarantee the absence of other vulnerabilities.</li>
+<li>The priority combines KEV, EPSS and the CVSS score; it is not a risk score.</li>
+<li>The remediations come from the validated knowledge base of the project, reviewed by humans; none is inferred or generated.</li>
+</ul>
+</section>
+</main>
+</body>
+</html>

@@ -16,7 +16,7 @@ from types import MappingProxyType
 
 from packaging.version import Version
 
-from patchwork.cve.correlate import is_partial
+from patchwork.cve.correlate import is_partial, is_reason_to_verify
 from patchwork.distributions import package_caveat
 from patchwork.models import (
     Component,
@@ -69,6 +69,26 @@ SCOPE_CAVEAT = (
     "The indicated version fixes the cited advisories; "
     + "it does not guarantee the absence of other vulnerabilities."
 )
+
+
+_UNCITED = "This component rule does not cite "
+
+
+def is_caveat_of_one_cve(text: str) -> bool:
+    """Says whether a caveat speaks of a single CVE, and not of the fix or of the component."""
+    return text.startswith(_UNCITED) or is_reason_to_verify(text)
+
+
+def no_remediation_yet(name: str, version: str | None, subject: str | None = None) -> str:
+    """The summary without a validated remediation. ``subject``: a CVE, or several ones."""
+    component = f"{name} {version}" if version else name
+    if is_partial(name, version):
+        component += " (partial version)"
+    target = f"{subject} on {component}" if subject else component
+    return (
+        f"No validated remediation yet in the knowledge base for {target}. No remediation is "
+        "deduced or invented: consult the advisories of the project or of the vendor."
+    )
 
 
 class KnowledgeBaseError(Exception):
@@ -275,7 +295,7 @@ class RemediationEngine:
         if indirect:
             cited = _cited(rule.cves)
             caveats.append(
-                f"This component rule does not cite {cve_id}: the indicated version fixes "
+                f"{_UNCITED}{cve_id}: the indicated version fixes "
                 + f"the cited advisories ({cited}) and does not guarantee that {cve_id} is fixed."
             )
         caveats.extend((SCOPE_CAVEAT, VERSION_CAVEAT))
@@ -327,20 +347,12 @@ class RemediationEngine:
 
     @staticmethod
     def _none(component: Component, confidence: Confidence, cve_id: str | None) -> Remediation:
-        subject = f"{component.name} {component.version}" if component.version else component.name
-        if is_partial(component.name, component.version):
-            subject += " (partial version)"
-        target = f"{cve_id} on {subject}" if cve_id else subject
         caveats = [MANUAL_VERIFICATION_CAVEAT] if confidence is Confidence.POSSIBLE else []
         return Remediation(
             match=RemediationMatch.NONE,
             entry_id=None,
             title=None,
-            summary=(
-                f"No validated remediation yet in the knowledge base for {target}. "
-                "No remediation is deduced or invented: consult the advisories of the project or "
-                "of the vendor."
-            ),
+            summary=no_remediation_yet(component.name, component.version, cve_id),
             steps=(),
             snippets=(),
             fixed_in=(),

@@ -132,25 +132,28 @@
 ## Known vulnerabilities (CVE)
 
 {{ r.nvd_delay }}
-{% for finding in r.findings %}
+{% for card in r.cve_cards %}
 
-### {{ finding.id }} on {{ finding.component }}
+### {{ card.heading }}
 
-- Confidence: {{ finding.confidence_label }}
-- CVSS score: {{ finding.cvss_label }}
-- Priority: {{ finding.priority_label }}
-- Active exploitation (KEV): {{ finding.kev_label }}
-- Exploitation probability (EPSS): {{ finding.epss_label }}
-{% if finding.nvd %}
-- Entry: {{ finding.nvd|link }}
-{% endif %}
-- Description: {{ finding.description }}
+- Confidence: {{ card.confidence_label }}
 
-**{{ finding.remediation.relation_label }}**{% if finding.remediation.manual_verification %} (to be verified manually){% endif +%}
+**{{ card.remediation.relation_label }}**{% if card.remediation.manual_verification %} (to be verified manually){% endif +%}
 
-{% with remediation = finding.remediation %}
+{% with remediation = card.remediation %}
 {% include "remediation.md.j2" %}
 {% endwith %}
+
+{{ card.list_label }}
+
+{% for cve in card.cves %}
+- {{ cve.id|link }}{% if cve.exploited %} (**actively exploited**){% endif +%}
+  - {{ cve.scores }}
+  - Description: {{ cve.description }}
+{% for caveat in cve.caveats %}
+  - Caveat: {{ caveat }}
+{% endfor %}
+{% endfor %}
 {% else %}
 
 {{ r.nothing_found }}

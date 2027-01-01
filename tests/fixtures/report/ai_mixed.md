@@ -43,7 +43,7 @@ Components with CVEs, the most urgent first. The fixes that Patchwork knows are 
 - State: partial: at least one explanation is missing
 - Provider: `ollama`
 - Model: `llama3.2:3b`
-- Remediations: 5 remediation(s) to explain: 1 explained by the AI, 4 without an explanation; 4 not sent to it (no validated remediation or configuration exposure)
+- Remediations: 5 CVE(s) and component(s) to explain: 1 explained by the AI, 4 without an explanation; 4 not sent to it (no validated remediation or configuration exposure)
 - **Warning**: AI explanation skipped: the AI provider is unavailable or returned an invalid response; the knowledge-base text is kept.
 - **Warning**: AI explanation skipped: the model response was rejected by the checks; the knowledge-base text is kept.
 - The AI only explains the problem, just before the steps of each remediation concerned. The steps always come from the remediation knowledge base, the only source of truth.
@@ -137,12 +137,6 @@ NVD can take weeks or months to link a recent CVE to a product: such a CVE can b
 ### CVE-2026-0001 on nginx 1.18.0
 
 - Confidence: probable
-- CVSS score: 9.8 (CVSS level: critical)
-- Priority: 11098
-- Active exploitation (KEV): yes, actively exploited (CISA KEV catalog)
-- Exploitation probability (EPSS): 0.900
-- Entry: [CVE-2026-0001 on the NVD](https://nvd.nist.gov/vuln/detail/CVE-2026-0001)
-- Description: Description fictive de CVE-2026-0001.
 
 **Remediation that covers this CVE**
 
@@ -160,15 +154,15 @@ NVD can take weeks or months to link a recent CVE to a product: such a CVE can b
   - The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.
   - Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.
 
+CVE:
+
+- [CVE-2026-0001](https://nvd.nist.gov/vuln/detail/CVE-2026-0001) (**actively exploited**)
+  - CVSS score: 9.8 (CVSS level: critical); EPSS: 0.900; KEV: yes, actively exploited (CISA KEV catalog); priority: 11098
+  - Description: Description fictive de CVE-2026-0001.
+
 ### CVE-2026-0002 on jquery 3.4.1
 
 - Confidence: probable
-- CVSS score: 7.5 (CVSS level: high)
-- Priority: 575
-- Active exploitation (KEV): not listed
-- Exploitation probability (EPSS): 0.500
-- Entry: [CVE-2026-0002 on the NVD](https://nvd.nist.gov/vuln/detail/CVE-2026-0002)
-- Description: Description fictive de CVE-2026-0002.
 
 **Remediation that covers this CVE**
 
@@ -185,15 +179,15 @@ NVD can take weeks or months to link a recent CVE to a product: such a CVE can b
   - The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.
   - Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.
 
+CVE:
+
+- [CVE-2026-0002](https://nvd.nist.gov/vuln/detail/CVE-2026-0002)
+  - CVSS score: 7.5 (CVSS level: high); EPSS: 0.500; KEV: not listed; priority: 575
+  - Description: Description fictive de CVE-2026-0002.
+
 ### CVE-2099-0001 on jquery 3.4.1
 
 - Confidence: probable
-- CVSS score: no CVSS score
-- Priority: 0
-- Active exploitation (KEV): not listed
-- Exploitation probability (EPSS): no published score
-- Entry: [CVE-2099-0001 on the NVD](https://nvd.nist.gov/vuln/detail/CVE-2099-0001)
-- Description: Description fictive de CVE-2099-0001.
 
 **Indirect remediation: component rule that does not cite this CVE, to be verified** (to be verified manually)
 
@@ -207,25 +201,31 @@ NVD can take weeks or months to link a recent CVE to a product: such a CVE can b
 - References:
   - [https://example.com/advisory](https://example.com/advisory)
 - Caveats:
-  - This component rule does not cite CVE-2099-0001: the indicated version fixes the cited advisories (CVE-2026-0002) and does not guarantee that CVE-2099-0001 is fixed.
   - The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.
   - Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.
+
+CVE:
+
+- [CVE-2099-0001](https://nvd.nist.gov/vuln/detail/CVE-2099-0001)
+  - no CVSS score; EPSS: no published score; KEV: not listed; priority: 0
+  - Description: Description fictive de CVE-2099-0001.
+  - Caveat: This component rule does not cite CVE-2099-0001: the indicated version fixes the cited advisories (CVE-2026-0002) and does not guarantee that CVE-2099-0001 is fixed.
 
 ### CVE-2026-0003 on wordpress 5.8
 
 - Confidence: possible (to be verified manually)
-- CVSS score: 4.0 (CVSS level: medium)
-- Priority: 40
-- Active exploitation (KEV): not listed
-- Exploitation probability (EPSS): 0.010
-- Entry: [CVE-2026-0003 on the NVD](https://nvd.nist.gov/vuln/detail/CVE-2026-0003)
-- Description: Description fictive de CVE-2026-0003.
 
 **No validated remediation yet** (to be verified manually)
 
 - No validated remediation yet in the knowledge base for CVE-2026-0003 on wordpress 5.8. No remediation is deduced or invented: consult the advisories of the project or of the vendor.
 - Caveats:
   - To be verified manually before applying: the detection or the correlation is rated only as possible.
+
+CVE:
+
+- [CVE-2026-0003](https://nvd.nist.gov/vuln/detail/CVE-2026-0003)
+  - CVSS score: 4.0 (CVSS level: medium); EPSS: 0.010; KEV: not listed; priority: 40
+  - Description: Description fictive de CVE-2026-0003.
 
 ## Components not assessed
 

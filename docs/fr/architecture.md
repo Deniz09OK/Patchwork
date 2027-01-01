@@ -513,6 +513,9 @@ Règles de sécurité : toute donnée issue de la cible, des CVE ou de la base e
   verticale ne termine jamais la cellule d'un tableau, et les clôtures de code sont plus longues que toute suite
   d'accents graves du contenu. Un texte qui commence par un marqueur de liste (`-`, `+`, `1.`, `1)`) ou de séparateur
   (`---`) est échappé : il ne crée ni liste imbriquée ni trait horizontal.
+- Les CVE qui ont la même correction, pour le même composant, la même version et la même confiance, partagent une seule
+  fiche en HTML et en Markdown : la correction est écrite une fois, puis chaque CVE a ses scores, sa description et ses
+  propres mises en garde.
 - Les trois formats partagent un seul nettoyage, appliqué à chaque texte au moment du rendu
   (`report.sanitize.remove_controls`) : un caractère de contrôle, de direction ou invisible devient une espace. Les
   fins de ligne et les tabulations restent dans le JSON, dans le HTML et dans les blocs de code du Markdown.

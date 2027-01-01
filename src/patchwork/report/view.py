@@ -12,6 +12,7 @@ from dataclasses import dataclass, replace
 from patchwork.config import REQUEST_DURATION_SECONDS
 from patchwork.cve.correlate import is_partial, not_compared
 from patchwork.distributions import is_package_caveat
+from patchwork.remediation.engine import is_caveat_of_one_cve, no_remediation_yet
 from patchwork.report.links import nvd_url, safe_https_url
 from patchwork.report.model import (
     AdaptationInfo,
@@ -44,6 +45,14 @@ RELATION_LABELS = {
     "indirect": "Indirect remediation: component rule that does not cite this CVE, to be verified",
     "component": "Remediation for this component",
     "none": "No validated remediation yet",
+}
+#: The same labels for a card with several CVEs.
+RELATION_LABELS_OF_SEVERAL = {
+    **RELATION_LABELS,
+    "direct": "Remediation that covers these CVEs",
+    "indirect": (
+        "Indirect remediation: component rule that does not cite these CVEs, to be verified"
+    ),
 }
 #: The badge of a component that has nothing to fix, by ``cve_check``. It never says that the
 #: component is safe: only what this scan looked for.
@@ -272,19 +281,26 @@ class ComponentView:
 
 
 @dataclass(frozen=True, slots=True)
-class FindingView:
-    id: str
-    nvd: LinkView | None
-    component: str
-    confidence_label: str
-    manual_verification: bool
-    cvss_label: str
-    priority_label: str
+class CveView:
+    """One CVE in the list of a card."""
+
+    id: LinkView  # to its page of the NVD
+    exploited: bool
+    scores: str
     priority_incomplete: bool
-    kev_label: str
-    epss_label: str
     description: str
-    remediation: RemediationView
+    caveats: tuple[str, ...]  # the ones that not all the CVEs of the card have
+
+
+@dataclass(frozen=True, slots=True)
+class CveCardView:
+    """The CVEs that have the same fix, for the same component and with the same confidence."""
+
+    heading: str
+    confidence_label: str
+    remediation: RemediationView  # its caveats are the ones of all the CVEs of the card
+    list_label: str
+    cves: tuple[CveView, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -384,12 +400,11 @@ class ReportView:
     page_issues: tuple[PageIssueView, ...]
     crawl_interrupted: bool
     components: tuple[ComponentView, ...]
-    findings: tuple[FindingView, ...]
+    cve_cards: tuple[CveCardView, ...]
     general_limits: tuple[str, ...]
 
 
 def build_view(report: Report) -> ReportView:
-    findings = tuple(_finding(finding, report) for finding in report.findings)
     with_cves = _with_cves(report)
     return ReportView(
         generated_at=report.generated_at,
@@ -418,7 +433,7 @@ def build_view(report: Report) -> ReportView:
         ),
         crawl_interrupted=report.scan.crawl_interrupted,
         components=tuple(_component(component, with_cves) for component in report.components),
-        findings=findings,
+        cve_cards=_cve_cards(report),
         general_limits=_general_limits(report),
     )
 
@@ -478,7 +493,7 @@ def _ai(report: Report) -> AiView | None:
         if item.adaptation.status == "not_eligible"
     )
     counts = (
-        f"{info.eligible} remediation(s) to explain: {info.adapted} explained by the AI, "
+        f"{info.eligible} CVE(s) and component(s) to explain: {info.adapted} explained by the AI, "
         f"{info.fallback} without an explanation; "
         f"{not_eligible} not sent to it (no validated remediation or configuration "
         "exposure)"
@@ -737,10 +752,58 @@ def _nothing_to_fix(component: ComponentInfo, remediation: RemediationView) -> R
     )
 
 
-def _finding(finding: FindingInfo, report: Report) -> FindingView:
+def _cve_cards(report: Report) -> tuple[CveCardView, ...]:
+    """One card for the CVEs that have the same fix, in the order of its most urgent CVE.
+
+    Everything that the card writes only once is in the key, except the caveats: the ones that
+    differ are written with their CVE. Nothing is lost.
+    """
+    groups: dict[tuple[object, ...], list[FindingInfo]] = {}
+    for finding in report.findings:  # the most urgent first
+        name, version = finding.component.name, finding.component.version
+        fix = replace(_remediation(finding.remediation), caveats=())
+        if fix.summary == no_remediation_yet(name, version, finding.id):
+            fix = replace(fix, summary="")  # only the identifier differs
+        groups.setdefault((name, version, finding.confidence, fix), []).append(finding)
+    return tuple(_cve_card(findings, report) for findings in groups.values())
+
+
+def _cve_card(findings: list[FindingInfo], report: Report) -> CveCardView:
+    first, *others = findings
+    name, version = first.component.name, first.component.version
+    component = _label(name, version)
+    shared = tuple(
+        caveat
+        for caveat in first.remediation.caveats
+        if not is_caveat_of_one_cve(caveat)
+        and all(caveat in item.remediation.caveats for item in others)
+    )
+    heading, list_label = f"{first.id} on {component}", "CVE:"
+    remediation = _remediation(first.remediation)
+    if others:
+        remediation = _remediation(first.remediation, RELATION_LABELS_OF_SEVERAL)
+        fix = "with the same remediation"
+        if not remediation.available:
+            fix = "without a validated remediation"
+            remediation = replace(
+                remediation, summary=no_remediation_yet(name, version, "these CVEs")
+            )
+        heading = f"{len(findings)} CVEs on {component} {fix}"
+        list_label = "CVEs, the most urgent first:"
+    return CveCardView(
+        heading=heading,
+        confidence_label=CONFIDENCE_LABELS[first.confidence.value],
+        remediation=replace(remediation, caveats=shared),
+        list_label=list_label,
+        cves=tuple(_cve(finding, shared, report) for finding in findings),
+    )
+
+
+def _cve(finding: FindingInfo, shared: tuple[str, ...], report: Report) -> CveView:
     sources = report.cve_correlation.sources
     cvss = (
-        f"{finding.cvss.base_score:.1f} (CVSS level: {RATING_LABELS[finding.cvss.rating]})"
+        f"CVSS score: {finding.cvss.base_score:.1f} "
+        f"(CVSS level: {RATING_LABELS[finding.cvss.rating]})"
         if finding.cvss
         else "no CVSS score"
     )
@@ -758,20 +821,13 @@ def _finding(finding: FindingInfo, report: Report) -> FindingView:
     if not finding.priority.complete:
         missing = " and ".join(SOURCE_NAMES[name] for name in finding.priority.missing_inputs)
         priority += f" (incomplete: {missing} missing)"
-    link = nvd_url(finding.id)
-    return FindingView(
-        id=finding.id,
-        nvd=LinkView(f"{finding.id} on the NVD", link) if link else None,
-        component=_label(finding.component.name, finding.component.version),
-        confidence_label=CONFIDENCE_LABELS[finding.confidence.value],
-        manual_verification=finding.remediation.manual_verification_required,
-        cvss_label=cvss,
-        priority_label=priority,
+    return CveView(
+        id=LinkView(finding.id, nvd_url(finding.id)),
+        exploited=finding.kev is True,
+        scores=f"{cvss}; EPSS: {epss}; KEV: {kev}; priority: {priority}",
         priority_incomplete=not finding.priority.complete,
-        kev_label=kev,
-        epss_label=epss,
         description=finding.description,
-        remediation=_remediation(finding.remediation),
+        caveats=tuple(item for item in finding.remediation.caveats if item not in shared),
     )
 
 

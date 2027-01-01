@@ -503,6 +503,8 @@ Security rules: any data coming from the target, the CVEs or the base is externa
   of a table, and the code fences are longer than any run of backticks in the content. A text that begins with a list
   marker (`-`, `+`, `1.`, `1)`) or a separator (`---`) is escaped: it creates neither a nested list nor a horizontal
   rule.
+- The CVEs that have the same fix, for the same component, the same version and the same confidence, share one card in the
+  HTML and in the Markdown: the fix is written once, then each CVE has its scores, its description and its own caveats.
 - The three formats share one cleaning, applied to every text when the report is rendered
   (`report.sanitize.remove_controls`): a control, direction or invisible character becomes a space. The ends of lines
   and the tabulations stay in the JSON, in the HTML and in the code blocks of the Markdown.

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; style-src &#39;sha256-JcwT/CFfIBr9CZBaYtCZgBPrZicNFbFNrhBXZDPvWeY=&#39;; img-src &#39;none&#39;; script-src &#39;none&#39;; connect-src &#39;none&#39;; font-src &#39;none&#39;; frame-src &#39;none&#39;; object-src &#39;none&#39;; base-uri &#39;none&#39;; form-action &#39;none&#39;">
+<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; style-src &#39;sha256-dgUKb3jTDoywHUQ0t/sgzbPTtBrcunwlYtmyjJG1qbE=&#39;; img-src &#39;none&#39;; script-src &#39;none&#39;; connect-src &#39;none&#39;; font-src &#39;none&#39;; frame-src &#39;none&#39;; object-src &#39;none&#39;; base-uri &#39;none&#39;; form-action &#39;none&#39;">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Patchwork report: http://evil&lt;script&gt;.example/</title>
@@ -21,13 +21,15 @@ a { color: inherit; text-decoration: underline; }
 .alerts li { margin: .3rem 0; }
 .card { margin: 1rem 0; padding: .8rem 1rem; background: var(--card); border: 1px solid var(--border); border-radius: 6px; }
 .card h3 { margin-top: 0; }
+.cves > li { margin: .8rem 0; overflow-wrap: anywhere; }
+.cves p, .cves ul { margin: .2rem 0; }
 .badge { display: inline-block; padding: 0 .5rem; border: 1px solid var(--border); border-radius: 1rem; font-size: .85em; }
 .verify, .stale, .unavailable, .incomplete { border-color: var(--alert); color: var(--alert); font-weight: 600; }
 .direct { border-color: var(--ok); color: var(--ok); }
 .indirect { border-color: var(--alert); color: var(--alert); font-weight: 600; }
 .none { border-color: var(--danger); color: var(--danger); }
 .neutral { color: var(--muted); }
-.probe-exposed { border-color: var(--danger); color: var(--danger); font-weight: 600; }
+.probe-exposed, .exploited { border-color: var(--danger); color: var(--danger); font-weight: 600; }
 .probe-not_exposed { border-color: var(--ok); color: var(--ok); }
 .probe-inconclusive, .probe-error { border-color: var(--alert); color: var(--alert); font-weight: 600; }
 dl { display: grid; grid-template-columns: max-content 1fr; gap: .2rem 1rem; margin: .5rem 0; }
@@ -94,7 +96,7 @@ thead th { background: var(--card); overflow-wrap: normal; }
 <dt>State</dt><dd>completed: no explanation is missing</dd>
 <dt>Provider</dt><dd><code>ollama</code></dd>
 <dt>Model</dt><dd><code>llama3.2:3b</code></dd>
-<dt>Remediations</dt><dd>1 remediation(s) to explain: 1 explained by the AI, 0 without an explanation; 3 not sent to it (no validated remediation or configuration exposure)</dd>
+<dt>Remediations</dt><dd>1 CVE(s) and component(s) to explain: 1 explained by the AI, 0 without an explanation; 3 not sent to it (no validated remediation or configuration exposure)</dd>
 </dl>
 <p class="muted">The AI only explains the problem, just before the steps of each remediation concerned. The steps always come from the remediation knowledge base, the only source of truth.</p>
 </section>
@@ -137,12 +139,6 @@ thead th { background: var(--card); overflow-wrap: normal; }
 <h3>CVE-2026-0666 on nginx 1.18.0</h3>
 <dl>
 <dt>Confidence</dt><dd>probable</dd>
-<dt>CVSS score</dt><dd>8.0 (CVSS level: high)</dd>
-<dt>Priority</dt><dd>500 (incomplete: CISA KEV missing) <span class="badge incomplete">incomplete priority</span></dd>
-<dt>Active exploitation (KEV)</dt><dd>not listed</dd>
-<dt>Exploitation probability (EPSS)</dt><dd>0.100</dd>
-<dt>Entry</dt><dd><a href="https://nvd.nist.gov/vuln/detail/CVE-2026-0666" rel="noopener noreferrer">CVE-2026-0666 on the NVD</a></dd>
-<dt>Description</dt><dd>Description fictive de CVE-2026-0666.</dd>
 </dl>
 <p><span class="badge direct">Remediation that covers this CVE</span></p>
 <dl>
@@ -178,25 +174,36 @@ b
 <li>The indicated version fixes the cited advisories; it does not guarantee the absence of other vulnerabilities.</li>
 <li>Patchwork does not check the installed fixes: the advertised version number does not prove the state of the fixes.</li>
 </ul>
+<p>CVE:</p>
+<ul class="cves">
+<li>
+<p><a href="https://nvd.nist.gov/vuln/detail/CVE-2026-0666" rel="noopener noreferrer">CVE-2026-0666</a></p>
+<p>CVSS score: 8.0 (CVSS level: high); EPSS: 0.100; KEV: not listed; priority: 500 (incomplete: CISA KEV missing) <span class="badge incomplete">incomplete priority</span></p>
+<p>Description fictive de CVE-2026-0666.</p>
+</li>
+</ul>
 </article>
 <article class="card">
 <h3>CVE-2026-0667&#34;&gt;&lt;script&gt;alert(1)&lt;/script&gt; on &lt;script&gt;alert(1)&lt;/script&gt; 1.0&#34;&gt;&lt;img src=x onerror=alert(1)&gt;</h3>
 <dl>
 <dt>Confidence</dt><dd>possible (to be verified manually)</dd>
-<dt>CVSS score</dt><dd>1.0 (CVSS level: low)</dd>
-<dt>Priority</dt><dd>1 (incomplete: CISA KEV missing) <span class="badge incomplete">incomplete priority</span></dd>
-<dt>Active exploitation (KEV)</dt><dd>unknown (CISA KEV source unavailable)</dd>
-<dt>Exploitation probability (EPSS)</dt><dd>no published score</dd>
-<dt>Description</dt><dd>&lt;img src=x onerror=alert(1)&gt; [clic](javascript:alert(1)) ![i](https://evil.example/p.png) &lt;https://evil.example/auto&gt; https://evil.example/bare www.evil.example
-# Faux titre
----
-- faux item</dd>
 </dl>
 <p><span class="badge none">No validated remediation yet</span> <span class="badge verify">to be verified manually</span></p>
 <p>No validated remediation yet in the knowledge base for CVE-2026-0667&#34;&gt;&lt;script&gt;alert(1)&lt;/script&gt; on &lt;script&gt;alert(1)&lt;/script&gt; 1.0&#34;&gt;&lt;img src=x onerror=alert(1)&gt;. No remediation is deduced or invented: consult the advisories of the project or of the vendor.</p>
 <p>Caveats:</p>
 <ul>
 <li>To be verified manually before applying: the detection or the correlation is rated only as possible.</li>
+</ul>
+<p>CVE:</p>
+<ul class="cves">
+<li>
+<p><code>CVE-2026-0667&#34;&gt;&lt;script&gt;alert(1)&lt;/script&gt;</code></p>
+<p>CVSS score: 1.0 (CVSS level: low); EPSS: no published score; KEV: unknown (CISA KEV source unavailable); priority: 1 (incomplete: CISA KEV missing) <span class="badge incomplete">incomplete priority</span></p>
+<p>&lt;img src=x onerror=alert(1)&gt; [clic](javascript:alert(1)) ![i](https://evil.example/p.png) &lt;https://evil.example/auto&gt; https://evil.example/bare www.evil.example
+# Faux titre
+---
+- faux item</p>
+</li>
 </ul>
 </article>
 </section>
