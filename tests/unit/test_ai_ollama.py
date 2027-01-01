@@ -107,7 +107,7 @@ def test_the_provider_satisfies_the_provider_contract_with_the_documented_defaul
     provider: AIProvider = OllamaProvider()
 
     assert (provider.name, provider.kind) == ("ollama", "local")
-    assert asyncio.iscoroutinefunction(provider.generate)
+    assert inspect.iscoroutinefunction(provider.generate)
     assert DEFAULT_MODEL == "llama3.2:3b"
     assert DEFAULT_BASE_URL == "http://127.0.0.1:11434"
     assert OllamaProvider().model == DEFAULT_MODEL
