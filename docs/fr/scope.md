@@ -235,7 +235,8 @@ Tout doit fonctionner avec des sources gratuites et **aucun service payant** (co
   date.
 - Aucune télémétrie. L'outil ne contacte rien d'autre que la cible et les sources de données ci-dessus (plus un
   fournisseur d'IA uniquement si l'utilisateur l'active explicitement).
-- Aucun secret n'est jamais stocké dans le dépôt ; les clés API viennent de variables d'environnement.
+- Aucun secret n'est jamais stocké dans le dépôt ; les clés API viennent de l'environnement ou du fichier de réglages
+  privé de l'utilisateur.
 
 ## 9. Feuille de route
 
@@ -253,5 +254,5 @@ plugins et les scans authentifiés restent post-MVP.
 | **M3 - CVE** | Clients NVD/KEV/EPSS avec cache, correspondance CPE, niveaux de confiance. |
 | **M4 - Remédiation et rapport** | Base de connaissances, rapports Markdown/HTML/JSON. |
 | **M5 - Contrôles active-safe** | Vérification de propriété et sondes de mauvaise configuration (`scan --mode active-safe`). |
-| **M6 - Couche IA optionnelle** | Fournisseur local Ollama (désactivé par défaut, expérimental sur machine CPU seul). Le fournisseur avec clé personnelle est reporté après M6, sur validation explicite et revue des conditions d'usage. |
+| **M6 - Couche IA optionnelle** | Explication de chaque problème par une IA, éteinte par défaut : un programme de cet ordinateur, Ollama d'abord. Les services en ligne, avec la clé et l'accord écrit de l'utilisateur, sont venus après M6. |
 | **Post-MVP** | Interface web, système de plugins pour les contrôles, scans authentifiés, plus de couverture de la base. |

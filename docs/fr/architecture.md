@@ -550,7 +550,7 @@ Garanties :
 `cli.scan` enchaîne : (1) validation des options, de l'origine de la cible et de la destination des rapports, **avant
 toute requête** ; (2) vérification de propriété (`safety/verification`, au plus deux requêtes, aucune pour le loopback) ;
 (3) reconnaissance passive, avec un résolveur qui ne renvoie que les adresses épinglées par la preuve ; (4) sondes
-(`active.run_probes` -> `safety/probes.ActiveProbeClient`) ; (5) corrélation CVE éventuelle ; (6) rapports (v4, avec les blocs `ownership`, `probes` et `data_quality` du mode actif
+(`active.run_probes` -> `safety/probes.ActiveProbeClient`) ; (5) corrélation CVE éventuelle ; (6) rapports (v5, avec les blocs `ownership`, `probes` et `data_quality` du mode actif
 renseignés).
 
 - `active.py` est le seul module hors de `safety/` qui connaisse le client de sondes ; `cli.py` ne l'importe pas, et
@@ -570,7 +570,7 @@ renseignés).
 (avec `check_ai.py` et `report/build.py`, les seuls modules qui importent `patchwork.ai` ; `cli.py` ne l'importe pas)
 demande l'explication de chaque remédiation de CVE et de composant, l'une après l'autre, puis fournit les résultats à `build_report`
 (`AIReportContext`). Les réglages (modèle, `--no-ai-cache`) sont validés **avant le scan** (code `2` si le nom du modèle
-est invalide). Détails, dégradation et limites : [`docs/fr/ai.md`](ai.md), section 13.
+est invalide). Détails, repli et limites : [`docs/fr/ai.md`](ai.md), sections 8, 10 et 13.
 
 L'IA reçoit le texte de la base, étapes comprises, et répond avec une seule clé, `summary` : l'explication du problème. Les
 étapes du rapport viennent toujours de la base. `ai/validate.py` refuse une réponse avec une autre clé, et tout texte qui

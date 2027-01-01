@@ -36,8 +36,9 @@ Seules celles-ci sont utilisées comme cibles de test :
 - Machines HTB / CTF seulement si les règles de la plateforme l'autorisent, et jamais dans des tests automatisés.
 
 Ces cibles Docker servent aux vérifications manuelles (voir la section 8). Les tests d'intégration automatisés
-(`tests/integration/`, marqueur `integration`) n'utilisent pas Docker : ils lancent leurs propres serveurs HTTP locaux sur
-`127.0.0.1` (port libre, certificats `trustme` quand TLS est nécessaire), et tournent avec le reste de la suite dans la CI.
+(`tests/integration/`, marqueur `integration`) n'utilisent pas Docker : ils lancent leurs propres serveurs HTTP locaux
+sur `127.0.0.1` (port libre, certificats `trustme` quand TLS est nécessaire), et tournent avec le reste de la suite dans
+la CI.
 
 Prévu, pas encore en place : un `docker-compose.test.yml` qui démarre les images obsolètes pour des tests d'intégration
 automatisés, exécuté dans la CI avec des conteneurs de service GitHub Actions et une exécution nocturne.
@@ -49,7 +50,8 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1`.
 
 - `tests/fixtures/http/` : réponses HTTP sauvegardées (en-têtes + corps) pour chaque règle de détection, y compris des
   échantillons négatifs (chaînes ressemblantes qui ne doivent **pas** correspondre). Les 100 technologies couvertes ont
-  chacune un cas positif et négatif ; `extended-signatures.json` regroupe les signatures ajoutées après le noyau initial.
+  chacune un cas positif et négatif ; `extended-signatures.json` regroupe les signatures ajoutées après le noyau
+  initial.
 - `tests/fixtures/nvd/` : réponses réelles de l'API NVD réduites pour quelques CVE, plus des cas limites écrits à la
   main (plages de versions, données CPE manquantes).
 - `tests/fixtures/kev.json`, `epss.json` : petits échantillons.
@@ -116,20 +118,21 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1`.
   réseau ni Ollama ; les garde-fous ont aussi été vérifiés par mutation (voir la PR). Les rendus Markdown et HTML y
   figurent aussi (`*.md`, `*.html`) ; les tests analysent le HTML (éléments et attributs autorisés, CSP, liens) et le
   Markdown (analyse CommonMark : ni HTML, ni image, ni lien non validé, titres attendus) avec un scénario hostile.
-  `tests/unit/test_report_render_ai.py` couvre les rendus avec IA (fichiers de référence `ai_*.md` et `ai_*.html`, dont
-  `ai_hostile` : sans IA rien n'est ajouté, texte de la base inchangé et affiché avant le texte adapté, étiquette
-  `AI-adapted text: generated, to be verified before use`, repli, rapport mixte, remédiations non adaptables, aucun
-  texte rejeté ni message de serveur, texte adapté hostile échappé dans les deux formats, cohérence avec le JSON, mêmes
-  garde-fous HTML) ; les garde-fous ont été vérifiés par mutation. La section 7 dit comment régénérer les fichiers de
-  référence. Le schéma courant (v4) se régénère avec
-  `uv run python -m patchwork.report.export > src/patchwork/report/schemas/report-v4.schema.json` (les v1, v2 et v3 ne
-  se régénèrent jamais).
-- IA locale dans le CLI (M6, étape 6) : `tests/unit/test_cli_ai.py` (options et validation avant scan, sans option IA rien
-  ne change, IA réussie, repli pour indisponible, délai, connexion refusée, erreur de serveur, réponse rejetée ou hostile,
-  arrêt après deux erreurs, cache utilisé, contourné ou en panne à l'ouverture, à la lecture et à l'écriture, erreurs
-  imprévues et annulation qui se propagent, codes de sortie 0, 1, 2 et 3 identiques avec et sans IA, `ai status`) et
-  `tests/unit/test_adapt.py` (cache protégé, comptes, réglages). Le fournisseur est remplacé par un double ou par le vrai
-  `OllamaProvider` sur transport factice : aucun vrai Ollama, aucun réseau ; les garde-fous ont été vérifiés par mutation.
+  `tests/unit/test_report_v5.py` vérifie que la v4 est gelée, et liste les différences entre la v4 et la v5, champ par
+  champ. `tests/unit/test_report_groups.py` couvre les fiches qui réunissent les CVE ayant la même correction
+  (`grouped.*`, `ai_grouped.*`). `tests/unit/test_report_render_ai.py` couvre les rendus avec IA (fichiers de référence
+  `ai_*.md` et `ai_*.html`, dont `ai_hostile`) : sans IA rien n'est ajouté, les étapes de la base ne changent jamais,
+  l'explication est juste au-dessus avec son titre et la phrase qui dit de suivre les étapes, aucun texte refusé ni
+  message de serveur, un texte hostile échappé dans les deux formats, et le même contenu que le JSON. La section 7 dit
+  comment régénérer les fichiers de référence. Le schéma courant (v5) se régénère avec
+  `uv run python -m patchwork.report.export > src/patchwork/report/schemas/report-v5.schema.json` (les v1 à v4 ne se
+  régénèrent jamais).
+- IA dans les commandes : `tests/unit/test_cli_ai.py` (une IA de cet ordinateur dans un scan : options vérifiées avant
+  le scan, rien ne change sans l'option, IA absente, en retard ou refusée, cache utilisé, contourné ou en panne, mêmes
+  codes de sortie avec et sans IA), `test_cli_ai_online.py` (`--ai online` : accord, clé, modèle, et ce qui est envoyé),
+  `test_cli_ai_test.py` (`patchwork ai test` : chaque message et chaque code de sortie), `test_adapt.py` (cache,
+  comptes, réglages) et `test_settings.py` (le fichier de réglages, ses erreurs, et les clés jamais affichées). Aucune
+  vraie IA : un fournisseur simulé, ou un faux serveur sur `127.0.0.1`.
 - Scan actif : `tests/integration/test_scan_active_local.py` (laboratoire local réel : défaut passif sans sonde, actif
   sans autorisation ni preuve, jeton faux, défi expiré, preuves well-known et meta, loopback exempté, privé non loopback
   refusé, trois expositions, redirection vers une seconde cible jamais contactée, 429/503, erreur 500, priorité des
@@ -141,23 +144,19 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1`.
   déplacement ni de suppression, une release seulement en brouillon) et `test_tag_workflow_run.py` (les scripts qui
   créent le tag et le brouillon s'exécutent pour de bon, dans des dépôts Git temporaires, avec un faux `gh` : aucun
   réseau, ni tag ni release réels).
-- Couche IA (fondations) : `tests/unit/test_ai_validate.py` (contrat JSON, limites, éléments techniques ajoutés, Unicode,
-  encodages, sorties partiellement valides, fuzz et propriétés), `test_ai_prompt.py` (fichiers de référence
-  `tests/fixtures/ai/`, injections dans chaque champ, délimiteurs imités, secrets), `test_ai_redact_provider.py`
-  (masquage, journaux, erreurs, fournisseur désactivé sans réseau, isolation, toutes les entrées de la base). Aucun
-  fournisseur réel.
-- Fournisseur Ollama (M6, étape 2) : `tests/unit/test_ai_ollama.py` (URL de base refusées hors loopback, noms de modèle,
-  requête envoyée, pannes réseau, délais, statuts, redirections, enveloppes invalides, réponses trop volumineuses,
-  verrou du transport, isolation statique). Transport factice, plus quelques essais avec un faux serveur HTTP lancé sur
-  `127.0.0.1` par le test (proxy ignoré, aucune résolution DNS, redirection vers un second serveur jamais suivie, port
-  fermé). Aucun vrai Ollama n'est contacté et aucun modèle n'est téléchargé ; `ai/` reste à 100 % des lignes et
-  branches.
-- Service d'adaptation (M6, étape 3) : `tests/unit/test_ai_service.py` (adaptation nominale, remédiations non
-  éligibles, IA désactivée, fournisseur en erreur, sorties hostiles ou invalides rejetées, vrai `OllamaProvider` sur
-  transport factice, erreurs imprévues qui se propagent, cache : écriture, lecture, clé, contournement, entrées
-  corrompues ou falsifiées, expiration à 30 jours avec le vrai `SQLiteCache` et une horloge contrôlée, arrêt après des
-  échecs consécutifs, isolation statique du module). Aucun réseau ni Ollama ; les garde-fous ont aussi été vérifiés par
-  mutation (voir la PR). `ai/` reste à 100 % des lignes et branches.
+- Couche IA, ses contrôles : `tests/unit/test_ai_validate.py` (contrat de la réponse, limites, éléments techniques
+  ajoutés, Unicode, encodages, fuzz et propriétés), `test_ai_claims.py` (phrases qui rassurent ou conseillent une
+  version plus ancienne), `test_ai_validator_snapshot.py` (décisions figées), `test_ai_prompt.py` (fichiers de référence
+  de `tests/fixtures/ai/`, injections dans chaque champ, secrets) et `test_ai_redact_provider.py` (masquage, journaux,
+  isolation du réseau, toutes les entrées de la base).
+- Couche IA, ses connexions : `tests/unit/test_ai_ollama.py` (adresses refusées hors de cet ordinateur, pannes, délais,
+  redirections, réponses trop grandes), `test_ai_connectors.py` (les autres programmes de cet ordinateur),
+  `test_ai_online.py` (les services en ligne : adresses fixes, certificat, clé, refus, attentes) et
+  `test_ai_anthropic.py` (le format de Claude). Les serveurs sont faux : aucune vraie IA n'est contactée, aucun modèle
+  n'est téléchargé et aucune clé n'est nécessaire.
+- Couche IA, son service : `tests/unit/test_ai_service.py` (IA en erreur, textes refusés, erreurs imprévues qui se
+  propagent, cache de 30 jours avec une horloge contrôlée, arrêt après des erreurs répétées). `ai/` reste à 100 % des
+  lignes et branches.
 - Versions et release : `tests/unit/test_release.py` (calcul major, minor et patch, versions invalides, doublons,
   édition de `pyproject.toml` et du journal, notes d'une release GitHub), `test_release_workflow.py` (analyse statique
   du workflow) et `test_version_consistency.py` (une seule source de version) ; la wheel installée affiche la bonne
@@ -219,9 +218,9 @@ nécessitent `--allow-private` et tournent contre `127.0.0.1`.
 - La CI lance l'ensemble à chaque push et PR vers `develop` et `main`, tests d'intégration compris, en général en 6 à 13
   minutes : sous Ubuntu et Windows avec Python 3.12, et sous Ubuntu avec Python 3.13, 3.14 et 3.15 (pas d'exécution
   nocturne ni de conteneur de service pour l'instant, voir la section 3).
-- Une PR n'est fusionnée qu'avec une CI verte. La protection de `main` exige les deux checks
-  `Quality (ubuntu-latest)` et `Quality (windows-latest)` ; sur `develop`, qui n'a aucun check requis, c'est une règle de
-  contribution (voir `CONTRIBUTING.fr.md`).
+- Une PR n'est fusionnée qu'avec une CI verte. La protection de `main` exige les deux checks `Quality (ubuntu-latest)`
+  et `Quality (windows-latest)` ; sur `develop`, qui n'a aucun check requis, c'est une règle de contribution (voir
+  `CONTRIBUTING.fr.md`).
 
 Ci-dessous : la suite entière, les tests d'intégration seulement (serveurs HTTP/TLS locaux), puis les contrôles
 statiques.
@@ -282,8 +281,8 @@ manquer un texte très court sans accent, une relecture reste donc nécessaire.
   applicables ?
 - Vérifier le rapport contre la page web NVD pour trois CVE au hasard.
 - Confirmer que `--help`, l'avertissement légal et les messages d'erreur sont clairs.
-- Passer en revue la liste des dépendances et la sortie d'un audit de vulnérabilités comme `pip-audit` (Patchwork ne doit
-  pas embarquer de dépendances vulnérables connues). Cette vérification est manuelle : aucun outil d'audit n'est
+- Passer en revue la liste des dépendances et la sortie d'un audit de vulnérabilités comme `pip-audit` (Patchwork ne
+  doit pas embarquer de dépendances vulnérables connues). Cette vérification est manuelle : aucun outil d'audit n'est
   configuré dans le projet et aucun ne tourne dans la CI. Les alertes de sécurité et les mises à jour de sécurité
   Dependabot sont activées sur le dépôt, et `.github/dependabot.yml` ouvre chaque semaine des PR de mise à jour des
   GitHub Actions et des dépendances `uv`.

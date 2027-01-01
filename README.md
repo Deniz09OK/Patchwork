@@ -49,8 +49,8 @@ A CVE found by version is to be verified: it is not a proof.
   configuration snippet).
 - Report: Markdown / HTML / JSON with severity, priority, evidence, confidence level and, when the knowledge base has
   one, the fix.
-- Optional AI layer (disabled by default, local first) to adapt a validated fix to the user's context. See
-  [`docs/ai.md`](docs/ai.md).
+- Optional AI, off by default, on your computer or online: it explains each problem in simple words, and never writes
+  the steps of the fix. See [`docs/ai-setup.md`](docs/ai-setup.md).
 
 ## What the tool deliberately does not do
 
@@ -105,7 +105,7 @@ command and the Python package keep their name, `patchwork`.
 
 - **Update**: `pipx upgrade patchwork-scan`, or `uv tool upgrade patchwork-scan`.
 - **Uninstall**: `pipx uninstall patchwork-scan`, or `uv tool uninstall patchwork-scan`. The folder `~/.patchwork`
-  stays, with the cache and the ownership challenges: delete it by hand.
+  stays, with the cache, the ownership challenges and the settings file, which can contain your keys: delete it by hand.
 - **Without installing it**: with `uv`, write `uvx patchwork-scan` instead of `patchwork` in any command.
 
 ## First scan
@@ -155,9 +155,22 @@ nothing on the site.
 | Red badge, "No validated remediation yet" | The knowledge base has no fix yet: see the advisories of the vendor. |
 | Grey badge, "No CVE found for this version", "Not compared with the CVEs" or "CVEs not checked" | No CVE was found for this version, the component was not compared, or this scan did not check the CVEs. |
 
-One update often fixes many CVEs.
+One update often fixes many CVEs: the CVEs of a component that have the same fix are in one card, and its badge then
+says "these CVEs".
 
 NVD can take weeks or months to link a recent CVE to a product: the most recent ones can be missing.
+
+## Explain the problems with an AI (optional)
+
+An AI can explain each problem in one or two simple sentences. It never writes the steps of the fix. The simplest way is
+[Ollama](https://ollama.com): it is free, and nothing leaves your computer.
+
+```
+ollama pull llama3.2:3b
+patchwork scan https://your-site.example --i-am-authorized --check-cve --ai local --format html
+```
+
+The [step-by-step guide](docs/ai-setup.md) explains everything, with the other programs and the online services.
 
 ## What Patchwork can fix today
 
@@ -195,18 +208,19 @@ The exit code is `0` for a complete scan, `1` if a threshold such as `--fail-on`
 refused before the scan, `3` after an error or if the result is partial, and `130` after `Ctrl+C`.
 
 [`docs/usage.md`](docs/usage.md) has the rest: every exit code in detail, the limits of the CVE search, the proof of
-ownership and the `active-safe` mode, the files of the reports, the scan without a network and the local AI.
+ownership and the `active-safe` mode, the files of the reports, the scan without a network and the AI.
 
 ## Documentation
 
 | Document | Contents |
 |---|---|
 | [`docs/usage.md`](docs/usage.md) | Commands, options and exit codes in detail |
+| [`docs/ai-setup.md`](docs/ai-setup.md) | Choose and set up an AI, step by step |
 | [`docs/scope.md`](docs/scope.md) | What is in or out of scope, limits, roadmap |
 | [`docs/ethics-and-legal.md`](docs/ethics-and-legal.md) | Authorization model and security safeguards |
 | [`docs/architecture.md`](docs/architecture.md) | Pipeline, directory layout, data models, stack |
 | [`docs/testing.md`](docs/testing.md) | Test strategy and legal test targets |
-| [`docs/ai.md`](docs/ai.md) | Optional AI layer and privacy policy |
+| [`docs/ai.md`](docs/ai.md) | How the AI layer works, for developers |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Workflow, commit and PR conventions |
 | [`SECURITY.md`](SECURITY.md) | Reporting a vulnerability in Patchwork itself |
 

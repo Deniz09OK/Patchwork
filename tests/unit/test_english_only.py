@@ -45,13 +45,6 @@ ALLOWED_TEXT: dict[str, tuple[str, ...]] = {
     ".github/ISSUE_TEMPLATE/feature.yml": ("Vous pouvez écrire en anglais ou en français.",),
     # The previous values that the entry of #96 gives next to the new ones.
     "CHANGELOG.md": ("`[masqué]` is now `[masked]`", "`présent` is now `present`"),
-    "docs/ai.md": (
-        # The Turkish letters that the validator accepts: two of them also exist in French.
-        "its letters (`ı`, `İ`, `ş`, `ğ`, `ç`, `ö`, `ü`)",
-        # Excerpts of the texts measured in section 14.7, on the knowledge base in French.
-        "« branches non supportées »",
-        "« ou supérieur »",
-    ),
     # The titles of the frozen schemas 1 to 3, which this module generates byte for byte.
     "src/patchwork/report/export.py": ("Rapport Patchwork",),
 }

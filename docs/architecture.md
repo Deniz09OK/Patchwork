@@ -540,7 +540,7 @@ Guarantees:
 `cli.scan` chains: (1) validation of the options, of the origin of the target and of the destination of the reports,
 **before any request**; (2) ownership verification (`safety/verification`, at most two requests, none for loopback); (3)
 passive reconnaissance, with a resolver that only returns the addresses pinned by the proof; (4) probes
-(`active.run_probes` -> `safety/probes.ActiveProbeClient`); (5) optional CVE correlation; (6) reports (v4, with the `ownership`, `probes` and `data_quality` blocks of the active
+(`active.run_probes` -> `safety/probes.ActiveProbeClient`); (5) optional CVE correlation; (6) reports (v5, with the `ownership`, `probes` and `data_quality` blocks of the active
 mode filled).
 
 - `active.py` is the only module outside `safety/` that knows the probe client; `cli.py` does not import it, and no path
@@ -560,7 +560,7 @@ mode filled).
 (with `check_ai.py` and `report/build.py`, the only modules that import `patchwork.ai`; `cli.py` does not import it) asks for the
 explanation of each CVE and component remediation, one after the other, then provides the results to `build_report`
 (`AIReportContext`). The settings (model, `--no-ai-cache`) are validated **before the scan** (code `2` if the model name
-is invalid). Details, degradation and limits: [`docs/ai.md`](ai.md), section 13.
+is invalid). Details, fallback and limits: [`docs/ai.md`](ai.md), sections 8, 10 and 13.
 
 The AI receives the text of the base, steps included, and answers with one key, `summary`: the explanation of the problem.
 The steps of the report always come from the base. `ai/validate.py` refuses an answer with another key, and every text that
