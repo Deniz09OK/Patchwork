@@ -152,7 +152,8 @@ reconnaissance a échoué ou si l'étape CVE a planté. Les messages d'état son
 standard reste inchangée.
 
 Si le programme qui lit la sortie s'arrête avant la fin, par exemple `head`, le scan va quand même jusqu'au bout : les
-rapports sont écrits, et le code de sortie est le même.
+rapports sont écrits, et le code de sortie est le même. Il y a une exception : dans Windows PowerShell 5.1,
+`| Select-Object -First` arrête Patchwork lui-même, et les rapports ne sont pas écrits. PowerShell 7 le laisse finir.
 
 Une erreur inattendue sort en `3` dans toutes les commandes, et les rapports peuvent alors manquer. La sortie d'erreur
 donne le type de l'erreur et l'endroit où elle s'est produite (fichier, ligne, fonction), mais pas son message, qui peut

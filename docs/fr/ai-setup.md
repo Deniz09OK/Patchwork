@@ -107,7 +107,10 @@ It works: an explanation that passes the checks, in 41 second(s).
 To use it, add this to a scan: --ai local --format html
 ```
 
-Vous voyez autre chose ? Allez à [Quand ça ne marche pas](#quand-ça-ne-marche-pas).
+La ligne qui compte est `It works`. Sur un ordinateur lent, une ligne de plus dit qu'un scan peut prendre plusieurs
+minutes : c'est normal.
+
+Vous ne voyez pas `It works` ? Allez à [Quand ça ne marche pas](#quand-ça-ne-marche-pas).
 
 ### 4. Scanner votre site
 
@@ -264,7 +267,7 @@ L'ordre est celui du fichier de réglages. Pour Scaleway, nous avons lu la sourc
 |---|---|---|---|---|---|---|
 | `groq` | [Gratuit avec des limites](https://console.groq.com/docs/rate-limits) : 100 demandes par jour pour ce modèle | [États-Unis](https://console.groq.com/docs/your-data) | [Pas gardés par défaut](https://console.groq.com/docs/your-data) ; 30 jours au plus après une erreur ou un abus | [Non](https://console.groq.com/docs/legal/services-agreement) | `openai/gpt-oss-120b` | [Groq](https://console.groq.com/keys) |
 | `mistral` | [Payant](https://docs.mistral.ai/admin/billing-usage/usage-limits) : le mode gratuit ne comprend pas l'utilisation par des programmes | [Union européenne par défaut](https://help.mistral.ai/en/articles/347629) | [30 jours](https://legal.mistral.ai/terms/privacy-policy) | [Possible, sauf si vous refusez](https://help.mistral.ai/en/articles/455207) dans votre compte | `mistral-small-latest` | [Mistral](https://console.mistral.ai/api-keys) |
-| `openrouter` | [Quelques modèles gratuits](https://openrouter.ai/docs/api/reference/limits.md) : 50 demandes par jour | Dépend de l'hébergeur du modèle | [Dépend de l'hébergeur](https://openrouter.ai/docs/guides/privacy/provider-logging.md) ; OpenRouter lui-même ne garde rien par défaut | Dépend de l'hébergeur et d'[un réglage de votre compte](https://openrouter.ai/settings/privacy) | `openrouter/free` | [OpenRouter](https://openrouter.ai/settings/keys) |
+| `openrouter` | [Quelques modèles gratuits](https://openrouter.ai/docs/api/reference/limits.md) : 50 demandes par jour | Dépend de l'hébergeur du modèle | [Dépend de l'hébergeur](https://openrouter.ai/docs/guides/privacy/provider-logging.md) ; [OpenRouter lui-même ne garde rien par défaut](https://openrouter.ai/docs/guides/privacy/data-collection.md) | Dépend de l'hébergeur et d'[un réglage de votre compte](https://openrouter.ai/settings/privacy) | `openrouter/free` | [OpenRouter](https://openrouter.ai/settings/keys) |
 | `scaleway` | [1 million de tokens gratuits, puis payant](https://www.scaleway.com/en/docs/generative-apis/faq/) | France | [Pas gardés](https://www.scaleway.com/en/docs/generative-apis/security/data-privacy/) ; deux semaines au plus après une erreur ou un abus | Non, même page | `mistral-small-3.2-24b-instruct-2506` | [Scaleway](https://console.scaleway.com/iam/api-keys) |
 | `ovhcloud` | [Payant](https://www.ovhcloud.com/en/public-cloud/ai-endpoints/catalog/) | Union européenne, même page que les clés | [Pas gardés](https://docs.ovhcloud.com/en/guides/public-cloud/ai-machine-learning/ai-endpoints-capabilities) | Non, même page que les clés | `Mistral-Small-3.2-24B-Instruct-2506` | [OVHcloud](https://www.ovhcloud.com/en/public-cloud/ai-endpoints/) |
 | `openai` | [Payant](https://developers.openai.com/api/docs/pricing) | Pas dit dans les pages que nous avons lues | [30 jours au plus](https://developers.openai.com/api/docs/guides/your-data.md) | [Non, sauf si vous acceptez](https://developers.openai.com/api/docs/guides/your-data.md) | `gpt-6-luna` | [OpenAI](https://platform.openai.com/api-keys) |
@@ -333,7 +336,7 @@ patchwork ai test
 | `Ollama does not have this model.` | Le modèle n'est pas téléchargé, ou son nom a une faute | Lancez `ollama pull llama3.2:3b`, ou écrivez l'un des noms de la liste après `PATCHWORK_AI_MODEL=` |
 | `No model is chosen.` | Ce programme a besoin du nom d'un modèle | Écrivez l'un des noms de la liste après `PATCHWORK_AI_MODEL=` |
 | `No answer after 180 seconds` | L'ordinateur est trop lent pour ce modèle, ou trop occupé | Fermez d'autres programmes et réessayez, ou choisissez un modèle plus petit ou une IA en ligne |
-| `This model runs on the servers of Ollama, not on this computer.` | C'est un modèle en ligne | Choisissez un autre modèle |
+| `runs on the servers of Ollama, not on this computer` | C'est un modèle en ligne | Choisissez un autre modèle |
 
 ### En ligne
 
