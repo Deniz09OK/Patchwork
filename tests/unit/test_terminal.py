@@ -94,6 +94,28 @@ def test_a_character_that_the_encoding_does_not_have_is_replaced(variables, enco
     assert (shown == text) is (encoding == "utf-8")
 
 
+@pytest.mark.parametrize("encoding", ["cp1252", "utf-8"])
+@pytest.mark.parametrize(
+    ("name", "errors"), [("stdout", "replace"), ("stderr", "backslashreplace")]
+)
+def test_a_character_is_also_replaced_in_a_pipe(variables, name, errors, encoding) -> None:
+    text = "C:\\\u6f22\u5b57\\report.html"
+    reader, writer = os.pipe()
+    with open(reader, "rb") as received:
+        # As Python opens them: "strict" for stdout, "backslashreplace" for stderr.
+        opened = "strict" if name == "stdout" else errors
+        with open(writer, "w", encoding=encoding, errors=opened) as pipe:
+            variables.setattr(sys, name, pipe)
+            variables.setattr(cli, "app", lambda: print(text, file=getattr(sys, name)))
+
+            main()
+            getattr(sys, name).flush()
+        shown = received.read().decode(encoding).rstrip()
+
+    assert shown == text.encode(encoding, errors).decode(encoding)
+    assert (shown == text) is (encoding == "utf-8")
+
+
 def test_an_output_that_is_not_a_text_file_changes_nothing(variables) -> None:
     variables.setattr(sys, "stdout", io.StringIO())
     variables.setattr(cli, "app", lambda: print("a \u2014 b"))

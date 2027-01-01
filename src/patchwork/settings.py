@@ -66,7 +66,7 @@ TEMPLATE = """\
 #   other         another program with the same format as OpenAI: write its address below
 # Online, with your own account and key:
 #   groq          free with limits, https://console.groq.com/keys
-#   mistral       free with limits, https://console.mistral.ai/api-keys
+#   mistral       paid, https://console.mistral.ai/api-keys
 #   openrouter    some free models, https://openrouter.ai/settings/keys
 #   scaleway      free at first, then paid, https://console.scaleway.com/iam/api-keys
 #   ovhcloud      paid, https://www.ovhcloud.com/en/public-cloud/ai-endpoints/
@@ -87,7 +87,7 @@ PATCHWORK_AI_URL=
 # What Patchwork sends: the name and version of a component (for example nginx 1.18.0) and the
 # text of its fix. Never the address of the site, its pages or the report.
 # The service also sees your account and your IP address. It can keep the texts: read its rules.
-# With the free offer of Mistral, they can be used for training unless you refuse in your account.
+# Mistral can use them for training, unless you refuse in your account.
 # To agree, write yes. Without it, nothing is sent.
 PATCHWORK_AI_ONLINE=no
 
