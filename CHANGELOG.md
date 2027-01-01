@@ -16,6 +16,7 @@ Entries are added under "Unreleased" as PRs are merged; the release workflow mov
 - Add Groq, Mistral, OpenRouter and other online services (#157)
 - Give local AI more time, show its progress and suggest online models (#158)
 - Add Claude (Anthropic) to the online AIs (#161)
+- Group the CVEs that have the same fix (#162)
 
 ### Changed
 
