@@ -228,7 +228,8 @@ Everything must work with free sources and **no paid service** (project constrai
   cache. After that, this data is only used with `--allow-stale-cache`, and a warning gives its date.
 - No telemetry. The tool contacts nothing other than the target and the data sources above (plus an AI provider only if
   the user explicitly enables it).
-- No secret is ever stored in the repository; API keys come from environment variables.
+- No secret is ever stored in the repository; API keys come from the environment or from the private settings file of
+  the user.
 
 ## 9. Roadmap
 
@@ -245,5 +246,5 @@ active-safe checks and M6 the optional AI. The web interface, plugins and authen
 | **M3 - CVE** | NVD/KEV/EPSS clients with cache, CPE matching, confidence levels. |
 | **M4 - Remediation and report** | Knowledge base, Markdown/HTML/JSON reports. |
 | **M5 - Active-safe checks** | Proof of ownership and misconfiguration probes (`scan --mode active-safe`). |
-| **M6 - Optional AI layer** | Local Ollama provider (disabled by default, experimental on CPU-only machines). The provider with a personal key is postponed until after M6, subject to explicit validation and a review of the terms of use. |
+| **M6 - Optional AI layer** | Explanation of each problem by an AI, off by default: a program of this computer, Ollama first. The online services, with the key and the written agreement of the user, came after M6. |
 | **Post-MVP** | Web interface, plugin system for the checks, authenticated scans, more coverage of the knowledge base. |

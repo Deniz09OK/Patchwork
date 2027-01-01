@@ -49,9 +49,9 @@ Le jeton est aléatoire, lié à l'hôte et valable un temps limité. L'outil re
 
 **Défi local (`patchwork verify <url>`).** La commande crée un défi sans aucune requête réseau ni résolution DNS :
 
-- l'argument est réduit à son **origine** (schéma, hôte, port) : chemin, requête, fragment et identifiants sont refusés ;
-  l'hôte est normalisé de façon déterministe (minuscules, IDN en ASCII, IP canonique, port explicite) et les écritures
-  d'adresses IP ambiguës (`127.1`, `0x7f000001`) sont refusées ;
+- l'argument est réduit à son **origine** (schéma, hôte, port) : chemin, requête, fragment et identifiants sont
+  refusés ; l'hôte est normalisé de façon déterministe (minuscules, IDN en ASCII, IP canonique, port explicite) et les
+  écritures d'adresses IP ambiguës (`127.1`, `0x7f000001`) sont refusées ;
 - le jeton est `secrets.token_urlsafe(32)` ; il est **affiché une seule fois** et n'est **jamais écrit en clair** :
   `~/.patchwork/challenges.json` ne contient que son SHA-256, l'origine normalisée et les dates ;
 - un seul défi valide par origine (une nouvelle exécution remplace l'ancien) ; il expire au bout de **24 heures** ;
@@ -117,9 +117,9 @@ possibles, choisies par identifiant (jamais par URL ou chemin) :
 
 **Utilisation par `scan --mode active-safe`.** La preuve de propriété est vérifiée à chaque scan actif, avant la
 reconnaissance et toute sonde ; sans elle, la commande sort en code 2 sans autre requête que celles de la vérification
-(deux au plus, aucune pour le loopback). La reconnaissance et les sondes ne se connectent qu'aux adresses épinglées par la
-preuve. Le scan passif (défaut) ne crée jamais le client de sondes. Les sondes s'arrêtent à la première limitation de débit,
-série d'erreurs, expiration de la preuve ou durée dépassée.
+(deux au plus, aucune pour le loopback). La reconnaissance et les sondes ne se connectent qu'aux adresses épinglées par
+la preuve. Le scan passif (défaut) ne crée jamais le client de sondes. Les sondes s'arrêtent à la première limitation de
+débit, série d'erreurs, expiration de la preuve ou durée dépassée.
 
 **Interprétation des sondes (`exposure/interpret`).** Elle est locale : aucune requête, aucun élargissement du
 catalogue. Une exposition n'est `exposed` (confiance `confirmed`) que si une signature **structurelle** est
@@ -140,8 +140,8 @@ directement observée ; un code 200, un mot dans le texte visible ou une page de
 - une page coupée à 4 Kio (`server-status` et `directory-listing`) est `not_exposed`, avec la confiance `possible`,
   seulement si la partie lue exclut toutes les signatures de la sonde, quelle que soit la suite : son premier `<title>`
   est complet et n'est pas un titre exigé par une signature, ou `<body>` est ouvert sans titre complet avant lui. Dans
-  tous les autres cas (titre absent ou coupé, titre de listing sans le reste de sa signature, commentaire, script, SVG ou
-  guillemet d'attribut encore ouvert à la coupure), elle reste `inconclusive` ;
+  tous les autres cas (titre absent ou coupé, titre de listing sans le reste de sa signature, commentaire, script, SVG
+  ou guillemet d'attribut encore ouvert à la coupure), elle reste `inconclusive` ;
 - les balises dans un commentaire, un script, un `<textarea>`, un `<template>`, un `<noscript>` ou un SVG, et un titre
   situé après le `<body>`, sont ignorées ;
 - un résultat contient seulement le chemin fixe, le statut, le nom de la signature, un code de raison et l'indicateur de
@@ -179,11 +179,14 @@ Patchwork a été interrompu, et le code de sortie est 130. Un test envoie un vr
 
 ## 4. Traitement des résultats de scan
 
-- Les rapports sont écrits localement dans un chemin choisi par l'utilisateur. Rien n'est envoyé en ligne.
+- Les rapports sont écrits localement dans un chemin choisi par l'utilisateur. Patchwork n'envoie jamais un rapport.
 - L'outil n'a **aucune télémétrie** et ne contacte aucun serveur de l'auteur.
-- La clé API de NVD est lue uniquement depuis une variable d'environnement et n'est jamais écrite dans les rapports,
-  les logs ou le cache. Des fournisseurs d'IA hébergés, avec une clé personnelle, sont prévus : la même règle vaudra
-  pour leurs clés.
+- Les clés (NVD et IA en ligne) sont lues dans l'environnement ou dans le fichier de réglages `~/.patchwork/.env`. Elles
+  ne sont jamais écrites dans les rapports, les logs ou le cache, et une clé n'est envoyée qu'à son propre service.
+- L'IA est éteinte par défaut. Une IA de cet ordinateur n'envoie rien à l'extérieur. Une IA en ligne demande l'option
+  `--ai online` et un accord écrit dans les réglages : elle reçoit alors le nom et la version de chaque composant et le
+  texte de sa correction, jamais l'adresse du site, ses pages ni le rapport (voir le
+  [guide](ai-setup.md#ce-qui-sort-de-votre-ordinateur)).
 - Les logs évitent les corps de réponse et les valeurs de cookies. Les observations de reconnaissance ne conservent
   jamais les valeurs de cookies, seulement leurs noms et attributs de sécurité. Les preuves dans les rapports montrent
   les noms d'en-têtes et des valeurs nettoyées : une adresse perd ses identifiants, ses paramètres et son fragment,

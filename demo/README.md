@@ -148,8 +148,8 @@ docker builder prune
 - **NVD without an API key** is limited to 5 requests per 30 seconds: Patchwork waits at least 6 seconds
   between two NVD requests. A first scan with `--check-cve` therefore takes about 20 seconds. The next ones take
   5 to 10 seconds, because the answers are cached for 24 hours in `~/.patchwork/cache.sqlite3`. Starting the tool
-  alone takes a few seconds on Windows. An API key is optional: Patchwork reads it from the `NVD_API_KEY`
-  environment variable. It never goes in this folder.
+  alone takes a few seconds on Windows. An API key is optional: Patchwork reads `NVD_API_KEY` from the
+  environment or from its settings file. It never goes in this folder.
 - **The results change.** NVD, CISA KEV and FIRST EPSS evolve every day: new CVEs appear and scores move. Do
   not expect the same numbers as in a screenshot.
 - **Windows.** `demo/.gitattributes` forces LF line endings for the files of the lab, so a plain clone works

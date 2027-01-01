@@ -540,7 +540,7 @@ Guarantees:
 `cli.scan` chains: (1) validation of the options, of the origin of the target and of the destination of the reports,
 **before any request**; (2) ownership verification (`safety/verification`, at most two requests, none for loopback); (3)
 passive reconnaissance, with a resolver that only returns the addresses pinned by the proof; (4) probes
-(`active.run_probes` -> `safety/probes.ActiveProbeClient`); (5) optional CVE correlation; (6) reports (v4, with the `ownership`, `probes` and `data_quality` blocks of the active
+(`active.run_probes` -> `safety/probes.ActiveProbeClient`); (5) optional CVE correlation; (6) reports (v5, with the `ownership`, `probes` and `data_quality` blocks of the active
 mode filled).
 
 - `active.py` is the only module outside `safety/` that knows the probe client; `cli.py` does not import it, and no path

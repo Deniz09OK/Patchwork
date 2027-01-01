@@ -104,8 +104,8 @@ by identifier (never by URL or path):
   public host;
 - body read in memory and cut at **4 KiB**, never written to disk;
 - **at most 12 requests** for all the probes, retries included, with the rate and the duration of the scan; after
-  repeated 429/503 (three responses), repeated connection errors, or an exhausted budget or duration, any following probe
-  is refused.
+  repeated 429/503 (three responses), repeated connection errors, or an exhausted budget or duration, any following
+  probe is refused.
 
 **Use by `scan --mode active-safe`.** The proof of ownership is verified at every active scan, before reconnaissance and
 any probe; without it, the command exits with code 2 with no request other than those of the verification (two at most,
@@ -129,11 +129,11 @@ word in the visible text or a documentation page is never enough.
 - one redirect has a conclusion: if `/` redirects to another path of the same origin, `directory-listing` is
   `not_exposed`, with the confidence `possible`, because the site answers something else than a listing at this address.
   This redirect is not followed either;
-- a page cut at 4 KiB (`server-status` and `directory-listing`) is `not_exposed`, with the confidence `possible`, only if
-  the part that was read rules every signature of the probe out, whatever follows: its first `<title>` is complete and is
-  not one that a signature requires, or `<body>` is open with no complete title before it. In any other case (title
-  missing or cut, title of a listing without the rest of its signature, comment, script, SVG or attribute quote still
-  open at the cut), it stays `inconclusive`;
+- a page cut at 4 KiB (`server-status` and `directory-listing`) is `not_exposed`, with the confidence `possible`, only
+  if the part that was read rules every signature of the probe out, whatever follows: its first `<title>` is complete
+  and is not one that a signature requires, or `<body>` is open with no complete title before it. In any other case
+  (title missing or cut, title of a listing without the rest of its signature, comment, script, SVG or attribute quote
+  still open at the cut), it stays `inconclusive`;
 - tags inside a comment, a script, a `<textarea>`, a `<template>`, a `<noscript>` or an SVG, and a title located after
   the `<body>`, are ignored;
 - a result only contains the fixed path, the status, the name of the signature, a reason code and the truncation
@@ -170,10 +170,14 @@ was interrupted, and the exit code is 130. A test sends a real `Ctrl+C` to the c
 
 ## 4. Handling of scan results
 
-- Reports are written locally to a path chosen by the user. Nothing is sent online.
+- Reports are written locally to a path chosen by the user. Patchwork never sends a report.
 - The tool has **no telemetry** and contacts no server of the author.
-- The NVD API key is read only from an environment variable and is never written to reports, logs or the cache. Hosted
-  AI providers, with a personal key, are planned: the same rule will apply to their keys.
+- The keys (NVD and online AI) are read from the environment or from the settings file `~/.patchwork/.env`. They are
+  never written to reports, logs or the cache, and a key is only sent to its own service.
+- The AI is off by default. An AI of this computer sends nothing outside. An online AI needs the option `--ai online`
+  and a written agreement in the settings: it then receives the name and the version of each component and the text of
+  its fix, never the address of the site, its pages or the report (see the
+  [guide](ai-setup.md#what-leaves-your-computer)).
 - Logs avoid response bodies and cookie values. Reconnaissance observations never keep cookie values, only their names
   and security attributes. The evidence in reports shows header names and sanitized values: an address loses its
   credentials, its parameters and its fragment, but **keeps its path**, which is needed to find the page again. Outside
