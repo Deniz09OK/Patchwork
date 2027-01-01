@@ -134,6 +134,7 @@ Patchwork/
 │   └── fr/                    # versions françaises de ces documents (ce dossier)
 ├── tools/                     # scripts d'outillage, hors du paquet installé
 │   ├── changelog.py           # entrée automatique du journal
+│   ├── check_advisories.py    # comparaison des règles de nginx et d'Apache avec les avis officiels
 │   ├── check_dist.py          # contrôles de la wheel et du sdist construits, avant PyPI
 │   ├── release.py             # calcul et application d'une version (SemVer)
 │   └── ai_eval.py             # évaluation hors ligne de la couche IA

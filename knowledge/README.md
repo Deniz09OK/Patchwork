@@ -31,8 +31,10 @@ is repeated under each CVE of a report: keep it short, without the number of CVE
 - **`cves` only has what the source presents as fixed.** Leave out a CVE that no version fixes, a CVE that only affects
   versions outside the range of the rule, and a CVE that the page only names in the text of another advisory.
 - **The rules of nginx and Apache follow a page of advisories that often changes.** Their identifiers have no version
-  number, so that their files keep their names. These pages are read again before each release (see
-  [`docs/versioning.md`](../docs/versioning.md)).
+  number, so that their files keep their names. Before each release, `uv run python tools/check_advisories.py`
+  compares `fixed_in`, `affected` and `cves` with these pages, and says what to change (see
+  [`docs/versioning.md`](../docs/versioning.md)). It changes no file: correct the rule by hand, with its title, its
+  summary, its steps and `last_reviewed`.
 - `last_reviewed` is the actual date on which the source was checked. The severity is taken from the source with its
   label and its scale (which is not always a CVSS); without a source, the "info" level is used and the summary states
   that it is not a CVSS score.
