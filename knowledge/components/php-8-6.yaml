@@ -1,0 +1,39 @@
+kind: component
+id: php-8-6
+title: "PHP 8.6.0: vulnerabilities fixed by 8.6.1"
+severity: info
+component: php
+affected:
+  version_start_including: "8.6.0"
+  version_end_excluding: "8.6.1"
+fixed_in: "8.6.1"
+backport_risk: true
+summary: >-
+  According to the security advisories and the changelogs of the PHP project, the version 8.6.0 has known
+  vulnerabilities, which version 8.6.1 fixes. The "info" level of this rule is not a CVSS score.
+steps:
+  - "Identify the version actually installed (php -v or the package) and its origin (php.net, distribution or hosting provider)."
+  - "If it comes from php.net or from the official Docker image, upgrade to PHP 8.6.1 or later, in the same 8.6 branch."
+  - "If it comes from a distribution, install its security updates, then check the CVEs in its security tracker: the version number can stay the same."
+  - "If a hosting provider manages it, choose PHP 8.6.1 or later in its control panel, or ask the provider for it."
+  - "Restart PHP-FPM, or the web server if PHP runs inside it."
+references:
+  - https://www.php.net/ChangeLog-8.php
+  - https://github.com/php/php-src/security/advisories
+last_reviewed: 2027-01-02
+cves:
+  - CVE-2024-8928
+  - CVE-2026-128988
+  - CVE-2026-150185
+  - CVE-2026-150387
+  - CVE-2026-150630
+  - CVE-2026-150690
+  - CVE-2026-150691
+  - CVE-2026-150728
+  - CVE-2026-150739
+  - CVE-2026-151055
+  - CVE-2026-151056
+  - CVE-2026-151070
+  - CVE-2026-151083
+  - CVE-2026-151112
+  - CVE-2026-151113

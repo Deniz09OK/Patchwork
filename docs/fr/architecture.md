@@ -134,6 +134,7 @@ Patchwork/
 │   └── fr/                    # versions françaises de ces documents (ce dossier)
 ├── tools/                     # scripts d'outillage, hors du paquet installé
 │   ├── changelog.py           # entrée automatique du journal
+│   ├── check_advisories.py    # comparaison des règles de nginx, d'Apache, de PHP et de WordPress avec les avis officiels
 │   ├── check_dist.py          # contrôles de la wheel et du sdist construits, avant PyPI
 │   ├── release.py             # calcul et application d'une version (SemVer)
 │   └── ai_eval.py             # évaluation hors ligne de la couche IA
@@ -239,7 +240,9 @@ correspondant (`knowledge/cves/`, `knowledge/components/`, `knowledge/config/`),
 minuscules>.yaml`. Une règle de composant ajoute `component`, `affected` (bornes `version_start_*` / `version_end_*`),
 `fixed_in`, `cves` (les CVE que cette version corrige : une liste triée, sans doublon) et `backport_risk` (choix
 explicite : le numéro de version annoncé par un logiciel packagé par une distribution ne prouve pas l'état des
-correctifs). Le chargeur est volontairement strict : `yaml.safe_load` renforcé (clés dupliquées, ancres et alias
+correctifs). Son champ facultatif `also_fixed_in` donne, pour chaque ancienne branche encore corrigée, sa première
+version sans faille connue : cette version et les suivantes de la branche ne sont pas touchées, et le rapport montre
+seulement `fixed_in`. Le chargeur est volontairement strict : `yaml.safe_load` renforcé (clés dupliquées, ancres et alias
 refusés, 64 Kio par fichier, UTF-8), champs inconnus refusés, références `https://` uniquement, caractères de contrôle
 interdits, noms de composants limités à ceux qui disposent d'une table CPE. La commande
 `python -m patchwork.remediation.validate [dossier]` valide toute la base (code de sortie 1 si une entrée est
@@ -253,7 +256,7 @@ jamais inventée). Des identifiants en `HDR-...` sont prévus, avec les contrôl
 Le moteur (`remediation/engine.py`, `RemediationEngine`) applique cet ordre **sans le repli CWE**, qui n'est pas
 implémenté (le champ `cwe` d'une entrée n'est qu'une métadonnée), et **sans l'IA** : l'explication optionnelle par IA
 existe, mais hors du moteur, dans `adapt.py` (voir la section 6 quater). Le moteur cherche l'entrée de CVE exacte d'abord,
-puis la règle du composant dont la plage contient la version détectée, sinon « No validated remediation yet »
+puis la règle du composant qui touche la version détectée (`affected`, sans `also_fixed_in`), sinon « No validated remediation yet »
 (aucun composant ni CVE n'est complété par déduction). Une version incomplète, comme `3` pour jQuery, n'entre dans
 aucune plage. Il charge la base
 embarquée avec `importlib.resources` (ou celle du dépôt en développement) et la valide au chargement.

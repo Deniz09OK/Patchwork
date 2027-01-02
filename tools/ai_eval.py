@@ -69,7 +69,7 @@ from patchwork.remediation.validate import validate_knowledge_base
 
 KNOWLEDGE = Path(__file__).resolve().parent.parent / "knowledge"
 # Date fixe : la validation de la base ne dépend pas du jour où l'évaluation est lancée.
-KNOWLEDGE_DATE = date(2026, 12, 28)
+KNOWLEDGE_DATE = date(2027, 1, 2)
 DEFAULT_TIMEOUT = LOCAL_TIMEOUT_SECONDS  # the limit of a scan with an AI of this computer
 SCAN_VARIANT = "scan"
 _SURE = Confidence.CONFIRMED
@@ -87,6 +87,12 @@ DETECTED = {
     "jquery-lt-3-5-0": ("jquery", "3.4.1", Platform.ALPINE),
     "nginx-mainline": ("nginx", "1.31.5", Platform.DOCKER),
     "nginx-stable": ("nginx", "1.18.0", Platform.UBUNTU),
+    "php-8-3": ("php", "8.3.6", Platform.UBUNTU),
+    "php-8-4": ("php", "8.4.11", Platform.DEBIAN),
+    "php-8-5": ("php", "8.5.3", Platform.DOCKER),
+    "php-8-6": ("php", "8.6.0", Platform.WINDOWS),
+    "php-old-branches": ("php", "8.1.2", Platform.UBUNTU),
+    "wordpress-core": ("wordpress", "6.4.2", Platform.DOCKER),
 }
 
 
