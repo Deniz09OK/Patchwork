@@ -1,5 +1,6 @@
 """Garde-fous sur le contenu réel de la base : sources officielles, couverture, cohérence."""
 
+import re
 from datetime import date
 from itertools import combinations
 from pathlib import Path
@@ -62,6 +63,11 @@ def test_component_rules_are_limited_to_advisory_bound_rules() -> None:
         "jquery-lt-3-5-0",
         "nginx-mainline",
         "nginx-stable",
+        "php-8-3",
+        "php-8-4",
+        "php-8-5",
+        "php-8-6",
+        "php-old-branches",
     ]
 
 
@@ -86,6 +92,52 @@ def test_component_rules_only_list_the_cves_that_their_version_fixes() -> None:
     assert only_mainline <= cves["nginx-mainline"] - cves["nginx-stable"]
     # The page of Apache only names these two in the text of another advisory.
     assert not {"CVE-2008-0455", "CVE-2023-44487"} & cves["apache-2-4"]
+
+
+def test_the_rules_of_php_have_the_cves_that_each_branch_fixes() -> None:
+    cves = {rule.id: set(rule.cves) for rule in COMPONENT_RULES if rule.component == "php"}
+    old, rules = cves["php-old-branches"], cves.values()
+
+    # Already exploited, and only in the advisories: the changelogs do not name them.
+    exploited = {"CVE-2026-109618", "CVE-2026-109619"}
+    assert [name for name in cves if exploited <= cves[name]] == [
+        "php-8-3",
+        "php-8-4",
+        "php-8-5",
+        "php-old-branches",
+    ]
+    assert "CVE-2012-1823" in old - cves["php-8-3"]
+    # Only the 8.4 and 8.5 branches have a fix for these three.
+    without_fix = {"CVE-2026-6104", "CVE-2026-7263", "CVE-2026-17544"}
+    assert without_fix <= cves["php-8-4"] & cves["php-8-5"]
+    assert not without_fix & (cves["php-8-3"] | old)
+    # No version fixes the first one. The changelogs only cite the other ones.
+    absent = {"CVE-2024-2408", "CVE-2006-7243", "CVE-2007-1887", "CVE-2007-4783", "CVE-2007-4840"}
+    assert not any((absent | {"CVE-2015-0235"}) & rule for rule in rules)
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [rule for rule in COMPONENT_RULES if rule.component in {"nginx", "apache", "php"}],
+    ids=lambda rule: rule.id,
+)
+def test_the_versions_of_the_texts_come_from_the_rules_of_the_component(
+    rule: ComponentEntry,
+) -> None:
+    """These rules often change: a version forgotten in a text would be an old one."""
+    known = set()
+    for item in COMPONENT_RULES:
+        if item.component == rule.component:
+            end = item.affected.version_end_excluding
+            assert end is not None
+            *branch, number = end.split(".")
+            last = ".".join([*branch, str(int(number) - 1)])
+            known |= {item.fixed_in, item.affected.version_start_including, end, last}
+    written = re.findall(
+        r"[0-9]+(?:\.[0-9]+){2,}", " ".join([rule.title, rule.summary, *rule.steps])
+    )
+
+    assert written and set(written) <= known
 
 
 def test_a_cve_with_its_own_entry_is_also_in_a_rule_of_its_component() -> None:

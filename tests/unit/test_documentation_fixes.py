@@ -84,7 +84,8 @@ def versions(rule: ComponentEntry, words: Mapping[str, str]) -> str:
     assert end is not None and affected.version_start_excluding is None, rule.id
     if affected.version_start_including is None:
         return words["before"].format(end)
-    return words["range"].format(affected.version_start_including, last_affected(end))
+    start, last = affected.version_start_including, last_affected(end)
+    return start if start == last else words["range"].format(start, last)
 
 
 def fix(name: str, words: Mapping[str, str]) -> str | None:
@@ -92,11 +93,12 @@ def fix(name: str, words: Mapping[str, str]) -> str | None:
     rules = [item for item in ENTRIES if isinstance(item, ComponentEntry)]
     ranges = [
         versions(rule, words)
-        for rule in sorted(rules, key=lambda rule: Version(rule.fixed_in))
+        for rule in sorted(rules, key=lambda rule: Version(rule.affected.version_end_excluding))
         if rule.component == name
     ]
     if ranges:
-        return f",{words['and']}".join(ranges)
+        *others, last = ranges
+        return f"{', '.join(others)},{words['and']}{last}" if others else last
     cves = [
         item.id
         for item in ENTRIES

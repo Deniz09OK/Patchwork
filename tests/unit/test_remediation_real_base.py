@@ -19,12 +19,14 @@ REVIEWED = date(2026, 12, 5)
 # Entries whose sources were read again after the first review.
 REVIEWED_AGAIN = date(2026, 12, 22)
 # The last review of the base: an earlier clock would refuse its entry as a future date.
-LOADED_ON = date(2026, 12, 28)
+LOADED_ON = date(2027, 1, 2)
+ADVISORIES_READ = date(2026, 12, 28)
 REVIEW_DATES = {
     "CVE-2018-7600": REVIEWED_AGAIN,
     "CVE-2020-11022": REVIEWED_AGAIN,
-    "CVE-2021-23017": LOADED_ON,
-    "CVE-2021-41773": LOADED_ON,
+    "CVE-2021-23017": ADVISORIES_READ,
+    "CVE-2021-41773": ADVISORIES_READ,
+    "CVE-2024-4577": LOADED_ON,
     "jquery-lt-3-5-0": REVIEWED_AGAIN,
 }
 
@@ -66,7 +68,7 @@ def test_the_real_base_contains_exactly_the_expected_entries() -> None:
     entries = [item.entry for item in result.entries]
 
     assert result.errors == ()
-    assert len(entries) == 13
+    assert len(entries) == 18
     assert sorted(entry.id for entry in entries if isinstance(entry, ConfigEntry)) == [
         "EXP-DIR-LISTING",
         "EXP-GIT-HEAD",
@@ -81,6 +83,11 @@ def test_the_real_base_contains_exactly_the_expected_entries() -> None:
         "jquery-lt-3-5-0",
         "nginx-mainline",
         "nginx-stable",
+        "php-8-3",
+        "php-8-4",
+        "php-8-5",
+        "php-8-6",
+        "php-old-branches",
     ]
 
 
@@ -123,6 +130,14 @@ def test_real_cve_entries_keep_their_confidence_and_manual_notice(
         ("apache", "2.4.0", "apache-2-4", "2.4.72", "CVE-2012-0883"),
         ("apache", "2.4.49", "apache-2-4", "2.4.72", "CVE-2021-42013"),
         ("apache", "2.4.71", "apache-2-4", "2.4.72", "CVE-2026-137827"),
+        ("php", "5.3.3", "php-old-branches", "8.3.38", "CVE-2012-1823"),
+        ("php", "8.1.2", "php-old-branches", "8.3.38", "CVE-2026-109618"),
+        ("php", "8.2.36", "php-old-branches", "8.3.38", "CVE-2026-9672"),
+        ("php", "8.3.0", "php-8-3", "8.3.38", "CVE-2026-109619"),
+        ("php", "8.3.37", "php-8-3", "8.3.38", "CVE-2026-9672"),
+        ("php", "8.4.28", "php-8-4", "8.4.29", "CVE-2026-6104"),
+        ("php", "8.5.3", "php-8-5", "8.5.14", "CVE-2026-109618"),
+        ("php", "8.6.0", "php-8-6", "8.6.1", "CVE-2026-150185"),
     ],
 )
 def test_real_component_rules_apply_with_their_scope_warning(
@@ -138,8 +153,8 @@ def test_real_component_rules_apply_with_their_scope_warning(
     assert "security advisories" in result.summary
     assert result.indirect is False
     assert not any("does not cite" in caveat for caveat in result.caveats)
-    # Distributions backport the fixes of jQuery, nginx and Apache; no backport of the two Express
-    # fixes was found.
+    # Distributions backport the fixes of jQuery, nginx, Apache and PHP; no backport of the two
+    # Express fixes was found.
     assert (BACKPORT_CAVEAT in result.caveats) == (name != "express")
 
 
@@ -167,6 +182,8 @@ def test_the_cves_that_the_page_of_nginx_does_not_have_stay_to_be_verified() -> 
         ("CVE-2020-11022", "jquery", "3.4.1", "jquery-lt-3-5-0"),
         ("CVE-2021-23017", "nginx", "1.18.0", "nginx-stable"),
         ("CVE-2021-41773", "apache", "2.4.49", "apache-2-4"),
+        ("CVE-2024-4577", "php", "8.1.20", "php-old-branches"),
+        ("CVE-2024-4577", "php", "8.3.7", "php-8-3"),
     ],
 )
 def test_a_cve_entry_still_wins_over_the_rule_of_its_component(
@@ -196,6 +213,11 @@ def test_a_cve_entry_still_wins_over_the_rule_of_its_component(
         ("nginx", "1.32.0"),
         ("apache", "2.4.72"),
         ("apache", "2.2.34"),
+        ("php", "8.2.37"),
+        ("php", "8.3.38"),
+        ("php", "8.4.29"),
+        ("php", "8.5.14"),
+        ("php", "8.6.1"),
     ],
 )
 def test_real_rule_bounds_exclude_fixed_and_older_than_covered_versions(
@@ -213,6 +235,7 @@ def test_real_rule_bounds_exclude_fixed_and_older_than_covered_versions(
         ("express", "4", "4.17.1"),
         ("nginx", "1.18", "1.18.0"),
         ("apache", "2.4", "2.4.49"),
+        ("php", "8.1", "8.1.2"),
     ],
 )
 def test_a_branch_does_not_receive_the_remediation_of_its_old_releases(
@@ -231,7 +254,7 @@ def test_a_branch_does_not_receive_the_remediation_of_its_old_releases(
     [
         ("nginx", "1.30.9"),
         ("apache", "2.2.34"),
-        ("php", "8.1.0"),
+        ("php", "8.2.37"),
         ("python", "3.10.12"),
         ("wordpress", "6.4.2"),
         ("drupal", "10.1.2"),

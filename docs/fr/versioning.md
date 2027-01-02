@@ -100,8 +100,12 @@ Limites à connaître :
 ## Procédure de release
 
 1. Vérifier que `develop` est à jour, que sa CI est verte et que `CHANGELOG.md` décrit les changements. Comparer
-   ensuite les règles de nginx et d'Apache avec les deux pages officielles qu'elles suivent,
-   <https://nginx.org/en/security_advisories.html> et <https://httpd.apache.org/security/vulnerabilities_24.html> :
+   ensuite les règles de nginx, d'Apache et de PHP avec les pages officielles qu'elles suivent :
+   - nginx : <https://nginx.org/en/security_advisories.html> ;
+   - Apache : <https://httpd.apache.org/security/vulnerabilities_24.html> ;
+   - PHP : ses trois journaux, comme <https://www.php.net/ChangeLog-8.php>, ses
+     [avis](https://github.com/php/php-src/security/advisories), et l'état de ses branches dans
+     <https://www.php.net/releases/states.php>.
 
    ```bash
    uv run python tools/check_advisories.py
@@ -113,6 +117,9 @@ Limites à connaître :
      [`knowledge/README.md`](../../knowledge/README.md), en anglais) ;
    - `2` : une page ou une règle n'a pas pu être lue ou comprise, et le message donne la cause. Réessayer, puis relire la
      page soi-même : ce code ne veut jamais dire que les règles sont à jour.
+
+   Si un journal de PHP nomme une CVE dans une phrase inconnue, lire cette phrase, puis écrire dans l'outil si cette
+   version corrige la CVE (`PHP_READ_AS_FIXED`) ou si elle la cite seulement (`PHP_READ_AS_CITED`).
 2. GitHub, onglet **Actions**, workflow **Release PR**, **Run workflow** : choisir la branche **develop**, le niveau
    (`auto`, `patch`, `minor` ou `major` : voir « Niveau « auto » ») et laisser **dry_run** coché. La simulation calcule la version, vérifie qu'elle n'existe
    pas et affiche le résultat dans le résumé ; elle ne crée rien.
