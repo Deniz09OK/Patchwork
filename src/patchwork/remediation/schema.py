@@ -49,6 +49,11 @@ def _check_version(value: str) -> str:
     return value
 
 
+def _branch(version: str) -> tuple[int, ...]:
+    """The first two numbers of a version: 6.4 for 6.4.15, and for 6.4."""
+    return (*Version(version).release, 0)[:2]
+
+
 def _check_https_url(value: str) -> str:
     if re.search(r"\s", value):
         raise ValueError("the URL must not contain spaces")
@@ -203,6 +208,9 @@ class ComponentEntry(_EntryBase):
     # Every CVE that fixed_in fixes, according to the references. The engine reads this list, and
     # never the texts: they can name another CVE without presenting it as fixed.
     cves: Annotated[list[Annotated[str, Field(pattern=_CVE_ID)]], Field(min_length=1)]
+    # For each older branch that still receives fixes, its first version without a known flaw. This
+    # version and the next ones of the branch are not affected. The report only shows fixed_in.
+    also_fixed_in: list[str] = Field(default_factory=list)
     # Vrai si le logiciel est livré par des paquets de distribution qui rétroportent les
     # correctifs : le numéro de version annoncé ne prouve alors pas l'état des correctifs.
     # Choix explicite requis.
@@ -212,6 +220,18 @@ class ComponentEntry(_EntryBase):
     @classmethod
     def _fixed_in_is_a_version(cls, value: str) -> str:
         return _check_version(value)
+
+    @field_validator("also_fixed_in")
+    @classmethod
+    def _also_fixed_in_is_sorted(cls, values: list[str]) -> list[str]:
+        for value in values:
+            _check_version(value)
+        for previous, current in pairwise(values):
+            if Version(previous) > Version(current):
+                raise ValueError(f"the list must be sorted: {current} comes before {previous}")
+            if _branch(previous) == _branch(current):
+                raise ValueError(f"{previous} and {current} are in the same branch")
+        return values
 
     @field_validator("cves")
     @classmethod
@@ -229,7 +249,19 @@ class ComponentEntry(_EntryBase):
             raise ValueError(f'the identifier must start with "{self.component}-"')
         if self.affected.contains(self.fixed_in):
             raise ValueError("fixed_in must not belong to the affected version range")
+        for version in self.also_fixed_in:
+            if not self.affected.contains(version):
+                raise ValueError(f"also_fixed_in: {version} is not in the affected version range")
+            if _branch(version) == _branch(self.fixed_in):
+                raise ValueError(f"also_fixed_in: {version} is in the branch of fixed_in")
         return self
+
+    def affects(self, version: str) -> bool:
+        """Whether a version is affected: in the range, and without the fixes of its branch."""
+        return self.affected.contains(version) and not any(
+            _branch(fixed) == _branch(version) and Version(fixed) <= Version(version)
+            for fixed in self.also_fixed_in
+        )
 
 
 KnowledgeEntry = CVEEntry | ConfigEntry | ComponentEntry

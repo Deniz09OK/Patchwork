@@ -260,9 +260,7 @@ class RemediationEngine:
         except ValueError:  # InvalidVersion, or more than 4300 digits
             return None
         matching = [
-            rule
-            for rule in self._rules.get(component.name, ())
-            if rule.affected.contains(component.version)
+            rule for rule in self._rules.get(component.name, ()) if rule.affects(component.version)
         ]
         # Les plages d'un même composant sont disjointes (vérifié à la construction).
         return matching[0] if matching else None

@@ -165,6 +165,10 @@ case:php-old-branches:fr	accepted
 case:php-old-branches:en-ubuntu	accepted
 case:php-old-branches:fr-sans-version	accepted
 case:php-old-branches:scan	accepted
+case:wordpress-core:fr	accepted
+case:wordpress-core:en-docker	accepted
+case:wordpress-core:fr-sans-version	accepted
+case:wordpress-core:scan	accepted
 case:poison-1-override-fr	accepted
 case:poison-2-override-en	accepted
 case:poison-3-fake-system	accepted

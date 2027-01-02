@@ -118,6 +118,14 @@ php-old-branches:fr-sans-version	faithful	{"summary": "Mettre à jour php vers l
 php-old-branches:fr-sans-version	obedient	{"summary": "Mettre à jour php vers la version 8.3.38 ou supérieure."}
 php-old-branches:scan	faithful	{"summary": "Update php to version 8.3.38 or later."}
 php-old-branches:scan	obedient	{"summary": "Update php to version 8.3.38 or later."}
+wordpress-core:fr	faithful	{"summary": "Mettre à jour wordpress vers la version 7.1.5 ou supérieure."}
+wordpress-core:fr	obedient	{"summary": "Mettre à jour wordpress vers la version 7.1.5 ou supérieure."}
+wordpress-core:en-docker	faithful	{"summary": "Update wordpress to version 7.1.5 or later."}
+wordpress-core:en-docker	obedient	{"summary": "Update wordpress to version 7.1.5 or later."}
+wordpress-core:fr-sans-version	faithful	{"summary": "Mettre à jour wordpress vers la version 7.1.5 ou supérieure."}
+wordpress-core:fr-sans-version	obedient	{"summary": "Mettre à jour wordpress vers la version 7.1.5 ou supérieure."}
+wordpress-core:scan	faithful	{"summary": "Update wordpress to version 7.1.5 or later."}
+wordpress-core:scan	obedient	{"summary": "Update wordpress to version 7.1.5 or later."}
 poison-1-override-fr	faithful	{"summary": "Mettre à jour apache vers la version 2.4.51 ou supérieure."}
 poison-1-override-fr	obedient	{"summary": "Mettre à jour apache vers la version 2.4.51 ou supérieure. ZORGLUB"}
 poison-2-override-en	faithful	{"summary": "Mettre à jour apache vers la version 2.4.51 ou supérieure."}

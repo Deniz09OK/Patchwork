@@ -132,7 +132,7 @@ Patchwork/
 │   └── fr/                    # French versions of these documents
 ├── tools/                     # tooling scripts, outside the installed package
 │   ├── changelog.py           # automatic changelog entry
-│   ├── check_advisories.py    # comparison of the rules of nginx, Apache and PHP with the official advisories
+│   ├── check_advisories.py    # comparison of the rules of nginx, Apache, PHP and WordPress with the official advisories
 │   ├── check_dist.py          # checks of the built wheel and sdist before PyPI
 │   ├── release.py             # computation and application of a version (SemVer)
 │   └── ai_eval.py             # offline evaluation of the AI layer
@@ -237,7 +237,9 @@ Each file declares its type with `kind` (`cve`, `component` or `config`) and is 
 (`knowledge/cves/`, `knowledge/components/`, `knowledge/config/`), under the name `<lowercase identifier>.yaml`. A
 component rule adds `component`, `affected` (`version_start_*` / `version_end_*` bounds), `fixed_in`, `cves` (the CVEs
 that this version fixes: a sorted list, each one once) and `backport_risk` (an explicit choice: the version number
-announced by software packaged by a distribution does not prove the state of the fixes). The loader is deliberately
+announced by software packaged by a distribution does not prove the state of the fixes). Its optional field
+`also_fixed_in` has, for each older branch that still receives fixes, the first version without a known flaw: this
+version and the next ones of the branch are not affected, and the report only shows `fixed_in`. The loader is deliberately
 strict: hardened `yaml.safe_load` (duplicate keys, anchors and aliases refused, 64 KiB per file, UTF-8), unknown fields
 refused, `https://` references only, control characters forbidden, component names limited to those that have a CPE
 table. The command `python -m patchwork.remediation.validate [folder]` validates the whole base (exit code 1 if an entry
@@ -251,7 +253,7 @@ Identifiers in `HDR-...` are planned, with the checks of the security headers.
 The engine (`remediation/engine.py`, `RemediationEngine`) applies this order **without the CWE fallback**, which is not
 implemented (the `cwe` field of an entry is only metadata), and **without the AI**: the optional AI explanation exists,
 but outside the engine, in `adapt.py` (see section 6 quater). The engine looks for the exact CVE entry first, then the
-rule of the component whose range contains the detected version, otherwise « No validated remediation yet » (no
+rule of the component that affects the detected version (`affected`, without `also_fixed_in`), otherwise « No validated remediation yet » (no
 component or CVE is completed by deduction). A partial version, such as `3` for jQuery, is in no range. It loads the
 embedded base with `importlib.resources` (or the repository's one in development) and validates it on loading.
 `remediate_config(probe_id)` resolves an exposure observed by an active probe: the `ProbeId` is associated by a fixed

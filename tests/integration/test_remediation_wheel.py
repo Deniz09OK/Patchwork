@@ -107,7 +107,7 @@ def test_engine_uses_the_knowledge_base_shipped_in_the_installed_wheel(
     assert root.parts[-2:] == ("patchwork", "knowledge")
     assert REPOSITORY.resolve() not in root.parents
     assert data["schemas"] == [True, True]  # les deux schémas publiés sont dans la wheel
-    assert data["entries"] == [18, 0]  # les dix-huit entrées de la base, sans erreur
+    assert data["entries"] == [19, 0]  # les dix-neuf entrées de la base, sans erreur
     assert data["markdown"] == "# Patchwork report"
     assert data["html"] == ["<!DOCTYPE html>", True, False]  # gabarits embarqués dans la wheel
     assert data["cve"] == ["cve", "CVE-2021-41773", ["2.4.51"]]

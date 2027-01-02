@@ -1,0 +1,147 @@
+kind: component
+id: wordpress-core
+title: "WordPress before 7.1.5: vulnerabilities fixed by 7.1.5"
+severity: info
+component: wordpress
+affected:
+  version_end_excluding: "7.1.5"
+fixed_in: "7.1.5"
+also_fixed_in:
+  - "4.7.40"
+  - "4.8.35"
+  - "4.9.36"
+  - "5.0.32"
+  - "5.1.29"
+  - "5.2.31"
+  - "5.3.28"
+  - "5.4.26"
+  - "5.5.25"
+  - "5.6.24"
+  - "5.7.22"
+  - "5.8.20"
+  - "5.9.21"
+  - "6.0.19"
+  - "6.1.17"
+  - "6.2.16"
+  - "6.3.15"
+  - "6.4.15"
+  - "6.5.15"
+  - "6.6.12"
+  - "6.7.12"
+  - "6.8.13"
+  - "6.9.12"
+  - "7.0.9"
+backport_risk: true
+summary: >-
+  According to the security advisories of the WordPress project, completed by the NVD, the versions before 7.1.5 have
+  known vulnerabilities, which version 7.1.5 fixes. WordPress only maintains its current version. It still sends
+  security fixes to the branches since 4.7, without any guarantee: this rule does not apply to the last version of
+  these branches. The "info" level of this rule is not a CVSS score.
+steps:
+  - "Make a backup of the site: its files and its database."
+  - "Check that the plugins, the theme and the version of PHP accept the new version of WordPress, and try it on a copy of the site first. If it is more than two major versions ahead, upgrade in several steps."
+  - "Upgrade to WordPress 7.1.5 or later, from the dashboard (Updates, then Update Now) or with wp core update."
+  - "If the site must stay on its branch for now, and this branch is 4.7 or later, install at least the last version of this branch with wp core update --minor. The automatic updates also do it, unless they are disabled."
+  - "If WordPress comes from a distribution, install its security updates, then check the CVEs in its security tracker: the version number can stay the same. If a hosting provider manages it, use the updates of this provider."
+  - "Then check the version in the dashboard, update the plugins and the theme, and keep the automatic updates enabled."
+references:
+  - https://github.com/WordPress/wordpress-develop/security/advisories
+  - https://nvd.nist.gov/vuln/detail/CVE-2026-119977
+  - https://wordpress.org/download/releases/
+  - https://developer.wordpress.org/advanced-administration/upgrade/upgrading/
+  - https://developer.wordpress.org/advanced-administration/security/backup/
+  - https://wordpress.org/about/requirements/
+last_reviewed: 2027-01-02
+cves:
+  - CVE-2008-4796
+  - CVE-2009-2335
+  - CVE-2009-2336
+  - CVE-2011-1762
+  - CVE-2014-6412
+  - CVE-2016-4029
+  - CVE-2017-1000600
+  - CVE-2017-17092
+  - CVE-2017-17093
+  - CVE-2017-17094
+  - CVE-2018-10100
+  - CVE-2018-10101
+  - CVE-2018-10102
+  - CVE-2018-12895
+  - CVE-2018-20147
+  - CVE-2018-20148
+  - CVE-2018-20149
+  - CVE-2018-20150
+  - CVE-2018-20151
+  - CVE-2018-20152
+  - CVE-2018-20153
+  - CVE-2018-5776
+  - CVE-2019-16217
+  - CVE-2019-16218
+  - CVE-2019-16219
+  - CVE-2019-16220
+  - CVE-2019-16221
+  - CVE-2019-16222
+  - CVE-2019-16223
+  - CVE-2019-16773
+  - CVE-2019-16780
+  - CVE-2019-16781
+  - CVE-2019-16788
+  - CVE-2019-17669
+  - CVE-2019-17670
+  - CVE-2019-17671
+  - CVE-2019-17672
+  - CVE-2019-17673
+  - CVE-2019-17674
+  - CVE-2019-17675
+  - CVE-2019-20041
+  - CVE-2019-20042
+  - CVE-2019-20043
+  - CVE-2019-8942
+  - CVE-2019-9787
+  - CVE-2020-11025
+  - CVE-2020-11026
+  - CVE-2020-11027
+  - CVE-2020-11028
+  - CVE-2020-11029
+  - CVE-2020-11030
+  - CVE-2020-25286
+  - CVE-2020-28032
+  - CVE-2020-28033
+  - CVE-2020-28034
+  - CVE-2020-28035
+  - CVE-2020-28036
+  - CVE-2020-28037
+  - CVE-2020-28038
+  - CVE-2020-28039
+  - CVE-2020-28040
+  - CVE-2020-36326
+  - CVE-2020-4046
+  - CVE-2020-4047
+  - CVE-2020-4048
+  - CVE-2020-4049
+  - CVE-2020-4050
+  - CVE-2021-29447
+  - CVE-2021-29450
+  - CVE-2021-39200
+  - CVE-2021-39201
+  - CVE-2021-39202
+  - CVE-2021-39203
+  - CVE-2021-44223
+  - CVE-2022-21661
+  - CVE-2022-21662
+  - CVE-2022-21663
+  - CVE-2022-21664
+  - CVE-2022-43497
+  - CVE-2022-43500
+  - CVE-2022-43504
+  - CVE-2023-2745
+  - CVE-2023-39999
+  - CVE-2023-5561
+  - CVE-2024-31210
+  - CVE-2024-31211
+  - CVE-2026-119977
+  - CVE-2026-60137
+  - CVE-2026-63030
+  - CVE-2026-64638
+  - CVE-2026-65640
+  - CVE-2026-87902

@@ -68,7 +68,7 @@ def test_the_real_base_contains_exactly_the_expected_entries() -> None:
     entries = [item.entry for item in result.entries]
 
     assert result.errors == ()
-    assert len(entries) == 18
+    assert len(entries) == 19
     assert sorted(entry.id for entry in entries if isinstance(entry, ConfigEntry)) == [
         "EXP-DIR-LISTING",
         "EXP-GIT-HEAD",
@@ -88,6 +88,7 @@ def test_the_real_base_contains_exactly_the_expected_entries() -> None:
         "php-8-5",
         "php-8-6",
         "php-old-branches",
+        "wordpress-core",
     ]
 
 
@@ -138,6 +139,13 @@ def test_real_cve_entries_keep_their_confidence_and_manual_notice(
         ("php", "8.4.28", "php-8-4", "8.4.29", "CVE-2026-6104"),
         ("php", "8.5.3", "php-8-5", "8.5.14", "CVE-2026-109618"),
         ("php", "8.6.0", "php-8-6", "8.6.1", "CVE-2026-150185"),
+        ("wordpress", "4.6.30", "wordpress-core", "7.1.5", "CVE-2017-17092"),
+        ("wordpress", "4.7.39", "wordpress-core", "7.1.5", "CVE-2026-119977"),
+        ("wordpress", "6.4", "wordpress-core", "7.1.5", "CVE-2026-60137"),
+        ("wordpress", "6.4.14", "wordpress-core", "7.1.5", "CVE-2026-119977"),
+        ("wordpress", "6.5-RC1", "wordpress-core", "7.1.5", "CVE-2026-63030"),
+        ("wordpress", "7.1", "wordpress-core", "7.1.5", "CVE-2026-87902"),
+        ("wordpress", "7.1.4", "wordpress-core", "7.1.5", "CVE-2026-119977"),
     ],
 )
 def test_real_component_rules_apply_with_their_scope_warning(
@@ -153,8 +161,8 @@ def test_real_component_rules_apply_with_their_scope_warning(
     assert "security advisories" in result.summary
     assert result.indirect is False
     assert not any("does not cite" in caveat for caveat in result.caveats)
-    # Distributions backport the fixes of jQuery, nginx, Apache and PHP; no backport of the two
-    # Express fixes was found.
+    # Distributions backport the fixes of jQuery, nginx, Apache, PHP and WordPress; no backport
+    # of the two Express fixes was found.
     assert (BACKPORT_CAVEAT in result.caveats) == (name != "express")
 
 
@@ -218,6 +226,13 @@ def test_a_cve_entry_still_wins_over_the_rule_of_its_component(
         ("php", "8.4.29"),
         ("php", "8.5.14"),
         ("php", "8.6.1"),
+        ("wordpress", "4.7.40"),
+        ("wordpress", "6.4.15"),
+        ("wordpress", "6.4.16"),
+        ("wordpress", "7.0.9"),
+        ("wordpress", "7.1.5"),
+        ("wordpress", "7.2"),
+        ("wordpress", "7.3-alpha-66174"),
     ],
 )
 def test_real_rule_bounds_exclude_fixed_and_older_than_covered_versions(
@@ -236,6 +251,7 @@ def test_real_rule_bounds_exclude_fixed_and_older_than_covered_versions(
         ("nginx", "1.18", "1.18.0"),
         ("apache", "2.4", "2.4.49"),
         ("php", "8.1", "8.1.2"),
+        ("wordpress", "6", "6.4.2"),
     ],
 )
 def test_a_branch_does_not_receive_the_remediation_of_its_old_releases(
@@ -256,7 +272,7 @@ def test_a_branch_does_not_receive_the_remediation_of_its_old_releases(
         ("apache", "2.2.34"),
         ("php", "8.2.37"),
         ("python", "3.10.12"),
-        ("wordpress", "6.4.2"),
+        ("wordpress", "6.4.15"),
         ("drupal", "10.1.2"),
     ],
 )

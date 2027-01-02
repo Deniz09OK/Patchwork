@@ -44,10 +44,11 @@ LAST_RELEASE = {"3.5.0": "3.4.1"}
 ENGLISH = {
     "title": "## What Patchwork can fix today",
     "before": "before {}",
+    "except": ", except the last version of each branch since {}",
     "range": "from {} to {}",
     "and": " and ",
     "only": "only for {}",
-    "none": "none yet: Patchwork only looks for their CVEs",
+    "none": "none yet: Patchwork only looks for its CVEs",
     "others": "The {} other technologies",
     "not compared": "none: they are detected, but not compared with the CVEs",
     "exposures": "Exposures of the `active-safe` mode",
@@ -56,10 +57,11 @@ ENGLISH = {
 FRENCH = {
     "title": "## Ce que Patchwork sait corriger aujourd'hui",
     "before": "avant {}",
+    "except": ", sauf la dernière version de chaque branche depuis la {}",
     "range": "de {} à {}",
     "and": " et ",
     "only": "seulement pour {}",
-    "none": "aucune pour l'instant : Patchwork cherche seulement leurs CVE",
+    "none": "aucune pour l'instant : Patchwork cherche seulement ses CVE",
     "others": "Les {} autres technologies",
     "not compared": "aucune : elles sont détectées, mais pas comparées aux CVE",
     "exposures": "Expositions du mode `active-safe`",
@@ -82,8 +84,12 @@ def versions(rule: ComponentEntry, words: Mapping[str, str]) -> str:
     affected = rule.affected
     end = affected.version_end_excluding
     assert end is not None and affected.version_start_excluding is None, rule.id
+    older = ""
+    if rule.also_fixed_in:
+        older = words["except"].format(".".join(rule.also_fixed_in[0].split(".")[:2]))
     if affected.version_start_including is None:
-        return words["before"].format(end)
+        return words["before"].format(end) + older
+    assert not older, f"{rule.id}: no sentence for a range with a start and also_fixed_in"
     start, last = affected.version_start_including, last_affected(end)
     return start if start == last else words["range"].format(start, last)
 
@@ -108,11 +114,7 @@ def fix(name: str, words: Mapping[str, str]) -> str | None:
 
 
 def expected_table(words: Mapping[str, str]) -> list[tuple[str, str]]:
-    fixes = {name: fix(name, words) for name in NAMES}
-    lines = [(NAMES[name], text) for name, text in fixes.items() if text is not None]
-    without = [NAMES[name] for name, text in fixes.items() if text is None]
-    if without:
-        lines.append((words["and"].join(without), words["none"]))
+    lines = [(NAMES[name], fix(name, words) or words["none"]) for name in NAMES]
     lines.append((words["others"].format(len(OTHERS)), words["not compared"]))
     lines.append((words["exposures"], words["each"]))
     return lines

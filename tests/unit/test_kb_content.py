@@ -23,13 +23,17 @@ OFFICIAL_HOSTS = {
     "www.php.net",
     "blog.jquery.com",
     "www.drupal.org",
+    "wordpress.org",
+    "developer.wordpress.org",
     # Documentation officielle des serveurs et outils cités par les entrées de configuration.
     "git-scm.com",
     "learn.microsoft.com",
     "docs.python.org",
 }
 # Hôtes larges : seuls ces chemins de documentation sont acceptés.
-RESTRICTED_HOST_PATHS = {
+RESTRICTED_HOST_PATHS: dict[str, str | tuple[str, ...]] = {
+    "wordpress.org": ("/download/releases/", "/about/requirements/"),
+    "developer.wordpress.org": "/advanced-administration/",
     "git-scm.com": "/docs/",
     "learn.microsoft.com": "/en-us/iis/",
     "docs.python.org": "/3/library/",
@@ -39,7 +43,11 @@ OFFICIAL_GITHUB_PREFIXES = (
     "/expressjs/express/security/advisories/",
     "/expressjs/express/releases/",
     "/jquery/jquery/security/advisories/",
+    "/WordPress/wordpress-develop/security/advisories/",
 )
+# The NVD is a source for this rule only: the advisories of WordPress rarely have a CVE number.
+NVD_RULE = "wordpress-core"
+NVD_PAGE = "https://nvd.nist.gov/vuln/detail/"
 
 
 def entries() -> list[LoadedEntry]:
@@ -68,6 +76,7 @@ def test_component_rules_are_limited_to_advisory_bound_rules() -> None:
         "php-8-5",
         "php-8-6",
         "php-old-branches",
+        "wordpress-core",
     ]
 
 
@@ -94,6 +103,36 @@ def test_component_rules_only_list_the_cves_that_their_version_fixes() -> None:
     assert not {"CVE-2008-0455", "CVE-2023-44487"} & cves["apache-2-4"]
 
 
+# The components whose rules follow pages that often change.
+FOLLOWED = {"nginx", "apache", "php", "wordpress"}
+
+
+def test_the_rule_of_wordpress_has_the_cves_that_its_version_fixes() -> None:
+    (rule,) = (rule for rule in COMPONENT_RULES if rule.component == "wordpress")
+    cves = set(rule.cves)
+
+    # Already exploited. The advisories of WordPress do not have the number of the last one.
+    assert {"CVE-2026-60137", "CVE-2026-63030", "CVE-2026-87902", "CVE-2026-119977"} <= cves
+    assert {"CVE-2026-64638", "CVE-2026-65640"} <= cves  # only in the advisories
+    assert {"CVE-2023-2745", "CVE-2023-39999"} <= cves  # several ranges in the NVD
+    # No version fixes these two, according to the NVD.
+    assert not {"CVE-2022-3590", "CVE-2007-2627"} & cves
+
+
+def test_the_branches_of_the_texts_of_wordpress_come_from_its_rule() -> None:
+    (rule,) = (rule for rule in COMPONENT_RULES if rule.component == "wordpress")
+    first = ".".join(rule.also_fixed_in[0].split(".")[:2])
+    written = re.findall(
+        r"(?<![0-9.])[0-9]+\.[0-9]+(?!\.?[0-9])", " ".join([rule.title, rule.summary, *rule.steps])
+    )
+
+    assert written == [first, first]
+
+
+def test_only_wordpress_has_fixed_versions_in_its_older_branches() -> None:
+    assert [rule.id for rule in COMPONENT_RULES if rule.also_fixed_in] == ["wordpress-core"]
+
+
 def test_the_rules_of_php_have_the_cves_that_each_branch_fixes() -> None:
     cves = {rule.id: set(rule.cves) for rule in COMPONENT_RULES if rule.component == "php"}
     old, rules = cves["php-old-branches"], cves.values()
@@ -118,7 +157,7 @@ def test_the_rules_of_php_have_the_cves_that_each_branch_fixes() -> None:
 
 @pytest.mark.parametrize(
     "rule",
-    [rule for rule in COMPONENT_RULES if rule.component in {"nginx", "apache", "php"}],
+    [rule for rule in COMPONENT_RULES if rule.component in FOLLOWED],
     ids=lambda rule: rule.id,
 )
 def test_the_versions_of_the_texts_come_from_the_rules_of_the_component(
@@ -162,7 +201,9 @@ def test_initial_cve_entries_are_the_reviewed_ones() -> None:
 def test_references_are_official_sources(item: LoadedEntry) -> None:
     for reference in item.entry.references:
         parts = urlsplit(reference)
-        if parts.hostname == "github.com":
+        if item.entry.id == NVD_RULE and reference.startswith(NVD_PAGE):
+            assert reference.removeprefix(NVD_PAGE) in item.entry.cves, reference
+        elif parts.hostname == "github.com":
             # The page of a list has no "/" at its end.
             assert f"{parts.path}/".startswith(OFFICIAL_GITHUB_PREFIXES), reference
         else:

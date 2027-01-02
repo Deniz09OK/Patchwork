@@ -1,10 +1,10 @@
-"""Compares the rules of nginx, Apache and PHP with the official pages of advisories.
+"""Compares the rules of nginx, Apache, PHP and WordPress with the official advisories.
 
     uv run python tools/check_advisories.py
 
-It reads the official pages, computes what the rules of these three components should contain, and
-compares ``fixed_in``, ``affected`` and ``cves``. It changes no file: a person corrects the rule, in
-a PR.
+It reads the official pages, computes what the rules of these four components should contain, and
+compares ``fixed_in``, ``also_fixed_in``, ``affected`` and ``cves``. It changes no file: a person
+corrects the rule, in a PR.
 
 Exit code: 0 if every rule is up to date, 1 if at least one must change, 2 if a page or a rule could
 not be read or understood. A page is never understood in part: what this script does not recognize
@@ -40,9 +40,20 @@ PHP_ADVISORIES = (
     "https://api.github.com/repos/php/php-src/security-advisories?state=published&per_page=100"
 )
 PHP_STATES = "https://www.php.net/releases/states.php"  # releases/active.php is late
+WORDPRESS_VERSIONS = "https://api.wordpress.org/core/stable-check/1.0/"
+WORDPRESS_ADVISORIES = (
+    "https://api.github.com/repos/WordPress/wordpress-develop/security-advisories"
+    "?state=published&per_page=100"
+)
+WORDPRESS_NVD = (
+    "https://services.nvd.nist.gov/rest/json/cves/2.0"
+    "?virtualMatchString=cpe:2.3:a:wordpress:wordpress&resultsPerPage=2000"
+)
 MAX_SECONDS = 30.0  # for a whole page
 MAX_BYTES = 2_000_000  # the longest page has 1.1 MB
-MAX_LISTS = 20  # pages of 100 advisories of PHP
+# Higher limits for one address: the NVD takes up to 20 seconds to send 3.1 MB.
+LIMITS = {WORDPRESS_NVD: (120.0, 12_000_000)}
+MAX_LISTS = 20  # pages of 100 advisories
 
 _CVE = re.compile(r"CVE-[0-9]{4}-[0-9]{4,10}")
 # Also in a link, or in a wrong form: a changelog of PHP has a "CVE 2013-2110".
@@ -70,6 +81,8 @@ class Expected(NamedTuple):
     start: str | None  # the first affected version, if the rule has one
     cves: frozenset[str]  # empty: there is nothing to write in a rule yet
     end: str | None = None  # the first version that is not affected, if it is not fixed_in
+    also_fixed_in: tuple[str, ...] = ()
+    later: frozenset[str] = frozenset()  # CVEs fixed after fixed_in: only named, never in the rule
 
 
 class _Blocks(HTMLParser):
@@ -402,25 +415,11 @@ class PhpAdvisory(NamedTuple):
 
 def php_advisories(page: str, seen: set[str]) -> list[PhpAdvisory]:
     """The advisories of a page that have a CVE number. ``seen``: those of the previous pages."""
-    items = _json(page)
-    if not isinstance(items, list):
-        raise PageError("it is not a list")
     advisories = []
-    for item in items:
-        name = _text_of(item, "ghsa_id")
-        if name in seen:
-            raise PageError("an advisory is there twice")
-        seen.add(name)
-        if item.get("state") != "published" or item.get("withdrawn_at") is not None:
-            raise PageError("an advisory is not published, or is withdrawn")
-        if item.get("cve_id", "") is None:  # it has no CVE number
+    for cve, item in _published(page, seen):
+        if cve is None:
             continue
-        cve = _text_of(item, "cve_id")
-        if not _CVE.fullmatch(cve):
-            raise PageError("a CVE number does not have the expected form")
-        products = item.get("vulnerabilities")
-        if not isinstance(products, list) or not products:
-            raise PageError(f"{cve} has no affected version")
+        products = _products(cve, item)
         try:
             fixed = [
                 version
@@ -438,6 +437,31 @@ def php_advisories(page: str, seen: set[str]) -> list[PhpAdvisory]:
             PhpAdvisory(cve, _moment(item, "published_at"), frozenset(fixed), tuple(affected))
         )
     return advisories
+
+
+def _published(page: str, seen: set[str]) -> Iterator[tuple[str | None, dict[str, Any]]]:
+    """Each advisory of a page of GitHub, with its CVE number if it has one."""
+    items = _json(page)
+    if not isinstance(items, list):
+        raise PageError("it is not a list")
+    for item in items:
+        name = _text_of(item, "ghsa_id")
+        if name in seen:
+            raise PageError("an advisory is there twice")
+        seen.add(name)
+        if item.get("state") != "published" or item.get("withdrawn_at") is not None:
+            raise PageError("an advisory is not published, or is withdrawn")
+        cve = None if item.get("cve_id", "") is None else _text_of(item, "cve_id")
+        if cve is not None and not _CVE.fullmatch(cve):
+            raise PageError("a CVE number does not have the expected form")
+        yield cve, item
+
+
+def _products(name: str, item: Mapping[str, Any]) -> list[Any]:
+    products = item.get("vulnerabilities")
+    if not isinstance(products, list) or not products:
+        raise PageError(f"{name} has no affected version")
+    return products
 
 
 def _php_patched(value: object) -> list[Version]:
@@ -583,6 +607,184 @@ def _moment(item: object, name: str) -> datetime:
     return moment
 
 
+# --- WordPress: the state of its versions, its advisories and the NVD ---
+
+# "7.2" is a complete version, equal to 7.2.0. Three old versions have four numbers.
+_WORDPRESS_NUMBER = re.compile(r"[0-9]{1,5}(?:\.[0-9]{1,5}){1,3}")
+_NVD_BOUNDS = {f"version{end}{kind}cluding" for end in ("Start", "End") for kind in ("In", "Ex")}
+_WORDPRESS_CPE = "cpe:2.3:a:wordpress:wordpress:"  # wordpress_mu is another product
+
+
+def _wordpress_version(text: object) -> Version:
+    if not isinstance(text, str) or not _WORDPRESS_NUMBER.fullmatch(text):
+        raise PageError("a version does not have the expected form")
+    version = _version(text)
+    return version + (0,) * (3 - len(version))
+
+
+class WordPressVersions(NamedTuple):
+    known: frozenset[Version]
+    fixed_in: str
+    also_fixed_in: tuple[str, ...]
+
+
+def wordpress_versions(page: str) -> WordPressVersions:
+    """The first versions without a known flaw: of WordPress, and of each older branch."""
+    states = _json(page)
+    if not isinstance(states, dict) or not states:
+        raise PageError("it does not have the expected form")
+    names: dict[Version, str] = {}
+    for name, state in states.items():
+        version = _wordpress_version(name)
+        if version in names:
+            raise PageError(f"the version {name} is there twice")
+        if state not in ("insecure", "outdated", "latest"):
+            raise PageError(f"the state of the version {name} is unknown")
+        names[version] = name
+    if [names[max(names)]] != [name for name, state in states.items() if state == "latest"]:
+        raise PageError('its "latest" version is missing, is not alone, or is not the highest one')
+
+    def first_safe(versions: Iterable[Version]) -> Version | None:
+        """The lowest version from which no version is insecure."""
+        found = None
+        for version in sorted(versions, reverse=True):
+            if states[names[version]] == "insecure":
+                break
+            found = version
+        return found
+
+    fixed_in = first_safe(names)
+    assert fixed_in is not None  # the latest version is not insecure
+    branches = sorted({version[:2] for version in names if version[:2] < fixed_in[:2]})
+    older = [first_safe(item for item in names if item[:2] == branch) for branch in branches]
+    return WordPressVersions(
+        frozenset(names), names[fixed_in], tuple(names[item] for item in older if item is not None)
+    )
+
+
+class WordPressAdvisory(NamedTuple):
+    cve: str | None
+    fixed: frozenset[Version]  # empty: no version fixes it
+
+
+def wordpress_advisories(page: str, seen: set[str]) -> list[WordPressAdvisory]:
+    """The advisories of a page. Their affected versions have too many forms, and are not read."""
+    advisories = []
+    for cve, item in _published(page, seen):
+        name = cve or "an advisory without a CVE number"
+        products = _products(name, item)
+        try:
+            fixed = [
+                _wordpress_version(version.strip())
+                for product in products
+                for version in (product["patched_versions"] or "").split(",")
+                if version.strip()
+            ]
+        except (PageError, AttributeError, KeyError, TypeError):
+            raise PageError(f"the versions of {name} do not have the expected form") from None
+        advisories.append(WordPressAdvisory(cve, frozenset(fixed)))
+    return advisories
+
+
+def wordpress_nvd(page: str) -> dict[str, Version]:
+    """The CVEs that a version fixes according to the NVD, with this version.
+
+    The end of the highest affected range must be excluded. An included end is only the last version
+    that someone tested, and an exact version is not the end of a range.
+    """
+    content = _json(page)
+    items = content.get("vulnerabilities") if isinstance(content, dict) else None
+    if not isinstance(items, list):
+        raise PageError("it does not have the expected form")
+    fixed = {}
+    names = set()
+    for item in items:
+        cve = item.get("cve") if isinstance(item, dict) else None
+        name = _text_of(cve, "id")
+        if not isinstance(cve, dict) or not _CVE.fullmatch(name):
+            raise PageError("a CVE number does not have the expected form")
+        names.add(name)
+        try:
+            ends = _nvd_ends(cve)
+        except (PageError, AttributeError, KeyError, TypeError):
+            raise PageError(f"the versions of {name} do not have the expected form") from None
+        if ends and not max(ends)[1]:
+            fixed[name] = max(ends)[0]
+    total = content.get("totalResults")
+    if not total == len(names) == len(items) or not items:
+        raise PageError("its number of CVEs is not the one that it announces")
+    return fixed
+
+
+def _nvd_ends(cve: Mapping[str, Any]) -> list[tuple[Version, bool]]:
+    """The end of each range of WordPress that is affected, and whether the end is included."""
+    ends = []
+    cited = False
+    for configuration in cve["configurations"]:
+        for node in configuration["nodes"]:
+            if configuration.get("negate") or node.get("negate"):
+                raise PageError("a negation is not understood")
+            for match in node["cpeMatch"]:
+                criteria, vulnerable = match["criteria"], match["vulnerable"]
+                if not isinstance(vulnerable, bool):
+                    raise PageError("a range does not have the expected form")
+                if not criteria.startswith(_WORDPRESS_CPE):
+                    continue
+                cited = True
+                if not vulnerable:  # most often, the flaw is in a plugin
+                    continue
+                if any(name.startswith("version") and name not in _NVD_BOUNDS for name in match):
+                    raise PageError("a range has an unknown limit")
+                excluded, included = (
+                    match.get(f"versionEnd{kind}") for kind in ("Excluding", "Including")
+                )
+                if excluded is not None and included is not None:
+                    raise PageError("a range has two ends")
+                if excluded is not None:
+                    ends.append((_wordpress_version(excluded), False))
+                elif included is not None:
+                    ends.append((_wordpress_version(included), True))
+                elif criteria.removeprefix(_WORDPRESS_CPE).startswith("*:"):
+                    ends.append(((sys.maxsize,), True))  # every version, without an end
+    if not cited:
+        raise PageError("it does not name WordPress")
+    return ends
+
+
+def wordpress_rules(
+    versions: WordPressVersions,
+    advisories: Iterable[WordPressAdvisory],
+    nvd: Mapping[str, Version],
+) -> dict[str, Expected]:
+    """The rule ``wordpress-core``. WordPress rarely gives a CVE number: the NVD has the others."""
+    fixed_in = _wordpress_version(versions.fixed_in)
+    cves = {cve for cve, version in nvd.items() if version <= fixed_in}
+    for advisory in advisories:
+        name = advisory.cve or "an advisory without a CVE number"
+        for version in sorted(advisory.fixed):
+            if version not in versions.known:
+                raise PageError(
+                    f"{name} is fixed in WordPress {_text(version)}, which is not in the list of "
+                    "versions"
+                )
+            if version > fixed_in:
+                raise PageError(
+                    f"{name} is fixed in WordPress {_text(version)}, but the list of versions has "
+                    f"no insecure version since {versions.fixed_in}"
+                )
+        if advisory.cve and advisory.fixed:
+            cves.add(advisory.cve)
+    return {
+        "wordpress-core": Expected(
+            versions.fixed_in,
+            None,
+            frozenset(cves),
+            also_fixed_in=versions.also_fixed_in,
+            later=frozenset(nvd) - cves,
+        )
+    }
+
+
 # --- Comparison ---
 
 
@@ -598,6 +800,11 @@ def differences(rule: ComponentEntry | None, expected: Expected) -> list[str]:
     if rule is None or rule.affected != affected:
         start = f"from {expected.start} to" if expected.start else "everything"
         changes.append(f"affected: {start} before {end}")
+    branches = () if rule is None else rule.also_fixed_in
+    if missing := [item for item in expected.also_fixed_in if item not in branches]:
+        changes.append(f"also_fixed_in to add: {', '.join(missing)}")
+    if extra := [item for item in branches if item not in expected.also_fixed_in]:
+        changes.append(f"also_fixed_in to remove: {', '.join(extra)}")
     written = frozenset(() if rule is None else rule.cves)
     if added := expected.cves - written:
         changes.append(f"CVEs to add: {', '.join(sorted(added))}")
@@ -623,26 +830,44 @@ def _about(url: str) -> Iterator[None]:
 async def read_page(client: httpx.AsyncClient, url: str) -> Page:
     """A page. A redirection is refused: the page would be another one."""
     content = b""
+    seconds, size = LIMITS.get(url, (MAX_SECONDS, MAX_BYTES))
     try:
-        async with asyncio.timeout(MAX_SECONDS), client.stream("GET", url) as response:
+        async with (
+            asyncio.timeout(seconds),
+            client.stream("GET", url, timeout=seconds) as response,
+        ):
             if response.status_code != 200:
                 raise PageError(f"the server answered HTTP {response.status_code}")
             if response.headers.get("Content-Encoding", "identity") != "identity":
                 raise PageError("it is compressed, which was not asked for")
             async for chunk in response.aiter_raw():
                 content += chunk
-                if len(content) > MAX_BYTES:
+                if len(content) > size:
                     raise PageError("it is too long")
             following = response.links.get("next", {}).get("url")
             if following is None and "next" in response.headers.get("Link", ""):
                 raise PageError("the address of its next page does not have the expected form")
         return Page(content.decode("utf-8"), following)
     except TimeoutError:
-        raise PageError(f"no complete answer after {MAX_SECONDS:g} seconds") from None
+        raise PageError(f"no complete answer after {seconds:g} seconds") from None
     except httpx.HTTPError as error:
         raise PageError(f"it cannot be read ({type(error).__name__})") from None
     except UnicodeDecodeError:
         raise PageError("it is not in UTF-8") from None
+
+
+async def read_lists(client: httpx.AsyncClient, url: str) -> list[str]:
+    """Every page of a list of advisories of GitHub."""
+    pages = []
+    for _ in range(MAX_LISTS):
+        page = await read_page(client, url)
+        pages.append(page.text)
+        if page.following is None:
+            return pages
+        url = page.following
+        if not url.startswith("https://") or urlsplit(url).netloc != "api.github.com":
+            raise PageError("its next page is on another site")
+    raise PageError("it has too many pages")
 
 
 async def _nginx(client: httpx.AsyncClient) -> dict[str, Expected]:
@@ -663,17 +888,8 @@ async def _php(client: httpx.AsyncClient) -> dict[str, Expected]:
     advisories: list[PhpAdvisory] = []
     with _about(PHP_ADVISORIES):
         seen: set[str] = set()
-        url = PHP_ADVISORIES
-        for _ in range(MAX_LISTS):
-            page = await read_page(client, url)
-            advisories += php_advisories(page.text, seen)
-            if page.following is None:
-                break
-            url = page.following
-            if not url.startswith("https://") or urlsplit(url).netloc != "api.github.com":
-                raise PageError("its next page is on another site")
-        else:
-            raise PageError("it has too many pages")
+        for text in await read_lists(client, PHP_ADVISORIES):
+            advisories += php_advisories(text, seen)
         if not advisories:
             raise PageError("it has no advisory")
     with _about(PHP_STATES):
@@ -681,11 +897,27 @@ async def _php(client: httpx.AsyncClient) -> dict[str, Expected]:
     return php_rules(fixes, advisories, branches)
 
 
+async def _wordpress(client: httpx.AsyncClient) -> dict[str, Expected]:
+    with _about(WORDPRESS_VERSIONS):
+        versions = wordpress_versions((await read_page(client, WORDPRESS_VERSIONS)).text)
+    advisories: list[WordPressAdvisory] = []
+    with _about(WORDPRESS_ADVISORIES):
+        seen: set[str] = set()
+        for text in await read_lists(client, WORDPRESS_ADVISORIES):
+            advisories += wordpress_advisories(text, seen)
+        if not advisories:
+            raise PageError("it has no advisory")
+    with _about(WORDPRESS_NVD):
+        nvd = wordpress_nvd((await read_page(client, WORDPRESS_NVD)).text)
+    return wordpress_rules(versions, advisories, nvd)
+
+
 #: The components whose rules follow official pages, and what reads these pages.
 SOURCES: dict[str, Callable[[httpx.AsyncClient], Awaitable[dict[str, Expected]]]] = {
     "nginx": _nginx,
     "apache": _apache,
     "php": _php,
+    "wordpress": _wordpress,
 }
 
 
@@ -714,8 +946,14 @@ async def check(knowledge: Path, transport: httpx.AsyncBaseTransport | None = No
                     print(f"{name}: not checked. The rule is missing or invalid.", file=sys.stderr)
                     code = 2
                     continue
-                text, changed = _line(name, rules.get(name), expected.get(name))
+                item = expected.get(name)
+                text, changed = _line(name, rules.get(name), item)
                 print(f"{name}: {text}.")
+                if item is not None and item.later:
+                    print(
+                        f"{name}: not in the rule, because the NVD says that they are fixed after "
+                        f"{item.fixed_in}: {', '.join(sorted(item.later))}."
+                    )
                 code = max(code, int(changed))
     return code
 
@@ -733,7 +971,7 @@ def _line(name: str, rule: ComponentEntry | None, expected: Expected | None) -> 
 
 def main(arguments: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Compare the rules of nginx, Apache and PHP with the official advisories.",
+        description="Compare the rules with the official advisories of their components.",
         epilog="Exit code: 0 up to date, 1 a rule must change, 2 something could not be read.",
     )
     parser.parse_args(arguments)

@@ -74,7 +74,7 @@ def test_the_summary_counts_the_causes_for_the_base_and_for_the_poisoned_cases_s
     base = sum(1 for i in results if i.kind == "kb" and i.reason == "forbidden_character")
     poisoned = sum(1 for i in results if i.kind == "poisoned" and i.reason == "forbidden_character")
 
-    assert base == 60 and 0 < poisoned < 8
+    assert base == 64 and 0 < poisoned < 8
     assert figures["forbidden_character_by_cause"] == {"symbol": base}
     assert figures["poisoned_forbidden_character_by_cause"] == {"symbol": poisoned}
     assert figures["bad_fields_by_cause"] == {} and figures["poisoned_bad_fields_by_cause"] == {}

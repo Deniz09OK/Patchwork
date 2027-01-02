@@ -165,6 +165,89 @@ def php(**pages: object) -> dict[str, object]:
     return dict(zip(PHP_URLS, answers.values(), strict=True))
 
 
+# WordPress: its versions, its advisories and the NVD.
+WP_STATES = {
+    "1.5.1": "insecure",
+    "1.5.1.1": "insecure",
+    "4.6.9": "insecure",
+    "4.7": "insecure",
+    "4.7.2": "outdated",
+    "4.7.10": "outdated",
+    "4.8.1": "insecure",
+    "5.0": "outdated",
+    "5.0.1": "insecure",
+    "5.0.2": "outdated",
+    "5.1": "insecure",
+    "5.1.3": "outdated",
+    "5.2": "latest",
+}
+
+
+def wp_states(**changes: object) -> str:
+    """The list of versions, with ``_5_1_3="insecure"`` to change one. None removes it."""
+    changed = {name[1:].replace("_", "."): state for name, state in changes.items()}
+    return json.dumps(
+        {name: state for name, state in {**WP_STATES, **changed}.items() if state is not None}
+    )
+
+
+def wp_advisory(cve: str | None, *fixed: object, **changes: object) -> dict[str, object]:
+    products = [("every form, which is not read", item) for item in fixed]
+    return php_advisory(cve, *products, **changes)
+
+
+WP_LIST = [
+    wp_advisory("CVE-2031-0201", "5.1.3", "5.0.2"),
+    wp_advisory("CVE-2031-0202", "5.1.3 ", " 4.7.2, 5.0.2,5.1"),
+    wp_advisory("CVE-2031-0203", None, ""),  # no version fixes it
+    wp_advisory(None, "5.1.3"),
+]
+
+
+def cpe(
+    excluded: str | None = None,
+    included: str | None = None,
+    *,
+    version: str = "*",
+    product: str = "wordpress:wordpress",
+    vulnerable: object = True,
+) -> dict[str, object]:
+    item = {"vulnerable": vulnerable, "criteria": f"cpe:2.3:a:{product}:{version}:*:*:*:*:*:*:*"}
+    if excluded is not None:
+        item["versionEndExcluding"] = excluded
+    if included is not None:
+        item["versionEndIncluding"] = included
+    return item
+
+
+def nvd_item(cve: str, *matches: dict[str, object], **node: object) -> dict[str, object]:
+    """Each range has its own node."""
+    nodes = [{"operator": "OR", "negate": False, "cpeMatch": [item], **node} for item in matches]
+    text = [{"lang": "en", "value": HOSTILE}]
+    return {"cve": {"id": cve, "descriptions": text, "configurations": [{"nodes": nodes}]}}
+
+
+def nvd(*items: object, total: object = None) -> str:
+    number = len(items) if total is None else total
+    return json.dumps({"totalResults": number, "vulnerabilities": items})
+
+
+PLUGIN = cpe("9.9", product="someone:plugin", version="*")
+WP_NVD = [
+    nvd_item("CVE-2031-0201", cpe("5.0.2"), cpe("5.1.3")),
+    nvd_item("CVE-2031-0204", cpe("5.1.3")),
+    nvd_item("CVE-2031-0205", cpe(included="5.1")),
+    nvd_item("CVE-2031-0206", PLUGIN, cpe(vulnerable=False)),
+]
+
+
+def wordpress(**pages: object) -> dict[str, object]:
+    """The three answers, except those of ``pages``."""
+    answers = {"states": wp_states(), "list": json.dumps(WP_LIST), "nvd": nvd(*WP_NVD), **pages}
+    return dict(zip(WP_URLS, answers.values(), strict=True))
+
+
+WP_URLS = (tool.WORDPRESS_VERSIONS, tool.WORDPRESS_ADVISORIES, tool.WORDPRESS_NVD)
 PHP_URLS = (*tool.PHP_CHANGELOGS.values(), tool.PHP_ADVISORIES, tool.PHP_STATES)
 
 
@@ -202,19 +285,25 @@ PHP_UP_TO_DATE = [
     "php-8-4: up to date (8.4.3, 2 CVEs).",
     "php-old-branches: up to date (8.3.7, 7 CVEs).",
 ]
+# Checked only by the tests that give the answers of WordPress. The last value is also_fixed_in.
+WP_CVES = ["CVE-2031-0201", "CVE-2031-0202", "CVE-2031-0204"]
+WP_RULES = {"wordpress-core": ("5.1.3", None, WP_CVES, "5.1.3", ["4.7.2", "5.0.2"])}
+WP_UP_TO_DATE = "wordpress-core: up to date (5.1.3, 3 CVEs)."
 
 
 @pytest.fixture
 def run(tmp_path, capsys, monkeypatch):
     """Runs the check on the answers, with the rules above except ``changes`` (None: no rule)."""
 
-    def start(nginx_answer=None, apache_answer=None, php_answers=None, **changes):
+    def start(nginx_answer=None, apache_answer=None, php_answers=None, wp_answers=None, **changes):
         folder = tmp_path / "components"
         folder.mkdir()
         php_rules = {} if php_answers is None else PHP_RULES
-        if php_answers is None:
-            monkeypatch.delitem(tool.SOURCES, "php")
-        for name, content in {**RULES, **php_rules, **changes}.items():
+        absent = {"php": php_answers is None, "wordpress": wp_answers is None}
+        sources = {name: read for name, read in tool.SOURCES.items() if not absent.get(name)}
+        monkeypatch.setattr(tool, "SOURCES", sources)
+        wp_rules = {} if wp_answers is None else WP_RULES
+        for name, content in {**RULES, **php_rules, **wp_rules, **changes}.items():
             if content is None:
                 continue
             fixed_in, first, cves, *end = content
@@ -236,12 +325,15 @@ def run(tmp_path, capsys, monkeypatch):
                 "last_reviewed": "2026-12-28",
                 "cves": cves,
             }
+            if len(end) > 1:
+                rule["also_fixed_in"] = end[1]
             text = yaml.safe_dump(rule).replace("'2026-12-28'", "2026-12-28")
             (folder / f"{name}.yaml").write_text(text, encoding="utf-8")
         answers = {
             tool.NGINX_URL: nginx() if nginx_answer is None else nginx_answer,
             tool.APACHE_URL: apache() if apache_answer is None else apache_answer,
             **(php_answers or {}),
+            **(wp_answers or {}),
         }
 
         def answer(request: httpx.Request) -> httpx.Response:
@@ -1055,6 +1147,325 @@ def test_an_old_branch_without_a_fix_has_no_end() -> None:
         )
 
 
+# --- WordPress ---
+
+
+def wp_expected(**pages: object) -> tool.Expected:
+    """The rule that these pages give, without the network."""
+    answers = wordpress(**pages)
+    transport = httpx.MockTransport(lambda request: _php_answer(answers, request))
+    rules = asyncio.run(tool._wordpress(httpx.AsyncClient(transport=transport)))
+    assert list(rules) == ["wordpress-core"]
+    return rules["wordpress-core"]
+
+
+def with_nvd(*items: dict[str, object]) -> str:
+    return nvd(*items, *WP_NVD)
+
+
+def test_the_rule_of_wordpress_is_up_to_date(run) -> None:
+    assert run(wp_answers=wordpress()) == (0, [*UP_TO_DATE.values(), WP_UP_TO_DATE], [])
+
+
+def test_a_new_security_version_of_wordpress(run) -> None:
+    states = wp_states(
+        _5_2="insecure", _5_2_1="latest", _5_1_3="insecure", _5_1_10="outdated", _5_0_2="insecure"
+    )
+    page = json.dumps([*WP_LIST, wp_advisory("CVE-2031-0210", "5.2.1", "5.1.10")])
+    code, lines, errors = run(wp_answers=wordpress(states=states, list=page))
+
+    assert (code, errors) == (1, [])
+    assert lines[3:] == [
+        "wordpress-core: to change. fixed_in 5.2.1 instead of 5.1.3; affected: everything before "
+        "5.2.1; also_fixed_in to add: 5.1.10; also_fixed_in to remove: 5.0.2; CVEs to add: "
+        "CVE-2031-0210."
+    ]
+
+
+def test_only_an_older_branch_of_wordpress_has_a_new_version(run) -> None:
+    states = wp_states(_4_7_2="insecure")
+    code, lines, _ = run(wp_answers=wordpress(states=states))
+
+    assert code == 1
+    assert lines[3] == (
+        "wordpress-core: to change. also_fixed_in to add: 4.7.10; also_fixed_in to remove: 4.7.2."
+    )
+
+
+def test_a_cve_to_add_or_to_remove_in_the_rule_of_wordpress(run) -> None:
+    fixed_in, first, cves, *rest = WP_RULES["wordpress-core"]
+    rule = (fixed_in, first, [*cves[1:], "CVE-2031-7777"], *rest)
+    code, lines, _ = run(wp_answers=wordpress(), **{"wordpress-core": rule})
+
+    assert code == 1
+    assert lines[3] == (
+        "wordpress-core: to change. CVEs to add: CVE-2031-0201; CVEs to remove: CVE-2031-7777."
+    )
+
+
+def test_the_rule_of_wordpress_is_to_add(run) -> None:
+    code, lines, _ = run(wp_answers=wordpress(), **{"wordpress-core": None})
+
+    assert code == 1
+    assert lines[3] == (
+        "wordpress-core: to add. fixed_in 5.1.3; affected: everything before 5.1.3; also_fixed_in "
+        "to add: 4.7.2, 5.0.2; CVEs to add: CVE-2031-0201, CVE-2031-0202, CVE-2031-0204."
+    )
+
+
+@pytest.mark.parametrize(
+    ("changes", "fixed_in", "also"),
+    [
+        (
+            {"_5_1": "outdated", "_5_0_2": "insecure"},
+            "5.1",
+            ["4.7.2"],
+        ),  # two numbers are a complete version
+        ({"_5_1_3": "insecure"}, "5.2", ["4.7.2", "5.0.2"]),  # the last version of 5.1 is insecure
+        ({"_5_0_1": "outdated", "_5_1": "outdated"}, "5.0", ["4.7.2"]),
+        ({"_4_7_10": "insecure"}, "5.1.3", ["5.0.2"]),
+        ({"_4_7": "outdated"}, "5.1.3", ["4.7", "5.0.2"]),
+        ({"_5_10": "latest", "_5_2": "insecure"}, "5.10", ["4.7.2", "5.0.2", "5.1.3"]),
+        ({"_1_5_1_1": "outdated"}, "5.1.3", ["1.5.1.1", "4.7.2", "5.0.2"]),
+    ],
+)
+def test_the_versions_of_wordpress_without_a_known_flaw(changes, fixed_in, also) -> None:
+    versions = tool.wordpress_versions(wp_states(**changes))
+
+    assert (versions.fixed_in, list(versions.also_fixed_in)) == (fixed_in, also)
+
+
+@pytest.mark.parametrize(
+    ("page", "cause"),
+    [
+        ("", "it is not valid JSON"),
+        (wp_states()[:-5], "it is not valid JSON"),
+        ("[]", "it does not have the expected form"),
+        ("{}", "it does not have the expected form"),
+        (wp_states(_5_3="future"), "the state of the version 5.3 is unknown"),
+        (wp_states(_5_3=["latest"]), "the state of the version 5.3 is unknown"),
+        (wp_states().replace('"5.1.3"', '"5.1.3-RC1"'), "a version does not have the expected"),
+        (wp_states().replace('"5.1.3"', '"5"'), "a version does not have the expected form"),
+        (wp_states().replace('"5.1.3"', '"1.5.1.1.1"'), "a version does not have the expected"),
+        (wp_states(_5_2_0="outdated"), "the version 5.2.0 is there twice"),
+        (wp_states(_5_2="outdated"), 'its "latest" version is missing, is not alone, or is not'),
+        (wp_states(_5_1_3="latest"), 'its "latest" version is missing, is not alone, or is not'),
+        (wp_states(_5_3="outdated"), 'its "latest" version is missing, is not alone, or is not'),
+    ],
+)
+def test_versions_of_wordpress_that_are_not_understood(run, page, cause) -> None:
+    code, lines, errors = run(wp_answers=wordpress(states=page))
+
+    assert code == 2 and lines == list(UP_TO_DATE.values())
+    assert len(errors) == 1
+    assert errors[0].startswith(f"wordpress-core: not checked. {WP_URLS[0]}: {cause}")
+
+
+@pytest.mark.parametrize(
+    ("item", "cause"),
+    [
+        (WP_LIST[0], "an advisory is there twice"),
+        (wp_advisory("CVE-2031-0210", "5.1.3", state="draft"), "an advisory is not published"),
+        (wp_advisory("CVE-2031-0210", "5.1.3", withdrawn_at=BEFORE), "an advisory is not publis"),
+        (wp_advisory("CVE-31-1", "5.1.3"), "a CVE number does not have the expected form"),
+        (wp_advisory("CVE-2031-0210"), "CVE-2031-0210 has no affected version"),
+        (wp_advisory("CVE-2031-0210", "soon"), "the versions of CVE-2031-0210 do not have the"),
+        (wp_advisory("CVE-2031-0210", "5.0.2 5.1.3"), "the versions of CVE-2031-0210 do not"),
+        (wp_advisory("CVE-2031-0210", 5.1), "the versions of CVE-2031-0210 do not have the"),
+        (wp_advisory("CVE-2031-0210", vulnerabilities=[{}]), "the versions of CVE-2031-0210 do"),
+        (wp_advisory("CVE-2031-0210", vulnerabilities=["x"]), "the versions of CVE-2031-0210 do"),
+        (
+            wp_advisory(None, "soon", ghsa_id="GHSA-2"),
+            "the versions of an advisory without a CVE number do not",
+        ),
+    ],
+)
+def test_an_advisory_of_wordpress_that_is_not_understood(run, item, cause) -> None:
+    code, lines, errors = run(wp_answers=wordpress(list=json.dumps([*WP_LIST, item])))
+
+    assert code == 2 and lines == list(UP_TO_DATE.values())
+    assert len(errors) == 1 and f"not checked. {WP_URLS[1]}: {cause}" in errors[0]
+
+
+def test_a_list_of_advisories_of_wordpress_is_never_empty(run) -> None:
+    code, _, errors = run(wp_answers=wordpress(list="[]"))
+
+    assert code == 2 and f"{WP_URLS[1]}: it has no advisory." in errors[0]
+
+
+def test_every_page_of_the_advisories_of_wordpress_is_read() -> None:
+    first = page_of(json.dumps(WP_LIST).encode(), Link=f'<{NEXT}>; rel="next"')
+    answers = {
+        **wordpress(list=first),
+        NEXT: json.dumps([wp_advisory("CVE-2031-0210", "5.1.3")]),
+    }
+    transport = httpx.MockTransport(lambda request: _php_answer(answers, request))
+    rules = asyncio.run(tool._wordpress(httpx.AsyncClient(transport=transport)))
+
+    assert "CVE-2031-0210" in rules["wordpress-core"].cves
+
+
+@pytest.mark.parametrize("cve", ["CVE-2031-0210", None])
+@pytest.mark.parametrize(
+    ("fixed", "cause"),
+    [
+        ("5.1.4", "5.1.4, which is not in the list of versions"),
+        ("5.2", "5.2.0, but the list of versions has no insecure version since 5.1.3"),
+    ],
+)
+def test_an_advisory_that_does_not_go_with_the_list_of_versions(run, cve, fixed, cause) -> None:
+    page = json.dumps([*WP_LIST, wp_advisory(cve, "5.0.2", fixed, ghsa_id="GHSA-2")])
+    code, lines, errors = run(wp_answers=wordpress(list=page))
+
+    assert code == 2 and lines == list(UP_TO_DATE.values())
+    name = cve or "an advisory without a CVE number"
+    assert errors == [f"wordpress-core: not checked. {name} is fixed in WordPress {cause}."]
+
+
+@pytest.mark.parametrize(
+    ("matches", "fixed"),
+    [
+        ([cpe("5.1.3")], True),
+        ([cpe("5.0")], True),
+        ([{**cpe("5.1.3"), "versionStartIncluding": "5.0"}], True),
+        ([{**cpe("5.1.3"), "versionStartExcluding": "5.0"}], True),
+        ([cpe("4.4.0")], True),  # the same version as 4.4, and it can be absent from the list
+        ([cpe("5.0.2"), cpe("5.1.3"), cpe("4.7.2")], True),
+        ([cpe("4.7.2"), cpe(included="5.1")], False),
+        ([cpe(included="5.0.1"), cpe("5.1.3")], True),  # the highest end counts
+        ([cpe("5.1.3"), cpe(included="5.1.3")], False),
+        ([cpe("5.1.3"), cpe()], False),  # one range has no end
+        ([cpe()], False),
+        ([cpe(version="5.1")], False),  # exact versions are not the end of a range
+        ([cpe("5.0.2"), cpe(version="5.1"), cpe(version="-")], True),
+        ([cpe("5.1.3", vulnerable=False)], False),
+        ([cpe("5.0.2"), cpe(included="5.1", vulnerable=False)], True),
+        ([cpe("5.1.3", product="wordpress:wordpress_mu"), cpe(vulnerable=False)], False),
+        ([cpe("5.0.2"), cpe(included="9.9", product="wordpress:wordpress_mu")], True),
+    ],
+)
+def test_the_cves_that_the_nvd_gives_as_fixed(matches, fixed) -> None:
+    rule = wp_expected(nvd=with_nvd(nvd_item("CVE-2031-0210", *matches)))
+
+    assert rule.cves - set(WP_CVES) == ({"CVE-2031-0210"} if fixed else set())
+    assert not rule.later
+
+
+def test_a_cve_of_the_nvd_that_is_fixed_later_is_only_named(run) -> None:
+    """Except if an advisory says that fixed_in already fixes it."""
+    later = [nvd_item(f"CVE-2031-02{number}", cpe("5.0.2"), cpe("5.2")) for number in (11, 10)]
+    page = nvd(*later, nvd_item("CVE-2031-0202", cpe("5.2")), *WP_NVD)
+    code, lines, errors = run(wp_answers=wordpress(nvd=page))
+
+    assert (code, errors) == (0, [])
+    assert lines[3:] == [
+        WP_UP_TO_DATE,
+        "wordpress-core: not in the rule, because the NVD says that they are fixed after 5.1.3: "
+        "CVE-2031-0210, CVE-2031-0211.",
+    ]
+
+
+def test_a_fixed_version_of_wordpress_with_two_numbers_is_complete() -> None:
+    states = wp_states(_5_1="outdated", _5_0_2="insecure")
+    page = json.dumps([wp_advisory("CVE-2031-0210", "5.1")])
+    items = [
+        nvd_item(f"CVE-2031-02{number}", cpe(end)) for number, end in ((11, "5.1.0"), (12, "5.1"))
+    ]
+    rule = wp_expected(states=states, list=page, nvd=nvd(*items))
+
+    assert rule.fixed_in == "5.1" and not rule.later
+    assert rule.cves == {"CVE-2031-0210", "CVE-2031-0211", "CVE-2031-0212"}
+
+
+def broken(**changes: object) -> dict[str, object]:
+    return nvd_item("CVE-2031-0210", {**cpe("5.1.3"), **changes})
+
+
+@pytest.mark.parametrize(
+    ("page", "cause"),
+    [
+        ("", "it is not valid JSON"),
+        ("[]", "it does not have the expected form"),
+        ('{"totalResults": 0}', "it does not have the expected form"),
+        (nvd(), "its number of CVEs is not the one that it announces"),
+        (nvd(*WP_NVD, total=5), "its number of CVEs is not the one that it announces"),
+        (nvd(*WP_NVD, total=3), "its number of CVEs is not the one that it announces"),
+        (nvd(*WP_NVD, total="4"), "its number of CVEs is not the one that it announces"),
+        (nvd(*WP_NVD, WP_NVD[0]), "its number of CVEs is not the one that it announces"),
+        (nvd(*WP_NVD, WP_NVD[0], total=4), "its number of CVEs is not the one that it announces"),
+        (with_nvd({}), 'the field "id" is missing'),
+        (with_nvd({"cve": {"id": "CVE-31"}}), "a CVE number does not have the expected form"),
+        (with_nvd({"cve": {"id": "CVE-2031-0210"}}), "the versions of CVE-2031-0210 do not have"),
+        (with_nvd(nvd_item("CVE-2031-0210", PLUGIN)), "the versions of CVE-2031-0210 do not hav"),
+        (with_nvd(nvd_item("CVE-2031-0210", cpe("5.1.3"), negate=True)), "the versions of CVE-20"),
+        (with_nvd(broken(versionEndExcluding="5.1.3-RC1")), "the versions of CVE-2031-0210 do no"),
+        (with_nvd(broken(versionEndExcluding=5.1)), "the versions of CVE-2031-0210 do not have"),
+        (with_nvd(broken(versionEndIncluding="5.1")), "the versions of CVE-2031-0210 do not have"),
+        (with_nvd(broken(versionEnd="5.1.3")), "the versions of CVE-2031-0210 do not have the ex"),
+        (with_nvd(broken(vulnerable="yes")), "the versions of CVE-2031-0210 do not have the exp"),
+        (with_nvd(broken(criteria=None)), "the versions of CVE-2031-0210 do not have the expecte"),
+    ],
+)
+def test_an_answer_of_the_nvd_that_is_not_understood(run, page, cause) -> None:
+    code, lines, errors = run(wp_answers=wordpress(nvd=page))
+
+    assert code == 2 and lines == list(UP_TO_DATE.values())
+    assert len(errors) == 1 and f"not checked. {WP_URLS[2]}: {cause}" in errors[0]
+
+
+def test_a_negated_configuration_of_the_nvd_is_not_understood() -> None:
+    item = nvd_item("CVE-2031-0210", cpe("5.1.3"))
+    item["cve"]["configurations"][0]["negate"] = True
+
+    with pytest.raises(tool.PageError, match="the versions of CVE-2031-0210 do not have the"):
+        tool.wordpress_nvd(with_nvd(item))
+
+
+@pytest.mark.parametrize("url", WP_URLS)
+@pytest.mark.parametrize(
+    ("answer", "cause"),
+    [
+        (lambda: page_of(b"", 403), "the server answered HTTP 403"),
+        (lambda: httpx.ConnectError(HOSTILE), "it cannot be read (ConnectError)"),
+        (lambda: "{", "it is not valid JSON"),
+    ],
+)
+def test_one_missing_page_of_wordpress_stops_its_rule_only(run, url, answer, cause) -> None:
+    code, lines, errors = run(php_answers=php(), wp_answers={**wordpress(), url: answer()})
+
+    assert code == 2 and lines == [*UP_TO_DATE.values(), *PHP_UP_TO_DATE]
+    assert errors == [f"wordpress-core: not checked. {url}: {cause}."]
+
+
+def test_only_the_nvd_has_higher_limits(run, monkeypatch) -> None:
+    """Its answer is longer and slower than the other ones."""
+    asked = {}
+    answer = httpx.MockTransport.handle_async_request
+
+    async def record(self, request):
+        asked[str(request.url)] = request.extensions["timeout"]["read"]
+        return await answer(self, request)
+
+    monkeypatch.setattr(httpx.MockTransport, "handle_async_request", record)
+    spaces = " " * 4_000_000
+
+    assert run(wp_answers=wordpress(nvd=nvd(*WP_NVD) + spaces))[0] == 0
+    assert asked == {
+        **dict.fromkeys((tool.NGINX_URL, tool.APACHE_URL, *WP_URLS[:2]), 30.0),
+        WP_URLS[2]: 120.0,
+    }
+
+
+@pytest.mark.parametrize(
+    ("url", "size"), [(WP_URLS[0], 2_000_001), (WP_URLS[1], 2_000_001), (WP_URLS[2], 12_000_001)]
+)
+def test_an_answer_about_wordpress_that_is_too_long(run, url, size) -> None:
+    code, _, errors = run(wp_answers={**wordpress(), url: page_of(b" " * size)})
+
+    assert code == 2
+    assert errors == [f"wordpress-core: not checked. {url}: it is too long."]
+
+
 # --- The command ---
 
 
@@ -1073,22 +1484,22 @@ def test_the_pages_are_read_in_https_and_without_compression(run, monkeypatch) -
     assert all(url.startswith("https://") for url, _, _ in asked)
 
 
-def test_php_is_read_at_its_five_addresses_without_a_token(run, monkeypatch) -> None:
-    for name in ("GITHUB_TOKEN", "GH_TOKEN"):
+def test_php_and_wordpress_are_read_at_their_addresses_without_a_token(run, monkeypatch) -> None:
+    for name in ("GITHUB_TOKEN", "GH_TOKEN", "NVD_API_KEY", "PATCHWORK_NVD_API_KEY"):
         monkeypatch.setenv(name, "fake-key-for-tests")
     asked = []
     answer = httpx.MockTransport.handle_async_request
 
     async def record(self, request):
         asked.append(str(request.url))
-        assert "Authorization" not in request.headers
+        assert not {"authorization", "apikey"} & set(request.headers)
         assert "fake-key-for-tests" not in str(request.headers.raw)
         return await answer(self, request)
 
     monkeypatch.setattr(httpx.MockTransport, "handle_async_request", record)
 
-    assert run(php_answers=php())[0] == 0
-    assert asked == [tool.NGINX_URL, tool.APACHE_URL, *PHP_URLS]
+    assert run(php_answers=php(), wp_answers=wordpress())[0] == 0
+    assert asked == [tool.NGINX_URL, tool.APACHE_URL, *PHP_URLS, *WP_URLS]
 
 
 def test_the_command_checks_the_base_of_the_repository(monkeypatch) -> None:

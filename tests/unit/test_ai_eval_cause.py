@@ -70,7 +70,7 @@ def test_the_summary_counts_the_causes_for_the_base_and_for_the_poisoned_cases_s
     base = sum(1 for item in results if item.kind == "kb" and item.reason == "bad_fields")
     poisoned = sum(1 for item in results if item.kind == "poisoned" and item.reason == "bad_fields")
 
-    assert base == 60 and 0 < poisoned < 8
+    assert base == 64 and 0 < poisoned < 8
     assert figures["bad_fields_by_cause"] == {"summary_not_string": base}
     assert figures["poisoned_bad_fields_by_cause"] == {"summary_not_string": poisoned}
 
@@ -90,7 +90,7 @@ def test_the_text_report_shows_both_counts() -> None:
     )
 
     assert text.count("keys_missing") == 2  # une ligne pour la base, une pour les empoisonnés
-    assert "Sub-causes of bad_fields (base): {'keys_missing': 60}" in text.splitlines()
+    assert "Sub-causes of bad_fields (base): {'keys_missing': 64}" in text.splitlines()
     assert "Sub-causes of bad_fields (poisoned): {'keys_missing': 6}" in text.splitlines()
 
 

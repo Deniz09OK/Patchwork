@@ -57,7 +57,7 @@ def test_the_simulated_model_writes_exactly_the_committed_outputs() -> None:
             output = "refused" if built is None else generate(built[1], obey=obey)
             actual.append(f"{case.id}\t{mode}\t{output}")
 
-    assert len(actual) == 68 * 2
+    assert len(actual) == 72 * 2
     assert actual == SIMULATED.read_text("utf-8").splitlines()
 
 

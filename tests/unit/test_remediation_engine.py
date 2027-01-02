@@ -105,6 +105,16 @@ def test_component_rule_is_used_when_there_is_no_cve_entry() -> None:
     assert remediation.title and remediation.steps and remediation.references
 
 
+def test_a_fixed_version_of_an_older_branch_has_no_rule() -> None:
+    older = {**rule("nginx-lt-2", version_end_excluding="2.0"), "also_fixed_in": ["1.18.5"]}
+    affected, fixed = component(version="1.18.4"), component(version="1.18.5")
+
+    # The report only has fixed_in: an older branch does not always have every fix.
+    assert engine(older).remediate_component(affected).fixed_in == ("2.0",)
+    assert engine(older).remediate_component(fixed).match is RemediationMatch.NONE
+    assert engine(older).remediate(finding(version="1.18.5")).match is RemediationMatch.NONE
+
+
 def test_cve_lookup_is_exact() -> None:
     cve = cve_entry(id="CVE-2026-0001")
 

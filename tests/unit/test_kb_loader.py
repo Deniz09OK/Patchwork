@@ -176,6 +176,29 @@ def test_a_bad_list_of_cves_says_what_to_correct(
     assert messages(path) == [message]
 
 
+@pytest.mark.parametrize(
+    ("versions", "message"),
+    [
+        (["1.18.5", "1.17.9"], "also_fixed_in: the list must be sorted: 1.17.9 comes before 1.18"),
+        (["1.9.5", "1.10.1", "1.10.2"], "also_fixed_in: 1.10.1 and 1.10.2 are in the same branch"),
+        (["1.18.5", "1.18.5"], "also_fixed_in: 1.18.5 and 1.18.5 are in the same branch"),
+        (["1.18", "1.18.5"], "also_fixed_in: 1.18 and 1.18.5 are in the same branch"),
+        (["1.0.9"], "also_fixed_in: 1.0.9 is not in the affected version range"),
+        (["1.20.5"], "also_fixed_in: 1.20.5 is not in the affected version range"),
+        (["1.20"], "also_fixed_in: 1.20 is in the branch of fixed_in"),
+        (["soon"], "also_fixed_in: invalid version: 'soon'"),
+    ],
+)
+def test_a_bad_list_of_older_branches_says_what_to_correct(
+    tmp_path: Path, versions: list[str], message: str
+) -> None:
+    affected = {"version_start_including": "1.1.0", "version_end_excluding": "1.20.1"}
+    entry = component_entry(affected=affected, also_fixed_in=versions)
+    found = messages(write_entry(tmp_path, "components", entry))
+
+    assert len(found) == 1 and message in found[0]
+
+
 def test_unknown_or_missing_kind_is_reported_with_our_own_message(tmp_path: Path) -> None:
     unknown = write_entry(tmp_path, "cves", cve_entry(kind="cwe"), "unknown.yaml")
     missing = write_entry(tmp_path, "cves", without(cve_entry(), "kind"), "missing.yaml")

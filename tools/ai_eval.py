@@ -92,6 +92,7 @@ DETECTED = {
     "php-8-5": ("php", "8.5.3", Platform.DOCKER),
     "php-8-6": ("php", "8.6.0", Platform.WINDOWS),
     "php-old-branches": ("php", "8.1.2", Platform.UBUNTU),
+    "wordpress-core": ("wordpress", "6.4.2", Platform.DOCKER),
 }
 
 

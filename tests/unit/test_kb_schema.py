@@ -99,6 +99,8 @@ INVALID_ENTRIES = {
     "component with a CVE twice": component_entry(cves=["CVE-2026-0001"] * 2),
     "component with unsorted cves": component_entry(cves=["CVE-2026-0002", "CVE-2026-0001"]),
     "cves outside a component rule": cve_entry(cves=["CVE-2026-0001"]),
+    "also_fixed_in outside a component rule": cve_entry(also_fixed_in=["1.19.5"]),
+    "also_fixed_in with a number": component_entry(also_fixed_in=[1.19]),
     "range without bound": component_entry(affected={}),
     "range with two starts": component_entry(
         affected={"version_start_including": "1.0", "version_start_excluding": "1.1"}
@@ -132,6 +134,37 @@ def test_valid_edge_cases_are_accepted() -> None:
             fixed_in="1.0.1",
         )
     )
+
+
+@pytest.mark.parametrize(
+    ("version", "expected"),
+    [
+        ("1.17.9", True),  # a branch without fixes
+        ("1.18", True),
+        ("1.18.4", True),
+        ("1.18.5-RC1", True),
+        ("1.18.5", False),
+        ("1.18.10", False),
+        ("1.18.5.1", False),
+        ("1.19.5", True),  # the fix of another branch does not count
+        ("1.19.6", False),
+        ("1.20.0", True),
+        ("1.20.1", False),
+    ],
+)
+def test_the_fixed_versions_of_the_older_branches_are_not_affected(
+    version: str, expected: bool
+) -> None:
+    rule = parse(component_entry(also_fixed_in=["1.18.5", "1.19.6"]))
+
+    assert rule.affects(version) is expected
+    assert rule.affected.contains(version) is (version != "1.20.1")
+
+
+def test_a_rule_without_also_fixed_in_only_has_its_range() -> None:
+    rule = parse(component_entry())
+
+    assert rule.also_fixed_in == [] and rule.affects("1.18.5") and not rule.affects("1.20.1")
 
 
 @pytest.mark.parametrize(
