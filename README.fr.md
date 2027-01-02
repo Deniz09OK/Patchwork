@@ -177,7 +177,7 @@ Express, WordPress, Drupal et jQuery. Voici ce que couvre la base de connaissanc
 | jQuery | de 1.0.3 à 3.4.1 |
 | Express | avant 4.20.0 |
 | Drupal | seulement pour CVE-2018-7600 |
-| PHP | seulement pour CVE-2024-4577 |
+| PHP | avant 8.2.37, de 8.3.0 à 8.3.37, de 8.4.0 à 8.4.28, de 8.5.0 à 8.5.13, et 8.6.0 |
 | WordPress et Python | aucune pour l'instant : Patchwork cherche seulement leurs CVE |
 | Les 92 autres technologies | aucune : elles sont détectées, mais pas comparées aux CVE |
 | Expositions du mode `active-safe` | une pour chacune des trois : `/.git/HEAD`, `/server-status` et le listage de répertoire |

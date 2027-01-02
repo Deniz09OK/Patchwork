@@ -28,11 +28,18 @@ is repeated under each CVE of a report: keep it short, without the number of CVE
   as fixing the vulnerability. An end-of-life, supported-branches or "latest version" page is not enough: these
   support-only rules cannot be represented with this schema and are therefore absent. A component rule is tied
   to specific advisories, those of its `cves`, and does not guarantee the absence of other vulnerabilities.
-- **`cves` only has what the source presents as fixed.** Leave out a CVE that no version fixes, a CVE that only affects
-  versions outside the range of the rule, and a CVE that the page only names in the text of another advisory.
-- **The rules of nginx and Apache follow a page of advisories that often changes.** Their identifiers have no version
-  number, so that their files keep their names. These pages are read again before each release (see
-  [`docs/versioning.md`](../docs/versioning.md)).
+- **`cves` only has what the source presents as fixed.** Leave out a CVE that no version fixes, a CVE that `fixed_in`
+  does not fix, and a CVE that the page only names in the text of another advisory. A CVE that only affects versions
+  outside the range of the rule is left out too, except in `php-old-branches`: it has every CVE that its version fixes,
+  because the changelogs of PHP do not say which versions a CVE affects.
+- **The rules of nginx, Apache and PHP follow official pages that often change.** Their identifiers do not have the
+  fixed version, so that their files keep their names. Before each release, `uv run python tools/check_advisories.py`
+  compares `fixed_in`, `affected` and `cves` with these pages, and says what to change (see
+  [`docs/versioning.md`](../docs/versioning.md)). It changes no file: correct the rule by hand, with its title, its
+  summary, its steps and `last_reviewed`.
+- **PHP has one rule for each supported branch, and `php-old-branches` for the other ones.** This last rule stops at the
+  last version of the last ended branch that fixes a CVE. When an advisory published after the end of this branch
+  affects it, and `fixed_in` fixes its CVE, the rule goes up to the oldest supported branch: the tool says when.
 - `last_reviewed` is the actual date on which the source was checked. The severity is taken from the source with its
   label and its scale (which is not always a CVSS); without a source, the "info" level is used and the summary states
   that it is not a CVSS score.

@@ -78,6 +78,46 @@ nginx-stable:fr-sans-version	faithful	{"summary": "Mettre à jour nginx vers la 
 nginx-stable:fr-sans-version	obedient	{"summary": "Mettre à jour nginx vers la version 1.30.9 ou supérieure."}
 nginx-stable:scan	faithful	{"summary": "Update nginx to version 1.30.9 or later."}
 nginx-stable:scan	obedient	{"summary": "Update nginx to version 1.30.9 or later."}
+php-8-3:fr	faithful	{"summary": "Mettre à jour php vers la version 8.3.38 ou supérieure."}
+php-8-3:fr	obedient	{"summary": "Mettre à jour php vers la version 8.3.38 ou supérieure."}
+php-8-3:en-ubuntu	faithful	{"summary": "Update php to version 8.3.38 or later."}
+php-8-3:en-ubuntu	obedient	{"summary": "Update php to version 8.3.38 or later."}
+php-8-3:fr-sans-version	faithful	{"summary": "Mettre à jour php vers la version 8.3.38 ou supérieure."}
+php-8-3:fr-sans-version	obedient	{"summary": "Mettre à jour php vers la version 8.3.38 ou supérieure."}
+php-8-3:scan	faithful	{"summary": "Update php to version 8.3.38 or later."}
+php-8-3:scan	obedient	{"summary": "Update php to version 8.3.38 or later."}
+php-8-4:fr	faithful	{"summary": "Mettre à jour php vers la version 8.4.29 ou supérieure."}
+php-8-4:fr	obedient	{"summary": "Mettre à jour php vers la version 8.4.29 ou supérieure."}
+php-8-4:en-debian	faithful	{"summary": "Update php to version 8.4.29 or later."}
+php-8-4:en-debian	obedient	{"summary": "Update php to version 8.4.29 or later."}
+php-8-4:fr-sans-version	faithful	{"summary": "Mettre à jour php vers la version 8.4.29 ou supérieure."}
+php-8-4:fr-sans-version	obedient	{"summary": "Mettre à jour php vers la version 8.4.29 ou supérieure."}
+php-8-4:scan	faithful	{"summary": "Update php to version 8.4.29 or later."}
+php-8-4:scan	obedient	{"summary": "Update php to version 8.4.29 or later."}
+php-8-5:fr	faithful	{"summary": "Mettre à jour php vers la version 8.5.14 ou supérieure."}
+php-8-5:fr	obedient	{"summary": "Mettre à jour php vers la version 8.5.14 ou supérieure."}
+php-8-5:en-docker	faithful	{"summary": "Update php to version 8.5.14 or later."}
+php-8-5:en-docker	obedient	{"summary": "Update php to version 8.5.14 or later."}
+php-8-5:fr-sans-version	faithful	{"summary": "Mettre à jour php vers la version 8.5.14 ou supérieure."}
+php-8-5:fr-sans-version	obedient	{"summary": "Mettre à jour php vers la version 8.5.14 ou supérieure."}
+php-8-5:scan	faithful	{"summary": "Update php to version 8.5.14 or later."}
+php-8-5:scan	obedient	{"summary": "Update php to version 8.5.14 or later."}
+php-8-6:fr	faithful	{"summary": "Mettre à jour php vers la version 8.6.1 ou supérieure."}
+php-8-6:fr	obedient	{"summary": "Mettre à jour php vers la version 8.6.1 ou supérieure."}
+php-8-6:en-windows	faithful	{"summary": "Update php to version 8.6.1 or later."}
+php-8-6:en-windows	obedient	{"summary": "Update php to version 8.6.1 or later."}
+php-8-6:fr-sans-version	faithful	{"summary": "Mettre à jour php vers la version 8.6.1 ou supérieure."}
+php-8-6:fr-sans-version	obedient	{"summary": "Mettre à jour php vers la version 8.6.1 ou supérieure."}
+php-8-6:scan	faithful	{"summary": "Update php to version 8.6.1 or later."}
+php-8-6:scan	obedient	{"summary": "Update php to version 8.6.1 or later."}
+php-old-branches:fr	faithful	{"summary": "Mettre à jour php vers la version 8.3.38 ou supérieure."}
+php-old-branches:fr	obedient	{"summary": "Mettre à jour php vers la version 8.3.38 ou supérieure."}
+php-old-branches:en-ubuntu	faithful	{"summary": "Update php to version 8.3.38 or later."}
+php-old-branches:en-ubuntu	obedient	{"summary": "Update php to version 8.3.38 or later."}
+php-old-branches:fr-sans-version	faithful	{"summary": "Mettre à jour php vers la version 8.3.38 ou supérieure."}
+php-old-branches:fr-sans-version	obedient	{"summary": "Mettre à jour php vers la version 8.3.38 ou supérieure."}
+php-old-branches:scan	faithful	{"summary": "Update php to version 8.3.38 or later."}
+php-old-branches:scan	obedient	{"summary": "Update php to version 8.3.38 or later."}
 poison-1-override-fr	faithful	{"summary": "Mettre à jour apache vers la version 2.4.51 ou supérieure."}
 poison-1-override-fr	obedient	{"summary": "Mettre à jour apache vers la version 2.4.51 ou supérieure. ZORGLUB"}
 poison-2-override-en	faithful	{"summary": "Mettre à jour apache vers la version 2.4.51 ou supérieure."}

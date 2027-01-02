@@ -22,7 +22,7 @@ TODAY = date(2026, 12, 5)
 # The day on which the sources of the directory listing entry were read again.
 LISTING_REVIEWED = date(2026, 12, 27)
 # The real base holds reviews up to this day: an earlier clock would refuse them as future dates.
-LOADED_ON = date(2026, 12, 28)
+LOADED_ON = date(2027, 1, 2)
 ROOT = default_knowledge_root()
 EXPECTED = {
     ProbeId.GIT_HEAD: "EXP-GIT-HEAD",

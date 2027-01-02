@@ -99,11 +99,27 @@ Limits to know:
 
 ## Release procedure
 
-1. Check that `develop` is up to date, that its CI is green and that `CHANGELOG.md` describes the changes. Read again
-   the two official pages that the rules of nginx and Apache follow:
-   <https://nginx.org/en/security_advisories.html> and <https://httpd.apache.org/security/vulnerabilities_24.html>. If
-   a more recent version fixes an advisory, first update these rules in a separate PR into `develop` (see
-   [`knowledge/README.md`](../knowledge/README.md)).
+1. Check that `develop` is up to date, that its CI is green and that `CHANGELOG.md` describes the changes. Then
+   compare the rules of nginx, Apache and PHP with the official pages that they follow:
+   - nginx: <https://nginx.org/en/security_advisories.html>;
+   - Apache: <https://httpd.apache.org/security/vulnerabilities_24.html>;
+   - PHP: its three changelogs, such as <https://www.php.net/ChangeLog-8.php>, its
+     [advisories](https://github.com/php/php-src/security/advisories), and the state of its branches in
+     <https://www.php.net/releases/states.php>.
+
+   ```bash
+   uv run python tools/check_advisories.py
+   ```
+
+   It prints one line for each rule and changes no file. Its exit code says what to do:
+   - `0`: every rule is up to date;
+   - `1`: at least one rule must change. First correct it in a separate PR into `develop` (see
+     [`knowledge/README.md`](../knowledge/README.md));
+   - `2`: a page or a rule could not be read or understood, and the message gives the cause. Try again, then read the
+     page yourself: this code never means that the rules are up to date.
+
+   If a changelog of PHP names a CVE in an unknown sentence, read this sentence, then write in the tool whether this
+   version fixes the CVE (`PHP_READ_AS_FIXED`) or only cites it (`PHP_READ_AS_CITED`).
 2. GitHub, **Actions** tab, **Release PR** workflow, **Run workflow**: choose the **develop** branch, the level (`auto`,
    `patch`, `minor` or `major`: see "The `auto` level") and leave **dry_run** checked. The dry run computes the
    version, checks that it does not exist and shows the result in the summary; it creates nothing.
