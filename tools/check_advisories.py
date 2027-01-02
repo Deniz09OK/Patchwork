@@ -508,6 +508,8 @@ def php_rules(
     """One rule for each supported branch, and ``php-old-branches`` for the other ones."""
     supported = sorted(name for name, branch in branches.items() if branch.supported)
     ended = sorted(name for name, branch in branches.items() if not branch.supported)
+    for name in sorted({version[:2] for version in fixes} - set(branches)):
+        raise PageError(f"the branch {_text(name)} of PHP has a changelog, but no state")
     if not supported or not ended or ended[-1] > supported[0]:
         raise PageError("the supported branches of PHP do not follow the other ones")
     cves = {version: set(items) for version, items in fixes.items()}
@@ -541,22 +543,19 @@ def php_rules(
     if not oldest or not last:
         raise PageError("a branch of PHP has no version that fixes a CVE")
     target, end = max(oldest), max(last)
+    fixed = frozenset().union(*(items for version, items in cves.items() if version <= target))
     # The last versions of the last ended branch have no known flaw, until an advisory that is
-    # published after its end says that they have one. An older advisory can contain them only
-    # because it does not say that this branch was not affected.
+    # published after its end says that they have one. An older advisory, or one that the target
+    # does not fix, can contain them only because it does not say that this branch is not affected.
     newest = [version for version in cves if version[:2] == ended[-1] and version >= end]
     if any(
         advisory.published > branches[ended[-1]].end
+        and advisory.cve in fixed
         and any(affects(version) for affects in advisory.affected for version in newest)
         for advisory in advisories
     ):
         end = (*supported[0], 0)
-    rules["php-old-branches"] = Expected(
-        _text(target),
-        None,
-        frozenset().union(*(items for version, items in cves.items() if version <= target)),
-        _text(end),
-    )
+    rules["php-old-branches"] = Expected(_text(target), None, fixed, _text(end))
     return rules
 
 
@@ -726,7 +725,7 @@ def _line(name: str, rule: ComponentEntry | None, expected: Expected | None) -> 
     if expected is None:
         return "to remove. The official pages have no supported branch for it", True
     if rule is None and not expected.cves:
-        return "supported branch without a rule. No version of it fixes a CVE yet", True
+        return "supported branch without a rule. No version of it fixes a CVE yet", False
     if changes := differences(rule, expected):
         return f"to {'add' if rule is None else 'change'}. {'; '.join(changes)}", True
     return f"up to date ({expected.fixed_in}, {len(expected.cves)} CVEs)", False

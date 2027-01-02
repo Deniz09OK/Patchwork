@@ -140,7 +140,8 @@ PHP_LIST = [ONLY_IN_AN_ADVISORY, php_advisory(None, ("everything", "soon"))]
 
 
 def states(**changes: str | None) -> str:
-    names = {"8.4": "stable", "8.3": "security", "8.2": "eol", "7.4": "eol", "3.0": None}
+    names = {"8.4": "stable", "8.3": "security", "8.2": "eol", "8.1": "eol"}
+    names |= {"7.4": "eol", "5.4": "eol", "5.3": "eol", "3.0": None}
     majors: dict[str, dict[str, object]] = {}
     for name, state in {
         **names,
@@ -934,6 +935,15 @@ def test_the_end_of_the_rule_of_the_old_branches(published, affected, end) -> No
     assert rules["php-old-branches"].fixed_in == "8.3.7"
 
 
+def test_an_advisory_that_the_rule_does_not_fix_does_not_move_its_end() -> None:
+    """ "< 8.4.3" also contains 8.2.5, but the flaw came with the 8.4 branch."""
+    item = php_advisory("CVE-2031-0110", ("< 8.4.3", "8.4.3"), published=AFTER)
+    rules = php_rules(advisories=with_advisory(item))
+
+    assert "CVE-2031-0110" in rules["php-8-4"].cves
+    assert rules["php-old-branches"] == php_rules()["php-old-branches"]
+
+
 def test_the_end_of_the_old_branches_is_a_change_to_make(run) -> None:
     item = php_advisory("CVE-2031-0106", ("< 8.3.7", "8.3.7"), published=AFTER)
     code, lines, _ = run(php_answers=php(advisories=with_advisory(item)))
@@ -953,11 +963,11 @@ def test_a_new_branch_needs_a_rule(run) -> None:
     )
 
 
-def test_a_new_branch_that_fixes_nothing_yet_does_not_give_code_0(run) -> None:
+def test_a_new_branch_that_fixes_nothing_yet_is_only_named(run) -> None:
     eight = with_section(version("8.5.0", fixes("CVE-2031-0110")))
-    code, lines, _ = run(php_answers=php(eight=eight, states=states(_8_5="stable")))
+    code, lines, errors = run(php_answers=php(eight=eight, states=states(_8_5="stable")))
 
-    assert code == 1
+    assert (code, errors) == (0, [])
     assert "php-8-5: supported branch without a rule. No version of it fixes a CVE yet." in lines
 
 
@@ -1018,6 +1028,23 @@ def test_branches_that_do_not_go_with_the_changelogs(run, changes, cause) -> Non
     code, _, errors = run(php_answers=php(states=states(**changes)))
 
     assert code == 2 and f"not checked. {cause}" in errors[0]
+
+
+@pytest.mark.parametrize("name", ["8.5", "8.3", "8.1", "5.3"])
+def test_a_branch_with_a_changelog_and_no_state(run, name) -> None:
+    eight = with_section(version("8.5.0", "New branch."))
+    content = json.loads(states(_8_5="stable"))
+    del content[name[0]][name]
+    code, lines, errors = run(php_answers=php(eight=eight, states=json.dumps(content)))
+
+    assert code == 2 and lines == list(UP_TO_DATE.values())
+    assert f"not checked. the branch {name} of PHP has a changelog, but no state." in errors[0]
+
+
+def test_a_test_version_needs_no_state(run) -> None:
+    eight = with_section(version("8.5.0RC1", "New branch.", title="Version 8.5.0 RC 1"))
+
+    assert run(php_answers=php(eight=eight))[0] == 0
 
 
 def test_an_old_branch_without_a_fix_has_no_end() -> None:

@@ -39,7 +39,7 @@ is repeated under each CVE of a report: keep it short, without the number of CVE
   summary, its steps and `last_reviewed`.
 - **PHP has one rule for each supported branch, and `php-old-branches` for the other ones.** This last rule stops at the
   last version of the last ended branch that fixes a CVE. When an advisory published after the end of this branch
-  affects it, the rule goes up to the oldest supported branch: the tool says when.
+  affects it, and `fixed_in` fixes its CVE, the rule goes up to the oldest supported branch: the tool says when.
 - `last_reviewed` is the actual date on which the source was checked. The severity is taken from the source with its
   label and its scale (which is not always a CVSS); without a source, the "info" level is used and the summary states
   that it is not a CVSS score.
